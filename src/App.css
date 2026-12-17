@@ -1,5 +1,13 @@
+/* ==================== GYROSCOPE ACCESS GATE ==================== */
 .gyro-gate-screen {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -93,12 +101,26 @@
   color: #64748b;
 }
 
+/* ==================== SETUP SCREEN ==================== */
+.setup-scroll-shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  background: #09111e;
+}
+
 .setup-screen {
   max-width: 1260px;
   margin: 0 auto;
   padding: calc(18px + env(safe-area-inset-top, 0px))
     calc(16px + env(safe-area-inset-right, 0px))
-    calc(96px + env(safe-area-inset-bottom, 0px))
+    calc(108px + env(safe-area-inset-bottom, 0px))
     calc(16px + env(safe-area-inset-left, 0px));
 }
 
@@ -412,6 +434,7 @@
   color: #94a3b8;
 }
 
+/* Telemetry card */
 .telemetry-card {
   background: linear-gradient(180deg, #101f35, #0d1829);
 }
@@ -503,6 +526,7 @@
   border-radius: 8px;
 }
 
+/* Lake Spot Picker */
 .lake-picker-wrap {
   display: grid;
   grid-template-columns: 165px 1fr;
@@ -560,6 +584,7 @@
   }
 }
 
+/* ==================== FISHING 3D VIEWPORT & HUD ==================== */
 .fishing-viewport {
   position: fixed;
   inset: 0;
@@ -745,6 +770,7 @@
   color: #fecaca;
 }
 
+/* Mid telemetry cards */
 .hud-mid-row {
   display: flex;
   flex-direction: column;
@@ -817,6 +843,51 @@
   background: #ef4444;
 }
 
+.bar-track.thin {
+  height: 5px;
+  margin: 4px 0 6px;
+}
+
+.tension-card.pump-danger {
+  border-color: #ef4444;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
+}
+
+.cushion-tag {
+  margin-left: 5px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.fight-status-block {
+  margin-bottom: 6px;
+}
+
+.pump-alert {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: center;
+  padding: 3px 6px;
+  border-radius: 6px;
+  margin-top: 2px;
+}
+
+.pump-alert.danger {
+  background: rgba(220, 38, 38, 0.35);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.65);
+}
+
+.pump-alert.good {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
 .drag-control {
   display: flex;
   flex-direction: column;
@@ -830,6 +901,7 @@
   accent-color: #38bdf8;
 }
 
+/* Bottom controls */
 .hud-bottom {
   display: flex;
   align-items: flex-end;
@@ -900,6 +972,32 @@
   gap: 10px;
 }
 
+.jig-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid #38bdf8;
+  background: rgba(15, 27, 45, 0.88);
+  color: #e0f2fe;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.jig-btn small {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+.jig-btn:disabled {
+  opacity: 0.35;
+}
+
 .primary-action-btn {
   width: 96px;
   height: 96px;
@@ -949,6 +1047,7 @@
   margin-top: 2px;
 }
 
+/* Catch Log */
 .catch-log-panel {
   position: absolute;
   top: calc(56px + env(safe-area-inset-top, 0px));
@@ -1036,6 +1135,7 @@
   font-weight: 700;
 }
 
+/* Buoyancy tag helpers */
 .bg-sky-500\/20 { background: rgba(14, 165, 233, 0.2); }
 .text-sky-300 { color: #7dd3fc; }
 .border-sky-500\/40 { border-color: rgba(14, 165, 233, 0.45); }
