@@ -143,6 +143,12 @@ export class LakeScene {
   private currentLureKey = '';
   private currentActivity: FishActivityLevel | '' = '';
 
+  // Lazy camera easing & loaded-rod taper smoothing state
+  private smoothCamYaw: number | null = null;
+  private smoothCamPitchY = -0.18;
+  private smoothRodPitchX = 0.22;
+  private lastAnimTime = 0;
+
   constructor(container: HTMLElement) {
     this.container = container;
 
@@ -784,44 +790,58 @@ export class LakeScene {
     elapsed: number
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
+    const segLen = visualLen / this.rodSegments;
+    // Stronger visual curve differentiation: light rods bend deeply, stiff rods hold their spine
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    const pullX = pullDirLocal ? pullDirLocal.x * 0.72 : lateralLoad * 0.55;
-    const pullY = pullDirLocal
-      ? Math.max(-1.0, Math.min(-0.78, pullDirLocal.y - 0.55))
-      : -0.96;
+    // Target direction in rodPivot local space that the rod tip should curve toward!
+    // When hooked/loaded, pullDirLocal points straight from the rod toward the fish/lure
+    // (preserving exact left/right X AND downward Y so the rod tip aims directly at the fish!).
+    const baseDir = new THREE.Vector3(0, 0.04, -1).normalize();
+    const targetDir = new THREE.Vector3();
+    if (pullDirLocal) {
+      targetDir.copy(pullDirLocal);
+      // Ensure a clear downward fighting bow even if the fish is close to the surface
+      targetDir.y = Math.min(targetDir.y, -0.35);
+      targetDir.normalize();
+    } else {
+      targetDir.set(lateralLoad * 0.55, -0.92, -0.35).normalize();
+    }
+
+    // How strongly the tip tangent aligns with the fish direction (0 = straight rod, 1 = tip aims right at fish)
+    const tipAlign = Math.min(1.0, blankFlex * 0.92);
+    const curvePower = 1.15 + tipAction * 1.45;
     const shakeDown =
       shakeAmplitude > 0.001
-        ? (0.5 + 0.5 * Math.sin(elapsed * 38)) * shakeAmplitude * 0.14
+        ? (0.5 + 0.5 * Math.sin(elapsed * 38)) * shakeAmplitude * 0.22
         : 0;
 
-    for (let i = 0; i <= this.rodSegments; i++) {
+    // Integrate constant-length cantilever beam segments so the rod preserves exact length
+    // and its tip tangent genuinely points at the fish!
+    this.rodPoints[0].set(0, 0, 0);
+    const segDir = new THREE.Vector3();
+    for (let i = 1; i <= this.rodSegments; i++) {
       const t = i / this.rodSegments;
-      const curvePower = 1.45 + tipAction * 1.35;
-      const bendMag = Math.pow(t, curvePower) * blankFlex * visualLen * 0.58;
+      const w = Math.min(1, Math.pow(t, curvePower) * tipAlign);
+      segDir.lerpVectors(baseDir, targetDir, w);
 
-      let bendY = pullY * bendMag - Math.pow(t, 2.0) * shakeDown;
-      let bendX = pullX * bendMag;
-
-      if (tipBiteDip > 0.001 && t > 0.65) {
-        const tipT = (t - 0.65) / 0.35;
-        bendY -= Math.pow(tipT, 1.7) * tipBiteDip * 0.25;
+      // Downward head-shake nod near the upper half of the blank
+      if (shakeDown > 0.001) {
+        segDir.y -= Math.pow(t, 1.8) * shakeDown;
       }
-
-      const totalDeflect = Math.hypot(bendX, bendY);
-      const foreshorten = Math.min(0.32, totalDeflect * 0.24);
-      let z = -(t * visualLen - foreshorten * t);
-      let y = 0.08 * t + bendY;
-      let x = bendX;
-
+      // Subtle tip-dip telegraph during bites
+      if (tipBiteDip > 0.001 && t > 0.62) {
+        const tipT = (t - 0.62) / 0.38;
+        segDir.y -= Math.pow(tipT, 1.5) * tipBiteDip * 0.45;
+      }
       if (broken && t > 0.55) {
-        const bt = (t - 0.55) / 0.45;
-        z = -0.55 * visualLen - bt * visualLen * 0.15;
-        y -= bt * 0.55;
-        x += bt * 0.18;
+        segDir.set(0.25, -0.92, -0.22);
       }
 
-      this.rodPoints[i].set(x, y, z);
+      segDir.normalize();
+      this.rodPoints[i]
+        .copy(this.rodPoints[i - 1])
+        .addScaledVector(segDir, segLen);
     }
 
     const curve = new THREE.CatmullRomCurve3(this.rodPoints);
@@ -871,6 +891,8 @@ export class LakeScene {
     this.animFrameId = requestAnimationFrame(this.animate);
 
     const elapsed = this.clock.getElapsedTime();
+    const dt = Math.min(0.05, Math.max(0.001, elapsed - this.lastAnimTime));
+    this.lastAnimTime = elapsed;
     this.waterFrameCount++;
 
     const wPos = this.waterGeo.attributes.position;
@@ -896,22 +918,39 @@ export class LakeScene {
       }
 
       const castYaw = st.spot.facingYaw + st.aimYawOffsetRad;
-      const cameraYaw = castYaw + st.lookYawOffsetRad;
+      const targetCamYaw = castYaw + st.lookYawOffsetRad;
+      const targetPitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
+
+      // Lazy camera easing with micro-shake deadband so looking around feels smooth & cinema-steady
+      if (this.smoothCamYaw === null) {
+        this.smoothCamYaw = targetCamYaw;
+        this.smoothCamPitchY = targetPitchY;
+      } else {
+        let yawErr = targetCamYaw - this.smoothCamYaw;
+        while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+        while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+        const yawRate = Math.abs(yawErr) < 0.018 ? 1.4 : 4.2;
+        this.smoothCamYaw += yawErr * (1 - Math.exp(-yawRate * dt));
+
+        const pitchErr = targetPitchY - this.smoothCamPitchY;
+        const pitchRate = Math.abs(pitchErr) < 0.015 ? 1.4 : 4.2;
+        this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
+      }
+
       this.anglerGroup.position.set(st.spot.x, 1.0, st.spot.z);
       // Angler & rod follow the cast/line direction, with a gentle turn toward where you look
-      this.anglerGroup.rotation.y = castYaw + st.lookYawOffsetRad * 0.25;
+      this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
 
       const camOffset = new THREE.Vector3(0, 1.85, 0.45);
-      camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraYaw);
+      camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.smoothCamYaw);
       this.camera.position.set(
         st.spot.x + camOffset.x,
         1.0 + camOffset.y,
         st.spot.z + camOffset.z
       );
-      const pitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
-      const lookDir = new THREE.Vector3(0, pitchY, -1).applyAxisAngle(
+      const lookDir = new THREE.Vector3(0, this.smoothCamPitchY, -1).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
-        cameraYaw
+        this.smoothCamYaw
       );
       this.camera.lookAt(
         this.camera.position.x + lookDir.x * 25,
@@ -945,10 +984,15 @@ export class LakeScene {
       }
 
       const idleBreath = Math.sin(elapsed * 2.1) * 0.015;
-      this.rodPivot.rotation.x = 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
+      const targetRodPitchX = 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
+      // Loaded rod easing taper: when fighting a fish, lifting the rod resists & eases smoothly
+      const rodPitchSpeed = st.phase === 'fight' ? 3.8 : 11.0;
+      this.smoothRodPitchX += (targetRodPitchX - this.smoothRodPitchX) * (1 - Math.exp(-rodPitchSpeed * dt));
+      this.rodPivot.rotation.x = this.smoothRodPitchX;
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
       this.rodPivot.rotation.y = -st.rodRollImpulse * 0.25;
 
+      // Update rodPivot world matrix first so we can transform the fish/lure pull vector into rod-local space
       this.anglerGroup.updateMatrixWorld(true);
       let pullDirLocal: THREE.Vector3 | null = null;
       if (st.lureVisible && (st.phase === 'fight' || st.phase === 'bite' || st.rodBendLoad > 0.08)) {
@@ -958,9 +1002,10 @@ export class LakeScene {
           st.lureWorldPos.z
         );
         this.rodPivot.worldToLocal(targetLocal);
+        // Compute direction from mid-blank toward the fish so the tip aims straight at the fish!
         const visualLen = Math.max(1.3, Math.min(2.75, st.loadout.rod.lengthM)) * 0.92;
-        const unbentTip = new THREE.Vector3(0, 0.08, -visualLen);
-        pullDirLocal = targetLocal.sub(unbentTip).normalize();
+        const midBlank = new THREE.Vector3(0, 0.04, -visualLen * 0.55);
+        pullDirLocal = targetLocal.sub(midBlank).normalize();
       }
 
       this.updateRodGeometry(
