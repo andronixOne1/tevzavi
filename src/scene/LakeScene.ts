@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MAX_LAKE_DEPTH_M } from '../data/tackle';
+import { getLureColorById } from '../data/lureColors';
 import type {
   BaseSpeciesId,
   FishActivityLevel,
@@ -31,6 +32,7 @@ import {
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
+  /** Gyroscope free-look camera offsets (rad) */
   lookYawOffsetRad: number;
   lookPitchOffsetRad: number;
   loadout: TackleLoadout;
@@ -41,7 +43,7 @@ export interface SceneVisualState {
     windSpeedKmh: number;
     lightPhase: LightPhase;
   };
-  phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
+  phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight' | 'snagged';
   isReeling: boolean;
   retrieveSpeed: 1 | 2 | 3;
   crosshairDistanceM: number;
@@ -49,6 +51,7 @@ export interface SceneVisualState {
   lureVisible: boolean;
   rodBendLoad: number;
   rodLateralLoad: number;
+  /** 0..1 erratic head-shake tremor on the rod tip */
   rodShakeAmplitude: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
@@ -122,8 +125,10 @@ const SKY_FRAGMENT_SHADER = `
   void main() {
     vec3 dir = normalize(vWorldPosition);
     float h = clamp(dir.y, 0.0, 1.0);
+    // Valheim-like warm atmospheric horizon band blending into deep Nordic/Caucasus zenith
     vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.48));
 
+    // Shining sun disk + painterly Valheim atmospheric bloom halo
     float sunVis = 1.0 - clamp(uCloudCover * 0.78, 0.0, 0.85);
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
     float wideScatter = pow(sunDot, 4.0) * 0.28 * sunVis;
@@ -132,6 +137,7 @@ const SKY_FRAGMENT_SHADER = `
     float core = smoothstep(0.9980, 0.9993, sunDot) * 2.4 * sunVis;
     sky += uSunColor * (wideScatter + halo + glow + core);
 
+    // Stylized drifting Valheim clouds
     if (dir.y > 0.015 && uCloudCover > 0.04) {
       vec2 cloudUv = dir.xz / (dir.y + 0.20) * 1.35 + vec2(uTime * 0.012, uTime * 0.007);
       float n = fbm(cloudUv);
@@ -191,6 +197,7 @@ const WATER_FRAGMENT_SHADER = `
     float chop = 0.48 + uWind * 1.25;
     float t = uTime * (1.45 + uWind * 1.05);
 
+    // Rich Valheim-style layered water ripples
     float nx = cos(vWorldPos.x * 0.52 + t) * 0.055
              + cos(vWorldPos.x * 1.45 - t * 1.35 + vWorldPos.z * 0.72) * 0.034
              + sin(vWorldPos.x * 2.8 + vWorldPos.z * 2.4 + t * 2.1) * 0.015;
@@ -205,6 +212,7 @@ const WATER_FRAGMENT_SHADER = `
     float shallowMix = 1.0 - smoothstep(1.0, 26.0, vShoreDist);
     vec3 waterBody = mix(uDeepColor, uShallowColor, shallowMix);
 
+    // Stylized Valheim shoreline foam lapping gently against reeds & gravel banks
     float foamWave = sin(vShoreDist * 2.6 - uTime * 2.2 + vWorldPos.x * 0.35 + vWorldPos.z * 0.35);
     float shoreFoam = (1.0 - smoothstep(0.0, 3.2, vShoreDist)) * smoothstep(0.05, 0.75, foamWave) * 0.55;
 
@@ -217,6 +225,7 @@ const WATER_FRAGMENT_SHADER = `
     float crest = smoothstep(0.052, 0.105, vWaveH) * clamp(uWind - 0.22, 0.0, 1.0) * 0.32;
     vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.82)) + specular + vec3(crest + shoreFoam * 0.72);
 
+    // Match scene exponential atmospheric mist so distant lake blends seamlessly into Valheim hills
     float camDist = length(cameraPosition - vWorldPos);
     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
@@ -270,6 +279,7 @@ export class LakeScene {
 
   private waterMesh: THREE.Mesh;
 
+  // Angler dock & rod rig
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
@@ -280,10 +290,12 @@ export class LakeScene {
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
 
+  // Fishing line
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
   private readonly lineSegments = 26;
 
+  // Detailed Lure & 3D Hooked Fish
   private lureGroup: THREE.Group;
   private fishGroup: THREE.Group;
   private fishTailPivot: THREE.Group | null = null;
@@ -292,6 +304,7 @@ export class LakeScene {
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
 
+  // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
   private readonly rodSegments = 18;
   private clock = new THREE.Clock();
@@ -304,6 +317,7 @@ export class LakeScene {
   private currentLureKey = '';
   private currentWeatherKey = '';
 
+  // Lazy camera easing & loaded-rod taper smoothing state
   private smoothCamYaw: number | null = null;
   private smoothCamPitchY = -0.18;
   private smoothRodPitchX = 0.22;
@@ -331,6 +345,7 @@ export class LakeScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
+    // ==================== VALHEIM GOLDEN-HOUR SKY & SUN ====================
     const sunDirection = new THREE.Vector3(0.55, 0.28, -0.78).normalize();
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color('#245582') },
@@ -352,6 +367,7 @@ export class LakeScene {
     );
     this.scene.add(skyDome);
 
+    // Rich Valheim warm-sun vs cool-sky lighting with soft shadows
     this.hemiLight = new THREE.HemisphereLight('#cde4f5', '#344732', 0.92);
     this.scene.add(this.hemiLight);
 
@@ -371,8 +387,10 @@ export class LakeScene {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
+    // Build real Lisi Lake Valheim-style sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
     this.buildLisiLakeValheimWorld();
 
+    // ==================== VALHEIM STYLIZED GLSL WATER ====================
     const waterW = LISI_WORLD_HALF_X * 2 + 24;
     const waterD = LISI_WORLD_HALF_Z * 2 + 24;
     const waterGeo = new THREE.PlaneGeometry(waterW, waterD, 92, 72);
@@ -408,6 +426,7 @@ export class LakeScene {
     this.waterMesh.position.y = 0;
     this.scene.add(this.waterMesh);
 
+    // ==================== LIVE 3D WEATHER RAIN PARTICLES ====================
     this.rainPositions = new Float32Array(this.rainCount * 6);
     for (let i = 0; i < this.rainCount; i++) {
       const rx = (Math.random() - 0.5) * 42;
@@ -430,6 +449,7 @@ export class LakeScene {
     this.rainLines.frustumCulled = false;
     this.scene.add(this.rainLines);
 
+    // ==================== ANGLER GROUP (VALHEIM DOCK + DETAILED ROD + REEL) ====================
     this.anglerGroup = new THREE.Group();
     this.scene.add(this.anglerGroup);
 
@@ -480,6 +500,7 @@ export class LakeScene {
     for (let i = 0; i <= this.rodSegments; i++) {
       this.rodPoints.push(new THREE.Vector3(0, 0, -(i / this.rodSegments) * 2.1));
     }
+    // Vertex-colored blank: dark carbon shaft transitioning cleanly into each rod's painted tip color (NO ball!)
     const blankMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.26,
@@ -496,6 +517,7 @@ export class LakeScene {
       this.rodGuides.push(gMesh);
     }
 
+    // Invisible tip anchor (no sphere/ball on the rod tip!)
     this.rodTipAnchor = new THREE.Object3D();
     this.rodPivot.add(this.rodTipAnchor);
 
@@ -556,9 +578,12 @@ export class LakeScene {
       return -getLisiLakeDepth(x, z);
     }
     const landDist = -shoreDist;
+    // Gentle flat lakeside promenade shelf for the first 8m around the shore
     const promenadeFlat = Math.min(1, landDist / 4.0) * 0.95;
     const beyondPath = Math.max(0, landDist - 9.5);
 
+    // Real Lisi Lake topography: steep Mukhattskaro / Lisi ridge on the North (-Z) & West (-X),
+    // rolling pine slopes on South/East
     const northRidge = Math.max(0, -z / 150 + 0.35);
     const westRidge = Math.max(0, -x / 180 + 0.25);
     const ridgeBias = 0.55 + northRidge * 1.15 + westRidge * 0.72;
@@ -582,6 +607,7 @@ export class LakeScene {
     const glowTex = createSoftGlowSpriteTexture();
     const mistTex = createMistWispTexture();
 
+    // 1. CONTINUOUS SCULPTED VALHEIM TERRAIN (REAL LISI LAKE BASIN + SURROUNDING HILLS)
     const terrainW = 540;
     const terrainD = 460;
     const segX = 112;
@@ -595,7 +621,7 @@ export class LakeScene {
     const midBedCol = new THREE.Color('#214a4c');
     const sandBankCol = new THREE.Color('#8e7f61');
     const meadowCol = new THREE.Color('#5a7542');
-    const steppeCol = new THREE.Color('#7f7a4a');
+    const steppeCol = new THREE.Color('#7f7a4a'); // Georgian golden-olive Lisi hillside
     const rockSlopeCol = new THREE.Color('#5c5b56');
     const tmpCol = new THREE.Color();
 
@@ -633,12 +659,13 @@ export class LakeScene {
       vertexColors: true,
       roughness: 0.94,
       metalness: 0.02,
-      flatShading: true,
+      flatShading: true, // Iconic Valheim crisp faceted stylized terrain!
     });
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     this.scene.add(terrainMesh);
 
+    // 2. LISI LAKE GRAVEL/STONE PROMENADE TRACK AROUND THE SHORE
     const promenadePts: THREE.Vector3[] = [];
     for (let i = 0; i < LISI_SHORELINE_PTS.length; i++) {
       const [sx, sz] = LISI_SHORELINE_PTS[i];
@@ -683,6 +710,7 @@ export class LakeScene {
     pathMesh.receiveShadow = true;
     this.scene.add(pathMesh);
 
+    // 3. LAKESIDE LAMP POSTS AROUND LISI LAKE PROMENADE (28 WROUGHT-IRON LANTERNS!)
     const ironMat = new THREE.MeshStandardMaterial({
       color: '#1f262e',
       metalness: 0.68,
@@ -700,22 +728,29 @@ export class LakeScene {
 
       const lampGroup = new THREE.Group();
       lampGroup.position.set(lx, ly, lz);
+      // Point lantern arm gently toward the lake promenade
       lampGroup.rotation.y = Math.atan2(-outward.x, -outward.z);
 
+      // Stone plinth base
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.45, 6), ironMat);
       plinth.position.y = 0.22;
+      // Tall slender wrought-iron post
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 4.1, 7), ironMat);
       pole.position.y = 2.25;
       pole.castShadow = true;
+      // Curved bracket arm overhanging path
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.72), ironMat);
       arm.position.set(0, 4.2, 0.3);
+      // Stylized Valheim iron lantern cap
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.24, 6), ironMat);
       cap.position.set(0, 4.02, 0.62);
+      // Warm glowing lantern glass
       const glassMat = new THREE.MeshBasicMaterial({ color: '#ffd080' });
       this.lampGlassMats.push(glassMat);
       const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.34, 6), glassMat);
       glass.position.set(0, 3.76, 0.62);
 
+      // Warm lantern bloom sprite halo
       const haloMat = new THREE.SpriteMaterial({
         map: glowTex,
         color: '#ffb74d',
@@ -731,6 +766,7 @@ export class LakeScene {
 
       lampGroup.add(plinth, pole, arm, cap, glass, halo);
 
+      // Add real warm PointLight pools on every 4th lamp post for rich Valheim night/dusk glow
       if (i % 4 === 0) {
         const ptLight = new THREE.PointLight('#ffaa44', 0.9, 28, 1.6);
         ptLight.position.set(0, 3.65, 0.62);
@@ -738,6 +774,7 @@ export class LakeScene {
         this.lampLights.push(ptLight);
       }
 
+      // Add occasional wooden lakeside bench next to lamp posts
       if (i % 3 === 1) {
         const bench = this.createWoodenBench(woodTex, ironMat);
         bench.position.set(tang.x * 2.2, 0, tang.z * 2.2);
@@ -748,10 +785,12 @@ export class LakeScene {
       this.scene.add(lampGroup);
     }
 
+    // 4. ICONIC LISI LAKE LANDMARKS (SE WOODEN PIER, SOUTH SULFUR BATHHOUSE, WEST CREEK BRIDGE)
     this.buildSeWoodenPier(woodTex, ironMat, glowTex);
     this.buildSouthSulfurBathhouse(woodTex, stoneTex, glowTex);
     this.buildWestCreekBridge(woodTex, stoneTex);
 
+    // 5. CAUCASIAN PINES, CYPRESSES & WILLOWS (VALHEIM LAYERED FOLIAGE)
     const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92 });
     const pineMat1 = new THREE.MeshStandardMaterial({
       map: foliageTex,
@@ -772,6 +811,7 @@ export class LakeScene {
       flatShading: true,
     });
 
+    // Deterministic Valheim pine forest + lakeside groves around Lisi Lake
     let seed = 1337;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -783,10 +823,11 @@ export class LakeScene {
       const ringBand = i % 3 === 0 ? 15 + rand() * 20 : 38 + rand() * 82;
       const dirX = Math.cos(angle);
       const dirZ = Math.sin(angle);
+      // Push outward from Lisi Lake ellipse
       const tx = dirX * (LISI_WORLD_HALF_X + ringBand);
       const tz = dirZ * (LISI_WORLD_HALF_Z + ringBand * 0.82);
       const sd = signedDistanceToLisiShore(tx, tz);
-      if (sd > -10) continue;
+      if (sd > -10) continue; // Keep promenade & water clear
 
       const ty = this.sampleLisiHillHeight(tx, tz, sd);
       const sc = 0.85 + rand() * 0.9;
@@ -795,6 +836,7 @@ export class LakeScene {
 
       const isCypress = i % 5 === 0;
       if (isCypress) {
+        // Tall slender Georgian cypress
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.3 * sc, 2.2 * sc, 6), barkMat);
         trunk.position.y = 1.1 * sc;
         const body = new THREE.Mesh(new THREE.ConeGeometry(1.15 * sc, 8.8 * sc, 7), cypressMat);
@@ -802,6 +844,7 @@ export class LakeScene {
         body.castShadow = i < 45;
         tree.add(trunk, body);
       } else {
+        // Valheim-style 3-tier pine
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * sc, 0.46 * sc, 3.8 * sc, 6), barkMat);
         trunk.position.y = 1.9 * sc;
         trunk.castShadow = i < 45;
@@ -820,7 +863,7 @@ export class LakeScene {
       this.scene.add(tree);
     }
 
-    // DENSE LISI LAKE PHRAGMITES REEDBEDS, CATTAILS, LILY PADS, WEED MATS & DRIFTWOOD
+    // 6. DENSE LISI LAKE PHRAGMITES REEDBEDS, CATTAILS, LILY PADS, WEED MATS & DRIFTWOOD
     const reedMat = new THREE.MeshStandardMaterial({ color: '#5f7d3a', roughness: 0.88 });
     const reedDryMat = new THREE.MeshStandardMaterial({ color: '#8f8450', roughness: 0.92 });
     const reedPlumeMat = new THREE.MeshStandardMaterial({ color: '#c4ae78', roughness: 0.92 });
@@ -899,6 +942,7 @@ export class LakeScene {
       }
     }
 
+    // Half-submerged weathered driftwood logs, snags & mooring pilings across coves
     const driftwoodMat = new THREE.MeshStandardMaterial({ map: barkTex, color: '#6b5340', roughness: 0.94 });
     const logSpecs: Array<[number, number, number, number]> = [
       [-62, 20, 0.45, 7.5],
@@ -930,6 +974,7 @@ export class LakeScene {
       this.scene.add(piling);
     }
 
+    // Shoreline sedge grass tufts ringing the dry bank
     for (let i = 0; i < LISI_SHORELINE_PTS.length; i++) {
       const [sx, sz] = LISI_SHORELINE_PTS[i];
       const len = Math.hypot(sx, sz) || 1;
@@ -946,6 +991,7 @@ export class LakeScene {
       }
     }
 
+    // 7. MOSSY VALHEIM BOULDERS ALONG ROCKY SHORES & SHALLOWS
     const rockMat = new THREE.MeshStandardMaterial({
       map: stoneTex,
       roughness: 0.92,
@@ -968,6 +1014,7 @@ export class LakeScene {
       this.scene.add(rock);
     }
 
+    // 8. DRIFTING VALHEIM LAKE MIST WISPS & FLOATING SUNLIT MOTES
     for (let i = 0; i < 16; i++) {
       const mx = (rand() - 0.5) * 170;
       const mz = (rand() - 0.5) * 110;
@@ -991,6 +1038,7 @@ export class LakeScene {
       });
     }
 
+    // Floating golden pollen / firefly dust motes in the air
     const moteCount = 120;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
@@ -1041,16 +1089,19 @@ export class LakeScene {
     const deckMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.84 });
     const pilingMat = new THREE.MeshStandardMaterial({ color: '#3b281a', roughness: 0.94 });
 
+    // Main boardwalk deck extending into Lisi Lake
     const deck = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 4.4), deckMat);
     deck.receiveShadow = true;
     deck.castShadow = true;
     pierGroup.add(deck);
 
+    // Side T-deck extension
     const tDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 8.5), deckMat);
     tDeck.position.set(-5.2, 0, -4.8);
     tDeck.receiveShadow = true;
     pierGroup.add(tDeck);
 
+    // Timber pilings going down into the water
     for (const [px, pz] of [
       [-6.5, -1.9],
       [-2.2, -1.9],
@@ -1066,6 +1117,7 @@ export class LakeScene {
       pierGroup.add(pile);
     }
 
+    // Pier lantern post
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), ironMat);
     post.position.set(-6.6, 1.6, -8.2);
     const glassMat = new THREE.MeshBasicMaterial({ color: '#ffd080' });
@@ -1095,6 +1147,7 @@ export class LakeScene {
     stoneTex: THREE.Texture,
     glowTex: THREE.Texture
   ): void {
+    // Iconic Lisi Lake wooden & stone sulfur bathhouse pavilion on the South shore
     const bath = new THREE.Group();
     const bx = 18;
     const bz = 62;
@@ -1108,21 +1161,25 @@ export class LakeScene {
     const winMat = new THREE.MeshBasicMaterial({ color: '#ffca72' });
     this.lampGlassMats.push(winMat);
 
+    // Stone foundation
     const base = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.4, 7.2), stoneMat);
     base.position.y = 0.7;
     base.castShadow = true;
     base.receiveShadow = true;
 
+    // Dark timber walls
     const walls = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.4, 6.4), timberMat);
     walls.position.y = 3.1;
     walls.castShadow = true;
 
+    // Valheim-style pitched timber roof
     const roof = new THREE.Mesh(new THREE.ConeGeometry(8.6, 3.4, 4), roofMat);
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.15, 1.0, 0.78);
     roof.position.y = 6.45;
     roof.castShadow = true;
 
+    // Warm glowing bathhouse windows facing Lisi Lake
     for (const wx of [-3.0, 0, 3.0]) {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2), winMat);
       win.position.set(wx, 3.1, -3.22);
@@ -1199,6 +1256,7 @@ export class LakeScene {
       dockGroup.add(post);
     }
 
+    // Small warm Valheim dockside lantern on the left piling
     const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 6), ironMat);
     lPost.position.set(-1.18, 0.72, -0.95);
     const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.14, 6), ironMat);
@@ -1297,14 +1355,20 @@ export class LakeScene {
     this.reelGroup.add(stem, housing, spoolCore, spoolLip, ratioRing, rotorPivot, handlePivot);
   }
 
-  private buildDetailedLure(lure: LureSpec, rig: RigSpec, weightGrams: number): void {
+  private buildDetailedLure(
+    lure: LureSpec,
+    rig: RigSpec,
+    weightGrams: number,
+    lureColorId: string
+  ): void {
     while (this.lureGroup.children.length > 0) {
       this.lureGroup.remove(this.lureGroup.children[0]);
     }
     const lenScale = Math.max(0.75, Math.min(2.2, lure.lengthMm / 65));
+    const colHex = getLureColorById(lureColorId, lure.category).primaryHex || lure.colorHex;
     const lureMat = new THREE.MeshStandardMaterial({
-      color: lure.colorHex,
-      emissive: lure.colorHex,
+      color: colHex,
+      emissive: colHex,
       emissiveIntensity: 0.18,
       roughness: 0.22,
       metalness: lure.category === 'spoon' ? 0.88 : 0.15,
@@ -1382,16 +1446,14 @@ export class LakeScene {
       this.fishGroup.remove(this.fishGroup.children[0]);
     }
     const sc = Math.max(0.45, Math.min(2.1, 0.55 + Math.cbrt(weightKg) * 0.58));
-    const bodyColor =
-      speciesId === 'perch' ? '#5c8a28' : speciesId === 'pike' ? '#2e5c34' : '#7b8c99';
-    const finColor =
-      speciesId === 'perch' ? '#dc2626' : speciesId === 'pike' ? '#6b705c' : '#94a3b8';
+    const bodyColor = speciesId === 'perch' ? '#5c8a28' : '#2e5c34';
+    const finColor = speciesId === 'perch' ? '#dc2626' : '#6b705c';
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.2, flatShading: true });
     const bellyMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4, flatShading: true });
     const finMat = new THREE.MeshStandardMaterial({ color: finColor, roughness: 0.5, flatShading: true });
 
-    const stretchZ = speciesId === 'pike' ? 2.1 : speciesId === 'zander' ? 1.7 : 1.35;
+    const stretchZ = speciesId === 'pike' ? 2.1 : 1.35;
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * sc, 10, 8), bodyMat);
     body.scale.set(0.58, 0.88, stretchZ);
 
@@ -1426,7 +1488,7 @@ export class LakeScene {
 
     let fogHex = '#96b5c4';
     let fogDensity = 0.0032;
-    let lampGlow = 0.28;
+    let lampGlow = 0.28; // Subtle daytime warmth, dramatic Valheim amber at dusk/night!
 
     if (weather.lightPhase === 'night') {
       this.skyUniforms.uTopColor.value.set('#071222');
@@ -1465,6 +1527,7 @@ export class LakeScene {
       this.waterUniforms.uSunColor.value.set('#e2e8f0');
       lampGlow = 0.62;
     } else {
+      // Crisp Valheim golden-meadow daylight
       this.skyUniforms.uTopColor.value.set('#245a8f');
       this.skyUniforms.uHorizonColor.value.set('#d8c8aa');
       this.skyUniforms.uSunColor.value.set('#ffe6aa');
@@ -1482,6 +1545,7 @@ export class LakeScene {
     this.waterUniforms.uFogColor.value.set(fogHex);
     this.waterUniforms.uFogDensity.value = fogDensity;
 
+    // Update all Lisi Lake lamp posts & dock lantern warmth dynamically
     const glassCol = new THREE.Color().lerpColors(
       new THREE.Color('#d4b78a'),
       new THREE.Color('#ffda7a'),
@@ -1598,6 +1662,7 @@ export class LakeScene {
       curve.getPointAt(t, center);
       const taper = 1.15 * (1 - t) + 0.28 * t;
 
+      // Sleek carbon lower blank, crisp decorative silver thread wrap at ~79%, and painted colored tip section on top 20%
       if (t >= 0.81) {
         ringCol.copy(paintedTipCol);
       } else if (t >= 0.77) {
@@ -1650,6 +1715,7 @@ export class LakeScene {
     this.skyUniforms.uTime.value = elapsed;
     this.waterUniforms.uTime.value = elapsed;
 
+    // Gentle Valheim reed sway & drifting mist wisps
     const windAmt = this.waterUniforms.uWind.value;
     for (let i = 0; i < this.reedStalks.length; i++) {
       const r = this.reedStalks[i];
@@ -1673,6 +1739,7 @@ export class LakeScene {
         this.currentWeatherKey = wKey;
       }
 
+      // Keep sun shadow frustum centered near the angler for crisp local shadows
       this.sunLight.target.position.set(st.spot.x, 0, st.spot.z);
       this.sunLight.position
         .copy(this.skyUniforms.uSunDir.value)
@@ -1752,9 +1819,14 @@ export class LakeScene {
         this.currentReelKey = reelKey;
       }
 
-      const lureKey = `${st.loadout.lure.id}_${st.loadout.rig.id}_${st.loadout.weight.grams}`;
+      const lureKey = `${st.loadout.lure.id}_${st.loadout.lureColorId}_${st.loadout.rig.id}_${st.loadout.weight.grams}`;
       if (this.currentLureKey !== lureKey) {
-        this.buildDetailedLure(st.loadout.lure, st.loadout.rig, st.loadout.weight.grams);
+        this.buildDetailedLure(
+          st.loadout.lure,
+          st.loadout.rig,
+          st.loadout.weight.grams,
+          st.loadout.lureColorId
+        );
         this.currentLureKey = lureKey;
       }
 

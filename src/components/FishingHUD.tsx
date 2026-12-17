@@ -1,12 +1,16 @@
 import React from 'react';
 import {
   Activity,
+  Anchor,
   ChevronLeft,
   ChevronRight,
+  Coins,
   Fish,
   Map,
   Settings2,
+  ShoppingBag,
   Smartphone,
+  Trophy,
   Volume2,
   VolumeX,
   Waves,
@@ -34,7 +38,10 @@ export interface FishingHudProps {
   castYawRad: number;
   physics: SetupPhysicsReport;
   scanner: LisiScannerSnapshot;
-  phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
+  phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight' | 'snagged';
+  coins: number;
+  lureQty: number;
+  lureDurabilityPct: number;
   crosshairDistanceM: number;
   lureDistanceM: number;
   lureDepthM: number;
@@ -53,6 +60,9 @@ export interface FishingHudProps {
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
+  onOpenShop: () => void;
+  onOpenLeaderboard: () => void;
+  onPullSnag: () => void;
   onTeleportSpot: (spot: FishingSpot) => void;
   onRecenterGyro: () => void;
   onShowScannerTip: () => void;
@@ -72,6 +82,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   physics,
   scanner,
   phase,
+  coins,
+  lureQty,
+  lureDurabilityPct,
   crosshairDistanceM,
   lureDistanceM,
   lureDepthM,
@@ -90,6 +103,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   toastMessage,
   catches,
   onOpenSetup,
+  onOpenShop,
+  onOpenLeaderboard,
+  onPullSnag,
   onTeleportSpot,
   onRecenterGyro,
   onShowScannerTip,
@@ -160,9 +176,28 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <span>{loadout.braid.label}</span>
           <span className="dot">·</span>
           <span>{physics.totalWeightG}g</span>
+          <span className="dot">·</span>
+          <span>
+            ×{lureQty}
+            {loadout.lure.category === 'softbait' ? ` (${lureDurabilityPct}%)` : ''}
+          </span>
         </div>
 
         <div className="hud-top-right">
+          <button
+            className="hud-btn fc-hud-btn"
+            onClick={onOpenShop}
+            title="Open Tackle Shop"
+          >
+            <Coins size={13} /> {coins.toLocaleString()} <ShoppingBag size={13} />
+          </button>
+          <button
+            className="hud-btn icon-only"
+            onClick={onOpenLeaderboard}
+            title="Lisi Lake Leaderboard"
+          >
+            <Trophy size={15} />
+          </button>
           <button
             className="hud-btn"
             onClick={onShowScannerTip}
@@ -235,6 +270,17 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {phase === 'bite' && (
         <div className="bite-alert">
           <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — FLICK PHONE TO HOOK!
+        </div>
+      )}
+
+      {/* SNAG ALERT WITH RETRIEVE ACTION */}
+      {phase === 'snagged' && (
+        <div className="snag-alert">
+          <Anchor size={16} />
+          <span>SNAGGED on reeds/bottom! Pull free (risk of losing bait)</span>
+          <button className="btn-snag-pull" onClick={onPullSnag}>
+            PULL FREE
+          </button>
         </div>
       )}
 
@@ -456,15 +502,20 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <div className="hud-right-controls">
           <button
             className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${
-              phase === 'bite' ? 'pulse-bite' : ''
+              phase === 'bite' || phase === 'snagged' ? 'pulse-bite' : ''
             }`}
             disabled={gearDisabled || phase === 'casting'}
             onPointerDown={(e) => {
               e.preventDefault();
+              if (phase === 'snagged') {
+                onPullSnag();
+                return;
+              }
               onPrimaryDown();
             }}
             onPointerUp={(e) => {
               e.preventDefault();
+              if (phase === 'snagged') return;
               onPrimaryUp();
             }}
             onPointerCancel={() => onPrimaryUp()}
@@ -473,7 +524,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             }}
           >
             <span className="action-main">
-              {phase === 'aiming'
+              {phase === 'snagged'
+                ? 'PULL!'
+                : phase === 'aiming'
                 ? 'RELEASE'
                 : isCastPhase
                 ? 'CAST'
@@ -482,7 +535,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 : 'REEL'}
             </span>
             <span className="action-sub">
-              {phase === 'aiming'
+              {phase === 'snagged'
+                ? 'Free snag'
+                : phase === 'aiming'
                 ? `${crosshairDistanceM.toFixed(0)}m`
                 : isCastPhase
                 ? 'Hold to aim'

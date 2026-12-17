@@ -178,6 +178,11 @@ function playTone(
   }
 }
 
+/**
+ * Species-distinct bite telegraph haptics scaled by tackle sensitivity (rod+reel+line) & distance:
+ * - Cheapest rods/combos & long distances produce noticeably weaker, softer feedback.
+ * - Flagship JDM rods produce razor-sharp, crystal-clear bites!
+ */
 export function triggerBiteHaptic(
   style: 'nibble' | 'thump' | 'strike',
   sensitivityFactor = 0.8
@@ -206,6 +211,7 @@ export function triggerBiteHaptic(
     setTimeout(() => playTone(600, 55, 'triangle', 0.06), 75);
     setTimeout(() => playTone(640, 65, 'triangle', 0.07), 155);
   } else if (style === 'thump') {
+    // Zander electric "tuk!"
     if (isNative()) {
       corePattern(
         [
@@ -228,6 +234,7 @@ export function triggerBiteHaptic(
     }
     playTone(165, 130, 'sine', 0.16, 75);
   } else {
+    // Pike heavy aggressive strike
     if (isNative()) {
       corePattern(
         [
@@ -255,8 +262,11 @@ export function triggerBiteHaptic(
   }
 }
 
+/**
+ * Species-specific head-shake haptics scaled by fish weight, tackle sensitivity, and distance.
+ */
 export function triggerFishHeadShakeHaptic(
-  speciesId: 'perch' | 'pike' | 'zander',
+  speciesId: 'perch' | 'pike',
   weightKg: number,
   sensitivityFactor = 0.8
 ): void {
@@ -285,24 +295,6 @@ export function triggerFishHeadShakeHaptic(
       vibrate([18, 28, 16, 26, 22]);
     }
     playTone(260 - massFactor * 60, 40, 'triangle', 0.045);
-  } else if (speciesId === 'zander') {
-    if (isNative()) {
-      const i1 = (0.46 + massFactor * 0.42) * sens;
-      corePattern(
-        [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.65 * sharpScale },
-          { type: 'transient', timeMs: 58, intensity: i1 * 0.78, sharpness: 0.52 * sharpScale },
-        ],
-        () => {
-          const style = weightKg >= 3.0 ? ImpactStyle.Heavy : ImpactStyle.Medium;
-          nativeImpact(style);
-          setTimeout(() => nativeImpact(ImpactStyle.Medium), 62);
-        }
-      );
-    } else {
-      vibrate([32, 34, 28]);
-    }
-    playTone(155 - massFactor * 40, 55, 'triangle', 0.055);
   } else {
     if (isNative()) {
       const i1 = (0.56 + massFactor * 0.42) * sens;
@@ -329,6 +321,10 @@ export function triggerFishHeadShakeHaptic(
   }
 }
 
+/**
+ * Ultra-subtle continuous dragging haptic fired during steady fish pulls (Pike & Zander),
+ * scaled by both pull strength and tackle/distance sensitivity.
+ */
 export function triggerFishPullDragHaptic(
   pullStrength01 = 0.45,
   sensitivityFactor = 0.8
@@ -375,12 +371,18 @@ export function triggerSplashHaptic(weightG: number, distanceFactor = 0.85): voi
   playTone(290 - Math.min(145, weightG * 1.4), 100, 'sine', 0.055, 120);
 }
 
+/**
+ * Jig bottom-tap haptic:
+ * - Cheapest budget rods (canFeelBottomTap = false) produce ZERO bottom-tap haptic!
+ * - Scales with jig weight, rod/reel/braid sensitivity, and distance from angler!
+ */
 export function triggerBottomTapHaptic(
   weightG = 5,
   sensitivityFactor = 0.8,
   canFeelBottomTap = true
 ): void {
   if (!canFeelBottomTap) {
+    // Budget rod cannot telegraph bottom contact via haptics!
     return;
   }
   const wNorm = Math.min(1, Math.sqrt(Math.max(0.2, weightG)) / 7.5);

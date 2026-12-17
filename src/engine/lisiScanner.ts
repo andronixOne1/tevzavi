@@ -24,10 +24,13 @@ export interface LisiScannerSnapshot {
   weatherCondition: WeatherCondition;
   weatherLabel: string;
   lightPhase: LightPhase;
+  /** Real-time activity score 12..96 per species (NEVER 0!) */
   speciesActivity: Record<FishSpeciesId, number>;
+  /** Overall Lisi Lake activity score 12..96 (NEVER 0!) */
   overallActivityScore: number;
   overallLevel: FishActivityLevel;
   activityLabel: string;
+  /** Recommended lure categories & finesse tactics from scanner model */
   recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'>;
   tacticsSummary: string;
   rationale: string;
@@ -41,6 +44,7 @@ export const LISI_LAKE_COORDS = {
 };
 
 function clampActivity(score: number): number {
+  // Crucial rule: NEVER allow activity to drop to 0 — minimum floor is 12%
   return Math.round(Math.max(12, Math.min(96, score)));
 }
 
@@ -119,6 +123,8 @@ function buildSnapshotFromMetrics(params: {
   const isNight = lightPhase === 'night';
   const isWinter = waterTempC < 9.5;
   const isTurnover = waterTempC >= 10 && waterTempC <= 16.5;
+
+  // Altitude Boyle's Law amplification for closed-swim-bladder Percids at Lisi Lake (624m)
   const altBoyleScale = 1.09;
 
   const computeSpeciesScore = (sp: FishSpeciesId): number => {
@@ -127,13 +133,10 @@ function buildSnapshotFromMetrics(params: {
     else if (isTurnover) score += 9;
 
     const isPerch = sp === 'small_perch' || sp === 'big_perch';
-    const isPhysoclist = isPerch || sp === 'zander';
+    const isPhysoclist = isPerch;
 
-    if (sp === 'zander') {
-      if (isTwilight || isNight) score += 16;
-      else if (lightPhase === 'bright') score -= 15;
-      else if (lightPhase === 'overcast') score += 6;
-    } else if (sp === 'big_perch') {
+    // Diurnal & optical light window (matching tbilisi-sea-scanner ecology.js)
+    if (sp === 'big_perch') {
       if (isTwilight) score += 16;
       else if (isNight) score -= 18;
       else if (lightPhase === 'overcast') score += 8;
@@ -143,26 +146,31 @@ function buildSnapshotFromMetrics(params: {
       else if (lightPhase === 'overcast') score += 6;
       else score += 3;
     } else {
+      // Pike
       if (isTwilight) score += 13;
       else if (isNight) score -= 14;
       else if (lightPhase === 'overcast') score += 5;
     }
 
+    // Multi-day weather volatility penalty
     if (volatilityScore >= 62) score -= 22;
     else if (volatilityScore >= 42) score -= 12;
     else if (volatilityScore <= 24) score += 10;
 
+    // Barometric frontal state
     if (frontalState === 'pre_frontal') {
       score += Math.round((isPhysoclist ? 12 : 15) * (isPhysoclist ? altBoyleScale : 1));
     } else if (frontalState === 'post_frontal') {
       score -= Math.round((isPhysoclist ? 20 : 14) * (isPhysoclist ? altBoyleScale : 1));
     }
 
+    // Wind chop oxygenation & glare diffusion
     if (windSpeedKmh >= 7 && windSpeedKmh <= 24) score += 6;
     else if (windSpeedKmh > 32) score -= 8;
 
+    // Rain / mild stain bonus for Pike
     if (precipMmH >= 0.3 && precipMmH <= 2.5) {
-      score += sp === 'zander' ? 5 : sp === 'small_pike' || sp === 'large_pike' ? 3 : 1;
+      score += sp === 'small_pike' || sp === 'large_pike' ? 3 : 1;
     }
 
     return clampActivity(score);
@@ -173,15 +181,13 @@ function buildSnapshotFromMetrics(params: {
     big_perch: computeSpeciesScore('big_perch'),
     small_pike: computeSpeciesScore('small_pike'),
     large_pike: computeSpeciesScore('large_pike'),
-    zander: computeSpeciesScore('zander'),
   };
 
   const overallActivityScore = clampActivity(
-    speciesActivity.small_perch * 0.25 +
-      speciesActivity.big_perch * 0.2 +
-      speciesActivity.small_pike * 0.2 +
-      speciesActivity.large_pike * 0.15 +
-      speciesActivity.zander * 0.2
+    speciesActivity.small_perch * 0.34 +
+      speciesActivity.big_perch * 0.26 +
+      speciesActivity.small_pike * 0.24 +
+      speciesActivity.large_pike * 0.16
   );
 
   let overallLevel: FishActivityLevel = 'neutral';
@@ -260,6 +266,10 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
   });
 }
 
+/**
+ * Fetches live Lisi Lake weather & 48h barometric history via Open-Meteo
+ * (the same live weather source powering https://tbilisi-sea-scanner.onrender.com/).
+ */
 export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
   const url =
     `https://api.open-meteo.com/v1/forecast` +
@@ -286,6 +296,7 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
     const h = data.hourly;
     if (!h?.time?.length) throw new Error('Empty hourly data');
 
+    // Find the hour index closest to current Tbilisi time
     const nowMs = Date.now();
     let curIdx = h.time.length - 1;
     let bestDiff = Infinity;
@@ -299,6 +310,7 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
     }
 
     const airTempC = h.temperature_2m?.[curIdx] ?? 12;
+    // Estimate shallow Lisi Lake water temp from 48h mean air temp (thermal inertia)
     const startIdx = Math.max(0, curIdx - 48);
     let tempSum = 0;
     let tempCount = 0;

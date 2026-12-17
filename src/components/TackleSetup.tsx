@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudRain,
+  Coins,
   Compass,
   Fish,
   Folder,
@@ -14,7 +15,10 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   Sun,
+  Trophy,
+  User,
   Wind,
   Wrench,
 } from 'lucide-react';
@@ -35,6 +39,10 @@ import {
   LISI_UNFISHABLE_NW_REEDS,
   snapToLisiShore,
 } from '../data/lisiMap';
+import {
+  evaluateLureColorMultiplier,
+  getLureColorById,
+} from '../data/lureColors';
 import type {
   FishActivityLevel,
   FishingSpot,
@@ -44,10 +52,17 @@ import type {
 } from '../data/tackle';
 import { evaluateSetup } from '../engine/physics';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
+import {
+  getOwnedLureStacks,
+  hasPlayableLoadout,
+  makeLureStackKey,
+  type PlayerProfile,
+} from '../engine/economy';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'lake';
 
 interface TackleSetupProps {
+  profile: PlayerProfile;
   loadout: TackleLoadout;
   spot: FishingSpot;
   activity: FishActivityLevel;
@@ -55,11 +70,13 @@ interface TackleSetupProps {
   scannerLoading: boolean;
   rodBroken: boolean;
   reelDurability: Record<string, number>;
-  catchesCount: number;
   onChangeLoadout: (next: TackleLoadout) => void;
   onChangeSpot: (spot: FishingSpot) => void;
   onRefreshScanner: () => void;
   onRepairGear: () => void;
+  onOpenShop: () => void;
+  onOpenLeaderboard: () => void;
+  onEditName: () => void;
   onStartFishing: () => void;
 }
 
@@ -73,16 +90,13 @@ const BUOYANCY_BADGE: Record<string, { short: string; cls: string }> = {
 };
 
 const TIER_META: Record<GearTier, { label: string; badge: string }> = {
-  budget: { label: 'Budget (Entry JDM)', badge: 'tier-budget' },
+  budget: { label: 'Budget (Entry)', badge: 'tier-budget' },
   mid: { label: 'Mid-Range (Performance)', badge: 'tier-mid' },
   flagship: { label: 'Flagship (Max Haptics)', badge: 'tier-flagship' },
 };
 
-function formatJpy(jpy: number): string {
-  return `¥${jpy.toLocaleString()}`;
-}
-
 export const TackleSetup: React.FC<TackleSetupProps> = ({
+  profile,
   loadout,
   spot,
   activity,
@@ -90,38 +104,101 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   scannerLoading,
   rodBroken,
   reelDurability,
-  catchesCount,
   onChangeLoadout,
   onChangeSpot,
   onRefreshScanner,
   onRepairGear,
+  onOpenShop,
+  onOpenLeaderboard,
+  onEditName,
   onStartFishing,
 }) => {
   const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
 
+  const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
   const currentReelHp = reelDurability[loadout.reel.id] ?? 100;
   const isReelBroken = currentReelHp <= 0;
 
-  const filteredLures = useMemo(
-    () => LURES.filter((l) => l.category === lureTab),
-    [lureTab]
+  const ownedRods = useMemo(
+    () => RODS.filter((r) => profile.ownedRods.includes(r.id)),
+    [profile.ownedRods]
+  );
+  const ownedReels = useMemo(
+    () => REELS.filter((r) => profile.ownedReels.includes(r.id)),
+    [profile.ownedReels]
+  );
+  const ownedBraids = useMemo(
+    () => BRAIDS.filter((b) => profile.ownedBraids.includes(b.id)),
+    [profile.ownedBraids]
+  );
+  const ownedLeaders = useMemo(
+    () => LEADERS.filter((l) => profile.ownedLeaders.includes(l.id)),
+    [profile.ownedLeaders]
+  );
+  const ownedStacks = useMemo(() => getOwnedLureStacks(profile), [profile]);
+  const ownedRigs = useMemo(
+    () => RIGS.filter((r) => profile.ownedRigs.includes(r.id)),
+    [profile.ownedRigs]
+  );
+  const ownedWeights = useMemo(
+    () => WEIGHTS.filter((w) => profile.ownedWeights.includes(w.id)),
+    [profile.ownedWeights]
   );
 
-  const handleSelectLure = (lureId: string) => {
+  const filteredOwnedStacks = useMemo(
+    () =>
+      ownedStacks
+        .map((st) => ({ stack: st, lure: LURES.find((l) => l.id === st.lureId) }))
+        .filter(
+          (x): x is { stack: (typeof ownedStacks)[number]; lure: (typeof LURES)[number] } =>
+            Boolean(x.lure && x.lure.category === lureTab)
+        ),
+    [ownedStacks, lureTab]
+  );
+
+  const activeColor = useMemo(
+    () => getLureColorById(loadout.lureColorId, loadout.lure.category),
+    [loadout.lureColorId, loadout.lure.category]
+  );
+  const colorFitPerch = useMemo(
+    () => evaluateLureColorMultiplier(loadout.lureColorId, scanner, activity, 'perch'),
+    [loadout.lureColorId, scanner, activity]
+  );
+  const colorFitPike = useMemo(
+    () => evaluateLureColorMultiplier(loadout.lureColorId, scanner, activity, 'pike'),
+    [loadout.lureColorId, scanner, activity]
+  );
+
+  const activeStack =
+    profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)];
+
+  const handleSelectOwnedLure = (lureId: string, colorId: string) => {
     const lure = LURES.find((l) => l.id === lureId);
     if (!lure) return;
     if (!lure.supportsRig) {
       const directRig = RIGS.find((r) => r.id === 'direct')!;
       const zeroW = WEIGHTS.find((w) => w.grams === 0)!;
-      onChangeLoadout({ ...loadout, lure, rig: directRig, weight: zeroW });
+      onChangeLoadout({ ...loadout, lure, lureColorId: colorId, rig: directRig, weight: zeroW });
     } else {
+      const ownedSoftRigs = ownedRigs.filter((r) => r.requiresSoftbait);
       const nextRig =
-        loadout.rig.id === 'direct' ? RIGS.find((r) => r.id === 'jighead')! : loadout.rig;
+        loadout.rig.id === 'direct' || !profile.ownedRigs.includes(loadout.rig.id)
+          ? ownedSoftRigs[0] ?? RIGS[0]
+          : loadout.rig;
+      const nonZeroOwnedW = ownedWeights.filter((w) => w.grams > 0);
       const nextWeight =
-        loadout.weight.grams === 0 ? WEIGHTS.find((w) => w.grams === 2)! : loadout.weight;
-      onChangeLoadout({ ...loadout, lure, rig: nextRig, weight: nextWeight });
+        loadout.weight.grams === 0 || !profile.ownedWeights.includes(loadout.weight.id)
+          ? nonZeroOwnedW[0] ?? WEIGHTS[0]
+          : loadout.weight;
+      onChangeLoadout({
+        ...loadout,
+        lure,
+        lureColorId: colorId,
+        rig: nextRig,
+        weight: nextWeight,
+      });
     }
   };
 
@@ -144,24 +221,32 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="brand-row">
                 <Fish size={22} className="text-sky-400" />
                 <h1>TEVZAVI</h1>
-                <span className="badge-subtle">Lisi Lake · Digitaka JDM</span>
+                <button className="angler-name-pill" onClick={onEditName} title="Edit angler name">
+                  <User size={12} /> {profile.name}
+                </button>
+                <span className="fc-balance-pill">
+                  <Coins size={13} /> {profile.coins.toLocaleString()} FC
+                </span>
               </div>
               <p className="subtitle">
-                All JDM tackle owned in your inventory folders. Live Lisi Lake weather &amp; activity synced from Tbilisi Sea Scanner.
+                Lisi Lake · Perch &amp; Rare Pike · Buy tackle from Meteori.ge, Ebisu.ge &amp; Digitaka
               </p>
             </div>
             <div className="header-actions">
-              {catchesCount > 0 && (
-                <span className="catch-pill">Caught: {catchesCount}</span>
-              )}
+              <button className="btn-shop" onClick={onOpenShop}>
+                <ShoppingBag size={15} /> Shop
+              </button>
+              <button className="btn-ghost-sm" onClick={onOpenLeaderboard}>
+                <Trophy size={15} /> Board
+              </button>
               {(rodBroken || isReelBroken) && (
                 <button className="btn-repair" onClick={onRepairGear}>
-                  <Wrench size={15} /> Repair Gear
+                  <Wrench size={15} /> Repair
                 </button>
               )}
               <button
                 className="btn-primary"
-                disabled={rodBroken || isReelBroken}
+                disabled={!playable.ready || rodBroken || isReelBroken}
                 onClick={onStartFishing}
               >
                 <Play size={16} /> Fish Lisi Lake
@@ -169,6 +254,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </header>
 
+          {!playable.ready && (
+            <div className="empty-kit-banner">
+              <div>
+                <strong>Gear up before casting!</strong>
+                <p>
+                  You have <strong>{profile.coins.toLocaleString()} FC</strong>. Missing:{' '}
+                  <strong>{playable.missing.join(', ')}</strong>.
+                </p>
+              </div>
+              <button className="btn-primary" onClick={onOpenShop}>
+                <ShoppingBag size={15} /> Open Tackle Shop
+              </button>
+            </div>
+          )}
+
+          {/* LIVE LISI WEATHER & TELEMETRY STRIP */}
           <section className="card telemetry-card" style={{ marginBottom: 14 }}>
             <div className="card-head">
               <h2>
@@ -183,7 +284,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   ) : (
                     <Cloud size={12} style={{ marginRight: 4, verticalAlign: -1 }} />
                   )}
-                  {scanner.weatherLabel} · {scanner.waterTempC}°C water · <Wind size={11} style={{ margin: '0 2px', verticalAlign: -1 }} />
+                  {scanner.weatherLabel} · {scanner.waterTempC}°C ·{' '}
+                  <Wind size={11} style={{ margin: '0 2px', verticalAlign: -1 }} />
                   {scanner.windSpeedKmh} km/h
                 </span>
                 <button
@@ -215,14 +317,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="stat-box">
                 <span className="stat-label">Haptic Sensitivity</span>
                 <span className="stat-val text-sky-400">
-                  {Math.round(report.tackleSensitivity * 100)}%
-                  {!report.canFeelBottomTap ? ' (No Floor)' : ''}
+                  {playable.ready ? `${Math.round(report.tackleSensitivity * 100)}%` : '—'}
+                  {playable.ready && !report.canFeelBottomTap ? ' (No Floor)' : ''}
                 </span>
               </div>
               <div className="stat-box">
                 <span className="stat-label">Max Cast / Rig</span>
                 <span className="stat-val">
-                  {report.maxCastDistanceM}m · {report.totalWeightG}g
+                  {playable.ready ? `${report.maxCastDistanceM}m · ${report.totalWeightG}g` : '—'}
                 </span>
               </div>
               <div className="stat-box">
@@ -249,7 +351,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <strong>Scanner Tactic:</strong> {scanner.tacticsSummary}
             </p>
 
-            {report.warnings.length > 0 && (
+            {playable.ready && report.warnings.length > 0 && (
               <ul className="warning-list">
                 {report.warnings.map((w, idx) => (
                   <li key={idx}>
@@ -260,14 +362,39 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </section>
 
+          {/* INVENTORY FOLDER TABS */}
           <div className="folder-bar" role="tablist" aria-label="Fishing Inventory Folders">
             {(
               [
-                { id: 'rods', label: `Rods (${RODS.length})`, sub: loadout.rod.name },
-                { id: 'reels', label: `Reels (${REELS.length})`, sub: `${loadout.reel.name} ${loadout.gearRatio.code}` },
-                { id: 'lines', label: `Lines (${BRAIDS.length})`, sub: loadout.braid.label },
-                { id: 'leaders', label: `Leaders (${LEADERS.length})`, sub: loadout.leader.name },
-                { id: 'lures', label: `Lures (${LURES.length})`, sub: `${loadout.lure.name}` },
+                {
+                  id: 'rods',
+                  label: `Rods (${ownedRods.length})`,
+                  sub: ownedRods.length ? loadout.rod.name : 'Buy in Shop',
+                },
+                {
+                  id: 'reels',
+                  label: `Reels (${ownedReels.length})`,
+                  sub: ownedReels.length
+                    ? `${loadout.reel.name} ${loadout.gearRatio.code}`
+                    : 'Buy in Shop',
+                },
+                {
+                  id: 'lines',
+                  label: `Lines (${ownedBraids.length})`,
+                  sub: ownedBraids.length ? loadout.braid.label : 'Buy in Shop',
+                },
+                {
+                  id: 'leaders',
+                  label: `Leaders (${ownedLeaders.length})`,
+                  sub: loadout.leader.name,
+                },
+                {
+                  id: 'lures',
+                  label: `Lures (${ownedStacks.length})`,
+                  sub: ownedStacks.length
+                    ? `${loadout.lure.name} (${activeColor.shortName})`
+                    : 'Buy in Shop',
+                },
                 { id: 'lake', label: 'Lisi Lake', sub: spot.label },
               ] as Array<{ id: InventoryFolder; label: string; sub: string }>
             ).map((f) => (
@@ -286,192 +413,230 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             ))}
           </div>
 
+          {/* OWNED RODS */}
           {activeFolder === 'rods' && (
             <section className="card">
               <div className="card-head">
-                <h2>📁 Spinning Rods (Digitaka JDM)</h2>
-                <span
-                  className={`status-pill ${
-                    report.rodStatus === 'optimal'
-                      ? 'ok'
-                      : report.rodStatus === 'under'
-                      ? 'warn'
-                      : 'danger'
-                  }`}
-                >
-                  {report.rodStatus === 'optimal' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
-                  {loadout.rod.brand} {loadout.rod.name} · {loadout.rod.minTestG}–{loadout.rod.maxTestG}g
-                </span>
+                <h2>📁 My Spinning Rods</h2>
+                {ownedRods.length > 0 && (
+                  <span
+                    className={`status-pill ${
+                      report.rodStatus === 'optimal'
+                        ? 'ok'
+                        : report.rodStatus === 'under'
+                        ? 'warn'
+                        : 'danger'
+                    }`}
+                  >
+                    {report.rodStatus === 'optimal' ? (
+                      <CheckCircle2 size={14} />
+                    ) : (
+                      <AlertTriangle size={14} />
+                    )}
+                    {loadout.rod.brand} {loadout.rod.name} · {loadout.rod.minTestG}–
+                    {loadout.rod.maxTestG}g
+                  </span>
+                )}
               </div>
 
-              {tiers.map((tier) => {
-                const items = RODS.filter((r) => r.tier === tier);
-                return (
-                  <div key={tier} className="tier-group">
-                    <div className="sub-label">
-                      <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                        {TIER_META[tier].label}
-                      </span>
-                    </div>
-                    <div className="chip-grid-2">
-                      {items.map((r) => {
-                        const active = r.id === loadout.rod.id;
-                        return (
-                          <button
-                            key={r.id}
-                            className={`select-chip ${active ? 'active' : ''}`}
-                            style={active ? { borderColor: r.accentColor } : undefined}
-                            onClick={() => onChangeLoadout({ ...loadout, rod: r })}
-                          >
-                            <div className="lure-chip-top">
-                              <span className="chip-title">
-                                {r.brand} {r.name}
-                              </span>
-                              <span className="price-tag">{formatJpy(r.priceJpy)}</span>
-                            </div>
-                            <div className="chip-sub">
-                              {r.powerLabel} ({r.minTestG}–{r.maxTestG}g) · {r.lengthM}m · Sens{' '}
-                              {Math.round(r.sensitivity * 100)}%
-                              {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-              <p className="card-desc">{loadout.rod.description}</p>
+              {ownedRods.length === 0 ? (
+                <div className="empty-folder-box">
+                  <p>You don't own a spinning rod yet.</p>
+                  <button className="btn-shop" onClick={onOpenShop}>
+                    <ShoppingBag size={14} /> Buy a Rod in Shop
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {tiers.map((tier) => {
+                    const items = ownedRods.filter((r) => r.tier === tier);
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={tier} className="tier-group">
+                        <div className="sub-label">
+                          <span className={`tier-pill ${TIER_META[tier].badge}`}>
+                            {TIER_META[tier].label}
+                          </span>
+                        </div>
+                        <div className="chip-grid-2">
+                          {items.map((r) => {
+                            const active = r.id === loadout.rod.id;
+                            return (
+                              <button
+                                key={r.id}
+                                className={`select-chip ${active ? 'active' : ''}`}
+                                style={active ? { borderColor: r.accentColor } : undefined}
+                                onClick={() => onChangeLoadout({ ...loadout, rod: r })}
+                              >
+                                <div className="lure-chip-top">
+                                  <span className="chip-title">
+                                    {r.brand} {r.name}
+                                  </span>
+                                  <span className="price-tag">{r.priceFc.toLocaleString()} FC</span>
+                                </div>
+                                <div className="chip-sub">
+                                  {r.powerLabel} ({r.minTestG}–{r.maxTestG}g) · {r.lengthM}m · Sens{' '}
+                                  {Math.round(r.sensitivity * 100)}%
+                                  {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <p className="card-desc">{loadout.rod.description}</p>
+                </>
+              )}
             </section>
           )}
 
+          {/* OWNED REELS */}
           {activeFolder === 'reels' && (
             <section className="card">
               <div className="card-head">
-                <h2>📁 Spinning Reels &amp; Gear Ratio (Digitaka JDM)</h2>
-                <span className="meta-pill">
-                  Drag {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}cm/turn · Health{' '}
-                  {Math.round(currentReelHp)}%
-                </span>
+                <h2>📁 My Spinning Reels &amp; Ratio</h2>
+                {ownedReels.length > 0 && (
+                  <span className="meta-pill">
+                    Drag {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}cm/turn ·{' '}
+                    {Math.round(currentReelHp)}%
+                  </span>
+                )}
               </div>
 
-              <div className="sub-label">
-                <Gauge size={14} /> Gear Ratio ({loadout.gearRatio.name})
-              </div>
-              <div className="chip-grid-4" style={{ marginBottom: 10 }}>
-                {REEL_GEAR_RATIOS.map((gr) => {
-                  const active = gr.id === loadout.gearRatio.id;
-                  const cmTurn = Math.round(loadout.reel.retrieveCmPerTurn * gr.retrieveMultiplier);
-                  return (
-                    <button
-                      key={gr.id}
-                      className={`select-chip compact ${active ? 'active' : ''}`}
-                      onClick={() => onChangeLoadout({ ...loadout, gearRatio: gr })}
-                    >
-                      <div className="chip-title">
-                        {gr.code} {gr.ratio}:1
-                      </div>
-                      <div className="chip-sub">{cmTurn} cm/turn</div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {tiers.map((tier) => {
-                const items = REELS.filter((rl) => rl.tier === tier);
-                return (
-                  <div key={tier} className="tier-group">
-                    <div className="sub-label">
-                      <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                        {TIER_META[tier].label}
-                      </span>
-                    </div>
-                    <div className="chip-grid-2">
-                      {items.map((rl) => {
-                        const active = rl.id === loadout.reel.id;
-                        const hp = Math.round(reelDurability[rl.id] ?? 100);
-                        return (
-                          <button
-                            key={rl.id}
-                            className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''}`}
-                            onClick={() => onChangeLoadout({ ...loadout, reel: rl })}
-                          >
-                            <div className="lure-chip-top">
-                              <span className="chip-title">
-                                {rl.brand} {rl.name}
-                              </span>
-                              <span className="price-tag">{formatJpy(rl.priceJpy)}</span>
-                            </div>
-                            <div className="chip-sub">
-                              Size {rl.size} · ≤{rl.optimalMaxWeightG}g · Drag {rl.maxDragKg}kg · Sens{' '}
-                              {Math.round(rl.sensitivity * 100)}% · {hp}%
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+              {ownedReels.length === 0 ? (
+                <div className="empty-folder-box">
+                  <p>You don't own a spinning reel yet.</p>
+                  <button className="btn-shop" onClick={onOpenShop}>
+                    <ShoppingBag size={14} /> Buy a Reel in Shop
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="sub-label">
+                    <Gauge size={14} /> Gear Ratio ({loadout.gearRatio.name})
                   </div>
-                );
-              })}
-              <p className="card-desc">{loadout.reel.description}</p>
+                  <div className="chip-grid-4" style={{ marginBottom: 10 }}>
+                    {REEL_GEAR_RATIOS.map((gr) => {
+                      const active = gr.id === loadout.gearRatio.id;
+                      const cmTurn = Math.round(
+                        loadout.reel.retrieveCmPerTurn * gr.retrieveMultiplier
+                      );
+                      return (
+                        <button
+                          key={gr.id}
+                          className={`select-chip compact ${active ? 'active' : ''}`}
+                          onClick={() => onChangeLoadout({ ...loadout, gearRatio: gr })}
+                        >
+                          <div className="chip-title">
+                            {gr.code} {gr.ratio}:1
+                          </div>
+                          <div className="chip-sub">{cmTurn} cm/turn</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {tiers.map((tier) => {
+                    const items = ownedReels.filter((rl) => rl.tier === tier);
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={tier} className="tier-group">
+                        <div className="sub-label">
+                          <span className={`tier-pill ${TIER_META[tier].badge}`}>
+                            {TIER_META[tier].label}
+                          </span>
+                        </div>
+                        <div className="chip-grid-2">
+                          {items.map((rl) => {
+                            const active = rl.id === loadout.reel.id;
+                            const hp = Math.round(reelDurability[rl.id] ?? 100);
+                            return (
+                              <button
+                                key={rl.id}
+                                className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''}`}
+                                onClick={() => onChangeLoadout({ ...loadout, reel: rl })}
+                              >
+                                <div className="lure-chip-top">
+                                  <span className="chip-title">
+                                    {rl.brand} {rl.name}
+                                  </span>
+                                  <span className="price-tag">{rl.priceFc.toLocaleString()} FC</span>
+                                </div>
+                                <div className="chip-sub">
+                                  Size {rl.size} · ≤{rl.optimalMaxWeightG}g · Drag {rl.maxDragKg}kg
+                                  · {hp}%
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <p className="card-desc">{loadout.reel.description}</p>
+                </>
+              )}
             </section>
           )}
 
+          {/* OWNED BRAIDS */}
           {activeFolder === 'lines' && (
             <section className="card">
               <div className="card-head">
-                <h2>📁 Braided PE Lines (Digitaka JDM)</h2>
-                <span className="meta-pill">
-                  {loadout.braid.diameterMm}mm · {loadout.braid.breakKg}kg test · Sens{' '}
-                  {Math.round(loadout.braid.sensitivity * 100)}%
-                </span>
+                <h2>📁 My Braided PE Lines</h2>
+                {ownedBraids.length > 0 && (
+                  <span className="meta-pill">
+                    {loadout.braid.diameterMm}mm · {loadout.braid.breakKg}kg test · Sens{' '}
+                    {Math.round(loadout.braid.sensitivity * 100)}%
+                  </span>
+                )}
               </div>
 
-              {tiers.map((tier) => {
-                const items = BRAIDS.filter((b) => b.tier === tier);
-                return (
-                  <div key={tier} className="tier-group">
-                    <div className="sub-label">
-                      <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                        {TIER_META[tier].label}
-                      </span>
-                    </div>
-                    <div className="chip-grid-3">
-                      {items.map((b) => {
-                        const active = b.id === loadout.braid.id;
-                        return (
-                          <button
-                            key={b.id}
-                            className={`select-chip ${active ? 'active' : ''}`}
-                            onClick={() => onChangeLoadout({ ...loadout, braid: b })}
-                          >
-                            <div className="lure-chip-top">
-                              <span className="chip-title">{b.label}</span>
-                              <span className="price-tag">{formatJpy(b.priceJpy)}</span>
-                            </div>
-                            <div className="chip-sub">
-                              {b.brand} · {b.breakKg}kg · {b.diameterMm}mm
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+              {ownedBraids.length === 0 ? (
+                <div className="empty-folder-box">
+                  <p>You don't own any PE braided line yet.</p>
+                  <button className="btn-shop" onClick={onOpenShop}>
+                    <ShoppingBag size={14} /> Buy PE Braid in Shop
+                  </button>
+                </div>
+              ) : (
+                <div className="chip-grid-3">
+                  {ownedBraids.map((b) => {
+                    const active = b.id === loadout.braid.id;
+                    return (
+                      <button
+                        key={b.id}
+                        className={`select-chip ${active ? 'active' : ''}`}
+                        onClick={() => onChangeLoadout({ ...loadout, braid: b })}
+                      >
+                        <div className="lure-chip-top">
+                          <span className="chip-title">{b.label}</span>
+                          <span className="price-tag">{b.priceFc} FC</span>
+                        </div>
+                        <div className="chip-sub">
+                          {b.brand} · {b.breakKg}kg · {b.diameterMm}mm
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
 
+          {/* OWNED LEADERS */}
           {activeFolder === 'leaders' && (
             <section className="card">
               <div className="card-head">
-                <h2>📁 Leaders (Fluoro &amp; Steel String)</h2>
+                <h2>📁 My Leaders</h2>
                 <span className="meta-pill">
                   {loadout.leader.pikeBiteOffChance === 0 ? 'Pike Bite-Proof' : 'Pike Bite-Off Risk'}
                 </span>
               </div>
               <div className="chip-grid-2">
-                {LEADERS.map((ld) => {
+                {ownedLeaders.map((ld) => {
                   const active = ld.id === loadout.leader.id;
                   return (
                     <button
@@ -492,10 +657,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </section>
           )}
 
+          {/* OWNED LURES (WITH COLORS, 10-PACK QTY & SOFTBAIT DURABILITY) */}
           {activeFolder === 'lures' && (
             <section className="card">
               <div className="card-head">
-                <h2>📁 Lures, Rigs &amp; Weights</h2>
+                <h2>📁 My Tackle Box (Lures &amp; Rigs)</h2>
                 <div className="tab-row">
                   {(['softbait', 'hardbait', 'spoon'] as LureCategory[]).map((cat) => (
                     <button
@@ -509,54 +675,114 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               </div>
 
-              <div className="chip-grid-2">
-                {filteredLures.map((l) => {
-                  const active = l.id === loadout.lure.id;
-                  const b = BUOYANCY_BADGE[l.buoyancy];
-                  return (
-                    <button
-                      key={l.id}
-                      className={`select-chip ${active ? 'active' : ''}`}
-                      onClick={() => handleSelectLure(l.id)}
-                    >
-                      <div className="lure-chip-top">
-                        <span className="chip-title">{l.name}</span>
-                        <span className={`buoy-tag ${b.cls}`}>{b.short}</span>
-                      </div>
-                      <div className="chip-sub">
-                        {l.weightG}g · {l.lengthMm}mm
-                        {l.targetRunDepthM !== undefined ? ` · Dive ${l.targetRunDepthM}m` : ''}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="card-desc">{loadout.lure.description}</p>
+              {filteredOwnedStacks.length === 0 ? (
+                <div className="empty-folder-box">
+                  <p>No owned {lureTab}s in your tackle box yet.</p>
+                  <button className="btn-shop" onClick={onOpenShop}>
+                    <ShoppingBag size={14} /> Buy {lureTab}s in Shop
+                  </button>
+                </div>
+              ) : (
+                <div className="chip-grid-2">
+                  {filteredOwnedStacks.map(({ stack, lure }) => {
+                    const active =
+                      lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
+                    const col = getLureColorById(stack.colorId, lure.category);
+                    const b = BUOYANCY_BADGE[lure.buoyancy];
+                    return (
+                      <button
+                        key={makeLureStackKey(lure.id, stack.colorId)}
+                        className={`select-chip ${active ? 'active' : ''}`}
+                        onClick={() => handleSelectOwnedLure(lure.id, stack.colorId)}
+                      >
+                        <div className="lure-chip-top">
+                          <span className="chip-title inline-icon">
+                            <span
+                              className="mini-color-dot"
+                              style={{
+                                background: `linear-gradient(135deg, ${col.primaryHex}, ${col.secondaryHex})`,
+                              }}
+                            />
+                            {lure.name}
+                          </span>
+                          <span className={`buoy-tag ${b.cls}`}>
+                            ×{stack.qty} · {b.short}
+                          </span>
+                        </div>
+                        <div className="chip-sub">
+                          {col.shortName} · {lure.weightG}g · {lure.lengthMm}mm
+                          {lure.category === 'softbait' ? ` · Dur ${stack.durability}%` : ''}
+                        </div>
+                        {lure.category === 'softbait' && (
+                          <div className="softbait-dur-track">
+                            <div
+                              className="softbait-dur-fill"
+                              style={{
+                                width: `${stack.durability}%`,
+                                background:
+                                  stack.durability > 50
+                                    ? '#22c55e'
+                                    : stack.durability > 25
+                                    ? '#f59e0b'
+                                    : '#ef4444',
+                              }}
+                            />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeStack && (
+                <div className="color-match-strip">
+                  <span
+                    className="mini-color-dot"
+                    style={{
+                      background: `linear-gradient(135deg, ${activeColor.primaryHex}, ${activeColor.secondaryHex})`,
+                    }}
+                  />
+                  <span>
+                    <strong>{activeColor.name}</strong> in {scanner.weatherLabel}: Perch{' '}
+                    <strong>×{colorFitPerch.toFixed(2)}</strong> · Pike{' '}
+                    <strong>×{colorFitPike.toFixed(2)}</strong> — {activeColor.hint}
+                  </span>
+                </div>
+              )}
 
               {loadout.lure.supportsRig ? (
                 <div className="rig-subsection">
                   <div className="sub-label">
-                    <Anchor size={14} /> Rig Type
+                    <Anchor size={14} /> Rig Type (Owned)
                   </div>
-                  <div className="chip-grid-3">
-                    {RIGS.filter((r) => r.requiresSoftbait).map((rg) => {
-                      const active = rg.id === loadout.rig.id;
-                      return (
-                        <button
-                          key={rg.id}
-                          className={`select-chip compact ${active ? 'active' : ''}`}
-                          onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
-                        >
-                          <div className="chip-title">{rg.name}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="card-desc">{loadout.rig.description}</p>
+                  {ownedRigs.filter((r) => r.requiresSoftbait).length === 0 ? (
+                    <div className="direct-rig-note">
+                      Using <strong>Direct Snap</strong>. Buy Jig Head, Cheburashka, Dropshot or
+                      Texas Rig in the Shop for softbaits!
+                    </div>
+                  ) : (
+                    <div className="chip-grid-3">
+                      {ownedRigs
+                        .filter((r) => r.requiresSoftbait)
+                        .map((rg) => {
+                          const active = rg.id === loadout.rig.id;
+                          return (
+                            <button
+                              key={rg.id}
+                              className={`select-chip compact ${active ? 'active' : ''}`}
+                              onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
+                            >
+                              <div className="chip-title">{rg.name}</div>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
 
-                  <div className="sub-label">Fishing Weight (Sinker)</div>
+                  <div className="sub-label">Fishing Weight (Owned Sinkers)</div>
                   <div className="chip-grid-5">
-                    {WEIGHTS.map((w) => {
+                    {ownedWeights.map((w) => {
                       const active = w.id === loadout.weight.id;
                       return (
                         <button
@@ -579,6 +805,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </section>
           )}
 
+          {/* LISI LAKE SPOT PICKER (PERCH & RARE PIKE ONLY) */}
           {activeFolder === 'lake' && (
             <section className="card">
               <div className="card-head">
@@ -589,9 +816,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
 
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
-                {(
-                  ['small_perch', 'big_perch', 'small_pike', 'large_pike', 'zander'] as const
-                ).map((spId) => {
+                {(['small_perch', 'big_perch', 'small_pike', 'large_pike'] as const).map((spId) => {
                   const sp = FISH_SPECIES[spId];
                   const actPct = scanner.speciesActivity[spId];
                   return (
@@ -621,11 +846,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       <stop offset="100%" stopColor="#2a7d75" />
                     </radialGradient>
                   </defs>
-                  <rect x="0" y="0" width="264" height="188" rx="10" fill="#223324" stroke="#334155" strokeWidth="2" />
+                  <rect
+                    x="0"
+                    y="0"
+                    width="264"
+                    height="188"
+                    rx="10"
+                    fill="#223324"
+                    stroke="#334155"
+                    strokeWidth="2"
+                  />
                   <path
                     d={
                       LISI_SHORELINE_PTS.map(
-                        ([x, z], idx) => `${idx === 0 ? 'M' : 'L'} ${(x + 132).toFixed(1)} ${(z + 94).toFixed(1)}`
+                        ([x, z], idx) =>
+                          `${idx === 0 ? 'M' : 'L'} ${(x + 132).toFixed(1)} ${(z + 94).toFixed(1)}`
                       ).join(' ') + ' Z'
                     }
                     fill="url(#lakeDepthGrad)"
@@ -633,7 +868,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     strokeWidth="2.5"
                     strokeLinejoin="round"
                   />
-                  <text x="142" y="96" textAnchor="middle" fill="#bae6fd" fontSize="11" fontWeight="700">
+                  <text
+                    x="142"
+                    y="96"
+                    textAnchor="middle"
+                    fill="#bae6fd"
+                    fontSize="11"
+                    fontWeight="700"
+                  >
                     LISI LAKE
                   </text>
                   {LISI_UNFISHABLE_NW_REEDS.map((z, idx) => (
@@ -663,8 +905,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   ))}
 
                   <g>
-                    <circle cx={spot.x + 132} cy={spot.z + 94} r={9} fill="#facc15" fillOpacity="0.28" />
-                    <circle cx={spot.x + 132} cy={spot.z + 94} r={5.2} fill="#facc15" stroke="#0f172a" strokeWidth="1.5" />
+                    <circle
+                      cx={spot.x + 132}
+                      cy={spot.z + 94}
+                      r={9}
+                      fill="#facc15"
+                      fillOpacity="0.28"
+                    />
+                    <circle
+                      cx={spot.x + 132}
+                      cy={spot.z + 94}
+                      r={5.2}
+                      fill="#facc15"
+                      stroke="#0f172a"
+                      strokeWidth="1.5"
+                    />
                   </g>
                 </svg>
 
@@ -678,9 +933,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       {p.label}
                     </button>
                   ))}
-                  <p className="spot-hint">
-                    {scanner.rationale}
-                  </p>
+                  <p className="spot-hint">{scanner.rationale}</p>
                 </div>
               </div>
             </section>
@@ -689,13 +942,20 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       </div>
 
       <div className="mobile-start-bar">
-        <button
-          className="btn-primary full"
-          disabled={rodBroken || isReelBroken}
-          onClick={onStartFishing}
-        >
-          <Play size={17} /> Fish Lisi Lake ({report.maxCastDistanceM}m cast · {scanner.overallActivityScore}% act)
-        </button>
+        {playable.ready ? (
+          <button
+            className="btn-primary full"
+            disabled={rodBroken || isReelBroken}
+            onClick={onStartFishing}
+          >
+            <Play size={17} /> Fish Lisi Lake ({report.maxCastDistanceM}m cast ·{' '}
+            {scanner.overallActivityScore}% act)
+          </button>
+        ) : (
+          <button className="btn-primary full" onClick={onOpenShop}>
+            <ShoppingBag size={17} /> Open Tackle Shop ({profile.coins.toLocaleString()} FC)
+          </button>
+        )}
       </div>
     </>
   );
