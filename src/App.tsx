@@ -19,6 +19,7 @@ import type {
   TackleLoadout,
 } from './data/tackle';
 import {
+  computeRodBendLoad,
   createHookedFish,
   evaluateFishBite,
   evaluateSetup,
@@ -144,9 +145,14 @@ export default function App() {
     biteTimer: 0,
     biteSpecies: null as FishSpeciesSpec | null,
     hookedFish: null as HookedFish | null,
+    fishHeadingYaw: 0,
+    prevLureX: 0,
+    prevLureZ: 0,
     lastDragPulseMs: 0,
     gyroPitch: 0,
     gyroRoll: 0,
+    swipePointerId: null as number | null,
+    swipeLastX: 0,
   });
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
@@ -366,7 +372,31 @@ export default function App() {
 
   const handleAimStep = useCallback((deltaRad: number) => {
     const s = simRef.current;
-    s.aimYawOffsetRad = Math.max(-0.95, Math.min(0.95, s.aimYawOffsetRad + deltaRad));
+    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad + deltaRad));
+  }, []);
+
+  const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const s = simRef.current;
+    if (s.phase !== 'idle' && s.phase !== 'aiming') return;
+    s.swipePointerId = e.pointerId;
+    s.swipeLastX = e.clientX;
+  }, []);
+
+  const handleCanvasPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const s = simRef.current;
+    if (s.swipePointerId !== e.pointerId) return;
+    if (s.phase !== 'idle' && s.phase !== 'aiming') return;
+    const dx = e.clientX - s.swipeLastX;
+    s.swipeLastX = e.clientX;
+    const sensitivity = 0.0048;
+    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad - dx * sensitivity));
+  }, []);
+
+  const handleCanvasPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const s = simRef.current;
+    if (s.swipePointerId === e.pointerId) {
+      s.swipePointerId = null;
+    }
   }, []);
 
   const handleRepairGear = useCallback(() => {
@@ -573,29 +603,44 @@ export default function App() {
         lureVisible = true;
         const fish = s.hookedFish;
         fish.fightElapsedS += dt;
+        fish.headShakePhase += dt * (fish.isBursting ? 20 : 9);
 
         fish.burstTimer -= dt;
         if (fish.burstTimer <= 0) {
           fish.isBursting = !fish.isBursting;
           fish.burstTimer = fish.isBursting
-            ? 0.8 + Math.random() * 1.4
-            : 1.0 + Math.random() * 1.5;
-          fish.lateralAngleRad = Math.max(
-            -0.55,
-            Math.min(0.55, fish.lateralAngleRad + (Math.random() - 0.5) * 0.4)
-          );
+            ? 1.3 + Math.random() * 1.7
+            : 1.2 + Math.random() * 1.6;
+          const swing = (Math.random() > 0.5 ? 1 : -1) * (0.16 + Math.random() * 0.34);
+          fish.targetLateralAngleRad = Math.max(-0.55, Math.min(0.55, swing));
+          const minD = Math.min(0.4, s.bottomDepthM * 0.3);
+          const maxD = Math.max(0.5, s.bottomDepthM - 0.25);
+          fish.targetDepthM = fish.isBursting
+            ? Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.55 + Math.random() * 0.35)))
+            : Math.min(maxD, Math.max(minD, fish.depthM * 0.72));
         }
 
+        const angleErr = fish.targetLateralAngleRad - fish.lateralAngleRad;
+        const maxAngularSpeed = (fish.isBursting ? 0.55 : 0.22) * (0.4 + 0.6 * fish.stamina);
+        const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.6));
+        fish.lateralVelRad += (desiredVel - fish.lateralVelRad) * Math.min(1, dt * 3.5);
+        fish.lateralAngleRad = Math.max(
+          -0.6,
+          Math.min(0.6, fish.lateralAngleRad + fish.lateralVelRad * dt)
+        );
+
         const staminaMult = 0.35 + 0.65 * fish.stamina;
-        const burstMult = fish.isBursting ? 1.38 : 0.62;
-        fish.pullForceKg = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
+        const burstMult = fish.isBursting ? 1.35 : 0.62;
+        const targetPull = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
+        fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
         const reeling = s.primaryHeld;
 
         if (reeling) {
           const reelForce = dragKg;
-          s.tensionKg = Math.min(dragKg * 1.08, fish.pullForceKg * 0.72 + reelForce * 0.42);
+          const targetTension = Math.min(dragKg * 1.08, fish.pullForceKg * 0.72 + reelForce * 0.42);
+          s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 8);
 
           if (reelForce >= fish.pullForceKg * 0.85) {
             const gainSpeed =
@@ -604,7 +649,7 @@ export default function App() {
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.14);
           } else {
-            const peelSpeed = Math.min(4.5, (fish.pullForceKg - dragKg) * 0.7);
+            const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.11);
             if (now - s.lastDragPulseMs > 180) {
@@ -613,30 +658,49 @@ export default function App() {
             }
           }
         } else {
-          s.tensionKg = Math.min(dragKg, fish.pullForceKg * 0.75);
+          const targetTension = Math.min(dragKg, fish.pullForceKg * 0.75);
+          s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 6);
           if (fish.isBursting) {
-            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + Math.min(3.0, fish.pullForceKg * 0.35) * dt);
+            fish.distanceM = Math.min(
+              maxLakeRay,
+              fish.distanceM + Math.min(2.8, fish.pullForceKg * 0.32) * dt
+            );
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.05);
           }
         }
 
-        fish.depthM = Math.max(
-          0.15,
-          Math.min(s.bottomDepthM - 0.15, fish.depthM + (fish.distanceM < 5 ? -0.8 * dt : 0))
-        );
+        const effectiveTargetDepth =
+          fish.distanceM < 5.5
+            ? Math.min(fish.targetDepthM, Math.max(0.18, fish.distanceM * 0.16))
+            : fish.targetDepthM;
+        fish.depthM += (effectiveTargetDepth - fish.depthM) * Math.min(1, dt * 2.2);
+        fish.depthM = Math.max(0.15, Math.min(s.bottomDepthM - 0.15, fish.depthM));
+
         s.lureDistanceM = fish.distanceM;
         s.lureDepthM = fish.depthM;
         lureWorldY = -fish.depthM;
-        if (fish.depthM < 0.7 && fish.isBursting) {
-          s.splashPulse = Math.max(s.splashPulse, 0.7);
+        if (fish.depthM < 0.75 && fish.isBursting) {
+          s.splashPulse = Math.max(s.splashPulse, 0.72);
         }
 
-        const headShake = Math.sin(now * 0.018) * 0.08 * (fish.isBursting ? 1.5 : 0.7);
-        s.rodBendLoad = Math.min(
-          1.45,
-          (s.tensionKg / Math.max(0.8, ld.rod.maxTestG * 0.14 + 0.7)) + headShake
-        );
-        s.rodLateralLoad = fish.lateralAngleRad * 1.4;
+        const moveDx = lureWorldX - s.prevLureX;
+        const moveDz = lureWorldZ - s.prevLureZ;
+        if (Math.hypot(moveDx, moveDz) > 0.002) {
+          const desiredHeading = Math.atan2(-moveDx, -moveDz);
+          let diff = desiredHeading - s.fishHeadingYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          s.fishHeadingYaw += diff * Math.min(1, dt * 6);
+        }
+
+        const baseBend = computeRodBendLoad(s.tensionKg, ld.rod.maxTestG, ld.rod.stiffness);
+        const headShake =
+          Math.sin(fish.headShakePhase) * (0.045 + 0.05 * Math.min(1, baseBend)) * (fish.isBursting ? 1.4 : 0.7);
+        const targetBend = Math.max(0.02, baseBend + headShake);
+        s.rodBendLoad += (targetBend - s.rodBendLoad) * Math.min(1, dt * 11);
+
+        const targetLat = fish.lateralAngleRad * (0.45 + 0.85 * Math.min(1.2, baseBend));
+        s.rodLateralLoad += (targetLat - s.rodLateralLoad) * Math.min(1, dt * 8);
         s.tipBiteDip = 0;
         lineSlack = 0;
 
@@ -689,6 +753,9 @@ export default function App() {
         }
       }
 
+      s.prevLureX = lureWorldX;
+      s.prevLureZ = lureWorldZ;
+
       if (sceneRef.current) {
         const visual: SceneVisualState = {
           spot: sp,
@@ -709,6 +776,14 @@ export default function App() {
           lineSlack,
           rodBroken: broken,
           splashPulse: s.splashPulse,
+          fishVisual: s.hookedFish
+            ? {
+                speciesId: s.hookedFish.species.id,
+                weightKg: s.hookedFish.weightKg,
+                headingYaw: s.fishHeadingYaw,
+                isBursting: s.hookedFish.isBursting,
+              }
+            : null,
         };
         sceneRef.current.updateState(visual);
       }
@@ -763,7 +838,14 @@ export default function App() {
 
   return (
     <div className="fishing-viewport">
-      <div ref={sceneContainerRef} className="three-canvas-host" />
+      <div
+        ref={sceneContainerRef}
+        className="three-canvas-host"
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
+      />
       <FishingHUD
         loadout={loadout}
         physics={physics}

@@ -42,7 +42,11 @@ export interface HookedFish {
   pullForceKg: number;
   distanceM: number;
   depthM: number;
+  targetDepthM: number;
   lateralAngleRad: number;
+  targetLateralAngleRad: number;
+  lateralVelRad: number;
+  headShakePhase: number;
   fightElapsedS: number;
   biteOffChecksDone: number;
 }
@@ -356,6 +360,13 @@ export function evaluateFishBite(
   return candidates[candidates.length - 1].species;
 }
 
+export function computeRodBendLoad(tensionKg: number, maxTestG: number, stiffness: number): number {
+  const fullCurveKg = 0.28 + Math.pow(maxTestG, 0.76) * 0.22 * (0.75 + stiffness * 0.5);
+  const rawRatio = tensionKg / Math.max(0.25, fullCurveKg);
+  const progressive = rawRatio <= 1 ? rawRatio : 1 + Math.log1p((rawRatio - 1) * 1.4) * 0.58;
+  return Math.max(0, Math.min(1.75, progressive));
+}
+
 export function createHookedFish(
   species: FishSpeciesSpec,
   lureLengthMm: number,
@@ -374,12 +385,16 @@ export function createHookedFish(
     weightKg,
     stamina: maxStamina,
     maxStamina,
-    burstTimer: 0.9 + Math.random() * 1.4,
+    burstTimer: 1.4 + Math.random() * 1.6,
     isBursting: true,
     pullForceKg: weightKg * species.fightPower * 0.85,
     distanceM,
     depthM,
-    lateralAngleRad: (Math.random() - 0.5) * 0.35,
+    targetDepthM: Math.min(MAX_LAKE_DEPTH_M - 0.5, depthM + 0.8),
+    lateralAngleRad: 0,
+    targetLateralAngleRad: (Math.random() > 0.5 ? 1 : -1) * (0.18 + Math.random() * 0.25),
+    lateralVelRad: 0,
+    headShakePhase: Math.random() * Math.PI * 2,
     fightElapsedS: 0,
     biteOffChecksDone: 0,
   };

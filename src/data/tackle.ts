@@ -984,12 +984,12 @@ export const LAKE_HALF_M = LAKE_SIZE_M / 2;
 export const MAX_LAKE_DEPTH_M = 12.0;
 
 export const PRESET_SPOTS: FishingSpot[] = [
-  { id: 'south_center', label: 'South Bank', x: 0, z: LAKE_HALF_M, facingYaw: Math.PI },
-  { id: 'north_center', label: 'North Bank', x: 0, z: -LAKE_HALF_M, facingYaw: 0 },
-  { id: 'west_center', label: 'West Bank', x: -LAKE_HALF_M, z: 0, facingYaw: Math.PI / 2 },
-  { id: 'east_center', label: 'East Bank', x: LAKE_HALF_M, z: 0, facingYaw: -Math.PI / 2 },
-  { id: 'sw_corner', label: 'SW Corner', x: -LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: Math.PI * 0.8 },
-  { id: 'se_corner', label: 'SE Corner', x: LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: -Math.PI * 0.8 },
-  { id: 'nw_corner', label: 'NW Corner', x: -LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: Math.PI * 0.2 },
-  { id: 'ne_corner', label: 'NE Corner', x: LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: -Math.PI * 0.2 },
+  { id: 'south_center', label: 'South Bank', x: 0, z: LAKE_HALF_M, facingYaw: Math.atan2(0, LAKE_HALF_M) },
+  { id: 'north_center', label: 'North Bank', x: 0, z: -LAKE_HALF_M, facingYaw: Math.atan2(0, -LAKE_HALF_M) },
+  { id: 'west_center', label: 'West Bank', x: -LAKE_HALF_M, z: 0, facingYaw: Math.atan2(-LAKE_HALF_M, 0) },
+  { id: 'east_center', label: 'East Bank', x: LAKE_HALF_M, z: 0, facingYaw: Math.atan2(LAKE_HALF_M, 0) },
+  { id: 'sw_corner', label: 'SW Corner', x: -LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: Math.atan2(-LAKE_HALF_M * 0.72, LAKE_HALF_M) },
+  { id: 'se_corner', label: 'SE Corner', x: LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: Math.atan2(LAKE_HALF_M * 0.72, LAKE_HALF_M) },
+  { id: 'nw_corner', label: 'NW Corner', x: -LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: Math.atan2(-LAKE_HALF_M * 0.72, -LAKE_HALF_M) },
+  { id: 'ne_corner', label: 'NE Corner', x: LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: Math.atan2(LAKE_HALF_M * 0.72, -LAKE_HALF_M) },
 ];
