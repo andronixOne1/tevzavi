@@ -6,6 +6,7 @@ on:
     paths:
       - 'capacitor.config.ts'
       - 'package.json'
+      - 'plugins/**'
       - '.github/workflows/build-ios-ipa.yml'
   workflow_dispatch:
 
@@ -34,7 +35,7 @@ jobs:
       - name: Add Motion Usage Description to Info.plist
         run: |
           /usr/libexec/PlistBuddy -c "Add :NSMotionUsageDescription string 'Tevzavi uses your gyroscope to jig, twitch, and set hooks.'" ios/App/App/Info.plist || \
-          /usr/libexec/PlistBuddy -c "Set :NSMotionUsageDescription 'Tevzavi uses your gyroscope to jig, twitch, and set hooks.'" ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :NSMotionUsageDescription string 'Tevzavi uses your gyroscope to jig, twitch, and set hooks.'" ios/App/App/Info.plist
 
       - name: Build unsigned iOS app bundle
         run: |
