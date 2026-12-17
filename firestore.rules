@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{playerId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['name', 'coins', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.coins is number
+        && request.resource.data.coins >= 0
+        && request.resource.data.coins <= 5000000;
+    }
+    match /leaderboard/{entryId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['playerId', 'playerName', 'species', 'weightKg', 'lengthCm', 'caughtAt'])
+        && request.resource.data.species in ['perch', 'pike']
+        && request.resource.data.weightKg is number
+        && request.resource.data.weightKg > 0
+        && request.resource.data.weightKg <= 30;
+    }
+  }
+}

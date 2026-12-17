@@ -1,11 +1,12 @@
 /**
- * Mobile Gyroscope & Accelerometer controller for jigging/twitching the rod
- * and setting the hook with a wrist flick.
+ * Mandatory Mobile Gyroscope & Accelerometer controller.
+ * Drives live rod pitch/roll orientation, micro-twitches, stepped jigs,
+ * and hookset strikes purely from physical device movement.
  */
 
 export interface GyroCallbacks {
-  onJigImpulse: (strength: number, lateralDir: number) => void;
-  onTiltUpdate?: (pitchRad: number, rollRad: number) => void;
+  onJigImpulse: (strength: number, lateralDir: number, isHardStrike: boolean) => void;
+  onTiltUpdate?: (pitchRad: number, rollRad: number, yawRad: number, pitchRateDegS: number) => void;
 }
 
 export class GyroController {
@@ -14,6 +15,12 @@ export class GyroController {
   private callbacks: GyroCallbacks;
   private motionHandler: (e: DeviceMotionEvent) => void;
   private orientHandler: (e: DeviceOrientationEvent) => void;
+  private baseAlphaDeg: number | null = null;
+  private baseBetaDeg: number | null = null;
+  private smoothYawRad = 0;
+  private smoothPitchRad = 0;
+  private smoothRollRad = 0;
+  private latestPitchRateDegS = 0;
 
   constructor(callbacks: GyroCallbacks) {
     this.callbacks = callbacks;
@@ -22,18 +29,20 @@ export class GyroController {
       if (!this.active) return;
       const now = performance.now();
 
-      // Use rotationRate (gyroscope) primarily, with linear acceleration fallback
       const rot = e.rotationRate;
       const acc = e.acceleration;
 
       let gyroMag = 0;
       let lateral = 0;
+      let pitchRate = 0;
       if (rot && (rot.alpha !== null || rot.beta !== null || rot.gamma !== null)) {
-        const pitchRate = Math.abs(rot.beta ?? 0);
+        const signedBetaRate = rot.beta ?? 0;
+        this.latestPitchRateDegS = this.latestPitchRateDegS * 0.55 + signedBetaRate * 0.45;
+        pitchRate = Math.abs(signedBetaRate);
         const yawRate = rot.alpha ?? 0;
         const rollRate = rot.gamma ?? 0;
-        gyroMag = Math.hypot(pitchRate, Math.abs(yawRate) * 0.85, Math.abs(rollRate) * 0.5);
-        lateral = Math.max(-1, Math.min(1, (yawRate + rollRate * 0.5) / 180));
+        gyroMag = Math.hypot(pitchRate, Math.abs(yawRate) * 0.85, Math.abs(rollRate) * 0.55);
+        lateral = Math.max(-1, Math.min(1, (yawRate + rollRate * 0.5) / 160));
       }
 
       let accMag = 0;
@@ -41,60 +50,170 @@ export class GyroController {
         accMag = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
       }
 
-      // Trigger a jig/twitch impulse when the user flicks the phone
-      const triggeredByGyro = gyroMag > 115; // deg/s
-      const triggeredByAcc = accMag > 6.5; // m/s^2
+      // Sensitive threshold so micro-twitches (nano/drop-shot) AND hard jigs/hooksets both register crisply
+      const triggeredByGyro = gyroMag > 72;
+      const triggeredByAcc = accMag > 4.6;
 
-      if ((triggeredByGyro || triggeredByAcc) && now - this.lastJigMs > 240) {
+      if ((triggeredByGyro || triggeredByAcc) && now - this.lastJigMs > 200) {
         this.lastJigMs = now;
         const strength = Math.min(
-          1.4,
-          Math.max(gyroMag / 220, accMag / 14, 0.45)
+          1.5,
+          Math.max(gyroMag / 190, accMag / 12, 0.35)
         );
-        this.callbacks.onJigImpulse(strength, lateral);
+        const isHardStrike = gyroMag > 185 || accMag > 10.5 || pitchRate > 165;
+        this.callbacks.onJigImpulse(strength, lateral, isHardStrike);
       }
     };
 
     this.orientHandler = (e: DeviceOrientationEvent) => {
       if (!this.active || !this.callbacks.onTiltUpdate) return;
-      // beta: front-to-back tilt (-180..180), gamma: left-to-right tilt (-90..90)
-      const beta = e.beta ?? 45;
+      const alpha = e.alpha;
+      const beta = e.beta ?? 50;
       const gamma = e.gamma ?? 0;
-      const pitchRad = Math.max(-0.5, Math.min(0.6, ((beta - 45) * Math.PI) / 180));
-      const rollRad = Math.max(-0.6, Math.min(0.6, (gamma * Math.PI) / 180));
-      this.callbacks.onTiltUpdate(pitchRad, rollRad);
+
+      if (alpha !== null && this.baseAlphaDeg === null) {
+        this.baseAlphaDeg = alpha;
+      }
+      if (this.baseBetaDeg === null) {
+        this.baseBetaDeg = Math.max(25, Math.min(75, beta));
+      }
+
+      // Signed shortest angular delta around compass heading for smooth 360-safe look-around
+      let targetYawRad = this.smoothYawRad;
+      if (alpha !== null && this.baseAlphaDeg !== null) {
+        const dAlpha = ((alpha - this.baseAlphaDeg + 540) % 360) - 180;
+        targetYawRad = Math.max(-1.15, Math.min(1.15, (dAlpha * Math.PI) / 180));
+      }
+
+      // Smoothly map holding phone upright / tilted forward/back to rod elevation & camera look pitch
+      const targetPitchRad = Math.max(
+        -0.55,
+        Math.min(0.82, ((beta - this.baseBetaDeg) * Math.PI) / 180)
+      );
+      const targetRollRad = Math.max(-0.65, Math.min(0.65, (gamma * Math.PI) / 180));
+
+      // Hand-shake dampening: tiny micro-tremors (< 1.5 deg) are strongly filtered out,
+      // while intentional turns/tilts glide smoothly.
+      const yawDelta = targetYawRad - this.smoothYawRad;
+      const yawAlpha = Math.abs(yawDelta) < 0.026 ? 0.03 : 0.14;
+      this.smoothYawRad += yawDelta * yawAlpha;
+
+      const pitchDelta = targetPitchRad - this.smoothPitchRad;
+      const pitchAlpha = Math.abs(pitchDelta) < 0.026 ? 0.04 : 0.16;
+      this.smoothPitchRad += pitchDelta * pitchAlpha;
+
+      const rollDelta = targetRollRad - this.smoothRollRad;
+      const rollAlpha = Math.abs(rollDelta) < 0.026 ? 0.04 : 0.16;
+      this.smoothRollRad += rollDelta * rollAlpha;
+
+      this.callbacks.onTiltUpdate(
+        this.smoothPitchRad,
+        this.smoothRollRad,
+        this.smoothYawRad,
+        this.latestPitchRateDegS
+      );
     };
   }
 
   public static isAvailable(): boolean {
-    return typeof window !== 'undefined' && ('DeviceMotionEvent' in window || 'DeviceOrientationEvent' in window);
+    return (
+      typeof window !== 'undefined' &&
+      ('DeviceMotionEvent' in window || 'DeviceOrientationEvent' in window)
+    );
   }
 
-  public async enable(): Promise<{ ok: boolean; reason?: string }> {
+  /**
+   * Requests permission (iOS 13+ requires user gesture) and verifies that
+   * real gyroscope/motion sensor events are firing before resolving ok: true.
+   */
+  public async enableAndVerify(): Promise<{ ok: boolean; reason?: string }> {
     if (!GyroController.isAvailable()) {
-      return { ok: false, reason: 'Gyroscope sensors not available on this device.' };
+      return {
+        ok: false,
+        reason:
+          'No gyroscope / motion sensor API detected on this device. Tevzavi requires a phone with a gyroscope.',
+      };
     }
 
     try {
-      // iOS 13+ requires explicit permission inside a user gesture
-      const dme = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> };
+      const dme = DeviceMotionEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
       if (typeof dme.requestPermission === 'function') {
         const res = await dme.requestPermission();
         if (res !== 'granted') {
-          return { ok: false, reason: 'Motion sensor permission was denied.' };
+          return {
+            ok: false,
+            reason:
+              'Motion & Gyroscope access was declined. Enable motion sensors in your browser settings and reload to play.',
+          };
         }
       }
-      const doe = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> };
+
+      const doe = DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
       if (typeof doe.requestPermission === 'function') {
         const res = await doe.requestPermission();
         if (res !== 'granted') {
-          return { ok: false, reason: 'Orientation sensor permission was denied.' };
+          return {
+            ok: false,
+            reason:
+              'Device Orientation access was declined. Enable orientation sensors and reload to play.',
+          };
         }
       }
     } catch (err) {
       return {
         ok: false,
-        reason: err instanceof Error ? err.message : 'Failed to request gyroscope permission.',
+        reason:
+          err instanceof Error
+            ? `Sensor permission failed: ${err.message}`
+            : 'Gyroscope permission was denied.',
+      };
+    }
+
+    // Verify that the device actually emits motion/orientation sensor readings (blocks desktop/no-gyro)
+    const sensorAlive = await new Promise<boolean>((resolve) => {
+      let resolved = false;
+      const done = (ok: boolean) => {
+        if (resolved) return;
+        resolved = true;
+        window.removeEventListener('devicemotion', onCheckMotion, true);
+        window.removeEventListener('deviceorientation', onCheckOrient, true);
+        resolve(ok);
+      };
+
+      const onCheckMotion = (e: DeviceMotionEvent) => {
+        const hasRot =
+          e.rotationRate &&
+          (e.rotationRate.alpha !== null ||
+            e.rotationRate.beta !== null ||
+            e.rotationRate.gamma !== null);
+        const hasAcc =
+          e.accelerationIncludingGravity &&
+          (e.accelerationIncludingGravity.x !== null ||
+            e.accelerationIncludingGravity.y !== null ||
+            e.accelerationIncludingGravity.z !== null);
+        if (hasRot || hasAcc) done(true);
+      };
+
+      const onCheckOrient = (e: DeviceOrientationEvent) => {
+        if (e.alpha !== null || e.beta !== null || e.gamma !== null) {
+          done(true);
+        }
+      };
+
+      window.addEventListener('devicemotion', onCheckMotion, true);
+      window.addEventListener('deviceorientation', onCheckOrient, true);
+      window.setTimeout(() => done(false), 1300);
+    });
+
+    if (!sensorAlive) {
+      return {
+        ok: false,
+        reason:
+          'No live gyroscope readings detected. Open Tevzavi on a smartphone over HTTPS and allow Motion & Orientation access.',
       };
     }
 
@@ -103,6 +222,7 @@ export class GyroController {
       window.addEventListener('devicemotion', this.motionHandler, true);
       window.addEventListener('deviceorientation', this.orientHandler, true);
     }
+
     return { ok: true };
   }
 
@@ -111,6 +231,14 @@ export class GyroController {
     this.active = false;
     window.removeEventListener('devicemotion', this.motionHandler, true);
     window.removeEventListener('deviceorientation', this.orientHandler, true);
+  }
+
+  public recenter(): void {
+    this.baseAlphaDeg = null;
+    this.baseBetaDeg = null;
+    this.smoothYawRad = 0;
+    this.smoothPitchRad = 0;
+    this.smoothRollRad = 0;
   }
 
   public isEnabled(): boolean {
