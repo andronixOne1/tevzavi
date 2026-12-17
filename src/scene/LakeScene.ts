@@ -4,14 +4,23 @@ import {
   LAKE_SIZE_M,
   MAX_LAKE_DEPTH_M,
 } from '../data/tackle';
-import type { FishingSpot, TackleLoadout } from '../data/tackle';
+import type {
+  FishActivityLevel,
+  FishingSpot,
+  LureSpec,
+  RigSpec,
+  TackleLoadout,
+} from '../data/tackle';
 import { getLakeDepth } from '../engine/physics';
 
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
   loadout: TackleLoadout;
+  activity: FishActivityLevel;
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
+  isReeling: boolean;
+  retrieveSpeed: 1 | 2 | 3;
   crosshairDistanceM: number;
   lureWorldPos: { x: number; y: number; z: number };
   lureVisible: boolean;
@@ -25,11 +34,23 @@ export interface SceneVisualState {
   splashPulse: number;
 }
 
+const GUIDE_T_POSITIONS = [0.22, 0.36, 0.5, 0.63, 0.75, 0.87, 0.96];
+
+const RATIO_ACCENT: Record<string, string> = {
+  pg: '#eab308',
+  std: '#cbd5e1',
+  hg: '#ef4444',
+  xg: '#38bdf8',
+};
+
 export class LakeScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
+  private sunLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private sunDisk: THREE.Mesh;
 
   private waterMesh: THREE.Mesh;
   private waterGeo: THREE.PlaneGeometry;
@@ -37,16 +58,19 @@ export class LakeScene {
 
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
-  private rodLineMesh: THREE.Mesh;
+  private rodButtAccent: THREE.Mesh;
+  private rodBlankMesh: THREE.Mesh;
+  private rodGuides: THREE.Mesh[] = [];
   private rodTipSphere: THREE.Mesh;
   private reelGroup: THREE.Group;
-  private currentRodLength = 2.1;
+  private reelHandlePivot: THREE.Group | null = null;
+  private reelRotorPivot: THREE.Group | null = null;
 
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
   private readonly lineSegments = 24;
 
-  private lureMesh: THREE.Mesh;
+  private lureGroup: THREE.Group;
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
 
@@ -58,39 +82,49 @@ export class LakeScene {
 
   private latestState: SceneVisualState | null = null;
   private currentRodColor = '';
-  private currentReelSize = 0;
+  private currentReelKey = '';
+  private currentLureKey = '';
+  private currentActivity: FishActivityLevel | '' = '';
 
   constructor(container: HTMLElement) {
     this.container = container;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0c1726');
-    this.scene.fog = new THREE.Fog('#0c1726', 95, 220);
+    this.scene.background = new THREE.Color('#0f2238');
+    this.scene.fog = new THREE.Fog('#0f2238', 110, 290);
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.08, 350);
+    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.08, 420);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(width, height);
     container.appendChild(this.renderer.domElement);
 
-    const hemi = new THREE.HemisphereLight('#c7e3ff', '#102033', 1.05);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight('#c7e3ff', '#16283d', 1.05);
+    this.scene.add(this.hemiLight);
 
-    const sun = new THREE.DirectionalLight('#fff6e5', 1.15);
-    sun.position.set(45, 75, 35);
-    this.scene.add(sun);
+    this.sunLight = new THREE.DirectionalLight('#fff4df', 1.2);
+    this.sunLight.position.set(55, 78, -65);
+    this.scene.add(this.sunLight);
+
+    this.sunDisk = new THREE.Mesh(
+      new THREE.CircleGeometry(11, 24),
+      new THREE.MeshBasicMaterial({ color: '#fde68a', fog: false })
+    );
+    this.sunDisk.position.set(110, 95, -180);
+    this.sunDisk.lookAt(0, 0, 0);
+    this.scene.add(this.sunDisk);
 
     const bedSegs = 64;
     const bedGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, bedSegs, bedSegs);
     bedGeo.rotateX(-Math.PI / 2);
     const pos = bedGeo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const shallowColor = new THREE.Color('#2c5d63');
-    const midColor = new THREE.Color('#13344d');
-    const deepColor = new THREE.Color('#061224');
+    const shallowColor = new THREE.Color('#3b6e68');
+    const midColor = new THREE.Color('#163c54');
+    const deepColor = new THREE.Color('#071526');
     const tmpColor = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -112,32 +146,34 @@ export class LakeScene {
     bedGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     bedGeo.computeVertexNormals();
 
-    const bedMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.92,
-      metalness: 0.05,
-    });
-    const bedMesh = new THREE.Mesh(bedGeo, bedMat);
+    const bedMesh = new THREE.Mesh(
+      bedGeo,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.04 })
+    );
     this.scene.add(bedMesh);
 
-    const bedGridMat = new THREE.MeshBasicMaterial({
-      color: '#38bdf8',
-      wireframe: true,
-      transparent: true,
-      opacity: 0.09,
-    });
-    const bedGrid = new THREE.Mesh(bedGeo, bedGridMat);
+    const bedGrid = new THREE.Mesh(
+      bedGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        wireframe: true,
+        transparent: true,
+        opacity: 0.07,
+      })
+    );
     bedGrid.position.y = 0.03;
     this.scene.add(bedGrid);
 
-    this.waterGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, 48, 48);
+    this.buildEnvironmentDetails();
+
+    this.waterGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, 52, 52);
     this.waterGeo.rotateX(-Math.PI / 2);
     this.waterBaseY = new Float32Array(this.waterGeo.attributes.position.count);
     const waterMat = new THREE.MeshPhongMaterial({
       color: '#1b6ca8',
-      emissive: '#071b2e',
-      specular: '#7dd3fc',
-      shininess: 75,
+      emissive: '#061a2c',
+      specular: '#bae6fd',
+      shininess: 90,
       transparent: true,
       opacity: 0.62,
       flatShading: true,
@@ -145,25 +181,7 @@ export class LakeScene {
     this.waterMesh = new THREE.Mesh(this.waterGeo, waterMat);
     this.scene.add(this.waterMesh);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 });
-    const wallThick = 4;
-    const wallHeight = 1.6;
-    const span = LAKE_SIZE_M + wallThick * 2;
-
-    const borders: Array<[number, number, number, number]> = [
-      [0, -LAKE_HALF_M - wallThick / 2, span, wallThick],
-      [0, LAKE_HALF_M + wallThick / 2, span, wallThick],
-      [-LAKE_HALF_M - wallThick / 2, 0, wallThick, LAKE_SIZE_M],
-      [LAKE_HALF_M + wallThick / 2, 0, wallThick, LAKE_SIZE_M],
-    ];
-    for (const [bx, bz, bw, bd] of borders) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, wallHeight, bd), wallMat);
-      m.position.set(bx, 0.25, bz);
-      this.scene.add(m);
-    }
-
-    const ringMat = new THREE.LineBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.16 });
+    const ringMat = new THREE.LineBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.14 });
     for (const radius of [20, 40, 60]) {
       const pts: THREE.Vector3[] = [];
       const steps = 64;
@@ -171,52 +189,76 @@ export class LakeScene {
         const a = (i / steps) * Math.PI * 2;
         pts.push(new THREE.Vector3(Math.cos(a) * radius, 0.04, Math.sin(a) * radius));
       }
-      const g = new THREE.BufferGeometry().setFromPoints(pts);
-      this.scene.add(new THREE.Line(g, ringMat));
+      this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
     }
-
-    const centerMarker = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.18, 0.45, 12),
-      trimMat
-    );
-    centerMarker.position.set(0, 0.12, 0);
-    this.scene.add(centerMarker);
 
     this.anglerGroup = new THREE.Group();
     this.scene.add(this.anglerGroup);
+
+    this.buildAnglerDock();
 
     this.rodPivot = new THREE.Group();
     this.rodPivot.position.set(0.32, 1.38, -0.35);
     this.anglerGroup.add(this.rodPivot);
 
-    const handle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.017, 0.02, 0.38, 10),
-      new THREE.MeshStandardMaterial({ color: '#3b2f2f', roughness: 0.9 })
+    const corkMat = new THREE.MeshStandardMaterial({ color: '#a17a53', roughness: 0.88 });
+    const evaMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
+
+    const rearGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.14, 10), evaMat);
+    rearGrip.rotation.x = Math.PI / 2;
+    rearGrip.position.set(0, 0, 0.24);
+    this.rodPivot.add(rearGrip);
+
+    const splitShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.0085, 0.14, 8), evaMat);
+    splitShaft.rotation.x = Math.PI / 2;
+    splitShaft.position.set(0, 0, 0.12);
+    this.rodPivot.add(splitShaft);
+
+    const foreGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.15, 10), corkMat);
+    foreGrip.rotation.x = Math.PI / 2;
+    foreGrip.position.set(0, 0, -0.02);
+    this.rodPivot.add(foreGrip);
+
+    const reelSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.07, 10), chromeMat);
+    reelSeat.rotation.x = Math.PI / 2;
+    reelSeat.position.set(0, 0, 0.04);
+    this.rodPivot.add(reelSeat);
+
+    this.rodButtAccent = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0095, 0.011, 0.16, 10),
+      new THREE.MeshStandardMaterial({ color: '#34d399', roughness: 0.3, metalness: 0.4 })
     );
-    handle.rotation.x = Math.PI / 2;
-    handle.position.set(0, 0, 0.08);
-    this.rodPivot.add(handle);
+    this.rodButtAccent.rotation.x = Math.PI / 2;
+    this.rodButtAccent.position.set(0, 0, -0.17);
+    this.rodPivot.add(this.rodButtAccent);
 
     this.reelGroup = new THREE.Group();
-    this.reelGroup.position.set(0, -0.055, -0.06);
-    this.buildReelMesh(2500);
+    this.reelGroup.position.set(0, -0.055, -0.02);
+    this.buildDetailedReel(2500, 'std');
     this.rodPivot.add(this.reelGroup);
 
     for (let i = 0; i <= this.rodSegments; i++) {
       this.rodPoints.push(new THREE.Vector3(0, 0, -(i / this.rodSegments) * 2.1));
     }
-    const blankCurve = new THREE.CatmullRomCurve3(this.rodPoints);
-    const blankGeo = new THREE.TubeGeometry(blankCurve, 20, 0.0085, 7, false);
     const blankMat = new THREE.MeshStandardMaterial({
-      color: '#34d399',
-      roughness: 0.35,
-      metalness: 0.35,
+      color: '#1e293b',
+      roughness: 0.32,
+      metalness: 0.45,
     });
-    this.rodLineMesh = new THREE.Mesh(blankGeo, blankMat);
-    this.rodPivot.add(this.rodLineMesh);
+    this.rodBlankMesh = new THREE.Mesh(new THREE.BufferGeometry(), blankMat);
+    this.rodPivot.add(this.rodBlankMesh);
+
+    const guideMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.8, roughness: 0.25 });
+    for (let i = 0; i < GUIDE_T_POSITIONS.length; i++) {
+      const r = 0.017 - i * 0.0018;
+      const gMesh = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.0045, r), 0.0016, 6, 12), guideMat);
+      this.rodPivot.add(gMesh);
+      this.rodGuides.push(gMesh);
+    }
 
     this.rodTipSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.016, 10, 10),
+      new THREE.SphereGeometry(0.013, 10, 10),
       new THREE.MeshBasicMaterial({ color: '#f97316' })
     );
     this.rodPivot.add(this.rodTipSphere);
@@ -224,25 +266,19 @@ export class LakeScene {
     this.fishingLinePositions = new Float32Array((this.lineSegments + 1) * 3);
     const flGeo = new THREE.BufferGeometry();
     flGeo.setAttribute('position', new THREE.BufferAttribute(this.fishingLinePositions, 3));
-    const flMat = new THREE.LineBasicMaterial({
-      color: '#e0f2fe',
-      transparent: true,
-      opacity: 0.85,
-    });
-    this.fishingLine = new THREE.Line(flGeo, flMat);
+    this.fishingLine = new THREE.Line(
+      flGeo,
+      new THREE.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.85 })
+    );
     this.fishingLine.frustumCulled = false;
     this.scene.add(this.fishingLine);
 
-    this.lureMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.09, 0.24, 6, 10),
-      new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#713f12', roughness: 0.3 })
-    );
-    this.lureMesh.rotation.x = Math.PI / 2;
-    this.lureMesh.visible = false;
-    this.scene.add(this.lureMesh);
+    this.lureGroup = new THREE.Group();
+    this.lureGroup.visible = false;
+    this.scene.add(this.lureGroup);
 
     this.splashRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.25, 0.42, 28),
+      new THREE.RingGeometry(0.25, 0.44, 28),
       new THREE.MeshBasicMaterial({
         color: '#e0f2fe',
         side: THREE.DoubleSide,
@@ -275,27 +311,334 @@ export class LakeScene {
     this.animate();
   }
 
-  private buildReelMesh(size: number): void {
-    while (this.reelGroup.children.length > 0) {
-      const c = this.reelGroup.children[0];
-      this.reelGroup.remove(c);
+  private buildEnvironmentDetails(): void {
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.88 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: '#244732', roughness: 0.95 });
+    const wallThick = 3.5;
+    const span = LAKE_SIZE_M + wallThick * 2;
+    const borders: Array<[number, number, number, number]> = [
+      [0, -LAKE_HALF_M - wallThick / 2, span, wallThick],
+      [0, LAKE_HALF_M + wallThick / 2, span, wallThick],
+      [-LAKE_HALF_M - wallThick / 2, 0, wallThick, LAKE_SIZE_M],
+      [LAKE_HALF_M + wallThick / 2, 0, wallThick, LAKE_SIZE_M],
+    ];
+    for (const [bx, bz, bw, bd] of borders) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, 1.4, bd), wallMat);
+      m.position.set(bx, 0.2, bz);
+      this.scene.add(m);
     }
-    const scale = 0.72 + ((size - 1000) / 7000) * 0.78;
-    const bodyMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.65, roughness: 0.3 });
-    const spoolMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.8, roughness: 0.25 });
 
-    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.06, 0.018), bodyMat);
-    stem.position.set(0, 0.025, 0);
+    const apronWidth = 85;
+    const outerSpan = LAKE_SIZE_M + apronWidth * 2;
+    const grassBands: Array<[number, number, number, number]> = [
+      [0, -LAKE_HALF_M - wallThick - apronWidth / 2, outerSpan, apronWidth],
+      [0, LAKE_HALF_M + wallThick + apronWidth / 2, outerSpan, apronWidth],
+      [-LAKE_HALF_M - wallThick - apronWidth / 2, 0, apronWidth, LAKE_SIZE_M + wallThick * 2],
+      [LAKE_HALF_M + wallThick + apronWidth / 2, 0, apronWidth, LAKE_SIZE_M + wallThick * 2],
+    ];
+    for (const [gx, gz, gw, gd] of grassBands) {
+      const g = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.8, gd), grassMat);
+      g.position.set(gx, 0.15, gz);
+      this.scene.add(g);
+    }
 
-    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.026 * scale, 0.026 * scale, 0.042 * scale, 14), spoolMat);
-    spool.rotation.x = Math.PI / 2;
-    spool.position.set(0, -0.01, -0.025 * scale);
+    const hillMat = new THREE.MeshStandardMaterial({ color: '#1b382a', roughness: 0.96, flatShading: true });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3525', roughness: 0.9 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: '#1d4d35', roughness: 0.9, flatShading: true });
 
-    const housing = new THREE.Mesh(new THREE.SphereGeometry(0.025 * scale, 10, 10), bodyMat);
-    housing.position.set(0, -0.01, 0.015);
+    for (let i = 0; i < 36; i++) {
+      const angle = (i / 36) * Math.PI * 2;
+      const dist = LAKE_HALF_M + 18 + (i % 4) * 14;
+      const tx = Math.cos(angle) * dist;
+      const tz = Math.sin(angle) * dist;
+      const sc = 0.85 + (i % 5) * 0.22;
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * sc, 0.5 * sc, 3.2 * sc, 6), trunkMat);
+      trunk.position.y = 1.6 * sc;
+      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(2.6 * sc, 6.2 * sc, 7), foliageMat);
+      cone1.position.y = 5.4 * sc;
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(2.0 * sc, 4.8 * sc, 7), foliageMat);
+      cone2.position.y = 8.4 * sc;
+      tree.add(trunk, cone1, cone2);
+      tree.position.set(tx, 0.5, tz);
+      this.scene.add(tree);
+    }
 
-    this.reelGroup.add(stem, spool, housing);
-    this.currentReelSize = size;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.15;
+      const dist = LAKE_HALF_M + 75 + (i % 3) * 18;
+      const hill = new THREE.Mesh(
+        new THREE.ConeGeometry(34 + (i % 4) * 10, 18 + (i % 3) * 8, 7),
+        hillMat
+      );
+      hill.position.set(Math.cos(a) * dist, 8, Math.sin(a) * dist);
+      this.scene.add(hill);
+    }
+
+    const reedMat = new THREE.MeshStandardMaterial({ color: '#4d7c3f', roughness: 0.9 });
+    const lilyMat = new THREE.MeshStandardMaterial({ color: '#2f6f3e', roughness: 0.75 });
+    const cornerClusters: Array<[number, number]> = [
+      [-LAKE_HALF_M + 8, -LAKE_HALF_M + 8],
+      [LAKE_HALF_M - 8, -LAKE_HALF_M + 8],
+      [-LAKE_HALF_M + 8, LAKE_HALF_M - 8],
+      [LAKE_HALF_M - 8, LAKE_HALF_M - 8],
+      [-LAKE_HALF_M + 6, 26],
+      [LAKE_HALF_M - 6, -24],
+    ];
+    for (const [cx, cz] of cornerClusters) {
+      for (let r = 0; r < 9; r++) {
+        const ox = Math.cos(r * 1.9) * (1.8 + (r % 3) * 1.4);
+        const oz = Math.sin(r * 2.3) * (1.8 + (r % 3) * 1.4);
+        const h = 1.1 + (r % 3) * 0.45;
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, h, 5), reedMat);
+        stalk.position.set(cx + ox, h * 0.35, cz + oz);
+        stalk.rotation.z = (r % 2 === 0 ? 1 : -1) * 0.08;
+        this.scene.add(stalk);
+      }
+      for (let l = 0; l < 6; l++) {
+        const lx = cx + Math.cos(l * 1.2) * (3.5 + l * 0.7);
+        const lz = cz + Math.sin(l * 1.4) * (3.5 + l * 0.7);
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.45 + (l % 2) * 0.2, 0.45, 0.03, 10), lilyMat);
+        pad.position.set(lx, 0.05, lz);
+        this.scene.add(pad);
+      }
+    }
+
+    const rockMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.92, flatShading: true });
+    const logMat = new THREE.MeshStandardMaterial({ color: '#3f2e21', roughness: 0.95 });
+    const rockSpots: Array<[number, number, number]> = [
+      [-26, 22, 2.2],
+      [30, -18, 2.8],
+      [-14, -34, 1.9],
+      [18, 32, 2.4],
+      [8, -10, 2.6],
+      [-10, 12, 2.0],
+    ];
+    for (const [rx, rz, rScale] of rockSpots) {
+      const d = getLakeDepth(rx, rz);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rScale, 0), rockMat);
+      rock.scale.set(1.2, 0.65, 1.0);
+      rock.position.set(rx, -d + rScale * 0.3, rz);
+      this.scene.add(rock);
+    }
+    const logSpots: Array<[number, number, number]> = [
+      [-22, -16, 0.5],
+      [24, 15, -0.8],
+    ];
+    for (const [lx, lz, rot] of logSpots) {
+      const d = getLakeDepth(lx, lz);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 7.5, 8), logMat);
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = rot;
+      log.position.set(lx, -d + 0.35, lz);
+      this.scene.add(log);
+    }
+
+    const buoyBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.75, 12),
+      new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 })
+    );
+    buoyBody.position.set(0, 0.25, 0);
+    const buoyStripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.255, 0.255, 0.16, 12),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 })
+    );
+    buoyStripe.position.set(0, 0.36, 0);
+    this.scene.add(buoyBody, buoyStripe);
+  }
+
+  private buildAnglerDock(): void {
+    const woodMat = new THREE.MeshStandardMaterial({ color: '#6b4c35', roughness: 0.88 });
+    const postMat = new THREE.MeshStandardMaterial({ color: '#473325', roughness: 0.92 });
+    const dockGroup = new THREE.Group();
+
+    for (let i = 0; i < 6; i++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.32), woodMat);
+      plank.position.set(0, 0.0, 0.8 - i * 0.36);
+      dockGroup.add(plank);
+    }
+    for (const [px, pz] of [
+      [-1.15, -0.9],
+      [1.15, -0.9],
+      [-1.15, 0.7],
+      [1.15, 0.7],
+    ]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 2.2, 8), postMat);
+      post.position.set(px, -0.9, pz);
+      dockGroup.add(post);
+    }
+    this.anglerGroup.add(dockGroup);
+  }
+
+  private buildDetailedReel(size: number, ratioId: string): void {
+    while (this.reelGroup.children.length > 0) {
+      this.reelGroup.remove(this.reelGroup.children[0]);
+    }
+    const scale = 0.74 + ((size - 1000) / 7000) * 0.78;
+    const accentHex = RATIO_ACCENT[ratioId] ?? '#cbd5e1';
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.65, roughness: 0.32 });
+    const spoolMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.85, roughness: 0.22 });
+    const braidSpoolMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.7 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.7, roughness: 0.25 });
+
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.058, 0.018), bodyMat);
+    stem.position.set(0, 0.024, 0);
+
+    const housing = new THREE.Mesh(new THREE.SphereGeometry(0.024 * scale, 12, 10), bodyMat);
+    housing.scale.set(0.85, 1.0, 1.3);
+    housing.position.set(0, -0.012, 0.014);
+
+    const spoolCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.023 * scale, 0.023 * scale, 0.036 * scale, 16),
+      braidSpoolMat
+    );
+    spoolCore.rotation.x = Math.PI / 2;
+    spoolCore.position.set(0, -0.01, -0.024 * scale);
+
+    const spoolLip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.027 * scale, 0.027 * scale, 0.008 * scale, 16),
+      spoolMat
+    );
+    spoolLip.rotation.x = Math.PI / 2;
+    spoolLip.position.set(0, -0.01, -0.041 * scale);
+
+    const ratioRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.025 * scale, 0.0025 * scale, 8, 18),
+      accentMat
+    );
+    ratioRing.position.set(0, -0.01, -0.007 * scale);
+
+    const rotorPivot = new THREE.Group();
+    rotorPivot.position.set(0, -0.01, -0.022 * scale);
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.005 * scale, 0.006 * scale, 0.042 * scale), bodyMat);
+    arm1.position.set(0.03 * scale, 0, 0);
+    const arm2 = arm1.clone();
+    arm2.position.set(-0.03 * scale, 0, 0);
+    const bail = new THREE.Mesh(
+      new THREE.TorusGeometry(0.03 * scale, 0.0018 * scale, 6, 16, Math.PI),
+      spoolMat
+    );
+    bail.position.set(0, 0, -0.016 * scale);
+    rotorPivot.add(arm1, arm2, bail);
+    this.reelRotorPivot = rotorPivot;
+
+    const handlePivot = new THREE.Group();
+    handlePivot.position.set(-0.024 * scale, -0.012, 0.012);
+    const crankArm = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.046 * scale, 0.007), spoolMat);
+    crankArm.position.set(-0.008 * scale, 0.02 * scale, 0);
+    const knob = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008 * scale, 0.007 * scale, 0.024 * scale, 8),
+      bodyMat
+    );
+    knob.rotation.z = Math.PI / 2;
+    knob.position.set(-0.02 * scale, 0.042 * scale, 0);
+    handlePivot.add(crankArm, knob);
+    this.reelHandlePivot = handlePivot;
+
+    this.reelGroup.add(stem, housing, spoolCore, spoolLip, ratioRing, rotorPivot, handlePivot);
+  }
+
+  private buildDetailedLure(lure: LureSpec, rig: RigSpec, weightGrams: number): void {
+    while (this.lureGroup.children.length > 0) {
+      this.lureGroup.remove(this.lureGroup.children[0]);
+    }
+    const lenScale = Math.max(0.75, Math.min(2.2, lure.lengthMm / 65));
+    const lureMat = new THREE.MeshStandardMaterial({
+      color: lure.colorHex,
+      emissive: lure.colorHex,
+      emissiveIntensity: 0.16,
+      roughness: 0.25,
+      metalness: lure.category === 'spoon' ? 0.85 : 0.15,
+    });
+    const leadMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.7, roughness: 0.35 });
+    const hookMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.9, roughness: 0.2 });
+
+    if (lure.category === 'spoon') {
+      const blade = new THREE.Mesh(new THREE.SphereGeometry(0.11 * lenScale, 10, 8), lureMat);
+      blade.scale.set(0.65, 0.22, 1.85);
+      const treble = new THREE.Mesh(new THREE.ConeGeometry(0.06 * lenScale, 0.11 * lenScale, 3), hookMat);
+      treble.rotation.x = Math.PI / 2;
+      treble.position.set(0, 0, 0.21 * lenScale);
+      this.lureGroup.add(blade, treble);
+    } else if (lure.category === 'hardbait') {
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.08 * lenScale, 0.24 * lenScale, 6, 12), lureMat);
+      body.rotation.x = Math.PI / 2;
+      const belly = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.055 * lenScale, 0.2 * lenScale, 6, 10),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 })
+      );
+      belly.rotation.x = Math.PI / 2;
+      belly.position.set(0, -0.035 * lenScale, 0);
+
+      const lipDepth = (lure.targetRunDepthM ?? 1.5) > 2.5 ? 0.18 : 0.11;
+      const lip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11 * lenScale, 0.015, lipDepth * lenScale),
+        new THREE.MeshPhongMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.65 })
+      );
+      lip.position.set(0, -0.04 * lenScale, -0.19 * lenScale);
+      lip.rotation.x = 0.55;
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.022 * lenScale, 6, 6), eyeMat);
+      eyeL.position.set(0.068 * lenScale, 0.02 * lenScale, -0.11 * lenScale);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = -0.068 * lenScale;
+
+      this.lureGroup.add(body, belly, lip, eyeL, eyeR);
+    } else {
+      const softBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.065 * lenScale, 0.22 * lenScale, 6, 10), lureMat);
+      softBody.rotation.x = Math.PI / 2;
+      const paddleTail = new THREE.Mesh(new THREE.BoxGeometry(0.09 * lenScale, 0.12 * lenScale, 0.025), lureMat);
+      paddleTail.position.set(0, -0.01, 0.19 * lenScale);
+      paddleTail.rotation.x = 0.4;
+      this.lureGroup.add(softBody, paddleTail);
+
+      if (weightGrams > 0) {
+        const wRadius = Math.max(0.045, Math.min(0.14, 0.042 + Math.pow(weightGrams, 0.34) * 0.026));
+        if (rig.id === 'dropshot') {
+          const dropLine = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.005, 0.005, 0.45, 5),
+            new THREE.MeshBasicMaterial({ color: '#cbd5e1' })
+          );
+          dropLine.position.set(0, -0.24, 0);
+          const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.1, 8), leadMat);
+          dropSinker.position.set(0, -0.46, 0);
+          this.lureGroup.add(dropLine, dropSinker);
+        } else if (rig.id === 'texas' || rig.id === 'carolina') {
+          const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
+          bullet.rotation.x = -Math.PI / 2;
+          bullet.position.set(0, 0, -(0.18 * lenScale + wRadius));
+          this.lureGroup.add(bullet);
+        } else {
+          const head = new THREE.Mesh(new THREE.SphereGeometry(wRadius, 10, 10), leadMat);
+          head.position.set(0, 0, -(0.15 * lenScale + wRadius * 0.6));
+          this.lureGroup.add(head);
+        }
+      }
+    }
+  }
+
+  private applyActivityAtmosphere(activity: FishActivityLevel): void {
+    if (activity === 'passive') {
+      this.scene.background = new THREE.Color('#132336');
+      this.scene.fog = new THREE.Fog('#132336', 95, 250);
+      this.sunLight.color.set('#dbeafe');
+      this.sunLight.intensity = 0.85;
+      (this.sunDisk.material as THREE.MeshBasicMaterial).color.set('#cbd5e1');
+    } else if (activity === 'active') {
+      this.scene.background = new THREE.Color('#1a2639');
+      this.scene.fog = new THREE.Fog('#1f2d42', 115, 300);
+      this.sunLight.color.set('#fed7aa');
+      this.sunLight.intensity = 1.35;
+      (this.sunDisk.material as THREE.MeshBasicMaterial).color.set('#fbbf24');
+    } else {
+      this.scene.background = new THREE.Color('#0f2238');
+      this.scene.fog = new THREE.Fog('#0f2238', 110, 285);
+      this.sunLight.color.set('#fff4df');
+      this.sunLight.intensity = 1.15;
+      (this.sunDisk.material as THREE.MeshBasicMaterial).color.set('#fde68a');
+    }
   }
 
   public updateState(state: SceneVisualState): void {
@@ -334,7 +677,6 @@ export class LakeScene {
       }
 
       const bendSide = Math.pow(t, 2.0) * lateralLoad * visualLen * 0.26;
-
       let z = -t * visualLen;
       let y = 0.08 * t - bendDown;
       let x = bendSide;
@@ -350,9 +692,41 @@ export class LakeScene {
     }
 
     const curve = new THREE.CatmullRomCurve3(this.rodPoints);
-    const newGeo = new THREE.TubeGeometry(curve, 18, 0.0075, 6, false);
-    this.rodLineMesh.geometry.dispose();
-    this.rodLineMesh.geometry = newGeo;
+    const tubularSegs = 20;
+    const radialSegs = 7;
+    const baseGeo = new THREE.TubeGeometry(curve, tubularSegs, 0.009, radialSegs, false);
+
+    const posAttr = baseGeo.attributes.position;
+    const center = new THREE.Vector3();
+    const vtx = new THREE.Vector3();
+    const ringVerts = radialSegs + 1;
+    for (let ring = 0; ring <= tubularSegs; ring++) {
+      const t = ring / tubularSegs;
+      curve.getPointAt(t, center);
+      const taper = 1.15 * (1 - t) + 0.28 * t;
+      for (let r = 0; r < ringVerts; r++) {
+        const idx = ring * ringVerts + r;
+        vtx.fromBufferAttribute(posAttr, idx);
+        vtx.sub(center).multiplyScalar(taper).add(center);
+        posAttr.setXYZ(idx, vtx.x, vtx.y, vtx.z);
+      }
+    }
+    baseGeo.computeVertexNormals();
+    this.rodBlankMesh.geometry.dispose();
+    this.rodBlankMesh.geometry = baseGeo;
+
+    const guidePos = new THREE.Vector3();
+    for (let i = 0; i < this.rodGuides.length; i++) {
+      const gt = GUIDE_T_POSITIONS[i];
+      if (broken && gt > 0.55) {
+        this.rodGuides[i].visible = false;
+        continue;
+      }
+      this.rodGuides[i].visible = true;
+      curve.getPointAt(gt, guidePos);
+      const drop = 0.022 - i * 0.0022;
+      this.rodGuides[i].position.set(guidePos.x, guidePos.y - drop, guidePos.z);
+    }
 
     const tipLocal = this.rodPoints[this.rodSegments];
     this.rodTipSphere.position.copy(tipLocal);
@@ -378,6 +752,11 @@ export class LakeScene {
 
     const st = this.latestState;
     if (st) {
+      if (this.currentActivity !== st.activity) {
+        this.applyActivityAtmosphere(st.activity);
+        this.currentActivity = st.activity;
+      }
+
       const totalYaw = st.spot.facingYaw + st.aimYawOffsetRad;
       this.anglerGroup.position.set(st.spot.x, 1.0, st.spot.z);
       this.anglerGroup.rotation.y = totalYaw;
@@ -400,13 +779,28 @@ export class LakeScene {
       );
 
       if (this.currentRodColor !== st.loadout.rod.accentColor) {
-        (this.rodLineMesh.material as THREE.MeshStandardMaterial).color.set(
+        (this.rodButtAccent.material as THREE.MeshStandardMaterial).color.set(
           st.loadout.rod.accentColor
         );
         this.currentRodColor = st.loadout.rod.accentColor;
       }
-      if (this.currentReelSize !== st.loadout.reel.size) {
-        this.buildReelMesh(st.loadout.reel.size);
+
+      const reelKey = `${st.loadout.reel.size}_${st.loadout.gearRatio.id}`;
+      if (this.currentReelKey !== reelKey) {
+        this.buildDetailedReel(st.loadout.reel.size, st.loadout.gearRatio.id);
+        this.currentReelKey = reelKey;
+      }
+
+      const lureKey = `${st.loadout.lure.id}_${st.loadout.rig.id}_${st.loadout.weight.grams}`;
+      if (this.currentLureKey !== lureKey) {
+        this.buildDetailedLure(st.loadout.lure, st.loadout.rig, st.loadout.weight.grams);
+        this.currentLureKey = lureKey;
+      }
+
+      if (st.isReeling && this.reelHandlePivot && this.reelRotorPivot) {
+        const spinRate = 0.16 * st.retrieveSpeed * st.loadout.gearRatio.retrieveMultiplier;
+        this.reelHandlePivot.rotation.x -= spinRate;
+        this.reelRotorPivot.rotation.z += spinRate * st.loadout.gearRatio.ratio * 0.35;
       }
 
       const idleBreath = Math.sin(elapsed * 2.1) * 0.015;
@@ -414,9 +808,8 @@ export class LakeScene {
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
       this.rodPivot.rotation.y = -st.rodRollImpulse * 0.25;
 
-      this.currentRodLength = st.loadout.rod.lengthM;
       this.updateRodGeometry(
-        this.currentRodLength,
+        st.loadout.rod.lengthM,
         st.loadout.rod.stiffness,
         st.loadout.rod.tipAction,
         st.rodBendLoad,
@@ -445,19 +838,18 @@ export class LakeScene {
         const cx = Math.max(-LAKE_HALF_M + 2, Math.min(LAKE_HALF_M - 2, st.spot.x + forwardX * st.crosshairDistanceM));
         const cz = Math.max(-LAKE_HALF_M + 2, Math.min(LAKE_HALF_M - 2, st.spot.z + forwardZ * st.crosshairDistanceM));
         this.crosshairGroup.position.set(cx, 0.09, cz);
-        const pulse = 1 + Math.sin(elapsed * 10) * 0.1;
-        this.crosshairGroup.scale.setScalar(pulse);
+        this.crosshairGroup.scale.setScalar(1 + Math.sin(elapsed * 10) * 0.1);
       } else {
         this.crosshairGroup.visible = false;
       }
 
       if (st.lureVisible) {
-        this.lureMesh.visible = true;
-        this.lureMesh.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
-        (this.lureMesh.material as THREE.MeshStandardMaterial).color.set(st.loadout.lure.colorHex);
+        this.lureGroup.visible = true;
+        this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        this.lureGroup.rotation.y = totalYaw + (st.isReeling ? Math.sin(elapsed * 22) * 0.28 : 0);
 
         this.fishingLine.visible = true;
-        const lureVec = this.lureMesh.position;
+        const lureVec = this.lureGroup.position;
         const dist = tipWorld.distanceTo(lureVec);
         const sag = st.lineSlack * Math.min(2.2, dist * 0.08);
 
@@ -473,7 +865,7 @@ export class LakeScene {
         }
         this.fishingLine.geometry.attributes.position.needsUpdate = true;
       } else {
-        this.lureMesh.visible = false;
+        this.lureGroup.visible = false;
         this.fishingLine.visible = false;
       }
 

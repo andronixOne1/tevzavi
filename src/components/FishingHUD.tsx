@@ -11,8 +11,8 @@ import {
   Waves,
   Wrench,
 } from 'lucide-react';
-import { MAX_LAKE_DEPTH_M } from '../data/tackle';
-import type { TackleLoadout } from '../data/tackle';
+import { FISH_ACTIVITY_LEVELS, MAX_LAKE_DEPTH_M } from '../data/tackle';
+import type { FishActivityLevel, TackleLoadout } from '../data/tackle';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
 
 export interface CatchRecord {
@@ -26,6 +26,7 @@ export interface CatchRecord {
 export interface FishingHudProps {
   loadout: TackleLoadout;
   physics: SetupPhysicsReport;
+  activity: FishActivityLevel;
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
   crosshairDistanceM: number;
   lureDistanceM: number;
@@ -44,6 +45,7 @@ export interface FishingHudProps {
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
+  onCycleActivity: () => void;
   onToggleGyro: () => void;
   onToggleSound: () => void;
   onDragChange: (pct: number) => void;
@@ -58,6 +60,7 @@ export interface FishingHudProps {
 export const FishingHUD: React.FC<FishingHudProps> = ({
   loadout,
   physics,
+  activity,
   phase,
   crosshairDistanceM,
   lureDistanceM,
@@ -76,6 +79,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   toastMessage,
   catches,
   onOpenSetup,
+  onCycleActivity,
   onToggleGyro,
   onToggleSound,
   onDragChange,
@@ -109,7 +113,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <div className="hud-rig-pill">
           <span>{loadout.rod.name}</span>
           <span className="dot">·</span>
-          <span>{loadout.reel.size} ({Math.round(reelDurabilityPct)}%)</span>
+          <span>
+            {loadout.reel.size} {loadout.gearRatio.code} ({Math.round(reelDurabilityPct)}%)
+          </span>
           <span className="dot">·</span>
           <span>{loadout.braid.label}</span>
           <span className="dot">·</span>
@@ -117,6 +123,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
 
         <div className="hud-top-right">
+          <button
+            className="hud-btn"
+            onClick={onCycleActivity}
+            title="Cycle Fish Activity Level (Passive / Neutral / Active)"
+          >
+            <Activity size={14} /> {FISH_ACTIVITY_LEVELS[activity].shortLabel}
+          </button>
           <button
             className={`hud-btn icon-only ${gyroEnabled ? 'active-green' : ''}`}
             onClick={onToggleGyro}

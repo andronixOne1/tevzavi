@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BRAIDS,
+  FISH_ACTIVITY_LEVELS,
   LAKE_HALF_M,
   LEADERS,
   LURES,
   PRESET_SPOTS,
+  REEL_GEAR_RATIOS,
   REELS,
   RIGS,
   RODS,
   WEIGHTS,
 } from './data/tackle';
-import type { FishingSpot, FishSpeciesSpec, TackleLoadout } from './data/tackle';
+import type {
+  FishActivityLevel,
+  FishingSpot,
+  FishSpeciesSpec,
+  TackleLoadout,
+} from './data/tackle';
 import {
   createHookedFish,
   evaluateFishBite,
@@ -40,6 +47,7 @@ type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
 const INITIAL_LOADOUT: TackleLoadout = {
   rod: RODS.find((r) => r.id === 'ultralight')!,
   reel: REELS.find((r) => r.size === 2000)!,
+  gearRatio: REEL_GEAR_RATIOS.find((g) => g.id === 'std')!,
   braid: BRAIDS.find((b) => b.pe === 0.4)!,
   leader: LEADERS.find((l) => l.id === 'fluoro_thin')!,
   lure: LURES.find((l) => l.id === 'sb_finesse_shad')!,
@@ -68,6 +76,7 @@ export default function App() {
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
   const [loadout, setLoadout] = useState<TackleLoadout>(INITIAL_LOADOUT);
   const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
+  const [activity, setActivity] = useState<FishActivityLevel>('neutral');
 
   const [rodBroken, setRodBroken] = useState(false);
   const [reelDurability, setReelDurability] = useState<Record<string, number>>(() =>
@@ -106,7 +115,7 @@ export default function App() {
     biteSpeciesHint: null,
   });
 
-  const physics = useMemo(() => evaluateSetup(loadout), [loadout]);
+  const physics = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
 
   const simRef = useRef({
     phase: 'idle' as GamePhase,
@@ -123,6 +132,7 @@ export default function App() {
     bottomDepthM: 0.6,
     onBottom: false,
     wasOnBottom: false,
+    pauseDurationS: 0,
     recentJigEnergy: 0,
     rodPitchImpulse: 0,
     rodRollImpulse: 0,
@@ -147,6 +157,7 @@ export default function App() {
   const latestPropsRef = useRef({
     loadout,
     spot,
+    activity,
     physics,
     dragPercent,
     retrieveSpeed,
@@ -156,6 +167,7 @@ export default function App() {
   latestPropsRef.current = {
     loadout,
     spot,
+    activity,
     physics,
     dragPercent,
     retrieveSpeed,
@@ -181,6 +193,7 @@ export default function App() {
     s.lureVelY = 0;
     s.onBottom = false;
     s.wasOnBottom = false;
+    s.pauseDurationS = 0;
     s.tensionKg = 0;
     s.biteSpecies = null;
     s.hookedFish = null;
@@ -406,6 +419,7 @@ export default function App() {
       const {
         loadout: ld,
         spot: sp,
+        activity: actLvl,
         physics: ph,
         dragPercent: dragPct,
         retrieveSpeed: retSpd,
@@ -474,8 +488,9 @@ export default function App() {
 
         const isReeling = s.primaryHeld && s.phase === 'in_water';
         if (isReeling) {
-          const speedMult = retSpd === 1 ? 0.65 : retSpd === 2 ? 1.15 : 1.75;
-          const retrieveMs = (ld.reel.retrieveCmPerTurn / 100) * 1.8 * speedMult;
+          s.pauseDurationS = 0;
+          const speedMult = retSpd === 1 ? 0.62 : retSpd === 2 ? 1.12 : 1.72;
+          const retrieveMs = (ph.effectiveRetrieveCmPerTurn / 100) * 1.8 * speedMult;
           s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
 
           if (ld.lure.targetRunDepthM !== undefined) {
@@ -490,6 +505,7 @@ export default function App() {
           s.rodBendLoad = Math.min(0.35, 0.06 + (ph.totalWeightG / ld.rod.maxTestG) * 0.18);
           lineSlack = 0.04;
         } else {
+          s.pauseDurationS += dt;
           if (s.lureVelY > 0.01) {
             s.lureDepthM = Math.max(0.05, s.lureDepthM - s.lureVelY * dt);
             s.lureVelY = Math.max(0, s.lureVelY - 4.2 * dt);
@@ -523,6 +539,9 @@ export default function App() {
           const struck = evaluateFishBite(
             ld,
             ph,
+            actLvl,
+            retSpd,
+            s.pauseDurationS,
             s.lureDepthM,
             s.bottomDepthM,
             isReeling,
@@ -580,7 +599,7 @@ export default function App() {
 
           if (reelForce >= fish.pullForceKg * 0.85) {
             const gainSpeed =
-              ((ld.reel.retrieveCmPerTurn / 100) * 1.65) *
+              ((ph.effectiveRetrieveCmPerTurn / 100) * 1.65 * ld.gearRatio.torqueBonus) *
               Math.max(0.25, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.14);
@@ -675,7 +694,10 @@ export default function App() {
           spot: sp,
           aimYawOffsetRad: s.aimYawOffsetRad,
           loadout: ld,
+          activity: actLvl,
           phase: s.phase,
+          isReeling: s.primaryHeld && (s.phase === 'in_water' || s.phase === 'fight'),
+          retrieveSpeed: retSpd,
           crosshairDistanceM: s.crosshairDistanceM,
           lureWorldPos: { x: lureWorldX, y: lureWorldY, z: lureWorldZ },
           lureVisible,
@@ -723,6 +745,7 @@ export default function App() {
       <TackleSetup
         loadout={loadout}
         spot={spot}
+        activity={activity}
         rodBroken={rodBroken}
         reelDurability={reelDurability}
         catchesCount={catches.length}
@@ -731,6 +754,7 @@ export default function App() {
           if (next.rod.id !== loadout.rod.id) setRodBroken(false);
         }}
         onChangeSpot={setSpot}
+        onChangeActivity={setActivity}
         onRepairGear={handleRepairGear}
         onStartFishing={() => setScreen('fishing')}
       />
@@ -743,6 +767,7 @@ export default function App() {
       <FishingHUD
         loadout={loadout}
         physics={physics}
+        activity={activity}
         phase={hudState.phase}
         crosshairDistanceM={hudState.crosshairDistanceM}
         lureDistanceM={hudState.lureDistanceM}
@@ -763,6 +788,16 @@ export default function App() {
         onOpenSetup={() => {
           resetToIdle();
           setScreen('setup');
+        }}
+        onCycleActivity={() => {
+          const order: FishActivityLevel[] = ['passive', 'neutral', 'active'];
+          const next = order[(order.indexOf(activity) + 1) % order.length];
+          setActivity(next);
+          showToast(
+            `Fish Activity: ${FISH_ACTIVITY_LEVELS[next].label} — ${FISH_ACTIVITY_LEVELS[next].tacticsTip}`,
+            'info',
+            3800
+          );
         }}
         onToggleGyro={handleToggleGyro}
         onToggleSound={handleToggleSound}

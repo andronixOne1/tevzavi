@@ -1,9 +1,11 @@
 import {
+  FISH_ACTIVITY_LEVELS,
   FISH_SPECIES,
   LAKE_HALF_M,
   MAX_LAKE_DEPTH_M,
 } from '../data/tackle';
 import type {
+  FishActivityLevel,
   FishSpeciesId,
   FishSpeciesSpec,
   TackleLoadout,
@@ -19,11 +21,14 @@ export interface SetupPhysicsReport {
   rodBreakChanceOnCast: number;
   braidSnapChanceOnCast: number;
   reelWearPerCast: number;
+  effectiveRetrieveCmPerTurn: number;
   jigEfficiency: number;
   sinkRateMs: number;
   effectiveBreakKg: number;
   pikeBiteOffRiskLabel: 'Safe' | 'Low' | 'Medium' | 'High' | 'Extreme';
   biteStealthMultiplier: number;
+  activityMatchPct: number;
+  activityMatchLabel: 'Poor' | 'Fair' | 'Good' | 'Ideal';
   warnings: string[];
 }
 
@@ -60,8 +65,11 @@ export function isInsideLake(x: number, z: number, marginM = 1.5): boolean {
   return Math.abs(x) <= limit && Math.abs(z) <= limit;
 }
 
-export function evaluateSetup(loadout: TackleLoadout): SetupPhysicsReport {
-  const { rod, reel, braid, leader, lure, rig, weight } = loadout;
+export function evaluateSetup(
+  loadout: TackleLoadout,
+  activity: FishActivityLevel = 'neutral'
+): SetupPhysicsReport {
+  const { rod, reel, gearRatio, braid, leader, lure, rig, weight } = loadout;
   const sinkerG = lure.supportsRig ? weight.grams : 0;
   const totalWeightG = Number((lure.weightG + sinkerG + rig.hardwareWeightG).toFixed(2));
   const warnings: string[] = [];
@@ -98,13 +106,17 @@ export function evaluateSetup(loadout: TackleLoadout): SetupPhysicsReport {
 
   const lightWeightBlend = Math.max(0, Math.min(1, (14 - totalWeightG) / 14));
   const reelCastFactor = 1 * (1 - lightWeightBlend) + reel.lightWeightCastFactor * lightWeightBlend;
+  const effectiveRetrieveCmPerTurn = Math.round(
+    reel.retrieveCmPerTurn * gearRatio.retrieveMultiplier
+  );
 
-  let reelWearPerCast = 0.06 / reel.wearResistance;
+  let reelWearPerCast = 0.06 / (reel.wearResistance * gearRatio.torqueBonus);
   if (totalWeightG > reel.optimalMaxWeightG) {
     const reelOver = (totalWeightG - reel.optimalMaxWeightG) / reel.optimalMaxWeightG;
-    reelWearPerCast = (2.4 * Math.pow(reelOver, 1.3)) / reel.wearResistance;
+    reelWearPerCast =
+      (2.4 * Math.pow(reelOver, 1.3)) / (reel.wearResistance * gearRatio.torqueBonus);
     warnings.push(
-      `Reel ${reel.size} overloaded (${totalWeightG}g > ${reel.optimalMaxWeightG}g rating): accelerated gearbox wear (${reelWearPerCast.toFixed(1)}%/cast).`
+      `Reel ${reel.size} ${gearRatio.code} overloaded (${totalWeightG}g > ${reel.optimalMaxWeightG}g): accelerated gear wear (${reelWearPerCast.toFixed(1)}%/cast).`
     );
   }
 
@@ -164,6 +176,35 @@ export function evaluateSetup(loadout: TackleLoadout): SetupPhysicsReport {
     (leader.stealthFactor * (totalWeightG < 3 ? leader.finessePenalty : 1)).toFixed(2)
   );
 
+  const act = FISH_ACTIVITY_LEVELS[activity];
+  const ratioFit = gearRatio.activityBiteFactor[activity];
+  const sizeDiff = Math.abs(lure.lengthMm - act.idealLureMm) / Math.max(40, act.idealLureMm);
+  const sizeScore = Math.max(0.45, 1.12 - sizeDiff * 0.45);
+  const weightDiff = Math.abs(totalWeightG - act.idealWeightG) / Math.max(6, act.idealWeightG * 1.4);
+  const weightScore = Math.max(0.5, 1.1 - weightDiff * 0.35);
+
+  const rawMatch = (ratioFit * 0.45 + sizeScore * 0.3 + weightScore * 0.25) / 1.15;
+  const activityMatchPct = Math.round(Math.max(25, Math.min(100, rawMatch * 100)));
+  const activityMatchLabel: SetupPhysicsReport['activityMatchLabel'] =
+    activityMatchPct >= 85
+      ? 'Ideal'
+      : activityMatchPct >= 68
+      ? 'Good'
+      : activityMatchPct >= 50
+      ? 'Fair'
+      : 'Poor';
+
+  if (activity === 'passive' && (gearRatio.id === 'hg' || gearRatio.id === 'xg')) {
+    warnings.push(
+      `High gear ratio (${gearRatio.code} ${gearRatio.ratio}:1) reduces bites from Passive fish — switch to PG/STD or slow down.`
+    );
+  }
+  if (activity === 'passive' && totalWeightG > 14) {
+    warnings.push(
+      `Heavy rig (${totalWeightG}g) sinks too fast for Passive fish — smaller jigs & lighter weights yield more bites.`
+    );
+  }
+
   return {
     totalWeightG,
     rodStatus,
@@ -172,11 +213,14 @@ export function evaluateSetup(loadout: TackleLoadout): SetupPhysicsReport {
     rodBreakChanceOnCast,
     braidSnapChanceOnCast,
     reelWearPerCast,
+    effectiveRetrieveCmPerTurn,
     jigEfficiency,
     sinkRateMs,
     effectiveBreakKg,
     pikeBiteOffRiskLabel,
     biteStealthMultiplier,
+    activityMatchPct,
+    activityMatchLabel,
     warnings,
   };
 }
@@ -184,6 +228,9 @@ export function evaluateSetup(loadout: TackleLoadout): SetupPhysicsReport {
 export function evaluateFishBite(
   loadout: TackleLoadout,
   physics: SetupPhysicsReport,
+  activity: FishActivityLevel,
+  retrieveSpeed: 1 | 2 | 3,
+  pauseDurationS: number,
   lureDepthM: number,
   bottomDepthM: number,
   isRetrieving: boolean,
@@ -193,26 +240,58 @@ export function evaluateFishBite(
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
 
-  const { lure, rig, leader } = loadout;
+  const { lure, rig, leader, gearRatio } = loadout;
+  const act = FISH_ACTIVITY_LEVELS[activity];
   const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
+
+  const ratioFactor = isRetrieving
+    ? gearRatio.activityBiteFactor[activity]
+    : 0.55 + 0.45 * gearRatio.activityBiteFactor[activity];
 
   const isSuspendedOrFalling =
     !isRetrieving && Math.abs(physics.sinkRateMs) > 0.05 && distFromBottom > 0.08;
-  const isFloatingPause = !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.1;
-  let presentationScore = 0.08;
+  const isSuspendingPause = !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.05;
 
+  let presentationScore = 0.08;
   if (isRetrieving) {
-    presentationScore = 0.72;
+    const speedDelta = Math.abs(retrieveSpeed - act.idealRetrieveSpeed);
+    const speedFit = Math.max(0.45, 1.18 - speedDelta * 0.34);
+    presentationScore = 0.72 * speedFit;
   } else if (isSuspendedOrFalling) {
-    presentationScore = 1.05;
-  } else if (isFloatingPause) {
-    presentationScore = 1.15;
+    const sinkSpeed = Math.abs(physics.sinkRateMs);
+    if (activity === 'passive') {
+      const slowFallBonus = sinkSpeed <= 0.75 ? 1.38 : sinkSpeed <= 1.2 ? 1.0 : 0.68;
+      presentationScore = 1.08 * slowFallBonus;
+    } else if (activity === 'active') {
+      const reactionFallBonus = sinkSpeed >= 0.8 ? 1.22 : 0.95;
+      presentationScore = 1.0 * reactionFallBonus;
+    } else {
+      presentationScore = 1.08;
+    }
+  } else if (isSuspendingPause) {
+    const pauseBonus = activity === 'passive' ? 1.48 : activity === 'neutral' ? 1.25 : 0.95;
+    presentationScore = 1.05 * pauseBonus;
+  } else if (pauseDurationS > 0.6 && pauseDurationS < 5.0 && rig.id === 'dropshot') {
+    presentationScore = activity === 'passive' ? 1.25 : 0.85;
   }
 
-  presentationScore += Math.min(0.9, recentJigEnergy * 0.85) * physics.jigEfficiency;
+  const twitchWeight = activity === 'active' ? 1.05 : activity === 'neutral' ? 0.85 : 0.62;
+  presentationScore += Math.min(0.95, recentJigEnergy * twitchWeight) * physics.jigEfficiency;
 
-  if (rig.id === 'dropshot' && distFromBottom < 0.9 && recentJigEnergy > 0.05) {
-    presentationScore *= 1.35;
+  if (rig.id === 'dropshot' && distFromBottom < 0.9 && recentJigEnergy > 0.04) {
+    presentationScore *= activity === 'passive' ? 1.5 : 1.3;
+  }
+
+  let activitySizeWeightFit = 1.0;
+  if (activity === 'passive') {
+    const smallLureBonus = lure.lengthMm <= 55 ? 1.32 : lure.lengthMm <= 85 ? 1.04 : 0.62;
+    const lightWeightBonus =
+      physics.totalWeightG <= 4.5 ? 1.28 : physics.totalWeightG <= 10 ? 1.0 : 0.64;
+    activitySizeWeightFit = smallLureBonus * lightWeightBonus;
+  } else if (activity === 'active') {
+    const bigLureBonus = lure.lengthMm >= 70 ? 1.24 : lure.lengthMm >= 45 ? 1.0 : 0.82;
+    const lureTypeBonus = lure.category === 'spoon' || lure.category === 'hardbait' ? 1.12 : 1.0;
+    activitySizeWeightFit = bigLureBonus * lureTypeBonus;
   }
 
   const candidates: Array<{ species: FishSpeciesSpec; score: number }> = [];
@@ -234,7 +313,7 @@ export function evaluateFishBite(
     }
 
     if (lure.targetRunDepthM === 0.05 && id !== 'zander') {
-      depthFit = Math.max(depthFit, 0.95);
+      depthFit = Math.max(depthFit, activity === 'active' ? 1.15 : 0.72);
     }
 
     const [minMm, maxMm] = sp.preferredLureMm;
@@ -244,12 +323,21 @@ export function evaluateFishBite(
 
     const leaderImpact =
       leader.category === 'string_steel'
-        ? 1 - (1 - leader.stealthFactor) * sp.leaderShyness
-        : leader.stealthFactor;
+        ? Math.max(0.35, 1 - (1 - leader.stealthFactor) * sp.leaderShyness * act.leaderScrutiny)
+        : 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
 
     const affinity = lure.speciesAffinity[id] * rig.speciesBonus[id];
-    const score = affinity * depthFit * sizeFit * leaderImpact * presentationScore;
-    if (score > 0.05) {
+    const score =
+      affinity *
+      depthFit *
+      sizeFit *
+      leaderImpact *
+      presentationScore *
+      ratioFactor *
+      activitySizeWeightFit *
+      act.baseBiteRate;
+
+    if (score > 0.04) {
       candidates.push({ species: sp, score });
     }
   }
@@ -257,7 +345,7 @@ export function evaluateFishBite(
   const totalScore = candidates.reduce((acc, c) => acc + c.score, 0);
   if (totalScore <= 0) return null;
 
-  const biteProbThisTick = Math.min(0.45, totalScore * 0.048 * dt);
+  const biteProbThisTick = Math.min(0.45, totalScore * 0.046 * dt);
   if (Math.random() > biteProbThisTick) return null;
 
   let r = Math.random() * totalScore;

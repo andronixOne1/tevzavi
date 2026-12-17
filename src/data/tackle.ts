@@ -15,9 +15,7 @@ export interface RodSpec {
   minTestG: number;
   maxTestG: number;
   lengthM: number;
-  /** 0.14 (ultra-whippy) to 0.98 (broomstick stiff) */
   stiffness: number;
-  /** Higher means bend concentrates closer to tip (fast action) */
   tipAction: number;
   recommendedPE: [number, number];
   accentColor: string;
@@ -31,11 +29,8 @@ export interface ReelSpec {
   optimalMaxWeightG: number;
   maxDragKg: number;
   gearRatio: number;
-  /** Line retrieved per crank turn in cm */
   retrieveCmPerTurn: number;
-  /** Multiplier for casting very light weights (<5g) */
   lightWeightCastFactor: number;
-  /** Higher resists wear when overloaded */
   wearResistance: number;
   description: string;
 }
@@ -46,9 +41,7 @@ export interface BraidSpec {
   label: string;
   diameterMm: number;
   breakKg: number;
-  /** Grams per 100m of line */
   weightPer100mG: number;
-  /** Aerodynamic & guide friction penalty (higher = shorter cast) */
   castDrag: number;
 }
 
@@ -60,11 +53,8 @@ export interface LeaderSpec {
   category: LeaderCategory;
   diameterMm: number;
   breakKg: number;
-  /** Multiplier on fish bite probability */
   stealthFactor: number;
-  /** Base probability per fight pulse/hookset that a razor-toothed Pike bites through */
   pikeBiteOffChance: number;
-  /** Penalty on ultra-light lure action */
   finessePenalty: number;
   description: string;
 }
@@ -85,13 +75,9 @@ export interface LureSpec {
   weightG: number;
   lengthMm: number;
   buoyancy: BuoyancyType;
-  /** Vertical velocity in m/s when paused (positive = sinks, negative = floats up, 0 = suspends) */
   baseSinkRateMs: number;
-  /** Target diving depth on steady retrieve (m). 0 for topwater, undefined for bottom-following jigs */
   targetRunDepthM?: number;
-  /** Aerodynamic coefficient (higher flies farther) */
   aeroFactor: number;
-  /** Whether this lure accepts a rig + sinker weight */
   supportsRig: boolean;
   colorHex: string;
   speciesAffinity: Record<FishSpeciesId, number>;
@@ -110,11 +96,9 @@ export type RigId =
 export interface RigSpec {
   id: RigId;
   name: string;
-  /** Extra hardware weight (hook/clip/swivel) in grams */
   hardwareWeightG: number;
   sinkRateMultiplier: number;
   castMultiplier: number;
-  /** Height lure hovers above lake bed when weight rests on bottom (e.g., drop shot) */
   bottomHoverM: number;
   requiresSoftbait: boolean;
   requiresWeight: boolean;
@@ -136,12 +120,9 @@ export interface FishSpeciesSpec {
   minWeightKg: number;
   maxWeightKg: number;
   preferredDepthM: [number, number];
-  /** Preferred lure length range (mm) */
   preferredLureMm: [number, number];
   hasRazorTeeth: boolean;
-  /** How shy the fish is of visible steel leaders (higher = bigger penalty for steel) */
   leaderShyness: number;
-  /** Fight power multiplier relative to body weight */
   fightPower: number;
   biteStyle: 'nibble' | 'thump' | 'strike';
   colorHex: string;
@@ -857,9 +838,132 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
   },
 };
 
+export type GearRatioId = 'pg' | 'std' | 'hg' | 'xg';
+
+export interface GearRatioSpec {
+  id: GearRatioId;
+  code: string;
+  name: string;
+  ratio: number;
+  retrieveMultiplier: number;
+  torqueBonus: number;
+  activityBiteFactor: Record<FishActivityLevel, number>;
+  description: string;
+}
+
+export type FishActivityLevel = 'passive' | 'neutral' | 'active';
+
+export interface FishActivitySpec {
+  id: FishActivityLevel;
+  label: string;
+  shortLabel: string;
+  waterTempC: number;
+  pressureHpa: number;
+  idealRetrieveSpeed: number;
+  idealLureMm: number;
+  idealWeightG: number;
+  baseBiteRate: number;
+  leaderScrutiny: number;
+  summary: string;
+  tacticsTip: string;
+}
+
+export const REEL_GEAR_RATIOS: GearRatioSpec[] = [
+  {
+    id: 'pg',
+    code: 'PG',
+    name: 'Power Gear (4.6:1)',
+    ratio: 4.6,
+    retrieveMultiplier: 0.85,
+    torqueBonus: 1.16,
+    activityBiteFactor: { passive: 1.26, neutral: 1.06, active: 0.88 },
+    description:
+      'Low gear ratio with high cranking torque. Ideal for ultra-slow rolling and passive, cold-front fish.',
+  },
+  {
+    id: 'std',
+    code: 'STD',
+    name: 'Standard (5.2:1)',
+    ratio: 5.2,
+    retrieveMultiplier: 1.0,
+    torqueBonus: 1.0,
+    activityBiteFactor: { passive: 1.04, neutral: 1.1, active: 1.02 },
+    description:
+      'Versatile standard ratio balancing steady bottom jigging, cranks, and spoons.',
+  },
+  {
+    id: 'hg',
+    code: 'HG',
+    name: 'High Gear (5.8:1)',
+    ratio: 5.8,
+    retrieveMultiplier: 1.15,
+    torqueBonus: 0.91,
+    activityBiteFactor: { passive: 0.74, neutral: 0.96, active: 1.18 },
+    description:
+      'Fast slack pickup and brisk lure speed. Great for active fish & twitching; triggers fewer bites from passive fish.',
+  },
+  {
+    id: 'xg',
+    code: 'XG',
+    name: 'Extra-High (6.3:1)',
+    ratio: 6.3,
+    retrieveMultiplier: 1.28,
+    torqueBonus: 0.83,
+    activityBiteFactor: { passive: 0.54, neutral: 0.84, active: 1.32 },
+    description:
+      'High-speed retrieve for burning spoons, topwater, and aggressive feeding sprees. Too fast for lethargic fish.',
+  },
+];
+
+export const FISH_ACTIVITY_LEVELS: Record<FishActivityLevel, FishActivitySpec> = {
+  passive: {
+    id: 'passive',
+    label: 'Passive (Cold Front)',
+    shortLabel: 'Passive',
+    waterTempC: 7.5,
+    pressureHpa: 1025,
+    idealRetrieveSpeed: 1.0,
+    idealLureMm: 42,
+    idealWeightG: 2.0,
+    baseBiteRate: 0.76,
+    leaderScrutiny: 1.35,
+    summary: 'High barometric pressure & cold water. Predators are lethargic and inspect lures closely.',
+    tacticsTip: 'Use PG/STD ratio, 1x slow retrieve, small softbaits, light weights (long hang-time), drop-shot/suspending pauses & thin fluorocarbon.',
+  },
+  neutral: {
+    id: 'neutral',
+    label: 'Neutral (Stable)',
+    shortLabel: 'Neutral',
+    waterTempC: 13.0,
+    pressureHpa: 1013,
+    idealRetrieveSpeed: 1.85,
+    idealLureMm: 78,
+    idealWeightG: 8.0,
+    baseBiteRate: 1.0,
+    leaderScrutiny: 1.0,
+    summary: 'Stable pressure and moderate temperatures. Fish feed opportunistically around drop-offs.',
+    tacticsTip: 'Classic stepped jigging (2 turns + bottom fall), medium lures, suspending minnows & STD/HG ratios.',
+  },
+  active: {
+    id: 'active',
+    label: 'Active (Feeding Spree)',
+    shortLabel: 'Active',
+    waterTempC: 16.5,
+    pressureHpa: 1001,
+    idealRetrieveSpeed: 2.65,
+    idealLureMm: 120,
+    idealWeightG: 18.0,
+    baseBiteRate: 1.32,
+    leaderScrutiny: 0.65,
+    summary: 'Falling pressure front! Aggressive predators actively chase baitfish across mid-water and drop-offs.',
+    tacticsTip: 'Use HG/XG ratio, 2x–3x retrieve, larger flashy spoons/cranks/vibs/shads, aggressive twitches & heavier reaction weights.',
+  },
+};
+
 export interface TackleLoadout {
   rod: RodSpec;
   reel: ReelSpec;
+  gearRatio: GearRatioSpec;
   braid: BraidSpec;
   leader: LeaderSpec;
   lure: LureSpec;

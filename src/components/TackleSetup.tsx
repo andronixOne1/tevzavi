@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Anchor,
   CheckCircle2,
   Compass,
   Fish,
+  Gauge,
   Play,
   ShieldAlert,
   ShieldCheck,
@@ -12,26 +14,35 @@ import {
 } from 'lucide-react';
 import {
   BRAIDS,
+  FISH_ACTIVITY_LEVELS,
   LAKE_HALF_M,
   LEADERS,
   LURES,
   PRESET_SPOTS,
+  REEL_GEAR_RATIOS,
   REELS,
   RIGS,
   RODS,
   WEIGHTS,
 } from '../data/tackle';
-import type { FishingSpot, LureCategory, TackleLoadout } from '../data/tackle';
+import type {
+  FishActivityLevel,
+  FishingSpot,
+  LureCategory,
+  TackleLoadout,
+} from '../data/tackle';
 import { evaluateSetup } from '../engine/physics';
 
 interface TackleSetupProps {
   loadout: TackleLoadout;
   spot: FishingSpot;
+  activity: FishActivityLevel;
   rodBroken: boolean;
   reelDurability: Record<string, number>;
   catchesCount: number;
   onChangeLoadout: (next: TackleLoadout) => void;
   onChangeSpot: (spot: FishingSpot) => void;
+  onChangeActivity: (activity: FishActivityLevel) => void;
   onRepairGear: () => void;
   onStartFishing: () => void;
 }
@@ -48,17 +59,20 @@ const BUOYANCY_BADGE: Record<string, { short: string; cls: string }> = {
 export const TackleSetup: React.FC<TackleSetupProps> = ({
   loadout,
   spot,
+  activity,
   rodBroken,
   reelDurability,
   catchesCount,
   onChangeLoadout,
   onChangeSpot,
+  onChangeActivity,
   onRepairGear,
   onStartFishing,
 }) => {
   const [lureTab, setLureTab] = React.useState<LureCategory>(loadout.lure.category);
 
-  const report = useMemo(() => evaluateSetup(loadout), [loadout]);
+  const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
+  const activitySpec = FISH_ACTIVITY_LEVELS[activity];
   const currentReelHp = reelDurability[loadout.reel.id] ?? 100;
   const isReelBroken = currentReelHp <= 0;
 
@@ -174,9 +188,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
           <section className="card">
             <div className="card-head">
-              <h2>2. Spinning Reel</h2>
+              <h2>2. Spinning Reel & Gear Ratio</h2>
               <span className="meta-pill">
-                Drag {loadout.reel.maxDragKg}kg · Health {Math.round(currentReelHp)}%
+                Drag {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}cm/turn · Health {Math.round(currentReelHp)}%
               </span>
             </div>
             <div className="chip-grid-4">
@@ -195,7 +209,29 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 );
               })}
             </div>
-            <p className="card-desc">{loadout.reel.description}</p>
+
+            <div className="sub-label">
+              <Gauge size={14} /> Gear Ratio ({loadout.gearRatio.name})
+            </div>
+            <div className="chip-grid-4">
+              {REEL_GEAR_RATIOS.map((gr) => {
+                const active = gr.id === loadout.gearRatio.id;
+                const cmTurn = Math.round(loadout.reel.retrieveCmPerTurn * gr.retrieveMultiplier);
+                return (
+                  <button
+                    key={gr.id}
+                    className={`select-chip compact ${active ? 'active' : ''}`}
+                    onClick={() => onChangeLoadout({ ...loadout, gearRatio: gr })}
+                  >
+                    <div className="chip-title">
+                      {gr.code} {gr.ratio}:1
+                    </div>
+                    <div className="chip-sub">{cmTurn} cm/turn</div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="card-desc">{loadout.gearRatio.description}</p>
           </section>
 
           <section className="card">
@@ -337,6 +373,39 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </section>
 
+          <section className="card">
+            <div className="card-head">
+              <h2>
+                <Activity size={15} className="inline-mr" /> Fish Activity & Conditions
+              </h2>
+              <span className="meta-pill">
+                {activitySpec.waterTempC}°C · {activitySpec.pressureHpa} hPa
+              </span>
+            </div>
+            <div className="chip-grid-3">
+              {(['passive', 'neutral', 'active'] as FishActivityLevel[]).map((lvl) => {
+                const sp = FISH_ACTIVITY_LEVELS[lvl];
+                const active = lvl === activity;
+                return (
+                  <button
+                    key={lvl}
+                    className={`select-chip compact ${active ? 'active' : ''}`}
+                    onClick={() => onChangeActivity(lvl)}
+                  >
+                    <div className="chip-title">{sp.shortLabel}</div>
+                    <div className="chip-sub">{sp.waterTempC}°C · {sp.pressureHpa} hPa</div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="card-desc">
+              <strong>{activitySpec.label}:</strong> {activitySpec.summary}
+            </p>
+            <p className="card-desc text-sky-300">
+              Tip: {activitySpec.tacticsTip}
+            </p>
+          </section>
+
           <section className="card telemetry-card">
             <div className="card-head">
               <h2>Physics Diagnostics</h2>
@@ -371,8 +440,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </span>
               </div>
               <div className="stat-box">
-                <span className="stat-label">Line Test</span>
-                <span className="stat-val">{report.effectiveBreakKg} kg</span>
+                <span className="stat-label">Activity Match</span>
+                <span
+                  className={`stat-val ${
+                    report.activityMatchPct >= 80
+                      ? 'text-emerald-400'
+                      : report.activityMatchPct >= 55
+                      ? 'text-amber-400'
+                      : 'text-rose-400'
+                  }`}
+                >
+                  {report.activityMatchLabel} ({report.activityMatchPct}%)
+                </span>
               </div>
               <div className="stat-box">
                 <span className="stat-label">Pike Bite-Off</span>
