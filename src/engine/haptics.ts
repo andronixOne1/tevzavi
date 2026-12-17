@@ -27,6 +27,10 @@ let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
 let coreHapticsAvailable = false;
 
+function clamp01(v: number): number {
+  return Math.max(0.0, Math.min(1.0, v));
+}
+
 function isNative(): boolean {
   try {
     return Capacitor.isNativePlatform();
@@ -68,16 +72,22 @@ function nativeVibrate(durationMs: number): void {
 }
 
 function coreTransient(intensity: number, sharpness: number, fallbackStyle = ImpactStyle.Light): void {
+  const i = clamp01(intensity);
+  const s = clamp01(sharpness);
+  if (i < 0.04) return;
   if (canUseCoreHaptics()) {
-    CoreHaptics.transient({ intensity, sharpness }).catch(() => nativeImpact(fallbackStyle));
+    CoreHaptics.transient({ intensity: i, sharpness: s }).catch(() => nativeImpact(fallbackStyle));
   } else if (isNative()) {
     nativeImpact(fallbackStyle);
   }
 }
 
 function coreContinuous(intensity: number, sharpness: number, durationMs: number): void {
+  const i = clamp01(intensity);
+  const s = clamp01(sharpness);
+  if (i < 0.04) return;
   if (canUseCoreHaptics()) {
-    CoreHaptics.continuous({ intensity, sharpness, durationMs }).catch(() => {
+    CoreHaptics.continuous({ intensity: i, sharpness: s, durationMs }).catch(() => {
       Haptics.selectionChanged().catch(() => nativeImpact(ImpactStyle.Light));
     });
   } else if (isNative()) {
@@ -87,7 +97,12 @@ function coreContinuous(intensity: number, sharpness: number, durationMs: number
 
 function corePattern(events: CoreHapticsEventSpec[], fallbackFn: () => void): void {
   if (canUseCoreHaptics()) {
-    CoreHaptics.pattern({ events }).catch(() => fallbackFn());
+    const clamped = events.map((ev) => ({
+      ...ev,
+      intensity: clamp01(ev.intensity),
+      sharpness: clamp01(ev.sharpness),
+    }));
+    CoreHaptics.pattern({ events: clamped }).catch(() => fallbackFn());
   } else if (isNative()) {
     fallbackFn();
   }
@@ -100,7 +115,7 @@ export function unlockAudioAndHaptics(): void {
       .then((res) => {
         coreHapticsAvailable = Boolean(res?.ready);
         if (coreHapticsAvailable) {
-          CoreHaptics.transient({ intensity: 0.25, sharpness: 0.6 }).catch(() => {});
+          CoreHaptics.transient({ intensity: 0.22, sharpness: 0.6 }).catch(() => {});
         } else {
           nativeImpact(ImpactStyle.Light);
         }
@@ -163,23 +178,29 @@ function playTone(
   }
 }
 
-export function triggerBiteHaptic(style: 'nibble' | 'thump' | 'strike'): void {
+export function triggerBiteHaptic(
+  style: 'nibble' | 'thump' | 'strike',
+  sensitivityFactor = 0.8
+): void {
+  const sens = Math.max(0.14, Math.min(1.0, sensitivityFactor));
+  const sharpScale = 0.45 + sens * 0.55;
+
   if (style === 'nibble') {
     if (isNative()) {
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: 0.28, sharpness: 0.85 },
-          { type: 'transient', timeMs: 68, intensity: 0.24, sharpness: 0.88 },
-          { type: 'transient', timeMs: 138, intensity: 0.42, sharpness: 0.82 },
+          { type: 'transient', timeMs: 0, intensity: 0.34 * sens, sharpness: 0.88 * sharpScale },
+          { type: 'transient', timeMs: 68, intensity: 0.28 * sens, sharpness: 0.9 * sharpScale },
+          { type: 'transient', timeMs: 138, intensity: 0.48 * sens, sharpness: 0.84 * sharpScale },
         ],
         () => {
           nativeImpact(ImpactStyle.Light);
           setTimeout(() => nativeImpact(ImpactStyle.Light), 70);
-          setTimeout(() => nativeImpact(ImpactStyle.Medium), 145);
+          setTimeout(() => nativeImpact(sens > 0.6 ? ImpactStyle.Medium : ImpactStyle.Light), 145);
         }
       );
     } else {
-      vibrate([24, 46, 28, 42, 36]);
+      vibrate([Math.round(24 * sens), 46, Math.round(28 * sens), 42, Math.round(36 * sens)]);
     }
     playTone(540, 55, 'triangle', 0.07);
     setTimeout(() => playTone(600, 55, 'triangle', 0.06), 75);
@@ -188,34 +209,46 @@ export function triggerBiteHaptic(style: 'nibble' | 'thump' | 'strike'): void {
     if (isNative()) {
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: 0.92, sharpness: 0.95 },
-          { type: 'continuous', timeMs: 28, durationMs: 65, intensity: 0.46, sharpness: 0.35 },
+          { type: 'transient', timeMs: 0, intensity: 0.96 * sens, sharpness: 0.96 * sharpScale },
+          {
+            type: 'continuous',
+            timeMs: 28,
+            durationMs: 65,
+            intensity: 0.48 * sens,
+            sharpness: 0.36 * sharpScale,
+          },
         ],
         () => {
-          nativeImpact(ImpactStyle.Heavy);
+          nativeImpact(sens > 0.55 ? ImpactStyle.Heavy : ImpactStyle.Medium);
           setTimeout(() => nativeImpact(ImpactStyle.Medium), 45);
         }
       );
     } else {
-      vibrate([98]);
+      vibrate([Math.round(98 * sens)]);
     }
     playTone(165, 130, 'sine', 0.16, 75);
   } else {
     if (isNative()) {
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: 0.95, sharpness: 0.82 },
-          { type: 'transient', timeMs: 60, intensity: 1.0, sharpness: 0.72 },
-          { type: 'continuous', timeMs: 95, durationMs: 120, intensity: 0.78, sharpness: 0.38 },
+          { type: 'transient', timeMs: 0, intensity: 0.95 * sens, sharpness: 0.8 * sharpScale },
+          { type: 'transient', timeMs: 60, intensity: 1.0 * sens, sharpness: 0.72 * sharpScale },
+          {
+            type: 'continuous',
+            timeMs: 95,
+            durationMs: 120,
+            intensity: 0.78 * sens,
+            sharpness: 0.38 * sharpScale,
+          },
         ],
         () => {
-          nativeImpact(ImpactStyle.Heavy);
+          nativeImpact(sens > 0.5 ? ImpactStyle.Heavy : ImpactStyle.Medium);
           setTimeout(() => nativeImpact(ImpactStyle.Heavy), 65);
-          setTimeout(() => nativeVibrate(140), 120);
+          setTimeout(() => nativeVibrate(Math.round(140 * sens)), 120);
         }
       );
     } else {
-      vibrate([115, 32, 165]);
+      vibrate([Math.round(115 * sens), 32, Math.round(165 * sens)]);
     }
     playTone(215, 130, 'sawtooth', 0.1, 110);
     setTimeout(() => playTone(180, 150, 'sawtooth', 0.11, 90), 145);
@@ -224,18 +257,22 @@ export function triggerBiteHaptic(style: 'nibble' | 'thump' | 'strike'): void {
 
 export function triggerFishHeadShakeHaptic(
   speciesId: 'perch' | 'pike' | 'zander',
-  weightKg: number
+  weightKg: number,
+  sensitivityFactor = 0.8
 ): void {
-  const massFactor = Math.min(1, Math.cbrt(Math.max(0.1, weightKg)) / 2.2);
+  const sens = Math.max(0.22, Math.min(1.0, sensitivityFactor));
+  const sharpScale = 0.5 + sens * 0.5;
+  const massFactor = Math.min(1, Math.cbrt(Math.max(0.05, weightKg)) / 2.2);
+
   if (speciesId === 'perch') {
     if (isNative()) {
-      const i1 = 0.28 + massFactor * 0.44;
-      const i2 = 0.22 + massFactor * 0.36;
+      const i1 = (0.28 + massFactor * 0.46) * sens;
+      const i2 = (0.22 + massFactor * 0.36) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.85 },
-          { type: 'transient', timeMs: 42, intensity: i2, sharpness: 0.9 },
-          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: 0.82 },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.86 * sharpScale },
+          { type: 'transient', timeMs: 42, intensity: i2, sharpness: 0.9 * sharpScale },
+          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: 0.82 * sharpScale },
         ],
         () => {
           const style = weightKg >= 0.9 ? ImpactStyle.Medium : ImpactStyle.Light;
@@ -250,11 +287,11 @@ export function triggerFishHeadShakeHaptic(
     playTone(260 - massFactor * 60, 40, 'triangle', 0.045);
   } else if (speciesId === 'zander') {
     if (isNative()) {
-      const i1 = 0.45 + massFactor * 0.42;
+      const i1 = (0.46 + massFactor * 0.42) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.62 },
-          { type: 'transient', timeMs: 58, intensity: i1 * 0.78, sharpness: 0.5 },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.65 * sharpScale },
+          { type: 'transient', timeMs: 58, intensity: i1 * 0.78, sharpness: 0.52 * sharpScale },
         ],
         () => {
           const style = weightKg >= 3.0 ? ImpactStyle.Heavy : ImpactStyle.Medium;
@@ -268,11 +305,17 @@ export function triggerFishHeadShakeHaptic(
     playTone(155 - massFactor * 40, 55, 'triangle', 0.055);
   } else {
     if (isNative()) {
-      const i1 = 0.55 + massFactor * 0.42;
+      const i1 = (0.56 + massFactor * 0.42) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.42 },
-          { type: 'continuous', timeMs: 45, durationMs: 75, intensity: i1 * 0.72, sharpness: 0.28 },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.44 * sharpScale },
+          {
+            type: 'continuous',
+            timeMs: 45,
+            durationMs: 75,
+            intensity: i1 * 0.72,
+            sharpness: 0.28 * sharpScale,
+          },
         ],
         () => {
           nativeImpact(ImpactStyle.Heavy);
@@ -286,11 +329,15 @@ export function triggerFishHeadShakeHaptic(
   }
 }
 
-export function triggerFishPullDragHaptic(pullStrength01 = 0.45): void {
-  const p = Math.max(0, Math.min(1, pullStrength01));
+export function triggerFishPullDragHaptic(
+  pullStrength01 = 0.45,
+  sensitivityFactor = 0.8
+): void {
+  const p = clamp01(pullStrength01);
+  const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
-    const intensity = 0.09 + p * 0.19;
-    const sharpness = 0.14 + p * 0.14;
+    const intensity = (0.08 + p * 0.2) * sens;
+    const sharpness = (0.14 + p * 0.14) * (0.55 + sens * 0.45);
     coreContinuous(intensity, sharpness, 62);
   } else {
     vibrate(8);
@@ -303,36 +350,50 @@ export function playDragClickAudio(peelSpeedMs: number): void {
   playTone(pitch, 22, 'square', 0.024);
 }
 
-export function triggerJigFlickHaptic(strength: number): void {
+export function triggerJigFlickHaptic(strength: number, sensitivityFactor = 0.8): void {
   const s = Math.max(0.2, Math.min(1.5, strength));
+  const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
-    const intensity = 0.16 + (s / 1.5) * 0.34;
-    coreTransient(intensity, 0.72, s > 1.0 ? ImpactStyle.Medium : ImpactStyle.Light);
+    const intensity = (0.14 + (s / 1.5) * 0.34) * sens;
+    coreTransient(intensity, 0.72 * (0.5 + sens * 0.5), s > 1.0 ? ImpactStyle.Medium : ImpactStyle.Light);
   } else {
     const ms = Math.round(10 + Math.min(1.2, strength) * 14);
     vibrate(ms);
   }
 }
 
-export function triggerSplashHaptic(weightG: number): void {
+export function triggerSplashHaptic(weightG: number, distanceFactor = 0.85): void {
   const wNorm = Math.min(1, Math.sqrt(Math.max(0.2, weightG)) / 7.5);
+  const dist = Math.max(0.25, Math.min(1.0, distanceFactor));
   if (isNative()) {
-    const intensity = 0.14 + wNorm * 0.44;
+    const intensity = (0.14 + wNorm * 0.42) * dist;
     coreTransient(intensity, 0.18, weightG >= 18 ? ImpactStyle.Medium : ImpactStyle.Light);
   } else {
-    const ms = Math.min(72, Math.max(16, Math.round(15 + weightG * 0.72)));
+    const ms = Math.min(72, Math.max(16, Math.round((15 + weightG * 0.72) * dist)));
     vibrate(ms);
   }
   playTone(290 - Math.min(145, weightG * 1.4), 100, 'sine', 0.055, 120);
 }
 
-export function triggerBottomTapHaptic(weightG = 5): void {
+export function triggerBottomTapHaptic(
+  weightG = 5,
+  sensitivityFactor = 0.8,
+  canFeelBottomTap = true
+): void {
+  if (!canFeelBottomTap) {
+    return;
+  }
   const wNorm = Math.min(1, Math.sqrt(Math.max(0.2, weightG)) / 7.5);
+  const sens = Math.max(0.18, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
-    const intensity = 0.11 + wNorm * 0.5;
-    coreTransient(intensity, 0.28, weightG >= 14 ? ImpactStyle.Medium : ImpactStyle.Light);
+    const intensity = (0.12 + wNorm * 0.5) * sens;
+    const sharpness = 0.22 + sens * 0.38;
+    coreTransient(intensity, sharpness, weightG >= 14 && sens > 0.65 ? ImpactStyle.Medium : ImpactStyle.Light);
   } else {
-    const ms = Math.min(42, Math.max(14, Math.round(14 + Math.sqrt(Math.max(0.2, weightG)) * 4.5)));
+    const ms = Math.min(
+      42,
+      Math.max(10, Math.round((14 + Math.sqrt(Math.max(0.2, weightG)) * 4.5) * sens))
+    );
     vibrate(ms);
   }
   playTone(125, 50, 'sine', 0.05, 70);
