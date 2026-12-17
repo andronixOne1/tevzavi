@@ -1,0 +1,520 @@
+import React, { useState } from 'react';
+import { Check, Coins, ShoppingBag, Sparkles, X } from 'lucide-react';
+import {
+  BRAIDS,
+  LEADERS,
+  LURES,
+  REELS,
+  RIGS,
+  RODS,
+  WEIGHTS,
+  type LureSpec,
+} from '../data/tackle';
+import { getColorsForCategory, getLureColorById } from '../data/lureColors';
+import {
+  addLureToInventory,
+  hasPlayableLoadout,
+  makeLureStackKey,
+  type PlayerProfile,
+} from '../engine/economy';
+
+type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal';
+
+interface ShopModalProps {
+  profile: PlayerProfile;
+  onUpdateProfile: (next: PlayerProfile) => void;
+  onClose: () => void;
+}
+
+export const ShopModal: React.FC<ShopModalProps> = ({
+  profile,
+  onUpdateProfile,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<ShopTab>('rods');
+  const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
+  const [toast, setToast] = useState<string | null>(null);
+
+  const playable = hasPlayableLoadout(profile);
+
+  const showNotice = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2200);
+  };
+
+  const getChosenColorId = (lure: LureSpec): string =>
+    selectedColorByLure[lure.id] ?? lure.defaultColorId;
+
+  const buyRod = (id: string, priceFc: number, name: string) => {
+    if (profile.ownedRods.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedRods: [...profile.ownedRods, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Bought ${name}!`);
+  };
+
+  const buyReel = (id: string, priceFc: number, name: string) => {
+    if (profile.ownedReels.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedReels: [...profile.ownedReels, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Bought ${name}!`);
+  };
+
+  const buyBraid = (id: string, priceFc: number, label: string) => {
+    if (profile.ownedBraids.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedBraids: [...profile.ownedBraids, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Bought ${label}!`);
+  };
+
+  const buyLeader = (id: string, priceFc: number, name: string) => {
+    if (profile.ownedLeaders.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedLeaders: [...profile.ownedLeaders, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Bought ${name}!`);
+  };
+
+  const buyLure = (lure: LureSpec) => {
+    if (profile.coins < lure.priceFc) {
+      showNotice(`Need ${lure.priceFc - profile.coins} more FC!`);
+      return;
+    }
+    const colorId = getChosenColorId(lure);
+    const color = getLureColorById(colorId, lure.category);
+    const updated = addLureToInventory(
+      { ...profile, coins: profile.coins - lure.priceFc },
+      lure.id,
+      colorId,
+      lure.packSize
+    );
+    onUpdateProfile(updated);
+    showNotice(
+      lure.packSize > 1
+        ? `Bought ${lure.packSize}-pack ${lure.name} (${color.shortName})!`
+        : `Bought ${lure.name} (${color.shortName})!`
+    );
+  };
+
+  const buyRig = (id: string, priceFc: number, name: string) => {
+    if (profile.ownedRigs.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedRigs: [...profile.ownedRigs, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Unlocked ${name}!`);
+  };
+
+  const buyWeight = (id: string, priceFc: number, label: string) => {
+    if (profile.ownedWeights.includes(id)) return;
+    if (profile.coins < priceFc) {
+      showNotice(`Need ${priceFc - profile.coins} more FC!`);
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      coins: profile.coins - priceFc,
+      ownedWeights: [...profile.ownedWeights, id],
+      updatedAt: Date.now(),
+    });
+    showNotice(`Unlocked ${label} sinkers!`);
+  };
+
+  const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
+    const items = LURES.filter((l) => l.category === category);
+    const colors = getColorsForCategory(category);
+    return (
+      <div className="shop-items-grid">
+        {items.map((lure) => {
+          const chosenColorId = getChosenColorId(lure);
+          const chosenColor = getLureColorById(chosenColorId, category);
+          const stackKey = makeLureStackKey(lure.id, chosenColorId);
+          const ownedQty = profile.ownedLures[stackKey]?.qty ?? 0;
+          const canAfford = profile.coins >= lure.priceFc;
+
+          return (
+            <div key={lure.id} className="shop-item-card">
+              <div className="shop-item-top">
+                <div>
+                  <div className="shop-item-title">
+                    <strong>{lure.brand} {lure.name}</strong>
+                    <span className={`source-badge src-${lure.shopSource.replace('.', '').toLowerCase()}`}>
+                      {lure.shopSource}
+                    </span>
+                  </div>
+                  <div className="shop-item-meta">
+                    {lure.weightG}g · {lure.lengthMm}mm · {lure.buoyancy.replace('_', ' ')}
+                    {lure.packSize > 1 ? ` · Pack of ${lure.packSize}` : ''}
+                  </div>
+                </div>
+                {ownedQty > 0 && (
+                  <span className="owned-qty-pill">Own ×{ownedQty}</span>
+                )}
+              </div>
+
+              <p className="shop-item-desc">{lure.description}</p>
+
+              <div className="color-picker-row">
+                {colors.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-swatch-btn ${chosenColorId === c.id ? 'active' : ''}`}
+                    style={{
+                      background: `linear-gradient(135deg, ${c.primaryHex} 55%, ${c.secondaryHex} 100%)`,
+                    }}
+                    title={`${c.name}: ${c.hint}`}
+                    onClick={() =>
+                      setSelectedColorByLure((prev) => ({ ...prev, [lure.id]: c.id }))
+                    }
+                  />
+                ))}
+              </div>
+              <div className="color-hint-line">
+                <strong>{chosenColor.name}:</strong> {chosenColor.hint}
+              </div>
+
+              <button
+                className={`btn-buy ${canAfford ? '' : 'disabled'}`}
+                onClick={() => buyLure(lure)}
+              >
+                <Coins size={14} />
+                {lure.packSize > 1
+                  ? `Buy ${lure.packSize}-Pack · ${lure.priceFc.toLocaleString()} FC`
+                  : `Buy Lure · ${lure.priceFc.toLocaleString()} FC`}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card shop-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div className="modal-title-row">
+            <ShoppingBag size={18} className="text-sky-400" />
+            <h3>Tackle Shop</h3>
+            <span className="fc-balance-pill">
+              <Coins size={13} /> {profile.coins.toLocaleString()} FC
+            </span>
+          </div>
+          <button className="btn-icon-sm" onClick={onClose} title="Close Shop">
+            <X size={16} />
+          </button>
+        </div>
+
+        {!playable.ready && (
+          <div className="shop-starter-guide">
+            <Sparkles size={14} />
+            <span>
+              <strong>Starter Checklist:</strong> Still need{' '}
+              <strong>{playable.missing.join(', ')}</strong> to cast! (Tip: Favorite Laguna +
+              Shimano Sienna + Pitbull 4 + Jig Head/1g + Crazy Fish 10-pack ≈ 1,410 FC)
+            </span>
+          </div>
+        )}
+
+        {toast && <div className="shop-toast">{toast}</div>}
+
+        <div className="shop-tabs-bar">
+          {(
+            [
+              ['rods', 'Rods'],
+              ['reels', 'Reels'],
+              ['braids', 'Braids'],
+              ['leaders', 'Leaders'],
+              ['softbaits', 'Softbaits (10pk)'],
+              ['hardbaits', 'Hardbaits'],
+              ['spoons', 'Spoons'],
+              ['terminal', 'Rigs & Sinkers'],
+            ] as Array<[ShopTab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              className={`shop-tab-btn ${tab === id ? 'active' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="shop-scroll-body">
+          {tab === 'rods' && (
+            <div className="shop-items-grid">
+              {RODS.map((r) => {
+                const owned = profile.ownedRods.includes(r.id);
+                const canAfford = profile.coins >= r.priceFc;
+                return (
+                  <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                    <div className="shop-item-top">
+                      <div>
+                        <div className="shop-item-title">
+                          <strong>{r.brand} {r.name}</strong>
+                          <span className={`source-badge src-${r.shopSource.replace('.', '').toLowerCase()}`}>
+                            {r.shopSource}
+                          </span>
+                        </div>
+                        <div className="shop-item-meta">
+                          {r.powerLabel} · {r.minTestG}–{r.maxTestG}g · {r.lengthM}m · Sens{' '}
+                          {Math.round(r.sensitivity * 100)}%
+                          {!r.canFeelBottomTap ? ' · No Floor Tap' : ' · Floor Tap OK'}
+                        </div>
+                      </div>
+                      <span className={`tier-pill tier-${r.tier}`}>{r.tier}</span>
+                    </div>
+                    <p className="shop-item-desc">{r.description}</p>
+                    <button
+                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned}
+                      onClick={() => buyRod(r.id, r.priceFc, `${r.brand} ${r.name}`)}
+                    >
+                      {owned ? (
+                        <>
+                          <Check size={14} /> Owned
+                        </>
+                      ) : (
+                        <>
+                          <Coins size={14} /> {r.priceFc.toLocaleString()} FC
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'reels' && (
+            <div className="shop-items-grid">
+              {REELS.map((r) => {
+                const owned = profile.ownedReels.includes(r.id);
+                const canAfford = profile.coins >= r.priceFc;
+                return (
+                  <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                    <div className="shop-item-top">
+                      <div>
+                        <div className="shop-item-title">
+                          <strong>{r.brand} {r.name}</strong>
+                          <span className={`source-badge src-${r.shopSource.replace('.', '').toLowerCase()}`}>
+                            {r.shopSource}
+                          </span>
+                        </div>
+                        <div className="shop-item-meta">
+                          Size {r.size} · Max ≤{r.optimalMaxWeightG}g · Drag {r.maxDragKg}kg · Sens{' '}
+                          {Math.round(r.sensitivity * 100)}%
+                        </div>
+                      </div>
+                      <span className={`tier-pill tier-${r.tier}`}>{r.tier}</span>
+                    </div>
+                    <p className="shop-item-desc">{r.description}</p>
+                    <button
+                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned}
+                      onClick={() => buyReel(r.id, r.priceFc, `${r.brand} ${r.name}`)}
+                    >
+                      {owned ? (
+                        <>
+                          <Check size={14} /> Owned
+                        </>
+                      ) : (
+                        <>
+                          <Coins size={14} /> {r.priceFc.toLocaleString()} FC
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'braids' && (
+            <div className="shop-items-grid">
+              {BRAIDS.map((b) => {
+                const owned = profile.ownedBraids.includes(b.id);
+                const canAfford = profile.coins >= b.priceFc;
+                return (
+                  <div key={b.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                    <div className="shop-item-top">
+                      <div>
+                        <div className="shop-item-title">
+                          <strong>{b.brand} {b.label}</strong>
+                          <span className={`source-badge src-${b.shopSource.replace('.', '').toLowerCase()}`}>
+                            {b.shopSource}
+                          </span>
+                        </div>
+                        <div className="shop-item-meta">
+                          PE #{b.pe} · {b.diameterMm}mm · {b.breakKg}kg · Sens{' '}
+                          {Math.round(b.sensitivity * 100)}%
+                        </div>
+                      </div>
+                      <span className={`tier-pill tier-${b.tier}`}>{b.tier}</span>
+                    </div>
+                    <button
+                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned}
+                      onClick={() => buyBraid(b.id, b.priceFc, `${b.brand} ${b.label}`)}
+                    >
+                      {owned ? (
+                        <>
+                          <Check size={14} /> Owned
+                        </>
+                      ) : (
+                        <>
+                          <Coins size={14} /> {b.priceFc.toLocaleString()} FC
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'leaders' && (
+            <div className="shop-items-grid">
+              {LEADERS.map((l) => {
+                const owned = profile.ownedLeaders.includes(l.id);
+                const canAfford = profile.coins >= l.priceFc;
+                return (
+                  <div key={l.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                    <div className="shop-item-top">
+                      <div>
+                        <div className="shop-item-title">
+                          <strong>{l.name}</strong>
+                          <span className={`source-badge src-${l.shopSource.replace('.', '').toLowerCase()}`}>
+                            {l.shopSource}
+                          </span>
+                        </div>
+                        <div className="shop-item-meta">
+                          Break {l.breakKg}kg · Stealth {Math.round(l.stealthFactor * 100)}% · Pike
+                          Cut {Math.round(l.pikeBiteOffChance * 100)}%
+                        </div>
+                      </div>
+                    </div>
+                    <p className="shop-item-desc">{l.description}</p>
+                    <button
+                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned}
+                      onClick={() => buyLeader(l.id, l.priceFc, l.name)}
+                    >
+                      {owned ? (
+                        <>
+                          <Check size={14} /> Owned
+                        </>
+                      ) : (
+                        <>
+                          <Coins size={14} /> {l.priceFc.toLocaleString()} FC
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'softbaits' && renderLureTab('softbait')}
+          {tab === 'hardbaits' && renderLureTab('hardbait')}
+          {tab === 'spoons' && renderLureTab('spoon')}
+
+          {tab === 'terminal' && (
+            <div className="shop-terminal-wrap">
+              <h4 className="shop-subhead">Softbait Rigs</h4>
+              <div className="shop-items-grid">
+                {RIGS.filter((r) => r.priceFc > 0).map((r) => {
+                  const owned = profile.ownedRigs.includes(r.id);
+                  const canAfford = profile.coins >= r.priceFc;
+                  return (
+                    <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                      <div className="shop-item-title">
+                        <strong>{r.name}</strong>
+                      </div>
+                      <p className="shop-item-desc">{r.description}</p>
+                      <button
+                        className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                        disabled={owned}
+                        onClick={() => buyRig(r.id, r.priceFc, r.name)}
+                      >
+                        {owned ? (
+                          <>
+                            <Check size={14} /> Owned
+                          </>
+                        ) : (
+                          <>
+                            <Coins size={14} /> {r.priceFc} FC
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <h4 className="shop-subhead" style={{ marginTop: '1rem' }}>
+                Jig Weights &amp; Sinkers
+              </h4>
+              <div className="shop-weights-grid">
+                {WEIGHTS.filter((w) => w.priceFc > 0).map((w) => {
+                  const owned = profile.ownedWeights.includes(w.id);
+                  const canAfford = profile.coins >= w.priceFc;
+                  return (
+                    <button
+                      key={w.id}
+                      className={`weight-shop-btn ${owned ? 'owned' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned}
+                      onClick={() => buyWeight(w.id, w.priceFc, w.label)}
+                    >
+                      <strong>{w.label}</strong>
+                      <span>{owned ? 'Owned' : `${w.priceFc} FC`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

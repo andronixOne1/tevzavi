@@ -1,16 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { Award, Check, MapPin, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
+import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
 import type { BaseSpeciesId } from '../data/tackle';
 import { buildShowcaseFishModel } from '../scene/fishModelBuilder';
 
 export interface CaughtFishDetails {
+  speciesId: 'small_perch' | 'big_perch' | 'small_pike' | 'large_pike';
   speciesName: string;
   baseSpecies: BaseSpeciesId;
   lengthCm: number;
   weightKg: number;
+  sellPriceFc: number;
   isTrophy: boolean;
   lureName: string;
+  colorName: string;
   rigName: string;
   rodName: string;
   reelName: string;
@@ -25,16 +28,20 @@ export interface CaughtFishDetails {
 
 interface CatchShowcaseModalProps {
   fish: CaughtFishDetails;
+  onSell: () => void;
   onRelease: () => void;
 }
 
 const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   perch: 'Perca fluviatilis',
   pike: 'Esox lucius',
-  zander: 'Sander lucioperca',
 };
 
-export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, onRelease }) => {
+export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
+  fish,
+  onSell,
+  onRelease,
+}) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const dragYawRef = useRef(0);
   const pointerDownRef = useRef<number | null>(null);
@@ -45,37 +52,37 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, on
     if (!container) return;
 
     const width = Math.max(240, container.clientWidth);
-    const height = Math.max(200, container.clientHeight);
+    const height = Math.max(210, container.clientHeight);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 50);
-    camera.position.set(0, 0.35, 4.4);
+    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
+    camera.position.set(0, 0.3, 4.3);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.25;
     container.appendChild(renderer.domElement);
 
-    const hemi = new THREE.HemisphereLight('#e0f2fe', '#1e293b', 1.15);
+    const hemi = new THREE.HemisphereLight('#e0f2fe', '#1e293b', 1.2);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fff2d6', 2.4);
-    keyLight.position.set(3.5, 4.2, 4.5);
+    const keyLight = new THREE.DirectionalLight('#fff4dd', 2.6);
+    keyLight.position.set(3.8, 4.5, 4.5);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38bdf8', 1.5);
-    rimLight.position.set(-4.0, 1.5, -3.5);
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 1.65);
+    rimLight.position.set(-4.2, 1.8, -3.5);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#fde68a', 0.75);
-    fillLight.position.set(-2.5, -2.0, 2.5);
+    const fillLight = new THREE.DirectionalLight('#fde68a', 0.85);
+    fillLight.position.set(-2.5, -2.0, 2.8);
     scene.add(fillLight);
 
     const { root: fishModel, tailPivot } = buildShowcaseFishModel(fish.baseSpecies);
-    const displayScale = fish.baseSpecies === 'pike' ? 0.92 : fish.baseSpecies === 'zander' ? 1.0 : 1.08;
+    const displayScale = fish.baseSpecies === 'pike' ? 0.92 : 1.06;
     fishModel.scale.setScalar(displayScale);
     scene.add(fishModel);
 
@@ -85,10 +92,10 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, on
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
-      fishModel.rotation.y = t * 0.65 + dragYawRef.current;
-      fishModel.rotation.z = Math.sin(t * 1.4) * 0.05;
-      fishModel.position.y = Math.sin(t * 2.1) * 0.06;
-      tailPivot.rotation.y = Math.sin(t * 5.2) * 0.2;
+      fishModel.rotation.y = t * 0.6 + dragYawRef.current;
+      fishModel.rotation.z = Math.sin(t * 1.4) * 0.045;
+      fishModel.position.y = Math.sin(t * 2.1) * 0.055;
+      tailPivot.rotation.y = Math.sin(t * 5.0) * 0.19;
       renderer.render(scene, camera);
     };
     animate();
@@ -103,7 +110,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, on
   }, [fish.baseSpecies]);
 
   return (
-    <div className="catch-modal-backdrop" onClick={onRelease}>
+    <div className="catch-modal-backdrop" onClick={onSell}>
       <div className="catch-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="catch-modal-head">
           <div>
@@ -167,9 +174,9 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, on
 
         <div className="catch-details-grid">
           <div className="catch-detail-item">
-            <span>Lure &amp; Rig</span>
+            <span>Lure &amp; Color</span>
             <strong>
-              {fish.lureName} ({fish.rigName})
+              {fish.lureName} · {fish.colorName} ({fish.rigName})
             </strong>
           </div>
           <div className="catch-detail-item">
@@ -189,15 +196,21 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({ fish, on
               <MapPin size={10} /> Spot &amp; Conditions
             </span>
             <strong>
-              {fish.spotLabel} · <Thermometer size={10} style={{ display: 'inline', verticalAlign: -1 }} />
+              {fish.spotLabel} ·{' '}
+              <Thermometer size={10} style={{ display: 'inline', verticalAlign: -1 }} />
               {fish.waterTempC}°C {fish.weatherLabel}
             </strong>
           </div>
         </div>
 
-        <button className="btn-primary full" onClick={onRelease}>
-          <Check size={17} /> Release &amp; Continue Fishing
-        </button>
+        <div className="catch-action-row">
+          <button className="btn-primary catch-sell-btn" onClick={onSell}>
+            <Coins size={16} /> Sell for +{fish.sellPriceFc} FC
+          </button>
+          <button className="btn-ghost catch-release-btn" onClick={onRelease}>
+            <RotateCcw size={15} /> Release
+          </button>
+        </div>
       </div>
     </div>
   );
