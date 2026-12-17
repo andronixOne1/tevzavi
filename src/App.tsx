@@ -21,6 +21,7 @@ import {
   computeRodBendLoad,
   createHookedFish,
   evaluateFishBite,
+  evaluateHooksetSuccess,
   evaluateSetup,
   getLakeDepth,
   isInsideLake,
@@ -50,6 +51,8 @@ import type { SceneVisualState } from './scene/LakeScene';
 import { TackleSetup } from './components/TackleSetup';
 import { FishingHUD } from './components/FishingHUD';
 import type { CatchRecord } from './components/FishingHUD';
+import { CatchShowcaseModal } from './components/CatchShowcaseModal';
+import type { CaughtFishDetails } from './components/CatchShowcaseModal';
 import './App.css';
 
 type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
@@ -101,6 +104,7 @@ export default function App() {
   const [retrieveSpeed, setRetrieveSpeed] = useState<1 | 2 | 3>(2);
   const [soundOn, setSoundOn] = useState(true);
   const [catches, setCatches] = useState<CatchRecord[]>([]);
+  const [caughtShowcase, setCaughtShowcase] = useState<CaughtFishDetails | null>(null);
   const [toast, setToast] = useState<{
     text: string;
     tone: 'info' | 'success' | 'danger' | 'warn';
@@ -164,6 +168,8 @@ export default function App() {
     splashPulse: 0,
     tensionKg: 0,
     biteTimer: 0,
+    biteWindowMaxS: 1.8,
+    biteCooldownS: 0,
     biteSpecies: null as FishSpeciesSpec | null,
     hookedFish: null as HookedFish | null,
     fishHeadingYaw: 0,
@@ -246,6 +252,7 @@ export default function App() {
     s.wasOnBottom = false;
     s.tensionKg = 0;
     s.biteSpecies = null;
+    s.biteCooldownS = 0;
     s.hookedFish = null;
     s.tipBiteDip = 0;
     s.rodBendLoad = 0;
@@ -262,7 +269,29 @@ export default function App() {
   const hookFishFromBite = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'bite' || !s.biteSpecies) return;
-    const { loadout: ld } = latestPropsRef.current;
+    const { loadout: ld, activity: actLvl, scanner: scSnap, physics: ph } = latestPropsRef.current;
+
+    const remainingFrac = s.biteTimer / Math.max(0.5, s.biteWindowMaxS);
+    const strikeCheck = evaluateHooksetSuccess(
+      s.biteSpecies,
+      ld,
+      actLvl,
+      scSnap,
+      remainingFrac
+    );
+
+    if (!strikeCheck.hooked) {
+      const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+      triggerJigFlickHaptic(0.5, effSens);
+      s.phase = 'in_water';
+      s.biteSpecies = null;
+      s.tipBiteDip = 0;
+      s.rodPitchImpulse = 0.45;
+      s.biteCooldownS = 2.8 + Math.random() * 1.8;
+      showToast(strikeCheck.missMessage, 'info', 2600);
+      return;
+    }
+
     const fish = createHookedFish(
       s.biteSpecies,
       ld.lure.lengthMm,
@@ -274,7 +303,8 @@ export default function App() {
     s.biteSpecies = null;
     s.rodPitchImpulse = 0.75;
     s.splashPulse = 0.85;
-    triggerBiteHaptic('strike');
+    const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+    triggerBiteHaptic('strike', effSens);
     showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
   }, [showToast]);
 
@@ -663,27 +693,33 @@ export default function App() {
         if (s.lureDistanceM <= 1.15 && s.phase === 'in_water') {
           resetToIdle();
         } else if (s.phase === 'in_water') {
-          const struck = evaluateFishBite(
-            ld,
-            ph,
-            actLvl,
-            scSnap,
-            retSpd,
-            s.pauseDurationS,
-            s.lastJigStrength,
-            s.lureDepthM,
-            s.bottomDepthM,
-            isReeling,
-            s.recentJigEnergy,
-            s.lureDistanceM,
-            lureWorldX,
-            lureWorldZ,
-            dt
-          );
+          s.biteCooldownS = Math.max(0, s.biteCooldownS - dt);
+          const struck =
+            s.biteCooldownS <= 0
+              ? evaluateFishBite(
+                  ld,
+                  ph,
+                  actLvl,
+                  scSnap,
+                  retSpd,
+                  s.pauseDurationS,
+                  s.lastJigStrength,
+                  s.lureDepthM,
+                  s.bottomDepthM,
+                  isReeling,
+                  s.recentJigEnergy,
+                  s.lureDistanceM,
+                  lureWorldX,
+                  lureWorldZ,
+                  dt
+                )
+              : null;
           if (struck) {
             s.phase = 'bite';
             s.biteSpecies = struck;
-            s.biteTimer = struck.biteStyle === 'nibble' ? 2.1 : struck.biteStyle === 'thump' ? 1.6 : 1.75;
+            const winS = struck.biteStyle === 'nibble' ? 2.1 : struck.biteStyle === 'thump' ? 1.6 : 1.75;
+            s.biteTimer = winS;
+            s.biteWindowMaxS = winS;
             const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
             triggerBiteHaptic(struck.biteStyle, effSens);
           }
@@ -698,6 +734,7 @@ export default function App() {
             s.phase = 'in_water';
             s.biteSpecies = null;
             s.tipBiteDip = 0;
+            s.biteCooldownS = 3.2 + Math.random() * 2.0;
             showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
           }
         }
@@ -1018,20 +1055,36 @@ export default function App() {
 
         if (fish.distanceM <= 1.5) {
           triggerCatchHaptic();
+          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           const rec: CatchRecord = {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             speciesName: fish.species.name,
             lengthCm: fish.lengthCm,
             weightKg: fish.weightKg,
             lureName: ld.lure.name,
-            timestamp: new Date().toLocaleTimeString(),
+            timestamp: ts,
           };
           setCatches((prev) => [rec, ...prev]);
-          showToast(
-            `Caught ${fish.species.name} — ${fish.lengthCm} cm (${fish.weightKg.toFixed(2)} kg) on ${ld.lure.name}!`,
-            'success',
-            4200
-          );
+          const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
+          const isTrophy = (fish.lengthCm - fish.species.minLengthCm) / lenSpan >= 0.72;
+          setCaughtShowcase({
+            speciesName: fish.species.name,
+            baseSpecies: fish.species.baseSpecies,
+            lengthCm: fish.lengthCm,
+            weightKg: fish.weightKg,
+            isTrophy,
+            lureName: ld.lure.name,
+            rigName: ld.rig.name,
+            rodName: `${ld.rod.brand} ${ld.rod.name}`,
+            reelName: `${ld.reel.name} ${ld.gearRatio.code}`,
+            braidLabel: ld.braid.label,
+            leaderName: ld.leader.name,
+            spotLabel: sp.label,
+            depthM: Math.max(0.5, s.bottomDepthM),
+            waterTempC: scSnap.waterTempC,
+            weatherLabel: scSnap.weatherLabel,
+            timestamp: ts,
+          });
           resetToIdle();
         }
       }
@@ -1246,6 +1299,12 @@ export default function App() {
         onPrimaryUp={handlePrimaryUp}
         onRepairGear={handleRepairGear}
       />
+      {caughtShowcase && (
+        <CatchShowcaseModal
+          fish={caughtShowcase}
+          onRelease={() => setCaughtShowcase(null)}
+        />
+      )}
     </div>
   );
 }
