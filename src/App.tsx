@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
-  FISH_ACTIVITY_LEVELS,
   LAKE_HALF_M,
   LEADERS,
   LURES,
@@ -14,12 +13,12 @@ import {
   WEIGHTS,
 } from './data/tackle';
 import type {
-  FishActivityLevel,
   FishingSpot,
   FishSpeciesSpec,
   TackleLoadout,
 } from './data/tackle';
 import {
+  computeDistanceHapticFactor,
   computeRodBendLoad,
   createHookedFish,
   evaluateFishBite,
@@ -27,6 +26,11 @@ import {
   getLakeDepth,
 } from './engine/physics';
 import type { HookedFish } from './engine/physics';
+import {
+  fetchLiveLisiScanner,
+  getDefaultLisiSnapshot,
+} from './engine/lisiScanner';
+import type { LisiScannerSnapshot } from './engine/lisiScanner';
 import {
   playDragClickAudio,
   setSoundEnabled,
@@ -51,10 +55,10 @@ import './App.css';
 type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
 
 const INITIAL_LOADOUT: TackleLoadout = {
-  rod: RODS.find((r) => r.id === 'ultralight')!,
-  reel: REELS.find((r) => r.size === 2000)!,
+  rod: RODS.find((r) => r.id === 'sh_soare_xr_ul') ?? RODS[0],
+  reel: REELS.find((r) => r.id === 'sh_vanford_2000') ?? REELS[0],
   gearRatio: REEL_GEAR_RATIOS.find((g) => g.id === 'std')!,
-  braid: BRAIDS.find((b) => b.pe === 0.4)!,
+  braid: BRAIDS.find((b) => b.id === 'vr_finesse_03') ?? BRAIDS[0],
   leader: LEADERS.find((l) => l.id === 'fluoro_thin')!,
   lure: LURES.find((l) => l.id === 'sb_finesse_shad')!,
   rig: RIGS.find((r) => r.id === 'jighead')!,
@@ -84,7 +88,9 @@ export default function App() {
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
   const [loadout, setLoadout] = useState<TackleLoadout>(INITIAL_LOADOUT);
   const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
-  const [activity, setActivity] = useState<FishActivityLevel>('neutral');
+  const [scanner, setScanner] = useState<LisiScannerSnapshot>(() => getDefaultLisiSnapshot());
+  const [scannerLoading, setScannerLoading] = useState(false);
+  const activity = scanner.overallLevel;
 
   const [rodBroken, setRodBroken] = useState(false);
   const [reelDurability, setReelDurability] = useState<Record<string, number>>(() =>
@@ -148,6 +154,7 @@ export default function App() {
     wasOnBottom: false,
     pauseDurationS: 0,
     recentJigEnergy: 0,
+    lastJigStrength: 0.5,
     rodPitchImpulse: 0,
     rodRollImpulse: 0,
     rodBendLoad: 0,
@@ -189,6 +196,7 @@ export default function App() {
     loadout,
     spot,
     activity,
+    scanner,
     physics,
     dragPercent,
     retrieveSpeed,
@@ -199,12 +207,24 @@ export default function App() {
     loadout,
     spot,
     activity,
+    scanner,
     physics,
     dragPercent,
     retrieveSpeed,
     rodBroken,
     reelDurability,
   };
+
+  const refreshLiveScanner = useCallback(async () => {
+    setScannerLoading(true);
+    const snap = await fetchLiveLisiScanner();
+    setScanner(snap);
+    setScannerLoading(false);
+  }, []);
+
+  useEffect(() => {
+    refreshLiveScanner();
+  }, [refreshLiveScanner]);
 
   const showToast = useCallback(
     (text: string, tone: 'info' | 'success' | 'danger' | 'warn' = 'info', durationMs = 3400) => {
@@ -242,7 +262,7 @@ export default function App() {
   const hookFishFromBite = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'bite' || !s.biteSpecies) return;
-    const { loadout: ld } = latestPropsRef.current;
+    const { loadout: ld, physics: ph } = latestPropsRef.current;
     const fish = createHookedFish(
       s.biteSpecies,
       ld.lure.lengthMm,
@@ -254,7 +274,7 @@ export default function App() {
     s.biteSpecies = null;
     s.rodPitchImpulse = 0.75;
     s.splashPulse = 0.85;
-    triggerBiteHaptic('strike');
+    triggerBiteHaptic('strike', ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM));
     showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
   }, [showToast]);
 
@@ -268,7 +288,9 @@ export default function App() {
       }
       if (s.phase !== 'in_water') return;
 
-      triggerJigFlickHaptic(strength);
+      const distFactor = computeDistanceHapticFactor(s.lureDistanceM);
+      triggerJigFlickHaptic(strength, ph.tackleSensitivity * distFactor);
+      s.lastJigStrength = strength;
       s.rodPitchImpulse = Math.min(1.1, (isHardStrike ? 0.8 : 0.55) * strength);
       s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9));
       s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength);
@@ -436,7 +458,7 @@ export default function App() {
     const dx = e.clientX - s.swipeLastX;
     s.swipeLastX = e.clientX;
     const sensitivity = 0.0048;
-    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad - dx * sensitivity));
+    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad + dx * sensitivity));
   }, []);
 
   const handleCanvasPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -494,6 +516,7 @@ export default function App() {
         loadout: ld,
         spot: sp,
         activity: actLvl,
+        scanner: scSnap,
         physics: ph,
         dragPercent: dragPct,
         retrieveSpeed: retSpd,
@@ -564,7 +587,7 @@ export default function App() {
           s.lureVelY = 0;
           s.phase = 'in_water';
           s.splashPulse = 1.0;
-          triggerSplashHaptic(ph.totalWeightG);
+          triggerSplashHaptic(ph.totalWeightG, computeDistanceHapticFactor(s.castTargetDist));
         } else {
           s.lureDistanceM =
             s.castStartDist + (s.castTargetDist - s.castStartDist) * s.castProgress;
@@ -613,7 +636,8 @@ export default function App() {
             if (s.lureVelY < 0) s.lureVelY = 0;
             s.onBottom = true;
             if (!s.wasOnBottom && ph.sinkRateMs > 0.05) {
-              triggerBottomTapHaptic(ph.totalWeightG);
+              const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+              triggerBottomTapHaptic(ph.totalWeightG, effSens, ph.canFeelBottomTap);
             }
           } else {
             s.onBottom = false;
@@ -633,8 +657,10 @@ export default function App() {
             ld,
             ph,
             actLvl,
+            scSnap,
             retSpd,
             s.pauseDurationS,
+            s.lastJigStrength,
             s.lureDepthM,
             s.bottomDepthM,
             isReeling,
@@ -646,7 +672,8 @@ export default function App() {
             s.phase = 'bite';
             s.biteSpecies = struck;
             s.biteTimer = struck.biteStyle === 'nibble' ? 2.1 : struck.biteStyle === 'thump' ? 1.6 : 1.75;
-            triggerBiteHaptic(struck.biteStyle);
+            const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+            triggerBiteHaptic(struck.biteStyle, effSens);
           }
         } else if (s.phase === 'bite') {
           s.biteTimer -= dt;
@@ -665,7 +692,7 @@ export default function App() {
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
         const fish = s.hookedFish;
-        const spId = fish.species.id;
+        const spId = fish.species.baseSpecies;
         fish.fightElapsedS += dt;
         fish.headShakePhase += dt * (spId === 'perch' ? 28 : spId === 'zander' ? 18 : 11);
 
@@ -875,6 +902,7 @@ export default function App() {
           }
         }
 
+        const effFightSens = ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM);
         s.nextHeadShakeTimer -= dt;
         s.headShakeActiveTimer = Math.max(0, s.headShakeActiveTimer - dt);
         if (s.nextHeadShakeTimer <= 0) {
@@ -883,25 +911,24 @@ export default function App() {
           } else if (spId === 'perch') {
             s.nextHeadShakeTimer = 0.36 + Math.random() * 0.48;
             s.headShakeActiveTimer = 0.26;
-            triggerFishHeadShakeHaptic('perch', fish.weightKg);
+            triggerFishHeadShakeHaptic('perch', fish.weightKg, effFightSens);
           } else if (spId === 'zander') {
             s.nextHeadShakeTimer = 2.0 + Math.random() * 1.6;
             s.headShakeActiveTimer = 0.22;
-            triggerFishHeadShakeHaptic('zander', fish.weightKg);
+            triggerFishHeadShakeHaptic('zander', fish.weightKg, effFightSens);
           } else {
             s.nextHeadShakeTimer = 2.8 + Math.random() * 2.0;
             s.headShakeActiveTimer = 0.2;
-            triggerFishHeadShakeHaptic('pike', fish.weightKg);
+            triggerFishHeadShakeHaptic('pike', fish.weightKg, effFightSens);
           }
         }
 
-        // 2) Continuous ultra-soft dragging haptics during pulls (Pike & Zander primary feel)
         if (!fish.isFatigued && (spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.35)) {
           const pullCadenceMs = spId === 'pike' ? 56 : 62;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
             const pullStrength01 = Math.min(1, s.tensionKg / Math.max(0.8, ph.effectiveFightBreakKg));
-            triggerFishPullDragHaptic(pullStrength01);
+            triggerFishPullDragHaptic(pullStrength01, effFightSens);
           }
         }
 
@@ -982,13 +1009,14 @@ export default function App() {
           const rec: CatchRecord = {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             speciesName: fish.species.name,
+            lengthCm: fish.lengthCm,
             weightKg: fish.weightKg,
             lureName: ld.lure.name,
             timestamp: new Date().toLocaleTimeString(),
           };
           setCatches((prev) => [rec, ...prev]);
           showToast(
-            `Caught ${fish.species.name} — ${fish.weightKg.toFixed(2)} kg on ${ld.lure.name}!`,
+            `Caught ${fish.species.name} — ${fish.lengthCm} cm (${fish.weightKg.toFixed(2)} kg) on ${ld.lure.name}!`,
             'success',
             4200
           );
@@ -1007,6 +1035,12 @@ export default function App() {
           lookPitchOffsetRad: s.gyroPitch,
           loadout: ld,
           activity: actLvl,
+          weather: {
+            condition: scSnap.weatherCondition,
+            cloudCoverPct: scSnap.cloudCoverPct,
+            windSpeedKmh: scSnap.windSpeedKmh,
+            lightPhase: scSnap.lightPhase,
+          },
           phase: s.phase,
           isReeling: s.primaryHeld && (s.phase === 'in_water' || s.phase === 'fight'),
           retrieveSpeed: retSpd,
@@ -1024,7 +1058,7 @@ export default function App() {
           splashPulse: s.splashPulse,
           fishVisual: s.hookedFish
             ? {
-                speciesId: s.hookedFish.species.id,
+                speciesId: s.hookedFish.species.baseSpecies,
                 weightKg: s.hookedFish.weightKg,
                 headingYaw: s.fishHeadingYaw,
                 isBursting: s.hookedFish.isBursting,
@@ -1128,6 +1162,8 @@ export default function App() {
         loadout={loadout}
         spot={spot}
         activity={activity}
+        scanner={scanner}
+        scannerLoading={scannerLoading}
         rodBroken={rodBroken}
         reelDurability={reelDurability}
         catchesCount={catches.length}
@@ -1136,7 +1172,7 @@ export default function App() {
           if (next.rod.id !== loadout.rod.id) setRodBroken(false);
         }}
         onChangeSpot={setSpot}
-        onChangeActivity={setActivity}
+        onRefreshScanner={refreshLiveScanner}
         onRepairGear={handleRepairGear}
         onStartFishing={() => setScreen('fishing')}
       />
@@ -1158,7 +1194,7 @@ export default function App() {
         spot={spot}
         castYawRad={hudState.castYawRad}
         physics={physics}
-        activity={activity}
+        scanner={scanner}
         phase={hudState.phase}
         crosshairDistanceM={hudState.crosshairDistanceM}
         lureDistanceM={hudState.lureDistanceM}
@@ -1182,14 +1218,11 @@ export default function App() {
           setScreen('setup');
         }}
         onRecenterGyro={handleRecenterGyro}
-        onCycleActivity={() => {
-          const order: FishActivityLevel[] = ['passive', 'neutral', 'active'];
-          const next = order[(order.indexOf(activity) + 1) % order.length];
-          setActivity(next);
+        onShowScannerTip={() => {
           showToast(
-            `Fish Activity: ${FISH_ACTIVITY_LEVELS[next].label} — ${FISH_ACTIVITY_LEVELS[next].tacticsTip}`,
+            `Lisi Lake (${scanner.weatherLabel}, ${scanner.waterTempC}°C, ${scanner.overallActivityScore}% act): ${scanner.tacticsSummary}`,
             'info',
-            3800
+            4500
           );
         }}
         onToggleSound={handleToggleSound}
