@@ -1,0 +1,461 @@
+import type { FishSpeciesId, FishingSpot } from './tackle';
+import type { LisiScannerSnapshot } from '../engine/lisiScanner';
+
+/**
+ * Real Lisi Lake (Tbilisi, Georgia · 41.74385°N 44.73454°E) geographic model
+ * projected from OpenStreetMap shoreline & tbilisi-sea-scanner.onrender.com landmarks.
+ *
+ * World coordinate system:
+ *   +X = East, -X = West
+ *   +Z = South, -Z = North
+ *   Center (0, 0) ≈ (44.73454°E, 41.74385°N)
+ *   Lake span ≈ 220m East-West (-110..+110) × 150m North-South (-75..+75)
+ */
+
+export const LISI_WORLD_HALF_X = 112;
+export const LISI_WORLD_HALF_Z = 78;
+export const LISI_MAX_DEPTH_M = 5.2;
+
+// Real Lisi Lake OSM shoreline vertices projected into world (x, z) meters (clockwise)
+export const LISI_SHORELINE_PTS: Array<[number, number]> = [
+  [10, -70],
+  [24, -68],
+  [36, -62],
+  [48, -59],
+  [60, -52],
+  [73, -44],
+  [84, -34],
+  [95, -24],
+  [102, -13],
+  [106, -2],
+  [107, 10],
+  [102, 22],
+  [92, 36],
+  [83, 47],
+  [72, 59],
+  [60, 66],
+  [44, 64],
+  [32, 58],
+  [14, 52],
+  [-4, 49],
+  [-22, 46],
+  [-40, 41],
+  [-58, 36],
+  [-74, 29],
+  [-89, 22],
+  [-102, 13],
+  [-106, 2],
+  [-104, -10],
+  [-100, -21],
+  [-88, -24],
+  [-72, -23],
+  [-54, -27],
+  [-40, -35],
+  [-28, -45],
+  [-16, -54],
+  [-4, -62],
+  [4, -68],
+];
+
+/**
+ * Real reedbed pockets matching Lisi Lake NAPR/OSM reedPolygons
+ * (NW Reedbelt, West Creek Bay, SW Scalloped Bay, North Shore Fringe).
+ */
+export const LISI_REED_CLUSTERS: Array<{ x: number; z: number; radius: number; density: number }> = [
+  { x: -86, z: -12, radius: 14, density: 1.0 }, // West Creek Inflow reeds
+  { x: -64, z: -24, radius: 16, density: 1.0 }, // NW Phragmites Reedbelt
+  { x: -38, z: -38, radius: 17, density: 1.0 }, // NW-North Reed Wall
+  { x: -12, z: -56, radius: 15, density: 0.9 }, // North Reed Point
+  { x: 18, z: -64, radius: 13, density: 0.75 }, // N-NE Fringe
+  { x: -76, z: 22, radius: 15, density: 0.95 }, // SW Scalloped Reed Bay
+  { x: -46, z: 36, radius: 13, density: 0.85 }, // SW Weedline
+  { x: 52, z: -52, radius: 12, density: 0.65 }, // NE Weed Crescent inner fringe
+  { x: 88, z: -24, radius: 10, density: 0.5 }, // East sparse reeds
+];
+
+/**
+ * Real Lisi Lake sonar depth control points projected from tbilisi-sea-scanner.onrender.com
+ * (scaled gently from 0.9–4.0m up to 0.8–5.2m for rewarding vertical jigging cadence).
+ */
+const LISI_SONAR_POINTS: Array<[number, number, number]> = [
+  [-94, 5, 1.0],
+  [-74, -4, 1.4],
+  [-66, 20, 1.7],
+  [-46, -14, 1.4],
+  [-40, 10, 2.7],
+  [-38, 35, 2.1],
+  [-15, -38, 1.1],
+  [9, -46, 1.2],
+  [37, -38, 1.5],
+  [-10, -18, 2.6],
+  [17, -23, 2.9],
+  [45, -16, 2.5],
+  [-15, 5, 4.0],
+  [5, 7, 4.8],
+  [19, 16, 5.2], // Central-South Deep Bowl
+  [35, 12, 4.7],
+  [-3, 33, 3.9],
+  [19, 39, 4.4],
+  [45, 35, 4.0],
+  [41, 52, 2.8],
+  [65, -20, 1.9],
+  [69, 3, 3.3],
+  [67, 30, 3.0],
+  [85, 1, 2.1],
+  [95, 12, 1.4],
+  [61, 52, 2.2],
+];
+
+/**
+ * Hidden spatial fish activity zones from https://tbilisi-sea-scanner.onrender.com/js/lakes_data.js
+ * IMPORTANT: Never rendered visually on the map or in 3D! Used purely by the simulation engine.
+ */
+interface HiddenHabitatZone {
+  id: string;
+  x: number;
+  z: number;
+  radiusM: number;
+  type: 'reed_edge' | 'inflow' | 'trench' | 'bluff';
+  speciesWeights: Record<FishSpeciesId, number>;
+}
+
+const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
+  {
+    id: 'lisi_reed_wall',
+    x: -42,
+    z: -10,
+    radiusM: 38,
+    type: 'reed_edge',
+    speciesWeights: {
+      small_perch: 1.35,
+      big_perch: 1.15,
+      small_pike: 1.62,
+      large_pike: 1.48,
+      zander: 0.55,
+    },
+  },
+  {
+    id: 'lisi_inflow',
+    x: -96,
+    z: -6,
+    radiusM: 30,
+    type: 'inflow',
+    speciesWeights: {
+      small_perch: 1.42,
+      big_perch: 1.18,
+      small_pike: 1.35,
+      large_pike: 1.12,
+      zander: 0.72,
+    },
+  },
+  {
+    id: 'lisi_bowl',
+    x: 16,
+    z: 16,
+    radiusM: 44,
+    type: 'trench',
+    speciesWeights: {
+      small_perch: 0.92,
+      big_perch: 1.55,
+      small_pike: 0.85,
+      large_pike: 1.42,
+      zander: 1.72,
+    },
+  },
+  {
+    id: 'lisi_pier',
+    x: 67,
+    z: 20,
+    radiusM: 34,
+    type: 'bluff',
+    speciesWeights: {
+      small_perch: 1.55,
+      big_perch: 1.45,
+      small_pike: 1.18,
+      large_pike: 1.08,
+      zander: 1.48,
+    },
+  },
+  {
+    id: 'lisi_ne_plateau',
+    x: 53,
+    z: -12,
+    radiusM: 34,
+    type: 'reed_edge',
+    speciesWeights: {
+      small_perch: 1.25,
+      big_perch: 1.38,
+      small_pike: 1.45,
+      large_pike: 1.32,
+      zander: 0.85,
+    },
+  },
+  {
+    id: 'lisi_sw_scallops',
+    x: -58,
+    z: 26,
+    radiusM: 32,
+    type: 'reed_edge',
+    speciesWeights: {
+      small_perch: 1.3,
+      big_perch: 1.1,
+      small_pike: 1.58,
+      large_pike: 1.35,
+      zander: 0.58,
+    },
+  },
+];
+
+/**
+ * Standard ray-casting point-in-polygon check for Lisi Lake water area.
+ */
+export function isPointInLisiPolygon(x: number, z: number): boolean {
+  let inside = false;
+  const pts = LISI_SHORELINE_PTS;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0];
+    const zi = pts[i][1];
+    const xj = pts[j][0];
+    const zj = pts[j][1];
+    const intersect =
+      zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Signed distance to the Lisi Lake shoreline (positive = inside water, negative = on land).
+ */
+export function signedDistanceToLisiShore(x: number, z: number): number {
+  const pts = LISI_SHORELINE_PTS;
+  let minDistSq = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const apx = x - ax;
+    const apz = z - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, (apx * abx + apz * abz) / lenSq)) : 0;
+    const cx = ax + abx * t;
+    const cz = az + abz * t;
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq < minDistSq) minDistSq = dSq;
+  }
+  const dist = Math.sqrt(minDistSq);
+  return isPointInLisiPolygon(x, z) ? dist : -dist;
+}
+
+export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
+  return signedDistanceToLisiShore(x, z) >= marginM;
+}
+
+/**
+ * Smooth IDW interpolation of real Lisi Lake bathymetry from scanner sonarPoints,
+ * tapering naturally to 0.45m right at the shoreline.
+ */
+export function getLisiLakeDepth(x: number, z: number): number {
+  const shoreDist = signedDistanceToLisiShore(x, z);
+  if (shoreDist <= 0) return 0.2;
+
+  let wSum = 0;
+  let dSum = 0;
+  for (let i = 0; i < LISI_SONAR_POINTS.length; i++) {
+    const [sx, sz, sd] = LISI_SONAR_POINTS[i];
+    const dx = x - sx;
+    const dz = z - sz;
+    const dSq = dx * dx + dz * dz;
+    const w = 1 / (dSq + 160);
+    wSum += w;
+    dSum += w * sd;
+  }
+  const interpDepth = wSum > 0 ? dSum / wSum : 2.2;
+  const shoreFade = Math.min(1, Math.pow(shoreDist / 16, 0.72));
+  const depth = 0.45 + (interpDepth - 0.45) * shoreFade;
+  return Math.max(0.45, Math.min(LISI_MAX_DEPTH_M, depth));
+}
+
+/**
+ * Computes the inward-facing yaw (pointing toward Lisi Lake open water) from any shoreline point.
+ */
+export function computeFacingYawToLake(x: number, z: number): number {
+  // Aim toward the central-south deep basin (10, 6) blended with center (0, 0)
+  const targetX = x * 0.2 + 8;
+  const targetZ = z * 0.2 + 4;
+  return Math.atan2(x - targetX, z - targetZ);
+}
+
+/**
+ * Snaps any map click (x, z) onto the nearest valid Lisi Lake shoreline fishing position.
+ */
+export function snapToLisiShore(x: number, z: number, label?: string): FishingSpot {
+  const pts = LISI_SHORELINE_PTS;
+  let bestX = pts[0][0];
+  let bestZ = pts[0][1];
+  let bestDistSq = Infinity;
+
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const apx = x - ax;
+    const apz = z - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, (apx * abx + apz * abz) / lenSq)) : 0;
+    const cx = ax + abx * t;
+    const cz = az + abz * t;
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = cx;
+      bestZ = cz;
+    }
+  }
+
+  // Pull ~1.2m onto the dry shore edge so the dock overhangs the water cleanly
+  const dirToCenterX = -bestX;
+  const dirToCenterZ = -bestZ;
+  const len = Math.hypot(dirToCenterX, dirToCenterZ) || 1;
+  const sx = Number((bestX - (dirToCenterX / len) * 1.0).toFixed(1));
+  const sz = Number((bestZ - (dirToCenterZ / len) * 1.0).toFixed(1));
+  const facingYaw = computeFacingYawToLake(sx, sz);
+
+  return {
+    id: `custom_${Math.round(sx)}_${Math.round(sz)}`,
+    label: label ?? `Lisi Shore (${Math.round(sx)}m, ${Math.round(sz)}m)`,
+    x: sx,
+    z: sz,
+    facingYaw,
+  };
+}
+
+/**
+ * Hidden spatial fish activity multiplier from the scanner website's real Lisi Lake zones.
+ * Never shown visually in the game — players find hotspots by reading structure & weather.
+ */
+export function getHiddenLisiHabitatMultiplier(
+  lureX: number,
+  lureZ: number,
+  speciesId: FishSpeciesId,
+  scanner: LisiScannerSnapshot | null
+): number {
+  let maxInfluence = 0;
+  let weightedMult = 1.0;
+  let weightTotal = 0.35; // baseline open-water presence
+
+  const isWarmWater = (scanner?.waterTempC ?? 12) >= 19;
+  const isLowLight =
+    scanner?.lightPhase === 'dawn' ||
+    scanner?.lightPhase === 'dusk' ||
+    scanner?.lightPhase === 'night' ||
+    scanner?.lightPhase === 'overcast';
+
+  for (const zone of LISI_HIDDEN_HABITAT_ZONES) {
+    const dist = Math.hypot(lureX - zone.x, lureZ - zone.z);
+    if (dist > zone.radiusM * 1.6) continue;
+    const sigma = zone.radiusM * 0.65;
+    const g = Math.exp(-0.5 * (dist / sigma) * (dist / sigma));
+    if (g < 0.04) continue;
+
+    let zMult = zone.speciesWeights[speciesId];
+    // Real ecological shifts from tbilisi-sea-scanner:
+    // Warm water pushes fish toward oxygenated West Creek Inflow & Deep Bowl
+    if (isWarmWater && (zone.type === 'inflow' || zone.type === 'trench')) {
+      zMult *= 1.18;
+    }
+    // Low light / overcast brings Zander & Big Perch onto gravel pier drops & bowl edges
+    if (isLowLight && (speciesId === 'zander' || speciesId === 'big_perch') && zone.type === 'bluff') {
+      zMult *= 1.16;
+    }
+
+    weightedMult += g * zMult;
+    weightTotal += g;
+    if (g > maxInfluence) maxInfluence = g;
+  }
+
+  const raw = weightedMult / weightTotal;
+  return Math.max(0.45, Math.min(1.75, raw));
+}
+
+export interface LisiLandmarkPreset extends FishingSpot {
+  shortName: string;
+  environmentNote: string;
+}
+
+export const LISI_PRESET_SPOTS: LisiLandmarkPreset[] = [
+  {
+    id: 'lisi_se_pier',
+    label: 'SE Wooden Pier & Promenade',
+    shortName: 'SE Pier',
+    x: 62,
+    z: 64,
+    facingYaw: computeFacingYawToLake(62, 64),
+    environmentNote: 'Wooden boardwalk pier & lamp-lit promenade',
+  },
+  {
+    id: 'lisi_east_gravel',
+    label: 'East Gravel Bank',
+    shortName: 'East Bank',
+    x: 103,
+    z: 12,
+    facingYaw: computeFacingYawToLake(103, 12),
+    environmentNote: 'Gravel drop-off with sparse reeds & lakeside lamps',
+  },
+  {
+    id: 'lisi_ne_crescent',
+    label: 'NE Promenade Bend',
+    shortName: 'NE Bend',
+    x: 68,
+    z: -48,
+    facingYaw: computeFacingYawToLake(68, -48),
+    environmentNote: 'Curved promenade overlooking submerged weed flats',
+  },
+  {
+    id: 'lisi_north_reeds',
+    label: 'North Reed Point',
+    shortName: 'North Reeds',
+    x: 10,
+    z: -71,
+    facingYaw: computeFacingYawToLake(10, -71),
+    environmentNote: 'Tall reeds below the Lisi pine hills',
+  },
+  {
+    id: 'lisi_nw_reedbelt',
+    label: 'NW Phragmites Cove',
+    shortName: 'NW Cove',
+    x: -44,
+    z: -34,
+    facingYaw: computeFacingYawToLake(-44, -34),
+    environmentNote: 'Sheltered reedbed bay under steep western slopes',
+  },
+  {
+    id: 'lisi_west_inflow',
+    label: 'West Creek Inflow',
+    shortName: 'West Creek',
+    x: -105,
+    z: -4,
+    facingYaw: computeFacingYawToLake(-105, -4),
+    environmentNote: 'Wooden footbridge by the cool tributary inflow',
+  },
+  {
+    id: 'lisi_sw_scallops',
+    label: 'SW Scalloped Bay',
+    shortName: 'SW Bay',
+    x: -66,
+    z: 34,
+    facingYaw: computeFacingYawToLake(-66, 34),
+    environmentNote: 'Scalloped shallow reed & lily cove',
+  },
+  {
+    id: 'lisi_south_bathhouse',
+    label: 'South Bathhouse Shore',
+    shortName: 'Bathhouse',
+    x: 14,
+    z: 53,
+    facingYaw: computeFacingYawToLake(14, 53),
+    environmentNote: 'Timber sulfur bathhouse shore facing the deep central bowl',
+  },
+];
