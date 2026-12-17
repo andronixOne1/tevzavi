@@ -39,11 +39,14 @@ export interface FishingHudProps {
   reelDurabilityPct: number;
   rodBroken: boolean;
   hookedFish: HookedFish | null;
+  isPumpingRod: boolean;
+  isPumpAndReelDanger: boolean;
   biteSpeciesHint: string | null;
   soundEnabled: boolean;
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
+  onRecenterGyro: () => void;
   onCycleActivity: () => void;
   onToggleSound: () => void;
   onDragChange: (pct: number) => void;
@@ -70,11 +73,14 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   reelDurabilityPct,
   rodBroken,
   hookedFish,
+  isPumpingRod,
+  isPumpAndReelDanger,
   biteSpeciesHint,
   soundEnabled,
   toastMessage,
   catches,
   onOpenSetup,
+  onRecenterGyro,
   onCycleActivity,
   onToggleSound,
   onDragChange,
@@ -86,11 +92,12 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 }) => {
   const [showLog, setShowLog] = React.useState(false);
 
-  const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveBreakKg));
+  const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
 
+  // Compute SVG coordinates for the compact water-column side view
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
   const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
@@ -99,6 +106,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   return (
     <div className="hud-layer">
+      {/* TOP BAR */}
       <div className="hud-top">
         <button className="hud-btn" onClick={onOpenSetup}>
           <Settings2 size={16} /> Tackle
@@ -124,9 +132,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           >
             <Activity size={14} /> {FISH_ACTIVITY_LEVELS[activity].shortLabel}
           </button>
-          <span className="hud-btn active-green" title="Gyroscope Active — Flick phone to jig & twitch">
+          <button
+            className="hud-btn active-green"
+            onClick={onRecenterGyro}
+            title="Gyroscope Active — Tap to recenter look-around view"
+          >
             <Smartphone size={15} /> GYRO
-          </span>
+          </button>
           <button
             className="hud-btn icon-only"
             onClick={onToggleSound}
@@ -140,6 +152,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       </div>
 
+      {/* CATCH LOG POPOVER */}
       {showLog && (
         <div className="catch-log-panel">
           <div className="catch-log-head">
@@ -162,18 +175,21 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
+      {/* EVENT / TELEGRAPH TOAST */}
       {toastMessage && (
         <div className={`hud-toast ${toastMessage.tone}`}>
           {toastMessage.text}
         </div>
       )}
 
+      {/* SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
       {phase === 'bite' && (
         <div className="bite-alert">
           <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — FLICK PHONE TO HOOK!
         </div>
       )}
 
+      {/* BROKEN GEAR OVERLAY */}
       {gearDisabled && (
         <div className="broken-banner">
           <span>
@@ -187,7 +203,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
+      {/* SIDE TELEMETRY: WATER COLUMN & FIGHT TENSION */}
       <div className="hud-mid-row">
+        {/* Water-column profile */}
         <div className="sonar-card">
           <div className="sonar-head">
             <span>
@@ -203,7 +221,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </span>
           </div>
           <svg viewBox="0 0 200 68" className="sonar-svg">
+            {/* Water surface */}
             <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.6" />
+            {/* Sloping lake bed */}
             <path
               d="M 10 16 Q 90 42 192 60 L 192 66 L 10 66 Z"
               fill="#1e293b"
@@ -264,12 +284,20 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </div>
         </div>
 
+        {/* Tension & Drag Card (visible when line in water or fighting) */}
         {(phase === 'in_water' || phase === 'bite' || phase === 'fight') && (
-          <div className="tension-card">
+          <div className={`tension-card ${isPumpAndReelDanger ? 'pump-danger' : ''}`}>
             <div className="tension-row">
-              <span>Tension</span>
+              <span>
+                Tension
+                {physics.shockCushionMultiplier > 1.05 && (
+                  <small className="cushion-tag">
+                    +{Math.round((physics.shockCushionMultiplier - 1) * 100)}%
+                  </small>
+                )}
+              </span>
               <span className={tensionRatio > 0.8 ? 'text-rose-400 font-bold' : ''}>
-                {tensionKg.toFixed(1)} / {physics.effectiveBreakKg} kg
+                {tensionKg.toFixed(1)} / {physics.effectiveFightBreakKg} kg
               </span>
             </div>
             <div className="bar-track">
@@ -280,6 +308,46 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 style={{ width: `${Math.round(tensionRatio * 100)}%` }}
               />
             </div>
+
+            {phase === 'fight' && hookedFish && (
+              <div className="fight-status-block">
+                <div className="tension-row">
+                  <span>Fish Energy</span>
+                  <span
+                    className={
+                      hookedFish.isFatigued
+                        ? 'text-emerald-400 font-bold'
+                        : hookedFish.isBursting
+                        ? 'text-rose-400 font-bold'
+                        : 'text-amber-400'
+                    }
+                  >
+                    {hookedFish.isFatigued
+                      ? 'FATIGUED — PUMP!'
+                      : hookedFish.isBursting
+                      ? 'BURSTING'
+                      : 'PULLING'}
+                  </span>
+                </div>
+                <div className="bar-track thin">
+                  <div
+                    className={`bar-fill ${
+                      hookedFish.isFatigued ? 'ok' : hookedFish.isBursting ? 'danger' : 'warn'
+                    }`}
+                    style={{ width: `${Math.round(hookedFish.stamina * 100)}%` }}
+                  />
+                </div>
+                {isPumpAndReelDanger ? (
+                  <div className="pump-alert danger">
+                    ⚠ STOP REELING WHILE LIFTING ROD!
+                  </div>
+                ) : isPumpingRod ? (
+                  <div className="pump-alert good">
+                    ↑ PUMPING ROD — Lower &amp; Reel!
+                  </div>
+                ) : null}
+              </div>
+            )}
 
             <div className="drag-control">
               <label>
@@ -298,7 +366,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         )}
       </div>
 
+      {/* BOTTOM CONTROLS */}
       <div className="hud-bottom">
+        {/* Left: Aim & Retrieve Speed */}
         <div className="hud-left-controls">
           <div className="aim-group">
             <button
@@ -333,6 +403,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </div>
         </div>
 
+        {/* Right: Main Press-and-Hold Cast/Reel Button (Gyroscope is the only way to jig/twitch!) */}
         <div className="hud-right-controls">
           <button
             className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${

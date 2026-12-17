@@ -1,6 +1,12 @@
+/**
+ * Mandatory Mobile Gyroscope & Accelerometer controller.
+ * Drives live rod pitch/roll orientation, camera look-around, micro-twitches,
+ * stepped jigs, rod pumping, and hookset strikes purely from physical device movement.
+ */
+
 export interface GyroCallbacks {
   onJigImpulse: (strength: number, lateralDir: number, isHardStrike: boolean) => void;
-  onTiltUpdate?: (pitchRad: number, rollRad: number) => void;
+  onTiltUpdate?: (pitchRad: number, rollRad: number, yawRad: number, pitchRateDegS: number) => void;
 }
 
 export class GyroController {
@@ -9,6 +15,12 @@ export class GyroController {
   private callbacks: GyroCallbacks;
   private motionHandler: (e: DeviceMotionEvent) => void;
   private orientHandler: (e: DeviceOrientationEvent) => void;
+  private baseAlphaDeg: number | null = null;
+  private baseBetaDeg: number | null = null;
+  private smoothYawRad = 0;
+  private smoothPitchRad = 0;
+  private smoothRollRad = 0;
+  private latestPitchRateDegS = 0;
 
   constructor(callbacks: GyroCallbacks) {
     this.callbacks = callbacks;
@@ -24,7 +36,9 @@ export class GyroController {
       let lateral = 0;
       let pitchRate = 0;
       if (rot && (rot.alpha !== null || rot.beta !== null || rot.gamma !== null)) {
-        pitchRate = Math.abs(rot.beta ?? 0);
+        const signedBetaRate = rot.beta ?? 0;
+        this.latestPitchRateDegS = this.latestPitchRateDegS * 0.55 + signedBetaRate * 0.45;
+        pitchRate = Math.abs(signedBetaRate);
         const yawRate = rot.alpha ?? 0;
         const rollRate = rot.gamma ?? 0;
         gyroMag = Math.hypot(pitchRate, Math.abs(yawRate) * 0.85, Math.abs(rollRate) * 0.55);
@@ -36,6 +50,7 @@ export class GyroController {
         accMag = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
       }
 
+      // Sensitive threshold so micro-twitches (nano/drop-shot) AND hard jigs/hooksets both register crisply
       const triggeredByGyro = gyroMag > 72;
       const triggeredByAcc = accMag > 4.6;
 
@@ -52,11 +67,41 @@ export class GyroController {
 
     this.orientHandler = (e: DeviceOrientationEvent) => {
       if (!this.active || !this.callbacks.onTiltUpdate) return;
-      const beta = e.beta ?? 45;
+      const alpha = e.alpha;
+      const beta = e.beta ?? 50;
       const gamma = e.gamma ?? 0;
-      const pitchRad = Math.max(-0.55, Math.min(0.75, ((beta - 45) * Math.PI) / 180));
-      const rollRad = Math.max(-0.65, Math.min(0.65, (gamma * Math.PI) / 180));
-      this.callbacks.onTiltUpdate(pitchRad, rollRad);
+
+      if (alpha !== null && this.baseAlphaDeg === null) {
+        this.baseAlphaDeg = alpha;
+      }
+      if (this.baseBetaDeg === null) {
+        this.baseBetaDeg = Math.max(25, Math.min(75, beta));
+      }
+
+      // Signed shortest angular delta around compass heading for smooth 360-safe look-around
+      let targetYawRad = this.smoothYawRad;
+      if (alpha !== null && this.baseAlphaDeg !== null) {
+        const dAlpha = ((alpha - this.baseAlphaDeg + 540) % 360) - 180;
+        targetYawRad = Math.max(-1.15, Math.min(1.15, (dAlpha * Math.PI) / 180));
+      }
+
+      // Smoothly map holding phone upright / tilted forward/back to rod elevation & camera look pitch
+      const targetPitchRad = Math.max(
+        -0.55,
+        Math.min(0.82, ((beta - this.baseBetaDeg) * Math.PI) / 180)
+      );
+      const targetRollRad = Math.max(-0.65, Math.min(0.65, (gamma * Math.PI) / 180));
+
+      this.smoothYawRad += (targetYawRad - this.smoothYawRad) * 0.28;
+      this.smoothPitchRad += (targetPitchRad - this.smoothPitchRad) * 0.3;
+      this.smoothRollRad += (targetRollRad - this.smoothRollRad) * 0.3;
+
+      this.callbacks.onTiltUpdate(
+        this.smoothPitchRad,
+        this.smoothRollRad,
+        this.smoothYawRad,
+        this.latestPitchRateDegS
+      );
     };
   }
 
@@ -67,6 +112,10 @@ export class GyroController {
     );
   }
 
+  /**
+   * Requests permission (iOS 13+ requires user gesture) and verifies that
+   * real gyroscope/motion sensor events are firing before resolving ok: true.
+   */
   public async enableAndVerify(): Promise<{ ok: boolean; reason?: string }> {
     if (!GyroController.isAvailable()) {
       return {
@@ -114,6 +163,7 @@ export class GyroController {
       };
     }
 
+    // Verify that the device actually emits motion/orientation sensor readings (blocks desktop/no-gyro)
     const sensorAlive = await new Promise<boolean>((resolve) => {
       let resolved = false;
       const done = (ok: boolean) => {
@@ -171,6 +221,14 @@ export class GyroController {
     this.active = false;
     window.removeEventListener('devicemotion', this.motionHandler, true);
     window.removeEventListener('deviceorientation', this.orientHandler, true);
+  }
+
+  public recenter(): void {
+    this.baseAlphaDeg = null;
+    this.baseBetaDeg = null;
+    this.smoothYawRad = 0;
+    this.smoothPitchRad = 0;
+    this.smoothRollRad = 0;
   }
 
   public isEnabled(): boolean {
