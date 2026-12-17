@@ -92,9 +92,19 @@ export class GyroController {
       );
       const targetRollRad = Math.max(-0.65, Math.min(0.65, (gamma * Math.PI) / 180));
 
-      this.smoothYawRad += (targetYawRad - this.smoothYawRad) * 0.28;
-      this.smoothPitchRad += (targetPitchRad - this.smoothPitchRad) * 0.3;
-      this.smoothRollRad += (targetRollRad - this.smoothRollRad) * 0.3;
+      // Hand-shake dampening: tiny micro-tremors (< 1.5 deg) are strongly filtered out,
+      // while intentional turns/tilts glide smoothly.
+      const yawDelta = targetYawRad - this.smoothYawRad;
+      const yawAlpha = Math.abs(yawDelta) < 0.026 ? 0.03 : 0.14;
+      this.smoothYawRad += yawDelta * yawAlpha;
+
+      const pitchDelta = targetPitchRad - this.smoothPitchRad;
+      const pitchAlpha = Math.abs(pitchDelta) < 0.026 ? 0.04 : 0.16;
+      this.smoothPitchRad += pitchDelta * pitchAlpha;
+
+      const rollDelta = targetRollRad - this.smoothRollRad;
+      const rollAlpha = Math.abs(rollDelta) < 0.026 ? 0.04 : 0.16;
+      this.smoothRollRad += rollDelta * rollAlpha;
 
       this.callbacks.onTiltUpdate(
         this.smoothPitchRad,

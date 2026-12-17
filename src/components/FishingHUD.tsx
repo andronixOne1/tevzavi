@@ -12,7 +12,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { FISH_ACTIVITY_LEVELS, MAX_LAKE_DEPTH_M } from '../data/tackle';
-import type { FishActivityLevel, TackleLoadout } from '../data/tackle';
+import type { FishActivityLevel, FishingSpot, TackleLoadout } from '../data/tackle';
+import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
 
 export interface CatchRecord {
@@ -25,6 +26,8 @@ export interface CatchRecord {
 
 export interface FishingHudProps {
   loadout: TackleLoadout;
+  spot: FishingSpot;
+  castYawRad: number;
   physics: SetupPhysicsReport;
   activity: FishActivityLevel;
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
@@ -59,6 +62,8 @@ export interface FishingHudProps {
 
 export const FishingHUD: React.FC<FishingHudProps> = ({
   loadout,
+  spot,
+  castYawRad,
   physics,
   activity,
   phase,
@@ -97,12 +102,29 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
 
-  // Compute SVG coordinates for the compact water-column side view
+  // Compute SVG coordinates for the compact water-column side view using REAL bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
   const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
   const lureY = 12 + Math.min(1, lureDepthM / MAX_LAKE_DEPTH_M) * 48;
   const bedYAtLure = 12 + Math.min(1, bottomDepthM / MAX_LAKE_DEPTH_M) * 48;
+
+  // Sample actual lake-bed depth along the cast ray so the drawn floor matches lure contact pixel-for-pixel!
+  const lakeBedPathD = React.useMemo(() => {
+    const fx = -Math.sin(castYawRad);
+    const fz = -Math.cos(castYawRad);
+    const samples = 24;
+    const pts: string[] = [];
+    for (let i = 0; i <= samples; i++) {
+      const frac = i / samples;
+      const dist = frac * maxViewDist;
+      const d = getLakeDepth(spot.x + fx * dist, spot.z + fz * dist);
+      const sx = (12 + frac * 176).toFixed(1);
+      const sy = (12 + Math.min(1, d / MAX_LAKE_DEPTH_M) * 48).toFixed(1);
+      pts.push(i === 0 ? `M ${sx} ${sy}` : `L ${sx} ${sy}`);
+    }
+    return `${pts.join(' ')} L 188 66 L 12 66 Z`;
+  }, [spot.x, spot.z, castYawRad, maxViewDist]);
 
   return (
     <div className="hud-layer">
@@ -223,9 +245,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <svg viewBox="0 0 200 68" className="sonar-svg">
             {/* Water surface */}
             <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.6" />
-            {/* Sloping lake bed */}
+            {/* Real lake bed bathymetry profile along the cast ray */}
             <path
-              d="M 10 16 Q 90 42 192 60 L 192 66 L 10 66 Z"
+              d={lakeBedPathD}
               fill="#1e293b"
               stroke="#475569"
               strokeWidth="1"

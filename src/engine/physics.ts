@@ -177,16 +177,16 @@ export function evaluateSetup(
 
   const maxCastDistanceM = Number(Math.max(2.5, Math.min(115, rawDistance)).toFixed(1));
 
-  // 5. Lure sink / float physics
+  // 5. Lure sink / float physics (hydrodynamic water drag — realistic slow gliding fall!)
   let sinkRateMs = lure.baseSinkRateMs;
   if (lure.supportsRig) {
-    const weightSink = sinkerG > 0 ? 0.32 * Math.sqrt(sinkerG) : 0;
-    const rawSink = (lure.baseSinkRateMs + weightSink) * rig.sinkRateMultiplier;
-    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.18);
+    const weightSink = sinkerG > 0 ? 0.145 * Math.pow(sinkerG, 0.44) : 0;
+    const rawSink = (lure.baseSinkRateMs * 0.52 + weightSink) * rig.sinkRateMultiplier;
+    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.22);
     sinkRateMs = Number((rawSink * lineWaterDrag).toFixed(2));
   } else {
-    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.12);
-    sinkRateMs = Number((lure.baseSinkRateMs * lineWaterDrag).toFixed(2));
+    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.16);
+    sinkRateMs = Number((lure.baseSinkRateMs * 0.72 * lineWaterDrag).toFixed(2));
   }
 
   const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
