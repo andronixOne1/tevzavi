@@ -21,7 +21,6 @@ import {
 import {
   BRAIDS,
   FISH_SPECIES,
-  LAKE_HALF_M,
   LEADERS,
   LURES,
   PRESET_SPOTS,
@@ -31,6 +30,7 @@ import {
   RODS,
   WEIGHTS,
 } from '../data/tackle';
+import { LISI_SHORELINE_PTS, snapToLisiShore } from '../data/lisiMap';
 import type {
   FishActivityLevel,
   FishingSpot,
@@ -123,29 +123,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
   const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const nz = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-
-    let sx = nx * LAKE_HALF_M;
-    let sz = nz * LAKE_HALF_M;
-    if (Math.abs(nx) > Math.abs(nz)) {
-      sx = nx > 0 ? LAKE_HALF_M : -LAKE_HALF_M;
-      sz = Math.max(-LAKE_HALF_M * 0.85, Math.min(LAKE_HALF_M * 0.85, sz));
-    } else {
-      sz = nz > 0 ? LAKE_HALF_M : -LAKE_HALF_M;
-      sx = Math.max(-LAKE_HALF_M * 0.85, Math.min(LAKE_HALF_M * 0.85, sx));
-    }
-    const dx = -sx;
-    const dz = -sz;
-    const facingYaw = Math.atan2(-dx, -dz);
-
-    onChangeSpot({
-      id: 'custom_spot',
-      label: `Lisi (${Math.round(sx)}m, ${Math.round(sz)}m)`,
-      x: Number(sx.toFixed(1)),
-      z: Number(sz.toFixed(1)),
-      facingYaw,
-    });
+    const wx = ((e.clientX - rect.left) / rect.width) * 264 - 132;
+    const wz = ((e.clientY - rect.top) / rect.height) * 188 - 94;
+    onChangeSpot(snapToLisiShore(wx, wz));
   };
 
   const tiers: GearTier[] = ['budget', 'mid', 'flagship'];
@@ -184,6 +164,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </header>
 
+          {/* EQUIPPED SUMMARY + LIVE LISI WEATHER STRIP */}
           <section className="card telemetry-card" style={{ marginBottom: 14 }}>
             <div className="card-head">
               <h2>
@@ -275,6 +256,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </section>
 
+          {/* INVENTORY FOLDER TABS */}
           <div className="folder-bar" role="tablist" aria-label="Fishing Inventory Folders">
             {(
               [
@@ -301,6 +283,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             ))}
           </div>
 
+          {/* ACTIVE FOLDER CONTENT */}
           {activeFolder === 'rods' && (
             <section className="card">
               <div className="card-head">
@@ -603,6 +586,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <span className="meta-pill">{spot.label}</span>
               </div>
 
+              {/* Per-species live activity & ecology breakdown */}
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
                 {(
                   ['small_perch', 'big_perch', 'small_pike', 'large_pike', 'zander'] as const
@@ -623,60 +607,55 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               <div className="lake-picker-wrap">
                 <svg
-                  viewBox="0 0 200 200"
+                  viewBox="0 0 264 188"
                   className="lake-map-svg"
                   onClick={handleMapClick}
                   role="button"
                   aria-label="Select fishing spot on Lisi Lake perimeter"
                 >
                   <defs>
-                    <radialGradient id="lakeDepthGrad" cx="50%" cy="50%" r="55%">
-                      <stop offset="0%" stopColor="#071a33" />
-                      <stop offset="55%" stopColor="#123d63" />
-                      <stop offset="100%" stopColor="#286d78" />
+                    <radialGradient id="lakeDepthGrad" cx="56%" cy="54%" r="52%">
+                      <stop offset="0%" stopColor="#072235" />
+                      <stop offset="60%" stopColor="#145368" />
+                      <stop offset="100%" stopColor="#2a7d75" />
                     </radialGradient>
                   </defs>
-                  <rect x="6" y="6" width="188" height="188" rx="6" fill="#1e293b" stroke="#334155" strokeWidth="2" />
-                  <rect x="18" y="18" width="164" height="164" fill="url(#lakeDepthGrad)" />
-                  <rect x="42" y="42" width="116" height="116" fill="none" stroke="#7dd3fc" strokeOpacity="0.22" strokeDasharray="3 3" />
-                  <circle cx="100" cy="100" r="32" fill="none" stroke="#7dd3fc" strokeOpacity="0.3" strokeDasharray="3 3" />
-                  <text x="100" y="98" textAnchor="middle" fill="#bae6fd" fontSize="9" fontWeight="600">
+                  <rect x="0" y="0" width="264" height="188" rx="10" fill="#223324" stroke="#334155" strokeWidth="2" />
+                  <path
+                    d={
+                      LISI_SHORELINE_PTS.map(
+                        ([x, z], idx) => `${idx === 0 ? 'M' : 'L'} ${(x + 132).toFixed(1)} ${(z + 94).toFixed(1)}`
+                      ).join(' ') + ' Z'
+                    }
+                    fill="url(#lakeDepthGrad)"
+                    stroke="#b7a480"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                  />
+                  <text x="142" y="96" textAnchor="middle" fill="#bae6fd" fontSize="11" fontWeight="700">
                     LISI LAKE
                   </text>
-                  <text x="100" y="109" textAnchor="middle" fill="#7dd3fc" fontSize="7" opacity="0.8">
-                    12m BASIN
-                  </text>
 
-                  {PRESET_SPOTS.map((p) => {
-                    const px = 100 + (p.x / LAKE_HALF_M) * 82;
-                    const py = 100 + (p.z / LAKE_HALF_M) * 82;
-                    return (
-                      <circle
-                        key={p.id}
-                        cx={px}
-                        cy={py}
-                        r={4.5}
-                        fill="#475569"
-                        stroke="#94a3b8"
-                        strokeWidth="1"
-                      />
-                    );
-                  })}
+                  {PRESET_SPOTS.map((p) => (
+                    <circle
+                      key={p.id}
+                      cx={p.x + 132}
+                      cy={p.z + 94}
+                      r={4.2}
+                      fill="#1e293b"
+                      stroke="#7dd3fc"
+                      strokeWidth="1.2"
+                    />
+                  ))}
 
-                  {(() => {
-                    const ax = 100 + (spot.x / LAKE_HALF_M) * 82;
-                    const ay = 100 + (spot.z / LAKE_HALF_M) * 82;
-                    return (
-                      <g>
-                        <circle cx={ax} cy={ay} r={8} fill="#38bdf8" fillOpacity="0.28" />
-                        <circle cx={ax} cy={ay} r={5} fill="#facc15" stroke="#0f172a" strokeWidth="1.5" />
-                      </g>
-                    );
-                  })()}
+                  <g>
+                    <circle cx={spot.x + 132} cy={spot.z + 94} r={9} fill="#facc15" fillOpacity="0.28" />
+                    <circle cx={spot.x + 132} cy={spot.z + 94} r={5.2} fill="#facc15" stroke="#0f172a" strokeWidth="1.5" />
+                  </g>
                 </svg>
 
                 <div className="spot-presets">
-                  {PRESET_SPOTS.slice(0, 4).map((p) => (
+                  {PRESET_SPOTS.map((p) => (
                     <button
                       key={p.id}
                       className={`select-chip compact ${spot.id === p.id ? 'active' : ''}`}
