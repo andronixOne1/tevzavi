@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
-  LAKE_HALF_M,
   LEADERS,
   LURES,
   PRESET_SPOTS,
@@ -24,6 +23,7 @@ import {
   evaluateFishBite,
   evaluateSetup,
   getLakeDepth,
+  isInsideLake,
 } from './engine/physics';
 import type { HookedFish } from './engine/physics';
 import {
@@ -68,18 +68,18 @@ const INITIAL_LOADOUT: TackleLoadout = {
 function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
-  const limit = LAKE_HALF_M - 2.5;
-  let maxT = 150;
-
-  if (Math.abs(fx) > 1e-5) {
-    const tx = fx > 0 ? (limit - spot.x) / fx : (-limit - spot.x) / fx;
-    if (tx > 0) maxT = Math.min(maxT, tx);
+  let maxWater = 6;
+  let enteredWater = false;
+  for (let d = 2; d <= 165; d += 2) {
+    const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 2.0);
+    if (inside) {
+      enteredWater = true;
+      maxWater = d;
+    } else if (enteredWater) {
+      break;
+    }
   }
-  if (Math.abs(fz) > 1e-5) {
-    const tz = fz > 0 ? (limit - spot.z) / fz : (-limit - spot.z) / fz;
-    if (tz > 0) maxT = Math.min(maxT, tz);
-  }
-  return Math.max(4, maxT);
+  return Math.max(4, maxWater);
 }
 
 export default function App() {
@@ -262,7 +262,7 @@ export default function App() {
   const hookFishFromBite = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'bite' || !s.biteSpecies) return;
-    const { loadout: ld, physics: ph } = latestPropsRef.current;
+    const { loadout: ld } = latestPropsRef.current;
     const fish = createHookedFish(
       s.biteSpecies,
       ld.lure.lengthMm,
@@ -274,7 +274,7 @@ export default function App() {
     s.biteSpecies = null;
     s.rodPitchImpulse = 0.75;
     s.splashPulse = 0.85;
-    triggerBiteHaptic('strike', ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM));
+    triggerBiteHaptic('strike');
     showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
   }, [showToast]);
 
@@ -474,6 +474,16 @@ export default function App() {
     showToast('Gear repaired and ready!', 'success', 2000);
   }, [loadout.reel.id, showToast]);
 
+  const handleTeleportSpot = useCallback(
+    (nextSpot: FishingSpot) => {
+      resetToIdle();
+      simRef.current.aimYawOffsetRad = 0;
+      setSpot(nextSpot);
+      showToast(`Teleported to ${nextSpot.label}`, 'success', 2200);
+    },
+    [resetToIdle, showToast]
+  );
+
   useEffect(() => {
     if (screen !== 'fishing') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -666,6 +676,8 @@ export default function App() {
             isReeling,
             s.recentJigEnergy,
             s.lureDistanceM,
+            lureWorldX,
+            lureWorldZ,
             dt
           );
           if (struck) {
@@ -1217,6 +1229,7 @@ export default function App() {
           resetToIdle();
           setScreen('setup');
         }}
+        onTeleportSpot={handleTeleportSpot}
         onRecenterGyro={handleRecenterGyro}
         onShowScannerTip={() => {
           showToast(

@@ -1257,3 +1257,117 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==================== LISI LAKE TELEPORT MAP MODAL ==================== */
+.hud-top-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 11, 20, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(14px + env(safe-area-inset-top, 0px))
+    calc(12px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
+  pointer-events: auto;
+}
+
+.map-modal-card {
+  width: min(94vw, 560px);
+  max-height: 86dvh;
+  background: #0d1828;
+  border: 1px solid #2b425f;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.map-modal-card.expanded {
+  width: 96vw;
+  max-width: 960px;
+  max-height: 92dvh;
+}
+
+.map-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-modal-title strong {
+  display: block;
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.map-modal-title span {
+  display: block;
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.map-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-viewport-scroll {
+  flex: 1 1 auto;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid #1e334d;
+  background: #1a291c;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.map-zoom-inner {
+  min-width: 100%;
+  transition: width 0.16s ease;
+}
+
+.lisi-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.map-pin-node {
+  cursor: pointer;
+}
+
+.map-teleport-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+@media (max-width: 600px) {
+  .map-teleport-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
