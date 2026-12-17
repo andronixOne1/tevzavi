@@ -33,6 +33,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const [tab, setTab] = useState<ShopTab>('rods');
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
+  const [selectedWeightId, setSelectedWeightId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const playable = hasPlayableLoadout(profile);
@@ -493,18 +494,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </div>
 
               <h4 className="shop-subhead" style={{ marginTop: '1rem' }}>
-                Jig Weights &amp; Sinkers
+                Jig Weights &amp; Sinkers (Choose a weight to buy)
               </h4>
               <div className="shop-weights-grid">
                 {WEIGHTS.filter((w) => w.priceFc > 0).map((w) => {
                   const owned = profile.ownedWeights.includes(w.id);
-                  const canAfford = profile.coins >= w.priceFc;
+                  const selected = selectedWeightId === w.id;
                   return (
                     <button
                       key={w.id}
-                      className={`weight-shop-btn ${owned ? 'owned' : canAfford ? '' : 'disabled'}`}
+                      type="button"
+                      className={`weight-shop-btn ${owned ? 'owned' : ''} ${
+                        selected ? 'active' : ''
+                      }`}
                       disabled={owned}
-                      onClick={() => buyWeight(w.id, w.priceFc, w.label)}
+                      onClick={() => setSelectedWeightId(w.id)}
                     >
                       <strong>{w.label}</strong>
                       <span>{owned ? 'Owned' : `${w.priceFc} FC`}</span>
@@ -512,6 +516,29 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   );
                 })}
               </div>
+              {(() => {
+                const chosen = WEIGHTS.find((w) => w.id === selectedWeightId);
+                const alreadyOwned = chosen ? profile.ownedWeights.includes(chosen.id) : false;
+                const canBuy = Boolean(chosen && !alreadyOwned && profile.coins >= chosen.priceFc);
+                return (
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <button
+                      className={`btn-buy full ${canBuy ? '' : 'disabled'}`}
+                      disabled={!chosen || alreadyOwned}
+                      onClick={() => {
+                        if (!chosen || alreadyOwned) return;
+                        buyWeight(chosen.id, chosen.priceFc, chosen.label);
+                        setSelectedWeightId(null);
+                      }}
+                    >
+                      <Coins size={14} />
+                      {!chosen || alreadyOwned
+                        ? 'Choose a Sinker Weight Above'
+                        : `Buy ${chosen.label} Sinker · ${chosen.priceFc} FC`}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

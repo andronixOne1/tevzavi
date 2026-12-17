@@ -13,7 +13,7 @@ import {
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import { LISI_REED_CLUSTERS } from '../data/lisiMap';
 
-export const STARTING_FISHCOINS = 1850;
+export const STARTING_FISHCOINS = 2200;
 
 export interface OwnedLureStack {
   lureId: string;
@@ -92,8 +92,37 @@ export function hasPlayableLoadout(profile: PlayerProfile): {
   if (profile.ownedRods.length === 0) missing.push('Rod');
   if (profile.ownedReels.length === 0) missing.push('Reel');
   if (profile.ownedBraids.length === 0) missing.push('PE Braid');
-  if (getOwnedLureStacks(profile).length === 0) missing.push('Lure');
+  const stacks = getOwnedLureStacks(profile);
+  if (stacks.length === 0) {
+    missing.push('Lure');
+  } else {
+    // If the player only owns softbaits (no hardbaits/spoons), they also need a sinker weight (> 0g)!
+    const hasNonSoftLure = stacks.some((st) => {
+      const l = LURES.find((x) => x.id === st.lureId);
+      return l && !l.supportsRig;
+    });
+    const hasSinker = profile.ownedWeights.some((wid) => {
+      const w = WEIGHTS.find((x) => x.id === wid);
+      return Boolean(w && w.grams > 0);
+    });
+    if (!hasNonSoftLure && !hasSinker) {
+      missing.push('Sinker Weight');
+    }
+  }
   return { ready: missing.length === 0, missing };
+}
+
+export function isLoadoutRiggedToFish(loadout: TackleLoadout): {
+  ok: boolean;
+  reason: string | null;
+} {
+  if (loadout.lure.supportsRig && loadout.weight.grams <= 0) {
+    return {
+      ok: false,
+      reason: 'Select a sinker weight (> 0g) for your softbait jig before fishing.',
+    };
+  }
+  return { ok: true, reason: null };
 }
 
 /**
@@ -391,10 +420,16 @@ export function resolveOwnedLoadout(
     if (ownedSoftRig) rig = ownedSoftRig;
   }
 
-  const weight =
-    (profile.ownedWeights.includes(current.weight.id) && WEIGHTS.find((w) => w.id === current.weight.id)) ||
-    WEIGHTS.find((w) => profile.ownedWeights.includes(w.id)) ||
-    WEIGHTS[0];
+  const ownedNonZeroWeights = WEIGHTS.filter(
+    (w) => w.grams > 0 && profile.ownedWeights.includes(w.id)
+  );
+  const weight = lure.supportsRig
+    ? (current.weight.grams > 0 &&
+        profile.ownedWeights.includes(current.weight.id) &&
+        WEIGHTS.find((w) => w.id === current.weight.id)) ||
+      ownedNonZeroWeights[0] ||
+      WEIGHTS[0]
+    : WEIGHTS[0];
 
   return {
     ...current,
@@ -405,6 +440,6 @@ export function resolveOwnedLoadout(
     lure,
     lureColorId,
     rig,
-    weight: lure.supportsRig ? weight : WEIGHTS[0],
+    weight,
   };
 }

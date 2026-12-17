@@ -55,6 +55,7 @@ import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import {
   getOwnedLureStacks,
   hasPlayableLoadout,
+  isLoadoutRiggedToFish,
   makeLureStackKey,
   type PlayerProfile,
 } from '../engine/economy';
@@ -117,9 +118,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
+  const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
   const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
   const currentReelHp = reelDurability[loadout.reel.id] ?? 100;
   const isReelBroken = currentReelHp <= 0;
+  const canStartFishing = playable.ready && rigCheck.ok && !rodBroken && !isReelBroken;
 
   const ownedRods = useMemo(
     () => RODS.filter((r) => profile.ownedRods.includes(r.id)),
@@ -246,7 +249,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               )}
               <button
                 className="btn-primary"
-                disabled={!playable.ready || rodBroken || isReelBroken}
+                disabled={!canStartFishing}
                 onClick={onStartFishing}
               >
                 <Play size={16} /> Fish Lisi Lake
@@ -265,6 +268,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
               <button className="btn-primary" onClick={onOpenShop}>
                 <ShoppingBag size={15} /> Open Tackle Shop
+              </button>
+            </div>
+          )}
+
+          {playable.ready && !rigCheck.ok && (
+            <div className="empty-kit-banner">
+              <div>
+                <strong>Sinker Required for Jigging!</strong>
+                <p>{rigCheck.reason}</p>
+              </div>
+              <button className="btn-shop" onClick={onOpenShop}>
+                <ShoppingBag size={15} /> Buy Sinker
               </button>
             </div>
           )}
@@ -780,21 +795,30 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </div>
                   )}
 
-                  <div className="sub-label">Fishing Weight (Owned Sinkers)</div>
-                  <div className="chip-grid-5">
-                    {ownedWeights.map((w) => {
-                      const active = w.id === loadout.weight.id;
-                      return (
-                        <button
-                          key={w.id}
-                          className={`select-chip compact ${active ? 'active' : ''}`}
-                          onClick={() => onChangeLoadout({ ...loadout, weight: w })}
-                        >
-                          <div className="chip-title">{w.grams === 0 ? '0g' : w.label}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <div className="sub-label">Fishing Weight (Owned Sinkers — Required for Jigs)</div>
+                  {ownedWeights.filter((w) => w.grams > 0).length === 0 ? (
+                    <div className="direct-rig-note">
+                      No sinker weights owned! Open the <strong>Tackle Shop → Rigs &amp; Sinkers</strong>{' '}
+                      to choose &amp; buy a sinker weight before jigging.
+                    </div>
+                  ) : (
+                    <div className="chip-grid-5">
+                      {ownedWeights
+                        .filter((w) => w.grams > 0)
+                        .map((w) => {
+                          const active = w.id === loadout.weight.id;
+                          return (
+                            <button
+                              key={w.id}
+                              className={`select-chip compact ${active ? 'active' : ''}`}
+                              onClick={() => onChangeLoadout({ ...loadout, weight: w })}
+                            >
+                              <div className="chip-title">{w.label}</div>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="direct-rig-note">
@@ -942,10 +966,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       </div>
 
       <div className="mobile-start-bar">
-        {playable.ready ? (
+        {playable.ready && rigCheck.ok ? (
           <button
             className="btn-primary full"
-            disabled={rodBroken || isReelBroken}
+            disabled={!canStartFishing}
             onClick={onStartFishing}
           >
             <Play size={17} /> Fish Lisi Lake ({report.maxCastDistanceM}m cast ·{' '}
@@ -953,7 +977,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           </button>
         ) : (
           <button className="btn-primary full" onClick={onOpenShop}>
-            <ShoppingBag size={17} /> Open Tackle Shop ({profile.coins.toLocaleString()} FC)
+            <ShoppingBag size={17} />{' '}
+            {!rigCheck.ok
+              ? 'Buy Sinker Weight to Fish Jig'
+              : `Open Tackle Shop (${profile.coins.toLocaleString()} FC)`}
           </button>
         )}
       </div>

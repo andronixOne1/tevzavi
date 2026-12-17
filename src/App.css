@@ -2071,6 +2071,12 @@
   color: #6ee7b7;
 }
 
+.weight-shop-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
 .weight-shop-btn.disabled {
   opacity: 0.45;
 }
