@@ -719,26 +719,25 @@ export default function App() {
         s.headShakeActiveTimer = Math.max(0, s.headShakeActiveTimer - dt);
         if (s.nextHeadShakeTimer <= 0) {
           if (spId === 'perch') {
-            s.nextHeadShakeTimer = 0.38 + Math.random() * 0.52;
+            s.nextHeadShakeTimer = 0.36 + Math.random() * 0.48;
             s.headShakeActiveTimer = 0.26;
             triggerFishHeadShakeHaptic('perch', fish.weightKg);
           } else if (spId === 'zander') {
-            s.nextHeadShakeTimer = 0.95 + Math.random() * 0.85;
-            s.headShakeActiveTimer = 0.24;
+            s.nextHeadShakeTimer = 2.0 + Math.random() * 1.6;
+            s.headShakeActiveTimer = 0.22;
             triggerFishHeadShakeHaptic('zander', fish.weightKg);
           } else {
-            s.nextHeadShakeTimer = 2.6 + Math.random() * 1.9;
+            s.nextHeadShakeTimer = 2.8 + Math.random() * 2.0;
             s.headShakeActiveTimer = 0.2;
             triggerFishHeadShakeHaptic('pike', fish.weightKg);
           }
         }
 
-        if ((spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.6)) {
-          const pullCadenceMs = spId === 'pike' ? 135 : 185;
+        if ((spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.35)) {
+          const pullCadenceMs = spId === 'pike' ? 52 : 60;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
-            const pullIntensity = Math.min(1, fish.pullForceKg / Math.max(1, dragKg));
-            triggerFishPullDragHaptic(pullIntensity);
+            triggerFishPullDragHaptic();
           }
         }
 

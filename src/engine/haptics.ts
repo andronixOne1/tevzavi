@@ -166,12 +166,13 @@ export function triggerFishHeadShakeHaptic(
   }
 }
 
-export function triggerFishPullDragHaptic(intensity01: number): void {
-  const clamped = Math.max(0.1, Math.min(1, intensity01));
+export function triggerFishPullDragHaptic(): void {
   if (isNative()) {
-    nativeImpact(ImpactStyle.Light);
+    Haptics.selectionChanged().catch(() => {
+      nativeImpact(ImpactStyle.Light);
+    });
   } else {
-    vibrate(Math.round(12 + clamped * 10));
+    vibrate(8);
   }
 }
 

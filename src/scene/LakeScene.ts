@@ -771,11 +771,13 @@ export class LakeScene {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    const pullX = pullDirLocal ? pullDirLocal.x : lateralLoad * 0.65;
-    const pullY = pullDirLocal ? Math.min(-0.22, pullDirLocal.y) : -0.95;
-    const shakeJitter =
+    const pullX = pullDirLocal ? pullDirLocal.x * 0.72 : lateralLoad * 0.55;
+    const pullY = pullDirLocal
+      ? Math.max(-1.0, Math.min(-0.78, pullDirLocal.y - 0.55))
+      : -0.96;
+    const shakeDown =
       shakeAmplitude > 0.001
-        ? Math.sin(elapsed * 42) * shakeAmplitude * 0.09
+        ? (0.5 + 0.5 * Math.sin(elapsed * 38)) * shakeAmplitude * 0.14
         : 0;
 
     for (let i = 0; i <= this.rodSegments; i++) {
@@ -783,8 +785,8 @@ export class LakeScene {
       const curvePower = 1.45 + tipAction * 1.35;
       const bendMag = Math.pow(t, curvePower) * blankFlex * visualLen * 0.58;
 
-      let bendY = pullY * bendMag;
-      let bendX = pullX * bendMag + Math.pow(t, 2.2) * shakeJitter;
+      let bendY = pullY * bendMag - Math.pow(t, 2.0) * shakeDown;
+      let bendX = pullX * bendMag;
 
       if (tipBiteDip > 0.001 && t > 0.65) {
         const tipT = (t - 0.65) / 0.35;
