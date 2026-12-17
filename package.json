@@ -12,7 +12,8 @@
   "dependencies": {
     "@capacitor/core": "^9.2.0",
     "@capacitor/haptics": "^9.0.0",
-    "lucide-react": "^1.94.0",
+    "firebase": "^13.5.1",
+    "lucide-react": "^19.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tevzavi-core-haptics": "file:./plugins/core-haptics",
@@ -28,6 +29,6 @@
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.4"
   }
 }
