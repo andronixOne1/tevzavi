@@ -5,6 +5,7 @@ import {
   LISI_PRESET_SPOTS,
   LISI_REED_CLUSTERS,
   LISI_SHORELINE_PTS,
+  LISI_UNFISHABLE_NW_REEDS,
   snapToLisiShore,
 } from '../data/lisiMap';
 
@@ -14,7 +15,6 @@ interface LisiMapModalProps {
   onClose: () => void;
 }
 
-// Convert world meters (-130..+130, -92..+92) to SVG viewBox (0..320, 0..230)
 const VB_W = 320;
 const VB_H = 230;
 const worldToSvgX = (x: number) => ((x + 132) / 264) * VB_W;
@@ -29,6 +29,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
 }) => {
   const [zoom, setZoom] = React.useState<number>(1);
   const [expanded, setExpanded] = React.useState<boolean>(false);
+  const [blockedNote, setBlockedNote] = React.useState<string | null>(null);
 
   const shorelineD = React.useMemo(() => {
     return (
@@ -70,6 +71,11 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
     const wx = svgToWorldX(sx);
     const wz = svgToWorldZ(sy);
     const snapped = snapToLisiShore(wx, wz);
+    if (!snapped) {
+      setBlockedNote('Heavy NW reed marsh is impassable & not fishable — pick a clear bank.');
+      return;
+    }
+    setBlockedNote(null);
     onTeleport(snapped);
     onClose();
   };
@@ -134,9 +140,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 </radialGradient>
               </defs>
 
-              {/* Surrounding Lisi Hills parchment-Valheim topographic terrain */}
               <rect x="0" y="0" width={VB_W} height={VB_H} rx="12" fill="#273828" />
-              {/* Subtle topographic elevation contours on North/West hills */}
               <path
                 d="M 0 54 Q 90 22 180 18 Q 250 14 320 40"
                 fill="none"
@@ -151,7 +155,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 strokeWidth="1"
               />
 
-              {/* Lakeside promenade ring */}
               <path
                 d={promenadeD}
                 fill="none"
@@ -161,7 +164,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 opacity="0.72"
               />
 
-              {/* Actual Lisi Lake water body */}
               <path
                 d={shorelineD}
                 fill="url(#lisiWaterGrad)"
@@ -170,7 +172,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 strokeLinejoin="round"
               />
 
-              {/* Geographic bathymetry hint (deep central-south basin contour, NO fish zones) */}
               <ellipse
                 cx={worldToSvgX(16)}
                 cy={worldToSvgY(16)}
@@ -182,7 +183,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 strokeDasharray="3 3"
               />
 
-              {/* Real reedbed fringes */}
               {LISI_REED_CLUSTERS.map((c, idx) => (
                 <circle
                   key={idx}
@@ -195,7 +195,33 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 />
               ))}
 
-              {/* SE Wooden Pier landmark */}
+              {LISI_UNFISHABLE_NW_REEDS.map((z, idx) => (
+                <ellipse
+                  key={`nw_${idx}`}
+                  cx={worldToSvgX(z.x)}
+                  cy={worldToSvgY(z.z)}
+                  rx={(z.rx / 264) * VB_W}
+                  ry={(z.rz / 188) * VB_H}
+                  fill="rgba(74, 102, 42, 0.72)"
+                  stroke="rgba(163, 198, 92, 0.65)"
+                  strokeWidth="1"
+                  strokeDasharray="2 2"
+                />
+              ))}
+              <text
+                x={worldToSvgX(-66)}
+                y={worldToSvgY(-32)}
+                textAnchor="middle"
+                fontSize="6.4"
+                fontWeight="700"
+                fill="#d9f99d"
+                stroke="#142312"
+                strokeWidth="1.6"
+                paintOrder="stroke"
+              >
+                HEAVY REEDS (NO ACCESS)
+              </text>
+
               <rect
                 x={worldToSvgX(60)}
                 y={worldToSvgY(54)}
@@ -208,7 +234,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 transform={`rotate(-22 ${worldToSvgX(66)} ${worldToSvgY(57)})`}
               />
 
-              {/* South Bathhouse landmark */}
               <rect
                 x={worldToSvgX(14)}
                 y={worldToSvgY(60)}
@@ -220,7 +245,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 strokeWidth="0.8"
               />
 
-              {/* Lamp posts along promenade */}
               {lampDots.map((d, i) => (
                 <circle
                   key={i}
@@ -232,7 +256,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 />
               ))}
 
-              {/* Preset Teleport Pins */}
               {LISI_PRESET_SPOTS.map((p) => {
                 const px = worldToSvgX(p.x);
                 const py = worldToSvgY(p.z);
@@ -272,7 +295,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 );
               })}
 
-              {/* Current Angler Marker (for custom shore spots too) */}
               <circle
                 cx={worldToSvgX(currentSpot.x)}
                 cy={worldToSvgY(currentSpot.z)}
@@ -282,7 +304,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 strokeWidth="1.6"
               />
 
-              {/* Compass N indicator */}
               <text
                 x={VB_W - 16}
                 y="18"
@@ -297,7 +318,8 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
           </div>
         </div>
 
-        {/* Quick Teleport Buttons */}
+        {blockedNote && <div className="map-blocked-note">{blockedNote}</div>}
+
         <div className="map-teleport-grid">
           {LISI_PRESET_SPOTS.map((p) => {
             const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 4;
