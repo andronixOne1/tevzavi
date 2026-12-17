@@ -1,3 +1,5 @@
+import { LISI_MAX_DEPTH_M, LISI_PRESET_SPOTS, LISI_WORLD_HALF_X } from './lisiMap';
+
 export type GearTier = 'budget' | 'mid' | 'flagship';
 
 export type RodClassId =
@@ -19,12 +21,16 @@ export interface RodSpec {
   name: string;
   priceJpy: number;
   tier: GearTier;
+  /** 0.22 (budget fiberglass/low-modulus) to 1.0 (JDM flagship high-modulus Torayca carbon) */
   sensitivity: number;
+  /** Cheapest budget rods cannot telegraph subtle jig floor taps */
   canFeelBottomTap: boolean;
   minTestG: number;
   maxTestG: number;
   lengthM: number;
+  /** 0.14 (ultra-whippy) to 0.98 (broomstick stiff) */
   stiffness: number;
+  /** Higher means bend concentrates closer to tip (fast action) */
   tipAction: number;
   recommendedPE: [number, number];
   accentColor: string;
@@ -38,12 +44,16 @@ export interface ReelSpec {
   name: string;
   priceJpy: number;
   tier: GearTier;
+  /** 0.42 (budget composite) to 1.0 (Mg/Zaion flagship rotor & gearing) */
   sensitivity: number;
   optimalMaxWeightG: number;
   maxDragKg: number;
   gearRatio: number;
+  /** Line retrieved per crank turn in cm */
   retrieveCmPerTurn: number;
+  /** Multiplier for casting very light weights (<5g) */
   lightWeightCastFactor: number;
+  /** Higher resists wear when overloaded */
   wearResistance: number;
   description: string;
 }
@@ -56,10 +66,13 @@ export interface BraidSpec {
   label: string;
   priceJpy: number;
   tier: GearTier;
+  /** 0.48 (budget 4-strand) to 1.0 (flagship high-density 8-strand / WX8) */
   sensitivity: number;
   diameterMm: number;
   breakKg: number;
+  /** Grams per 100m of line */
   weightPer100mG: number;
+  /** Aerodynamic & guide friction penalty (higher = shorter cast) */
   castDrag: number;
 }
 
@@ -71,8 +84,11 @@ export interface LeaderSpec {
   category: LeaderCategory;
   diameterMm: number;
   breakKg: number;
+  /** Multiplier on fish bite probability */
   stealthFactor: number;
+  /** Base probability per fight pulse/hookset that a razor-toothed Pike bites through */
   pikeBiteOffChance: number;
+  /** Penalty on ultra-light lure action */
   finessePenalty: number;
   description: string;
 }
@@ -101,9 +117,13 @@ export interface LureSpec {
   weightG: number;
   lengthMm: number;
   buoyancy: BuoyancyType;
+  /** Vertical velocity in m/s when paused (positive = sinks, negative = floats up, 0 = suspends) */
   baseSinkRateMs: number;
+  /** Target diving depth on steady retrieve (m). 0 for topwater, undefined for bottom-following jigs */
   targetRunDepthM?: number;
+  /** Aerodynamic coefficient (higher flies farther) */
   aeroFactor: number;
+  /** Whether this lure accepts a rig + sinker weight */
   supportsRig: boolean;
   colorHex: string;
   speciesAffinity: Record<BaseSpeciesId, number>;
@@ -146,7 +166,9 @@ export interface FishSpeciesSpec {
   maxLengthCm: number;
   minWeightKg: number;
   maxWeightKg: number;
+  /** Relative population abundance (1.0 = most common) */
   abundanceWeight: number;
+  /** Steepness of size rarity curve (higher = big trophies are much rarer) */
   rarityExponent: number;
   schoolingLabel: string;
   preferredDepthM: [number, number];
@@ -158,7 +180,9 @@ export interface FishSpeciesSpec {
   colorHex: string;
 }
 
+// ==================== MAINSTREAM DIGITAKA.COM SPINNING RODS ====================
 export const RODS: RodSpec[] = [
+  // BUDGET TIER (cheapest rods: weakest bite haptics, NO bottom-tap haptics)
   {
     id: 'mc_solpara_nano',
     powerClass: 'nano',
@@ -235,6 +259,8 @@ export const RODS: RodSpec[] = [
     accentColor: '#fb923c',
     description: 'Budget long-cast Medium blank (10–35g) for spoons & pike shads. Very weak tactile feedback.',
   },
+
+  // MID-RANGE TIER (solid sensitivity + crisp bottom tap feel)
   {
     id: 'sh_soare_bb_micro',
     powerClass: 'micro',
@@ -349,6 +375,8 @@ export const RODS: RodSpec[] = [
     accentColor: '#f97316',
     description: 'X45 reinforced MH rod (20–60g) built for heavy spoons, big pike swimbaits & deep jigs.',
   },
+
+  // FLAGSHIP TIER (most expensive JDM rods: BEST haptics & razor-sharp telegraphing!)
   {
     id: 'gl_finezza_nano',
     powerClass: 'nano',
@@ -465,7 +493,9 @@ export const RODS: RodSpec[] = [
   },
 ];
 
+// ==================== MAINSTREAM DIGITAKA.COM SPINNING REELS ====================
 export const REELS: ReelSpec[] = [
+  // BUDGET
   {
     id: 'sh_sedona_1000',
     brand: 'Shimano',
@@ -530,6 +560,8 @@ export const REELS: ReelSpec[] = [
     wearResistance: 1.12,
     description: 'Zaion V budget 3000 reel for medium jigs & pike lures.',
   },
+
+  // MID-RANGE
   {
     id: 'sh_ultegra_2500',
     brand: 'Shimano',
@@ -594,6 +626,8 @@ export const REELS: ReelSpec[] = [
     wearResistance: 2.8,
     description: 'Heavy-duty 6000 reel built for big swimbaits and trophy predators.',
   },
+
+  // FLAGSHIP
   {
     id: 'sh_vanford_2000',
     brand: 'Shimano',
@@ -676,61 +710,631 @@ export const REELS: ReelSpec[] = [
   },
 ];
 
+// ==================== MAINSTREAM DIGITAKA.COM PE BRAIDS ====================
 export const BRAIDS: BraidSpec[] = [
-  { id: 'sh_pitbull4_04', brand: 'Shimano', series: 'Pitbull 4', pe: 0.4, label: 'Pitbull 4 #0.4', priceJpy: 1200, tier: 'budget', sensitivity: 0.48, diameterMm: 0.104, breakKg: 3.9, weightPer100mG: 0.85, castDrag: 0.34 },
-  { id: 'sh_pitbull4_08', brand: 'Shimano', series: 'Pitbull 4', pe: 0.8, label: 'Pitbull 4 #0.8', priceJpy: 1250, tier: 'budget', sensitivity: 0.46, diameterMm: 0.148, breakKg: 7.4, weightPer100mG: 1.7, castDrag: 0.66 },
-  { id: 'sh_pitbull4_15', brand: 'Shimano', series: 'Pitbull 4', pe: 1.5, label: 'Pitbull 4 #1.5', priceJpy: 1350, tier: 'budget', sensitivity: 0.44, diameterMm: 0.205, breakKg: 13.5, weightPer100mG: 3.2, castDrag: 1.24 },
-  { id: 'sh_pitbull4_30', brand: 'Shimano', series: 'Pitbull 4', pe: 3.0, label: 'Pitbull 4 #3.0', priceJpy: 1500, tier: 'budget', sensitivity: 0.40, diameterMm: 0.285, breakKg: 23.0, weightPer100mG: 6.4, castDrag: 2.45 },
-  { id: 'dw_gekka_02', brand: 'Daiwa', series: 'Gekkabijin Dura Sensor', pe: 0.2, label: 'Gekkabijin #0.2', priceJpy: 2600, tier: 'mid', sensitivity: 0.78, diameterMm: 0.074, breakKg: 2.1, weightPer100mG: 0.42, castDrag: 0.18 },
-  { id: 'ygk_upgrade_06', brand: 'YGK', series: 'X-Braid Upgrade X8', pe: 0.6, label: 'X-Braid X8 #0.6', priceJpy: 2900, tier: 'mid', sensitivity: 0.80, diameterMm: 0.128, breakKg: 6.3, weightPer100mG: 1.25, castDrag: 0.46 },
-  { id: 'ygk_upgrade_10', brand: 'YGK', series: 'X-Braid Upgrade X8', pe: 1.0, label: 'X-Braid X8 #1.0', priceJpy: 2950, tier: 'mid', sensitivity: 0.78, diameterMm: 0.165, breakKg: 10.0, weightPer100mG: 2.1, castDrag: 0.78 },
-  { id: 'ygk_upgrade_20', brand: 'YGK', series: 'X-Braid Upgrade X8', pe: 2.0, label: 'X-Braid X8 #2.0', priceJpy: 3100, tier: 'mid', sensitivity: 0.75, diameterMm: 0.235, breakKg: 18.0, weightPer100mG: 4.2, castDrag: 1.55 },
-  { id: 'ygk_upgrade_40', brand: 'YGK', series: 'X-Braid Upgrade X8', pe: 4.0, label: 'X-Braid X8 #4.0', priceJpy: 3600, tier: 'mid', sensitivity: 0.70, diameterMm: 0.33, breakKg: 31.0, weightPer100mG: 8.5, castDrag: 3.1 },
-  { id: 'vr_finesse_01', brand: 'Varivas', series: 'Avani SW Finesse X8', pe: 0.1, label: 'Avani Finesse #0.1', priceJpy: 5800, tier: 'flagship', sensitivity: 1.0, diameterMm: 0.052, breakKg: 1.35, weightPer100mG: 0.22, castDrag: 0.09 },
-  { id: 'vr_finesse_03', brand: 'Varivas', series: 'Avani SW Finesse X8', pe: 0.3, label: 'Avani Finesse #0.3', priceJpy: 5400, tier: 'flagship', sensitivity: 1.0, diameterMm: 0.09, breakKg: 3.4, weightPer100mG: 0.64, castDrag: 0.23 },
-  { id: 'ygk_bornrush_05', brand: 'YGK', series: 'Bornrush WX8', pe: 0.5, label: 'Bornrush WX8 #0.5', priceJpy: 6200, tier: 'flagship', sensitivity: 0.98, diameterMm: 0.117, breakKg: 5.4, weightPer100mG: 1.05, castDrag: 0.36 },
-  { id: 'ygk_bornrush_08', brand: 'YGK', series: 'Bornrush WX8', pe: 0.8, label: 'Bornrush WX8 #0.8', priceJpy: 6200, tier: 'flagship', sensitivity: 0.96, diameterMm: 0.148, breakKg: 8.2, weightPer100mG: 1.65, castDrag: 0.56 },
-  { id: 'ygk_bornrush_10', brand: 'YGK', series: 'Bornrush WX8', pe: 1.0, label: 'Bornrush WX8 #1.0', priceJpy: 6200, tier: 'flagship', sensitivity: 0.95, diameterMm: 0.165, breakKg: 10.5, weightPer100mG: 2.05, castDrag: 0.72 },
-  { id: 'vr_smp_50', brand: 'Varivas', series: 'Avani Casting SMP', pe: 5.0, label: 'Avani SMP #5.0', priceJpy: 9800, tier: 'flagship', sensitivity: 0.90, diameterMm: 0.37, breakKg: 38.0, weightPer100mG: 10.4, castDrag: 3.7 },
-  { id: 'vr_smp_80', brand: 'Varivas', series: 'Avani Casting SMP', pe: 8.0, label: 'Avani SMP #8.0', priceJpy: 11200, tier: 'flagship', sensitivity: 0.86, diameterMm: 0.47, breakKg: 56.0, weightPer100mG: 16.5, castDrag: 5.9 },
+  // BUDGET 4-STRAND (lower sensitivity, thicker drag)
+  {
+    id: 'sh_pitbull4_04',
+    brand: 'Shimano',
+    series: 'Pitbull 4',
+    pe: 0.4,
+    label: 'Pitbull 4 #0.4',
+    priceJpy: 1200,
+    tier: 'budget',
+    sensitivity: 0.48,
+    diameterMm: 0.104,
+    breakKg: 3.9,
+    weightPer100mG: 0.85,
+    castDrag: 0.34,
+  },
+  {
+    id: 'sh_pitbull4_08',
+    brand: 'Shimano',
+    series: 'Pitbull 4',
+    pe: 0.8,
+    label: 'Pitbull 4 #0.8',
+    priceJpy: 1250,
+    tier: 'budget',
+    sensitivity: 0.46,
+    diameterMm: 0.148,
+    breakKg: 7.4,
+    weightPer100mG: 1.7,
+    castDrag: 0.66,
+  },
+  {
+    id: 'sh_pitbull4_15',
+    brand: 'Shimano',
+    series: 'Pitbull 4',
+    pe: 1.5,
+    label: 'Pitbull 4 #1.5',
+    priceJpy: 1350,
+    tier: 'budget',
+    sensitivity: 0.44,
+    diameterMm: 0.205,
+    breakKg: 13.5,
+    weightPer100mG: 3.2,
+    castDrag: 1.24,
+  },
+  {
+    id: 'sh_pitbull4_30',
+    brand: 'Shimano',
+    series: 'Pitbull 4',
+    pe: 3.0,
+    label: 'Pitbull 4 #3.0',
+    priceJpy: 1500,
+    tier: 'budget',
+    sensitivity: 0.40,
+    diameterMm: 0.285,
+    breakKg: 23.0,
+    weightPer100mG: 6.4,
+    castDrag: 2.45,
+  },
+
+  // MID-RANGE 8-STRAND
+  {
+    id: 'dw_gekka_02',
+    brand: 'Daiwa',
+    series: 'Gekkabijin Dura Sensor',
+    pe: 0.2,
+    label: 'Gekkabijin #0.2',
+    priceJpy: 2600,
+    tier: 'mid',
+    sensitivity: 0.78,
+    diameterMm: 0.074,
+    breakKg: 2.1,
+    weightPer100mG: 0.42,
+    castDrag: 0.18,
+  },
+  {
+    id: 'ygk_upgrade_06',
+    brand: 'YGK',
+    series: 'X-Braid Upgrade X8',
+    pe: 0.6,
+    label: 'X-Braid X8 #0.6',
+    priceJpy: 2900,
+    tier: 'mid',
+    sensitivity: 0.80,
+    diameterMm: 0.128,
+    breakKg: 6.3,
+    weightPer100mG: 1.25,
+    castDrag: 0.46,
+  },
+  {
+    id: 'ygk_upgrade_10',
+    brand: 'YGK',
+    series: 'X-Braid Upgrade X8',
+    pe: 1.0,
+    label: 'X-Braid X8 #1.0',
+    priceJpy: 2950,
+    tier: 'mid',
+    sensitivity: 0.78,
+    diameterMm: 0.165,
+    breakKg: 10.0,
+    weightPer100mG: 2.1,
+    castDrag: 0.78,
+  },
+  {
+    id: 'ygk_upgrade_20',
+    brand: 'YGK',
+    series: 'X-Braid Upgrade X8',
+    pe: 2.0,
+    label: 'X-Braid X8 #2.0',
+    priceJpy: 3100,
+    tier: 'mid',
+    sensitivity: 0.75,
+    diameterMm: 0.235,
+    breakKg: 18.0,
+    weightPer100mG: 4.2,
+    castDrag: 1.55,
+  },
+  {
+    id: 'ygk_upgrade_40',
+    brand: 'YGK',
+    series: 'X-Braid Upgrade X8',
+    pe: 4.0,
+    label: 'X-Braid X8 #4.0',
+    priceJpy: 3600,
+    tier: 'mid',
+    sensitivity: 0.70,
+    diameterMm: 0.33,
+    breakKg: 31.0,
+    weightPer100mG: 8.5,
+    castDrag: 3.1,
+  },
+
+  // FLAGSHIP ULTRA-SENSITIVE JDM BRAIDS
+  {
+    id: 'vr_finesse_01',
+    brand: 'Varivas',
+    series: 'Avani SW Finesse X8',
+    pe: 0.1,
+    label: 'Avani Finesse #0.1',
+    priceJpy: 5800,
+    tier: 'flagship',
+    sensitivity: 1.0,
+    diameterMm: 0.052,
+    breakKg: 1.35,
+    weightPer100mG: 0.22,
+    castDrag: 0.09,
+  },
+  {
+    id: 'vr_finesse_03',
+    brand: 'Varivas',
+    series: 'Avani SW Finesse X8',
+    pe: 0.3,
+    label: 'Avani Finesse #0.3',
+    priceJpy: 5400,
+    tier: 'flagship',
+    sensitivity: 1.0,
+    diameterMm: 0.09,
+    breakKg: 3.4,
+    weightPer100mG: 0.64,
+    castDrag: 0.23,
+  },
+  {
+    id: 'ygk_bornrush_05',
+    brand: 'YGK',
+    series: 'Bornrush WX8',
+    pe: 0.5,
+    label: 'Bornrush WX8 #0.5',
+    priceJpy: 6200,
+    tier: 'flagship',
+    sensitivity: 0.98,
+    diameterMm: 0.117,
+    breakKg: 5.4,
+    weightPer100mG: 1.05,
+    castDrag: 0.36,
+  },
+  {
+    id: 'ygk_bornrush_08',
+    brand: 'YGK',
+    series: 'Bornrush WX8',
+    pe: 0.8,
+    label: 'Bornrush WX8 #0.8',
+    priceJpy: 6200,
+    tier: 'flagship',
+    sensitivity: 0.96,
+    diameterMm: 0.148,
+    breakKg: 8.2,
+    weightPer100mG: 1.65,
+    castDrag: 0.56,
+  },
+  {
+    id: 'ygk_bornrush_10',
+    brand: 'YGK',
+    series: 'Bornrush WX8',
+    pe: 1.0,
+    label: 'Bornrush WX8 #1.0',
+    priceJpy: 6200,
+    tier: 'flagship',
+    sensitivity: 0.95,
+    diameterMm: 0.165,
+    breakKg: 10.5,
+    weightPer100mG: 2.05,
+    castDrag: 0.72,
+  },
+  {
+    id: 'vr_smp_50',
+    brand: 'Varivas',
+    series: 'Avani Casting SMP',
+    pe: 5.0,
+    label: 'Avani SMP #5.0',
+    priceJpy: 9800,
+    tier: 'flagship',
+    sensitivity: 0.90,
+    diameterMm: 0.37,
+    breakKg: 38.0,
+    weightPer100mG: 10.4,
+    castDrag: 3.7,
+  },
+  {
+    id: 'vr_smp_80',
+    brand: 'Varivas',
+    series: 'Avani Casting SMP',
+    pe: 8.0,
+    label: 'Avani SMP #8.0',
+    priceJpy: 11200,
+    tier: 'flagship',
+    sensitivity: 0.86,
+    diameterMm: 0.47,
+    breakKg: 56.0,
+    weightPer100mG: 16.5,
+    castDrag: 5.9,
+  },
 ];
 
 export const LEADERS: LeaderSpec[] = [
-  { id: 'fluoro_thin', name: 'Fluorocarbon 0.16mm', category: 'fluorocarbon', diameterMm: 0.16, breakKg: 2.6, stealthFactor: 1.32, pikeBiteOffChance: 0.68, finessePenalty: 1.0, description: 'Nearly invisible + shock-absorbing stretch for perch & zander. High pike bite-off risk.' },
-  { id: 'fluoro_med', name: 'Fluorocarbon 0.28mm', category: 'fluorocarbon', diameterMm: 0.28, breakKg: 6.4, stealthFactor: 1.2, pikeBiteOffChance: 0.42, finessePenalty: 0.96, description: 'Balanced fluoro with shock cushion. Still vulnerable to razor-toothed pike.' },
-  { id: 'fluoro_heavy', name: 'Fluorocarbon 0.55mm', category: 'fluorocarbon', diameterMm: 0.55, breakKg: 17.5, stealthFactor: 1.05, pikeBiteOffChance: 0.14, finessePenalty: 0.82, description: 'Thick shock-leader fluoro that resists many pike teeth while keeping stretch.' },
-  { id: 'string_light', name: 'String (Steel) 0.20mm', category: 'string_steel', diameterMm: 0.2, breakKg: 8.0, stealthFactor: 0.72, pikeBiteOffChance: 0.0, finessePenalty: 0.88, description: '100% Pike bite-proof wire string. Reduces cautious perch/zander bites.' },
-  { id: 'string_heavy', name: 'String (Titanium) 0.40mm', category: 'string_steel', diameterMm: 0.4, breakKg: 24.0, stealthFactor: 0.62, pikeBiteOffChance: 0.0, finessePenalty: 0.74, description: 'Heavy bite-proof leader for trophy pike and big swimbaits.' },
-  { id: 'none', name: 'No Leader (Direct Braid)', category: 'none', diameterMm: 0, breakKg: 99, stealthFactor: 0.82, pikeBiteOffChance: 0.88, finessePenalty: 1.0, description: 'Zero stretch, visible in clear water, almost certain pike bite-off.' },
+  {
+    id: 'fluoro_thin',
+    name: 'Fluorocarbon 0.16mm',
+    category: 'fluorocarbon',
+    diameterMm: 0.16,
+    breakKg: 2.6,
+    stealthFactor: 1.32,
+    pikeBiteOffChance: 0.68,
+    finessePenalty: 1.0,
+    description: 'Nearly invisible + shock-absorbing stretch for perch & zander. High pike bite-off risk.',
+  },
+  {
+    id: 'fluoro_med',
+    name: 'Fluorocarbon 0.28mm',
+    category: 'fluorocarbon',
+    diameterMm: 0.28,
+    breakKg: 6.4,
+    stealthFactor: 1.2,
+    pikeBiteOffChance: 0.42,
+    finessePenalty: 0.96,
+    description: 'Balanced fluoro with shock cushion. Still vulnerable to razor-toothed pike.',
+  },
+  {
+    id: 'fluoro_heavy',
+    name: 'Fluorocarbon 0.55mm',
+    category: 'fluorocarbon',
+    diameterMm: 0.55,
+    breakKg: 17.5,
+    stealthFactor: 1.05,
+    pikeBiteOffChance: 0.14,
+    finessePenalty: 0.82,
+    description: 'Thick shock-leader fluoro that resists many pike teeth while keeping stretch.',
+  },
+  {
+    id: 'string_light',
+    name: 'String (Steel) 0.20mm',
+    category: 'string_steel',
+    diameterMm: 0.2,
+    breakKg: 8.0,
+    stealthFactor: 0.72,
+    pikeBiteOffChance: 0.0,
+    finessePenalty: 0.88,
+    description: '100% Pike bite-proof wire string. Reduces cautious perch/zander bites.',
+  },
+  {
+    id: 'string_heavy',
+    name: 'String (Titanium) 0.40mm',
+    category: 'string_steel',
+    diameterMm: 0.4,
+    breakKg: 24.0,
+    stealthFactor: 0.62,
+    pikeBiteOffChance: 0.0,
+    finessePenalty: 0.74,
+    description: 'Heavy bite-proof leader for trophy pike and big swimbaits.',
+  },
+  {
+    id: 'none',
+    name: 'No Leader (Direct Braid)',
+    category: 'none',
+    diameterMm: 0,
+    breakKg: 99,
+    stealthFactor: 0.82,
+    pikeBiteOffChance: 0.88,
+    finessePenalty: 1.0,
+    description: 'Zero stretch, visible in clear water, almost certain pike bite-off.',
+  },
 ];
 
 export const LURES: LureSpec[] = [
-  { id: 'spoon_micro', name: 'Micro Area Spoon', category: 'spoon', weightG: 1.5, lengthMm: 24, buoyancy: 'slow_sinking', baseSinkRateMs: 0.32, aeroFactor: 1.12, supportsRig: false, colorHex: '#facc15', speciesAffinity: { perch: 1.25, zander: 0.25, pike: 0.25 }, description: 'Tiny fluttering brass spoon built for Nano/Micro rods & schooling perch.' },
-  { id: 'spoon_casting_7', name: 'Silver Flutter Spoon', category: 'spoon', weightG: 7.0, lengthMm: 48, buoyancy: 'sinking', baseSinkRateMs: 0.65, aeroFactor: 1.2, supportsRig: false, colorHex: '#e2e8f0', speciesAffinity: { perch: 1.0, zander: 0.6, pike: 0.9 }, description: 'Long-casting fluttering spoon for mid-water predators.' },
-  { id: 'spoon_pike_18', name: 'Pike Wobbler Spoon', category: 'spoon', weightG: 18.0, lengthMm: 78, buoyancy: 'sinking', baseSinkRateMs: 0.88, aeroFactor: 1.18, supportsRig: false, colorHex: '#fb923c', speciesAffinity: { perch: 0.35, zander: 0.5, pike: 1.35 }, description: 'Wide-thumping metal spoon that draws pike off weedlines.' },
-  { id: 'spoon_heavy_36', name: 'Deep Casting Spoon', category: 'spoon', weightG: 36.0, lengthMm: 95, buoyancy: 'fast_sinking', baseSinkRateMs: 1.3, aeroFactor: 1.26, supportsRig: false, colorHex: '#cbd5e1', speciesAffinity: { perch: 0.12, zander: 0.78, pike: 1.3 }, description: 'Heavy aerodynamic spoon reaching deep drop-offs.' },
-  { id: 'hb_ul_crank_f', name: 'UL Crankbait (F)', category: 'hardbait', weightG: 3.2, lengthMm: 38, buoyancy: 'floating', baseSinkRateMs: -0.42, targetRunDepthM: 1.2, aeroFactor: 0.84, supportsRig: false, colorHex: '#f59e0b', speciesAffinity: { perch: 1.3, zander: 0.35, pike: 0.45 }, description: 'Floating micro crankbait — rises smoothly on pause; great for perch.' },
-  { id: 'hb_jerk_sp', name: 'Twitch Minnow 90 (SP)', category: 'hardbait', weightG: 10.5, lengthMm: 90, buoyancy: 'suspending', baseSinkRateMs: 0.0, targetRunDepthM: 1.6, aeroFactor: 0.96, supportsRig: false, colorHex: '#38bdf8', speciesAffinity: { perch: 0.88, zander: 0.9, pike: 1.28 }, description: 'Neutral-buoyancy suspending jerkbait — hangs motionless during slow finesse walking pauses!' },
-  { id: 'hb_minnow_sf', name: 'Shallow Minnow 110 (SF)', category: 'hardbait', weightG: 14.0, lengthMm: 110, buoyancy: 'slow_floating', baseSinkRateMs: -0.14, targetRunDepthM: 1.1, aeroFactor: 0.98, supportsRig: false, colorHex: '#a3e635', speciesAffinity: { perch: 0.5, zander: 0.65, pike: 1.38 }, description: 'Slow-floating weed-edge pike jerkbait that drifts upward on slow pauses.' },
-  { id: 'hb_popper_f', name: 'Topwater Popper (F)', category: 'hardbait', weightG: 9.0, lengthMm: 68, buoyancy: 'floating', baseSinkRateMs: -0.9, targetRunDepthM: 0.05, aeroFactor: 0.95, supportsRig: false, colorHex: '#fb7185', speciesAffinity: { perch: 1.05, zander: 0.08, pike: 1.15 }, description: 'Surface walker/popper for active feeding windows & slow surface twitches.' },
-  { id: 'hb_deep_crank_f', name: 'Deep Diver Crank (F)', category: 'hardbait', weightG: 16.5, lengthMm: 75, buoyancy: 'floating', baseSinkRateMs: -0.35, targetRunDepthM: 4.5, aeroFactor: 0.9, supportsRig: false, colorHex: '#2dd4bf', speciesAffinity: { perch: 0.72, zander: 1.22, pike: 1.12 }, description: 'Long-lipped diver that digs down to 4.5m shelves.' },
-  { id: 'hb_vib_s', name: 'Rattlin VIB 75 (S)', category: 'hardbait', weightG: 19.0, lengthMm: 75, buoyancy: 'sinking', baseSinkRateMs: 0.92, aeroFactor: 1.18, supportsRig: false, colorHex: '#c084fc', speciesAffinity: { perch: 0.75, zander: 1.32, pike: 1.05 }, description: 'Sinking lipless vibe for deep zander & suspended pike.' },
-  { id: 'hb_glide_ss', name: 'Big Pike Glidebait (SS)', category: 'hardbait', weightG: 62.0, lengthMm: 175, buoyancy: 'slow_sinking', baseSinkRateMs: 0.25, targetRunDepthM: 1.5, aeroFactor: 0.86, supportsRig: false, colorHex: '#4ade80', speciesAffinity: { perch: 0.05, zander: 0.35, pike: 1.65 }, description: 'Slow-sinking S-curve glidebait tailored for solo trophy pike (60–130cm).' },
-  { id: 'sb_nano_worm', name: 'Nano Micro Worm 1.2"', category: 'softbait', weightG: 0.3, lengthMm: 30, buoyancy: 'slow_sinking', baseSinkRateMs: 0.08, aeroFactor: 0.78, supportsRig: true, colorHex: '#f472b6', speciesAffinity: { perch: 1.48, zander: 0.38, pike: 0.14 }, description: 'Deadly finesse nano softbait for lazy & schooling perch on light jigs/dropshot.' },
-  { id: 'sb_finesse_shad', name: 'Finesse Paddle Shad 2.5"', category: 'softbait', weightG: 1.4, lengthMm: 62, buoyancy: 'slow_sinking', baseSinkRateMs: 0.12, aeroFactor: 0.84, supportsRig: true, colorHex: '#a3e635', speciesAffinity: { perch: 1.32, zander: 1.08, pike: 0.62 }, description: 'Versatile finesse shad for big perch, zander, and weed-edge small pike.' },
-  { id: 'sb_zander_shad', name: 'Ribbed Zander Shad 4"', category: 'softbait', weightG: 5.5, lengthMm: 102, buoyancy: 'slow_sinking', baseSinkRateMs: 0.16, aeroFactor: 0.88, supportsRig: true, colorHex: '#38bdf8', speciesAffinity: { perch: 0.55, zander: 1.5, pike: 1.15 }, description: 'Classic soft shad for stepped bottom jigging over zander & big perch.' },
-  { id: 'sb_craw', name: 'Creature Craw 3"', category: 'softbait', weightG: 3.2, lengthMm: 75, buoyancy: 'slow_sinking', baseSinkRateMs: 0.14, aeroFactor: 0.8, supportsRig: true, colorHex: '#b45309', speciesAffinity: { perch: 1.24, zander: 1.2, pike: 0.42 }, description: 'High-drag finesse craw with long pauses on Texas/Carolina/Cheburashka.' },
-  { id: 'sb_big_swimbait', name: 'Monster Pike Shad 7.5"', category: 'softbait', weightG: 42.0, lengthMm: 190, buoyancy: 'slow_sinking', baseSinkRateMs: 0.24, aeroFactor: 0.82, supportsRig: true, colorHex: '#22c55e', speciesAffinity: { perch: 0.04, zander: 0.6, pike: 1.65 }, description: 'Massive soft swimbait built to trigger solo trophy pike (60–130cm).' },
+  // SPOONS
+  {
+    id: 'spoon_micro',
+    name: 'Micro Area Spoon',
+    category: 'spoon',
+    weightG: 1.5,
+    lengthMm: 24,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.32,
+    aeroFactor: 1.12,
+    supportsRig: false,
+    colorHex: '#facc15',
+    speciesAffinity: { perch: 1.25, zander: 0.25, pike: 0.25 },
+    description: 'Tiny fluttering brass spoon built for Nano/Micro rods & schooling perch.',
+  },
+  {
+    id: 'spoon_casting_7',
+    name: 'Silver Flutter Spoon',
+    category: 'spoon',
+    weightG: 7.0,
+    lengthMm: 48,
+    buoyancy: 'sinking',
+    baseSinkRateMs: 0.65,
+    aeroFactor: 1.2,
+    supportsRig: false,
+    colorHex: '#e2e8f0',
+    speciesAffinity: { perch: 1.0, zander: 0.6, pike: 0.9 },
+    description: 'Long-casting fluttering spoon for mid-water predators.',
+  },
+  {
+    id: 'spoon_pike_18',
+    name: 'Pike Wobbler Spoon',
+    category: 'spoon',
+    weightG: 18.0,
+    lengthMm: 78,
+    buoyancy: 'sinking',
+    baseSinkRateMs: 0.88,
+    aeroFactor: 1.18,
+    supportsRig: false,
+    colorHex: '#fb923c',
+    speciesAffinity: { perch: 0.35, zander: 0.5, pike: 1.35 },
+    description: 'Wide-thumping metal spoon that draws pike off weedlines.',
+  },
+  {
+    id: 'spoon_heavy_36',
+    name: 'Deep Casting Spoon',
+    category: 'spoon',
+    weightG: 36.0,
+    lengthMm: 95,
+    buoyancy: 'fast_sinking',
+    baseSinkRateMs: 1.3,
+    aeroFactor: 1.26,
+    supportsRig: false,
+    colorHex: '#cbd5e1',
+    speciesAffinity: { perch: 0.12, zander: 0.78, pike: 1.3 },
+    description: 'Heavy aerodynamic spoon reaching deep drop-offs.',
+  },
+
+  // HARDBAITS
+  {
+    id: 'hb_ul_crank_f',
+    name: 'UL Crankbait (F)',
+    category: 'hardbait',
+    weightG: 3.2,
+    lengthMm: 38,
+    buoyancy: 'floating',
+    baseSinkRateMs: -0.42,
+    targetRunDepthM: 1.2,
+    aeroFactor: 0.84,
+    supportsRig: false,
+    colorHex: '#f59e0b',
+    speciesAffinity: { perch: 1.3, zander: 0.35, pike: 0.45 },
+    description: 'Floating micro crankbait — rises smoothly on pause; great for perch.',
+  },
+  {
+    id: 'hb_jerk_sp',
+    name: 'Twitch Minnow 90 (SP)',
+    category: 'hardbait',
+    weightG: 10.5,
+    lengthMm: 90,
+    buoyancy: 'suspending',
+    baseSinkRateMs: 0.0,
+    targetRunDepthM: 1.6,
+    aeroFactor: 0.96,
+    supportsRig: false,
+    colorHex: '#38bdf8',
+    speciesAffinity: { perch: 0.88, zander: 0.9, pike: 1.28 },
+    description: 'Neutral-buoyancy suspending jerkbait — hangs motionless during slow finesse walking pauses!',
+  },
+  {
+    id: 'hb_minnow_sf',
+    name: 'Shallow Minnow 110 (SF)',
+    category: 'hardbait',
+    weightG: 14.0,
+    lengthMm: 110,
+    buoyancy: 'slow_floating',
+    baseSinkRateMs: -0.14,
+    targetRunDepthM: 1.1,
+    aeroFactor: 0.98,
+    supportsRig: false,
+    colorHex: '#a3e635',
+    speciesAffinity: { perch: 0.5, zander: 0.65, pike: 1.38 },
+    description: 'Slow-floating weed-edge pike jerkbait that drifts upward on slow pauses.',
+  },
+  {
+    id: 'hb_popper_f',
+    name: 'Topwater Popper (F)',
+    category: 'hardbait',
+    weightG: 9.0,
+    lengthMm: 68,
+    buoyancy: 'floating',
+    baseSinkRateMs: -0.9,
+    targetRunDepthM: 0.05,
+    aeroFactor: 0.95,
+    supportsRig: false,
+    colorHex: '#fb7185',
+    speciesAffinity: { perch: 1.05, zander: 0.08, pike: 1.15 },
+    description: 'Surface walker/popper for active feeding windows & slow surface twitches.',
+  },
+  {
+    id: 'hb_deep_crank_f',
+    name: 'Deep Diver Crank (F)',
+    category: 'hardbait',
+    weightG: 16.5,
+    lengthMm: 75,
+    buoyancy: 'floating',
+    baseSinkRateMs: -0.35,
+    targetRunDepthM: 4.5,
+    aeroFactor: 0.9,
+    supportsRig: false,
+    colorHex: '#2dd4bf',
+    speciesAffinity: { perch: 0.72, zander: 1.22, pike: 1.12 },
+    description: 'Long-lipped diver that digs down to 4.5m shelves.',
+  },
+  {
+    id: 'hb_vib_s',
+    name: 'Rattlin VIB 75 (S)',
+    category: 'hardbait',
+    weightG: 19.0,
+    lengthMm: 75,
+    buoyancy: 'sinking',
+    baseSinkRateMs: 0.92,
+    aeroFactor: 1.18,
+    supportsRig: false,
+    colorHex: '#c084fc',
+    speciesAffinity: { perch: 0.75, zander: 1.32, pike: 1.05 },
+    description: 'Sinking lipless vibe for deep zander & suspended pike.',
+  },
+  {
+    id: 'hb_glide_ss',
+    name: 'Big Pike Glidebait (SS)',
+    category: 'hardbait',
+    weightG: 62.0,
+    lengthMm: 175,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.25,
+    targetRunDepthM: 1.5,
+    aeroFactor: 0.86,
+    supportsRig: false,
+    colorHex: '#4ade80',
+    speciesAffinity: { perch: 0.05, zander: 0.35, pike: 1.65 },
+    description: 'Slow-sinking S-curve glidebait tailored for solo trophy pike (60–130cm).',
+  },
+
+  // SOFTBAITS
+  {
+    id: 'sb_nano_worm',
+    name: 'Nano Micro Worm 1.2"',
+    category: 'softbait',
+    weightG: 0.3,
+    lengthMm: 30,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.08,
+    aeroFactor: 0.78,
+    supportsRig: true,
+    colorHex: '#f472b6',
+    speciesAffinity: { perch: 1.48, zander: 0.38, pike: 0.14 },
+    description: 'Deadly finesse nano softbait for lazy & schooling perch on light jigs/dropshot.',
+  },
+  {
+    id: 'sb_finesse_shad',
+    name: 'Finesse Paddle Shad 2.5"',
+    category: 'softbait',
+    weightG: 1.4,
+    lengthMm: 62,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.12,
+    aeroFactor: 0.84,
+    supportsRig: true,
+    colorHex: '#a3e635',
+    speciesAffinity: { perch: 1.32, zander: 1.08, pike: 0.62 },
+    description: 'Versatile finesse shad for big perch, zander, and weed-edge small pike.',
+  },
+  {
+    id: 'sb_zander_shad',
+    name: 'Ribbed Zander Shad 4"',
+    category: 'softbait',
+    weightG: 5.5,
+    lengthMm: 102,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.16,
+    aeroFactor: 0.88,
+    supportsRig: true,
+    colorHex: '#38bdf8',
+    speciesAffinity: { perch: 0.55, zander: 1.5, pike: 1.15 },
+    description: 'Classic soft shad for stepped bottom jigging over zander & big perch.',
+  },
+  {
+    id: 'sb_craw',
+    name: 'Creature Craw 3"',
+    category: 'softbait',
+    weightG: 3.2,
+    lengthMm: 75,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.14,
+    aeroFactor: 0.8,
+    supportsRig: true,
+    colorHex: '#b45309',
+    speciesAffinity: { perch: 1.24, zander: 1.2, pike: 0.42 },
+    description: 'High-drag finesse craw with long pauses on Texas/Carolina/Cheburashka.',
+  },
+  {
+    id: 'sb_big_swimbait',
+    name: 'Monster Pike Shad 7.5"',
+    category: 'softbait',
+    weightG: 42.0,
+    lengthMm: 190,
+    buoyancy: 'slow_sinking',
+    baseSinkRateMs: 0.24,
+    aeroFactor: 0.82,
+    supportsRig: true,
+    colorHex: '#22c55e',
+    speciesAffinity: { perch: 0.04, zander: 0.6, pike: 1.65 },
+    description: 'Massive soft swimbait built to trigger solo trophy pike (60–130cm).',
+  },
 ];
 
 export const RIGS: RigSpec[] = [
-  { id: 'direct', name: 'Direct Snap', hardwareWeightG: 0.1, sinkRateMultiplier: 1.0, castMultiplier: 1.0, bottomHoverM: 0.05, requiresSoftbait: false, requiresWeight: false, speciesBonus: { perch: 1.0, zander: 1.0, pike: 1.0 }, description: 'Direct snap clip for spoons and hardbaits.' },
-  { id: 'jighead', name: 'Classic Jig Head', hardwareWeightG: 0.3, sinkRateMultiplier: 1.0, castMultiplier: 1.0, bottomHoverM: 0.06, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.1, zander: 1.25, pike: 1.05 }, description: 'Fixed hook + lead head for crisp bottom hops and zander thumps.' },
-  { id: 'cheburashka', name: 'Cheburashka (Hinged)', hardwareWeightG: 0.4, sinkRateMultiplier: 0.98, castMultiplier: 1.05, bottomHoverM: 0.08, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.22, zander: 1.28, pike: 1.1 }, description: 'Articulated hinge weight gives livelier tail action & extra casting distance.' },
-  { id: 'dropshot', name: 'Drop Shot Rig', hardwareWeightG: 0.3, sinkRateMultiplier: 0.92, castMultiplier: 0.88, bottomHoverM: 0.45, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.4, zander: 1.25, pike: 0.45 }, description: 'Suspends softbait 45cm off bottom while weight rests — deadly on lazy passive fish.' },
-  { id: 'texas', name: 'Texas Rig (Weedless)', hardwareWeightG: 0.4, sinkRateMultiplier: 0.95, castMultiplier: 0.96, bottomHoverM: 0.08, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.15, zander: 1.05, pike: 1.12 }, description: 'Bullet weight + offset hook for creeping slowly through Lisi weed edges.' },
-  { id: 'carolina', name: 'Carolina Rig', hardwareWeightG: 0.6, sinkRateMultiplier: 0.86, castMultiplier: 0.92, bottomHoverM: 0.2, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.28, zander: 1.15, pike: 0.85 }, description: 'Trailing softbait glides slowly behind sinker for ultra-slow finesse pauses.' },
-  { id: 'jig_rig', name: 'Jig Rig', hardwareWeightG: 0.5, sinkRateMultiplier: 1.12, castMultiplier: 1.08, bottomHoverM: 0.12, requiresSoftbait: true, requiresWeight: true, speciesBonus: { perch: 1.18, zander: 1.32, pike: 0.92 }, description: 'Pendulum teardrop sinker for long-cast bottom contact.' },
+  {
+    id: 'direct',
+    name: 'Direct Snap',
+    hardwareWeightG: 0.1,
+    sinkRateMultiplier: 1.0,
+    castMultiplier: 1.0,
+    bottomHoverM: 0.05,
+    requiresSoftbait: false,
+    requiresWeight: false,
+    speciesBonus: { perch: 1.0, zander: 1.0, pike: 1.0 },
+    description: 'Direct snap clip for spoons and hardbaits.',
+  },
+  {
+    id: 'jighead',
+    name: 'Classic Jig Head',
+    hardwareWeightG: 0.3,
+    sinkRateMultiplier: 1.0,
+    castMultiplier: 1.0,
+    bottomHoverM: 0.06,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.1, zander: 1.25, pike: 1.05 },
+    description: 'Fixed hook + lead head for crisp bottom hops and zander thumps.',
+  },
+  {
+    id: 'cheburashka',
+    name: 'Cheburashka (Hinged)',
+    hardwareWeightG: 0.4,
+    sinkRateMultiplier: 0.98,
+    castMultiplier: 1.05,
+    bottomHoverM: 0.08,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.22, zander: 1.28, pike: 1.1 },
+    description: 'Articulated hinge weight gives livelier tail action & extra casting distance.',
+  },
+  {
+    id: 'dropshot',
+    name: 'Drop Shot Rig',
+    hardwareWeightG: 0.3,
+    sinkRateMultiplier: 0.92,
+    castMultiplier: 0.88,
+    bottomHoverM: 0.45,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.4, zander: 1.25, pike: 0.45 },
+    description: 'Suspends softbait 45cm off bottom while weight rests — deadly on lazy passive fish.',
+  },
+  {
+    id: 'texas',
+    name: 'Texas Rig (Weedless)',
+    hardwareWeightG: 0.4,
+    sinkRateMultiplier: 0.95,
+    castMultiplier: 0.96,
+    bottomHoverM: 0.08,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.15, zander: 1.05, pike: 1.12 },
+    description: 'Bullet weight + offset hook for creeping slowly through Lisi weed edges.',
+  },
+  {
+    id: 'carolina',
+    name: 'Carolina Rig',
+    hardwareWeightG: 0.6,
+    sinkRateMultiplier: 0.86,
+    castMultiplier: 0.92,
+    bottomHoverM: 0.2,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.28, zander: 1.15, pike: 0.85 },
+    description: 'Trailing softbait glides slowly behind sinker for ultra-slow finesse pauses.',
+  },
+  {
+    id: 'jig_rig',
+    name: 'Jig Rig',
+    hardwareWeightG: 0.5,
+    sinkRateMultiplier: 1.12,
+    castMultiplier: 1.08,
+    bottomHoverM: 0.12,
+    requiresSoftbait: true,
+    requiresWeight: true,
+    speciesBonus: { perch: 1.18, zander: 1.32, pike: 0.92 },
+    description: 'Pendulum teardrop sinker for long-cast bottom contact.',
+  },
 ];
 
 export const WEIGHTS: WeightSpec[] = [
@@ -751,12 +1355,103 @@ export const WEIGHTS: WeightSpec[] = [
   { id: 'w_80', grams: 80.0, label: '80g' },
 ];
 
+// ==================== BALANCED 5-GROUP FISH ECOLOGY ====================
 export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
-  small_perch: { id: 'small_perch', baseSpecies: 'perch', name: 'Small Perch', minLengthCm: 12, maxLengthCm: 25, minWeightKg: 0.03, maxWeightKg: 0.28, abundanceWeight: 1.0, rarityExponent: 1.85, schoolingLabel: 'Large Schools (Most Common)', preferredDepthM: [0.8, 5.5], preferredLureMm: [18, 72], hasRazorTeeth: false, leaderShyness: 0.78, fightPower: 1.08, biteStyle: 'nibble', colorHex: '#65a30d' },
-  big_perch: { id: 'big_perch', baseSpecies: 'perch', name: 'Big Perch', minLengthCm: 26, maxLengthCm: 55, minWeightKg: 0.30, maxWeightKg: 2.55, abundanceWeight: 0.23, rarityExponent: 2.45, schoolingLabel: 'Small Groups (Rare)', preferredDepthM: [1.8, 7.5], preferredLureMm: [50, 120], hasRazorTeeth: false, leaderShyness: 0.95, fightPower: 1.24, biteStyle: 'nibble', colorHex: '#4d7c0f' },
-  small_pike: { id: 'small_pike', baseSpecies: 'pike', name: 'Small Pike', minLengthCm: 20, maxLengthCm: 59, minWeightKg: 0.09, maxWeightKg: 1.65, abundanceWeight: 0.36, rarityExponent: 2.05, schoolingLabel: 'Scattered Ambush (Uncommon)', preferredDepthM: [1.0, 6.5], preferredLureMm: [55, 135], hasRazorTeeth: true, leaderShyness: 0.28, fightPower: 1.48, biteStyle: 'strike', colorHex: '#15803d' },
-  large_pike: { id: 'large_pike', baseSpecies: 'pike', name: 'Big Pike', minLengthCm: 60, maxLengthCm: 130, minWeightKg: 1.75, maxWeightKg: 16.5, abundanceWeight: 0.085, rarityExponent: 2.65, schoolingLabel: 'Solo Trophy Hunter (Very Rare)', preferredDepthM: [2.0, 9.5], preferredLureMm: [95, 240], hasRazorTeeth: true, leaderShyness: 0.34, fightPower: 1.68, biteStyle: 'strike', colorHex: '#166534' },
-  zander: { id: 'zander', baseSpecies: 'zander', name: 'Zander', minLengthCm: 32, maxLengthCm: 95, minWeightKg: 0.42, maxWeightKg: 9.8, abundanceWeight: 0.16, rarityExponent: 2.4, schoolingLabel: 'Tiny Bottom Groups (Rare)', preferredDepthM: [3.4, 12.0], preferredLureMm: [52, 145], hasRazorTeeth: false, leaderShyness: 1.0, fightPower: 1.38, biteStyle: 'thump', colorHex: '#94a3b8' },
+  small_perch: {
+    id: 'small_perch',
+    baseSpecies: 'perch',
+    name: 'Small Perch',
+    minLengthCm: 12,
+    maxLengthCm: 25,
+    minWeightKg: 0.03,
+    maxWeightKg: 0.28,
+    abundanceWeight: 1.0, // Most common, hunts in biggest groups
+    rarityExponent: 1.85,
+    schoolingLabel: 'Large Schools (Most Common)',
+    preferredDepthM: [0.8, 5.5],
+    preferredLureMm: [18, 72],
+    hasRazorTeeth: false,
+    leaderShyness: 0.78,
+    fightPower: 1.08,
+    biteStyle: 'nibble',
+    colorHex: '#65a30d',
+  },
+  big_perch: {
+    id: 'big_perch',
+    baseSpecies: 'perch',
+    name: 'Big Perch',
+    minLengthCm: 26,
+    maxLengthCm: 55,
+    minWeightKg: 0.30,
+    maxWeightKg: 2.55,
+    abundanceWeight: 0.23, // Smaller groups, much rarer than small perch
+    rarityExponent: 2.45,
+    schoolingLabel: 'Small Groups (Rare)',
+    preferredDepthM: [1.8, 7.5],
+    preferredLureMm: [50, 120],
+    hasRazorTeeth: false,
+    leaderShyness: 0.95,
+    fightPower: 1.24,
+    biteStyle: 'nibble',
+    colorHex: '#4d7c0f',
+  },
+  small_pike: {
+    id: 'small_pike',
+    baseSpecies: 'pike',
+    name: 'Small Pike',
+    minLengthCm: 20,
+    maxLengthCm: 59,
+    minWeightKg: 0.09,
+    maxWeightKg: 1.65,
+    abundanceWeight: 0.36, // Scattered all over, doesn't hunt in packs, low movement
+    rarityExponent: 2.05,
+    schoolingLabel: 'Scattered Ambush (Uncommon)',
+    preferredDepthM: [1.0, 6.5],
+    preferredLureMm: [55, 135],
+    hasRazorTeeth: true,
+    leaderShyness: 0.28,
+    fightPower: 1.48,
+    biteStyle: 'strike',
+    colorHex: '#15803d',
+  },
+  large_pike: {
+    id: 'large_pike',
+    baseSpecies: 'pike',
+    name: 'Big Pike',
+    minLengthCm: 60,
+    maxLengthCm: 130,
+    minWeightKg: 1.75,
+    maxWeightKg: 16.5,
+    abundanceWeight: 0.085, // Hunts solo, rare trophy!
+    rarityExponent: 2.65,
+    schoolingLabel: 'Solo Trophy Hunter (Very Rare)',
+    preferredDepthM: [2.0, 9.5],
+    preferredLureMm: [95, 240],
+    hasRazorTeeth: true,
+    leaderShyness: 0.34,
+    fightPower: 1.68,
+    biteStyle: 'strike',
+    colorHex: '#166534',
+  },
+  zander: {
+    id: 'zander',
+    baseSpecies: 'zander',
+    name: 'Zander',
+    minLengthCm: 32,
+    maxLengthCm: 95,
+    minWeightKg: 0.42,
+    maxWeightKg: 9.8,
+    abundanceWeight: 0.16, // Very small groups, almost doesn't move
+    rarityExponent: 2.4,
+    schoolingLabel: 'Tiny Bottom Groups (Rare)',
+    preferredDepthM: [3.4, 12.0],
+    preferredLureMm: [52, 145],
+    hasRazorTeeth: false,
+    leaderShyness: 1.0,
+    fightPower: 1.38,
+    biteStyle: 'thump',
+    colorHex: '#94a3b8',
+  },
 };
 
 export type GearRatioId = 'pg' | 'std' | 'hg' | 'xg';
@@ -790,16 +1485,91 @@ export interface FishActivitySpec {
 }
 
 export const REEL_GEAR_RATIOS: GearRatioSpec[] = [
-  { id: 'pg', code: 'PG', name: 'Power Gear (4.6:1)', ratio: 4.6, retrieveMultiplier: 0.85, torqueBonus: 1.16, activityBiteFactor: { passive: 1.28, neutral: 1.06, active: 0.88 }, description: 'Low gear ratio with high cranking torque. Ideal for ultra-slow finesse and passive fish.' },
-  { id: 'std', code: 'STD', name: 'Standard (5.2:1)', ratio: 5.2, retrieveMultiplier: 1.0, torqueBonus: 1.0, activityBiteFactor: { passive: 1.04, neutral: 1.1, active: 1.02 }, description: 'Versatile standard ratio balancing steady bottom jigging, cranks, and spoons.' },
-  { id: 'hg', code: 'HG', name: 'High Gear (5.8:1)', ratio: 5.8, retrieveMultiplier: 1.15, torqueBonus: 0.91, activityBiteFactor: { passive: 0.72, neutral: 0.96, active: 1.18 }, description: 'Fast slack pickup and brisk lure speed. Great for active fish; fewer bites from passive fish.' },
-  { id: 'xg', code: 'XG', name: 'Extra-High (6.3:1)', ratio: 6.3, retrieveMultiplier: 1.28, torqueBonus: 0.83, activityBiteFactor: { passive: 0.52, neutral: 0.84, active: 1.32 }, description: 'High-speed retrieve for burning spoons, topwater & active sprees. Too fast for lazy fish.' },
+  {
+    id: 'pg',
+    code: 'PG',
+    name: 'Power Gear (4.6:1)',
+    ratio: 4.6,
+    retrieveMultiplier: 0.85,
+    torqueBonus: 1.16,
+    activityBiteFactor: { passive: 1.28, neutral: 1.06, active: 0.88 },
+    description: 'Low gear ratio with high cranking torque. Ideal for ultra-slow finesse and passive fish.',
+  },
+  {
+    id: 'std',
+    code: 'STD',
+    name: 'Standard (5.2:1)',
+    ratio: 5.2,
+    retrieveMultiplier: 1.0,
+    torqueBonus: 1.0,
+    activityBiteFactor: { passive: 1.04, neutral: 1.1, active: 1.02 },
+    description: 'Versatile standard ratio balancing steady bottom jigging, cranks, and spoons.',
+  },
+  {
+    id: 'hg',
+    code: 'HG',
+    name: 'High Gear (5.8:1)',
+    ratio: 5.8,
+    retrieveMultiplier: 1.15,
+    torqueBonus: 0.91,
+    activityBiteFactor: { passive: 0.72, neutral: 0.96, active: 1.18 },
+    description: 'Fast slack pickup and brisk lure speed. Great for active fish; fewer bites from passive fish.',
+  },
+  {
+    id: 'xg',
+    code: 'XG',
+    name: 'Extra-High (6.3:1)',
+    ratio: 6.3,
+    retrieveMultiplier: 1.28,
+    torqueBonus: 0.83,
+    activityBiteFactor: { passive: 0.52, neutral: 0.84, active: 1.32 },
+    description: 'High-speed retrieve for burning spoons, topwater & active sprees. Too fast for lazy fish.',
+  },
 ];
 
 export const FISH_ACTIVITY_LEVELS: Record<FishActivityLevel, FishActivitySpec> = {
-  passive: { id: 'passive', label: 'Passive (Finesse)', shortLabel: 'Passive', waterTempC: 7.5, pressureHpa: 1025, idealRetrieveSpeed: 1.0, idealLureMm: 42, idealWeightG: 2.0, baseBiteRate: 0.74, leaderScrutiny: 1.35, summary: 'Cold-front / high-pressure passivity. Predators are lethargic and demand finesse.', tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses, or dead-slow hardbait walking with thin fluorocarbon.' },
-  neutral: { id: 'neutral', label: 'Neutral (Moderate)', shortLabel: 'Neutral', waterTempC: 13.0, pressureHpa: 1013, idealRetrieveSpeed: 1.85, idealLureMm: 78, idealWeightG: 8.0, baseBiteRate: 1.0, leaderScrutiny: 1.0, summary: 'Stable conditions. Fish feed opportunistically around weed edges and drop-offs.', tacticsTip: 'Classic stepped jigging, medium lures, suspending minnows & STD/HG ratios.' },
-  active: { id: 'active', label: 'Active (Feeding)', shortLabel: 'Active', waterTempC: 16.5, pressureHpa: 1001, idealRetrieveSpeed: 2.65, idealLureMm: 120, idealWeightG: 18.0, baseBiteRate: 1.32, leaderScrutiny: 0.65, summary: 'Falling pressure front! Aggressive predators chase baitfish across mid-water.', tacticsTip: 'Use HG/XG ratio, 2x–3x retrieve, larger spoons/cranks/shads & brisk twitches.' },
+  passive: {
+    id: 'passive',
+    label: 'Passive (Finesse)',
+    shortLabel: 'Passive',
+    waterTempC: 7.5,
+    pressureHpa: 1025,
+    idealRetrieveSpeed: 1.0,
+    idealLureMm: 42,
+    idealWeightG: 2.0,
+    baseBiteRate: 0.74,
+    leaderScrutiny: 1.35,
+    summary: 'Cold-front / high-pressure passivity. Predators are lethargic and demand finesse.',
+    tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses, or dead-slow hardbait walking with thin fluorocarbon.',
+  },
+  neutral: {
+    id: 'neutral',
+    label: 'Neutral (Moderate)',
+    shortLabel: 'Neutral',
+    waterTempC: 13.0,
+    pressureHpa: 1013,
+    idealRetrieveSpeed: 1.85,
+    idealLureMm: 78,
+    idealWeightG: 8.0,
+    baseBiteRate: 1.0,
+    leaderScrutiny: 1.0,
+    summary: 'Stable conditions. Fish feed opportunistically around weed edges and drop-offs.',
+    tacticsTip: 'Classic stepped jigging, medium lures, suspending minnows & STD/HG ratios.',
+  },
+  active: {
+    id: 'active',
+    label: 'Active (Feeding)',
+    shortLabel: 'Active',
+    waterTempC: 16.5,
+    pressureHpa: 1001,
+    idealRetrieveSpeed: 2.65,
+    idealLureMm: 120,
+    idealWeightG: 18.0,
+    baseBiteRate: 1.32,
+    leaderScrutiny: 0.65,
+    summary: 'Falling pressure front! Aggressive predators chase baitfish across mid-water.',
+    tacticsTip: 'Use HG/XG ratio, 2x–3x retrieve, larger spoons/cranks/shads & brisk twitches.',
+  },
 };
 
 export interface TackleLoadout {
@@ -821,17 +1591,9 @@ export interface FishingSpot {
   facingYaw: number;
 }
 
-export const LAKE_SIZE_M = 160;
-export const LAKE_HALF_M = LAKE_SIZE_M / 2;
-export const MAX_LAKE_DEPTH_M = 12.0;
+export const LAKE_SIZE_M = LISI_WORLD_HALF_X * 2;
+export const LAKE_HALF_M = LISI_WORLD_HALF_X;
+export const MAX_LAKE_DEPTH_M = LISI_MAX_DEPTH_M;
 
-export const PRESET_SPOTS: FishingSpot[] = [
-  { id: 'lisi_south_pier', label: 'Lisi South Pier', x: 0, z: LAKE_HALF_M, facingYaw: Math.atan2(0, LAKE_HALF_M) },
-  { id: 'lisi_north_reeds', label: 'North Reed Belt', x: 0, z: -LAKE_HALF_M, facingYaw: Math.atan2(0, -LAKE_HALF_M) },
-  { id: 'lisi_west_cove', label: 'West Shallow Cove', x: -LAKE_HALF_M, z: 0, facingYaw: Math.atan2(-LAKE_HALF_M, 0) },
-  { id: 'lisi_east_walk', label: 'East Promenade', x: LAKE_HALF_M, z: 0, facingYaw: Math.atan2(LAKE_HALF_M, 0) },
-  { id: 'lisi_sw_weeds', label: 'SW Weed Point', x: -LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: Math.atan2(-LAKE_HALF_M * 0.72, LAKE_HALF_M) },
-  { id: 'lisi_se_drop', label: 'SE Drop-Off', x: LAKE_HALF_M * 0.72, z: LAKE_HALF_M, facingYaw: Math.atan2(LAKE_HALF_M * 0.72, LAKE_HALF_M) },
-  { id: 'lisi_nw_brush', label: 'NW Reed Point', x: -LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: Math.atan2(-LAKE_HALF_M * 0.72, -LAKE_HALF_M) },
-  { id: 'lisi_ne_shelf', label: 'NE Gravel Shelf', x: LAKE_HALF_M * 0.72, z: -LAKE_HALF_M, facingYaw: Math.atan2(LAKE_HALF_M * 0.72, -LAKE_HALF_M) },
-];
+// Lisi Lake Perimeter Spots (Tbilisi, Georgia · 41.744°N 44.735°E)
+export const PRESET_SPOTS: FishingSpot[] = LISI_PRESET_SPOTS;
