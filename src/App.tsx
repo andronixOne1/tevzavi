@@ -28,12 +28,13 @@ import {
 } from './engine/physics';
 import type { HookedFish } from './engine/physics';
 import {
+  playDragClickAudio,
   setSoundEnabled,
   triggerBiteHaptic,
   triggerBottomTapHaptic,
   triggerCatchHaptic,
-  triggerDragScreamHaptic,
-  triggerHeadWiggleHaptic,
+  triggerFishHeadShakeHaptic,
+  triggerFishPullDragHaptic,
   triggerJigFlickHaptic,
   triggerSnapHaptic,
   triggerSplashHaptic,
@@ -144,6 +145,7 @@ export default function App() {
     rodRollImpulse: 0,
     rodBendLoad: 0,
     rodLateralLoad: 0,
+    rodShakeAmplitude: 0,
     tipBiteDip: 0,
     splashPulse: 0,
     tensionKg: 0,
@@ -153,8 +155,10 @@ export default function App() {
     fishHeadingYaw: 0,
     prevLureX: 0,
     prevLureZ: 0,
-    lastDragPulseMs: 0,
-    lastHeadWiggleMs: 0,
+    lastDragAudioMs: 0,
+    lastPullHapticMs: 0,
+    nextHeadShakeTimer: 0.45,
+    headShakeActiveTimer: 0,
     gyroPitch: 0,
     gyroRoll: 0,
     swipePointerId: null as number | null,
@@ -212,6 +216,8 @@ export default function App() {
     s.tipBiteDip = 0;
     s.rodBendLoad = 0;
     s.rodLateralLoad = 0;
+    s.rodShakeAmplitude = 0;
+    s.headShakeActiveTimer = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -608,40 +614,69 @@ export default function App() {
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
         const fish = s.hookedFish;
+        const spId = fish.species.id;
         fish.fightElapsedS += dt;
-        fish.headShakePhase += dt * (fish.isBursting ? 20 : 9);
+        fish.headShakePhase += dt * (spId === 'perch' ? 28 : spId === 'zander' ? 18 : 11);
 
         fish.burstTimer -= dt;
         if (fish.burstTimer <= 0) {
           fish.isBursting = !fish.isBursting;
-          fish.burstTimer = fish.isBursting
-            ? 1.3 + Math.random() * 1.7
-            : 1.2 + Math.random() * 1.6;
-          const swing = (Math.random() > 0.5 ? 1 : -1) * (0.16 + Math.random() * 0.34);
-          fish.targetLateralAngleRad = Math.max(-0.55, Math.min(0.55, swing));
+          if (spId === 'perch') {
+            fish.burstTimer = fish.isBursting
+              ? 0.65 + Math.random() * 0.75
+              : 0.55 + Math.random() * 0.7;
+          } else if (spId === 'pike') {
+            fish.burstTimer = fish.isBursting
+              ? 1.9 + Math.random() * 1.5
+              : 1.1 + Math.random() * 1.2;
+          } else {
+            fish.burstTimer = fish.isBursting
+              ? 1.2 + Math.random() * 1.2
+              : 1.0 + Math.random() * 1.1;
+          }
+
+          const swing =
+            (Math.random() > 0.5 ? 1 : -1) *
+            (spId === 'pike' ? 0.25 + Math.random() * 0.35 : 0.16 + Math.random() * 0.32);
+          fish.targetLateralAngleRad = Math.max(-0.58, Math.min(0.58, swing));
+
           const minD = Math.min(0.4, s.bottomDepthM * 0.3);
           const maxD = Math.max(0.5, s.bottomDepthM - 0.25);
-          fish.targetDepthM = fish.isBursting
-            ? Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.55 + Math.random() * 0.35)))
-            : Math.min(maxD, Math.max(minD, fish.depthM * 0.72));
+          if (spId === 'zander') {
+            fish.targetDepthM = Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.72 + Math.random() * 0.22)));
+          } else {
+            fish.targetDepthM = fish.isBursting
+              ? Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.45 + Math.random() * 0.4)))
+              : Math.min(maxD, Math.max(minD, fish.depthM * 0.74));
+          }
         }
 
         const angleErr = fish.targetLateralAngleRad - fish.lateralAngleRad;
-        const maxAngularSpeed = (fish.isBursting ? 0.55 : 0.22) * (0.4 + 0.6 * fish.stamina);
-        const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.6));
-        fish.lateralVelRad += (desiredVel - fish.lateralVelRad) * Math.min(1, dt * 3.5);
+        const speciesAgility = spId === 'perch' ? 1.35 : spId === 'zander' ? 0.95 : 0.78;
+        const maxAngularSpeed =
+          (fish.isBursting ? 0.52 : 0.22) * speciesAgility * (0.4 + 0.6 * fish.stamina);
+        const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.75));
+        fish.lateralVelRad += (desiredVel - fish.lateralVelRad) * Math.min(1, dt * 3.8);
         fish.lateralAngleRad = Math.max(
-          -0.6,
-          Math.min(0.6, fish.lateralAngleRad + fish.lateralVelRad * dt)
+          -0.62,
+          Math.min(0.62, fish.lateralAngleRad + fish.lateralVelRad * dt)
         );
 
         const staminaMult = 0.35 + 0.65 * fish.stamina;
-        const burstMult = fish.isBursting ? 1.35 : 0.62;
+        const burstMult =
+          spId === 'pike'
+            ? fish.isBursting
+              ? 1.48
+              : 0.78
+            : fish.isBursting
+            ? 1.32
+            : 0.6;
         const targetPull = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
         const reeling = s.primaryHeld;
+        let isPullingHard = false;
 
         if (reeling) {
           const reelForce = dragKg;
@@ -654,14 +689,15 @@ export default function App() {
               Math.max(0.25, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.14);
+            isPullingHard = fish.isBursting;
           } else {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.11);
-            const dragIntervalMs = Math.max(125, 240 - peelSpeed * 32);
-            if (now - s.lastDragPulseMs > dragIntervalMs) {
-              s.lastDragPulseMs = now;
-              triggerDragScreamHaptic(peelSpeed);
+            isPullingHard = true;
+            if (now - s.lastDragAudioMs > Math.max(130, 240 - peelSpeed * 32)) {
+              s.lastDragAudioMs = now;
+              playDragClickAudio(peelSpeed);
             }
           }
         } else {
@@ -671,19 +707,39 @@ export default function App() {
             const burstPeel = Math.min(2.8, fish.pullForceKg * 0.32);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.05);
-            if (fish.pullForceKg > dragKg * 0.85 && now - s.lastDragPulseMs > 190) {
-              s.lastDragPulseMs = now;
-              triggerDragScreamHaptic(burstPeel);
+            isPullingHard = true;
+            if (fish.pullForceKg > dragKg * 0.85 && now - s.lastDragAudioMs > 190) {
+              s.lastDragAudioMs = now;
+              playDragClickAudio(burstPeel);
             }
           }
         }
 
-        const wiggleCadenceMs = fish.isBursting
-          ? Math.max(290, 460 - fish.weightKg * 12)
-          : 740;
-        if (now - s.lastHeadWiggleMs > wiggleCadenceMs) {
-          s.lastHeadWiggleMs = now;
-          triggerHeadWiggleHaptic(fish.weightKg, fish.isBursting);
+        s.nextHeadShakeTimer -= dt;
+        s.headShakeActiveTimer = Math.max(0, s.headShakeActiveTimer - dt);
+        if (s.nextHeadShakeTimer <= 0) {
+          if (spId === 'perch') {
+            s.nextHeadShakeTimer = 0.38 + Math.random() * 0.52;
+            s.headShakeActiveTimer = 0.26;
+            triggerFishHeadShakeHaptic('perch', fish.weightKg);
+          } else if (spId === 'zander') {
+            s.nextHeadShakeTimer = 0.95 + Math.random() * 0.85;
+            s.headShakeActiveTimer = 0.24;
+            triggerFishHeadShakeHaptic('zander', fish.weightKg);
+          } else {
+            s.nextHeadShakeTimer = 2.6 + Math.random() * 1.9;
+            s.headShakeActiveTimer = 0.2;
+            triggerFishHeadShakeHaptic('pike', fish.weightKg);
+          }
+        }
+
+        if ((spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.6)) {
+          const pullCadenceMs = spId === 'pike' ? 135 : 185;
+          if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
+            s.lastPullHapticMs = now;
+            const pullIntensity = Math.min(1, fish.pullForceKg / Math.max(1, dragKg));
+            triggerFishPullDragHaptic(pullIntensity);
+          }
         }
 
         const effectiveTargetDepth =
@@ -711,10 +767,17 @@ export default function App() {
         }
 
         const baseBend = computeRodBendLoad(s.tensionKg, ld.rod.maxTestG, ld.rod.stiffness);
+        const shakeFactor = s.headShakeActiveTimer > 0 ? 1.0 : 0.12;
         const headShake =
-          Math.sin(fish.headShakePhase) * (0.045 + 0.05 * Math.min(1, baseBend)) * (fish.isBursting ? 1.4 : 0.7);
+          Math.sin(fish.headShakePhase) *
+          (0.04 + 0.05 * Math.min(1, baseBend)) *
+          shakeFactor;
         const targetBend = Math.max(0.02, baseBend + headShake);
         s.rodBendLoad += (targetBend - s.rodBendLoad) * Math.min(1, dt * 11);
+        s.rodShakeAmplitude =
+          s.headShakeActiveTimer > 0
+            ? (spId === 'perch' ? 1.0 : spId === 'zander' ? 0.75 : 0.45)
+            : 0;
 
         const targetLat = fish.lateralAngleRad * (0.45 + 0.85 * Math.min(1.2, baseBend));
         s.rodLateralLoad += (targetLat - s.rodLateralLoad) * Math.min(1, dt * 8);
@@ -787,6 +850,7 @@ export default function App() {
           lureVisible,
           rodBendLoad: s.rodBendLoad,
           rodLateralLoad: s.rodLateralLoad,
+          rodShakeAmplitude: s.rodShakeAmplitude,
           tipBiteDip: s.tipBiteDip,
           rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.65,
           rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,
@@ -853,7 +917,7 @@ export default function App() {
           <p className="gyro-gate-desc">
             Jigging, twitching, and setting the hook in Tevzavi work exclusively through your
             phone&apos;s <strong>gyroscope</strong>, while fish bites, head wiggles, bottom taps,
-            and drag scream are telegraphed directly via <strong>haptic feedback</strong>.
+            and pulls are telegraphed directly via <strong>haptic feedback</strong>.
           </p>
 
           <div className="gyro-feature-pills">
@@ -861,7 +925,7 @@ export default function App() {
               <Smartphone size={14} /> Flick phone to Jig &amp; Hook
             </span>
             <span>
-              <Vibrate size={14} /> Feel Bites, Head-Shakes &amp; Drag
+              <Vibrate size={14} /> Feel Bites, Shakes &amp; Pulls
             </span>
           </div>
 

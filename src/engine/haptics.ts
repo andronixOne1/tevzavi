@@ -131,51 +131,54 @@ export function triggerBiteHaptic(style: 'nibble' | 'thump' | 'strike'): void {
   }
 }
 
-export function triggerHeadWiggleHaptic(weightKg: number, isBursting: boolean): void {
+export function triggerFishHeadShakeHaptic(
+  speciesId: 'perch' | 'pike' | 'zander',
+  weightKg: number
+): void {
   const massFactor = Math.min(1, Math.cbrt(Math.max(0.1, weightKg)) / 2.2);
-  if (isBursting) {
+  if (speciesId === 'perch') {
     if (isNative()) {
-      const style =
-        weightKg >= 3.5
-          ? ImpactStyle.Heavy
-          : weightKg >= 1.0
-          ? ImpactStyle.Medium
-          : ImpactStyle.Light;
+      const style = weightKg >= 0.9 ? ImpactStyle.Medium : ImpactStyle.Light;
       nativeImpact(style);
-      setTimeout(() => nativeImpact(style), Math.round(55 + (1 - massFactor) * 25));
+      setTimeout(() => nativeImpact(ImpactStyle.Light), 42);
+      setTimeout(() => nativeImpact(style), 92);
     } else {
-      const pulse = Math.round(22 + massFactor * 38);
-      const gap = Math.round(28 + (1 - massFactor) * 18);
-      vibrate([pulse, gap, Math.round(pulse * 1.15)]);
+      vibrate([18, 28, 16, 26, 22]);
     }
-    playTone(150 - massFactor * 55, 65, 'triangle', 0.055);
+    playTone(260 - massFactor * 60, 40, 'triangle', 0.045);
+  } else if (speciesId === 'zander') {
+    if (isNative()) {
+      const style = weightKg >= 3.0 ? ImpactStyle.Heavy : ImpactStyle.Medium;
+      nativeImpact(style);
+      setTimeout(() => nativeImpact(ImpactStyle.Medium), 62);
+    } else {
+      vibrate([32, 34, 28]);
+    }
+    playTone(155 - massFactor * 40, 55, 'triangle', 0.055);
   } else {
     if (isNative()) {
-      const style = weightKg >= 3.0 ? ImpactStyle.Medium : ImpactStyle.Light;
-      nativeImpact(style);
+      nativeImpact(ImpactStyle.Heavy);
+      setTimeout(() => nativeImpact(ImpactStyle.Medium), 75);
     } else {
-      const pulse = Math.round(14 + massFactor * 20);
-      vibrate([pulse, 34, pulse]);
+      vibrate([45, 40, 35]);
     }
-    playTone(210 - massFactor * 50, 45, 'sine', 0.035);
+    playTone(125 - massFactor * 35, 65, 'triangle', 0.055);
   }
 }
 
-export function triggerDragScreamHaptic(peelSpeedMs: number): void {
-  const intensity = Math.min(1, peelSpeedMs / 3.5);
-  const clickMs = Math.round(14 + intensity * 12);
-  const gapMs = Math.round(26 - intensity * 12);
+export function triggerFishPullDragHaptic(intensity01: number): void {
+  const clamped = Math.max(0.1, Math.min(1, intensity01));
   if (isNative()) {
-    const style = intensity > 0.55 ? ImpactStyle.Medium : ImpactStyle.Light;
-    nativeImpact(style);
-    setTimeout(() => nativeImpact(ImpactStyle.Light), clickMs + gapMs);
-    setTimeout(() => nativeImpact(style), (clickMs + gapMs) * 2);
+    nativeImpact(ImpactStyle.Light);
   } else {
-    vibrate([clickMs, gapMs, clickMs, gapMs, clickMs]);
+    vibrate(Math.round(12 + clamped * 10));
   }
-  const pitch = 980 + intensity * 520;
-  playTone(pitch, 26, 'square', 0.032);
-  setTimeout(() => playTone(pitch * 1.04, 24, 'square', 0.028), clickMs + gapMs);
+}
+
+export function playDragClickAudio(peelSpeedMs: number): void {
+  const intensity = Math.min(1, peelSpeedMs / 3.5);
+  const pitch = 980 + intensity * 480;
+  playTone(pitch, 22, 'square', 0.024);
 }
 
 export function triggerJigFlickHaptic(strength: number): void {

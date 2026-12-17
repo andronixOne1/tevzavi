@@ -27,6 +27,7 @@ export interface SceneVisualState {
   lureVisible: boolean;
   rodBendLoad: number;
   rodLateralLoad: number;
+  rodShakeAmplitude: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
   rodRollImpulse: number;
@@ -761,27 +762,40 @@ export class LakeScene {
     tipAction: number,
     bendLoad: number,
     lateralLoad: number,
+    shakeAmplitude: number,
     tipBiteDip: number,
-    broken: boolean
+    broken: boolean,
+    pullDirLocal: THREE.Vector3 | null,
+    elapsed: number
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
+    const pullX = pullDirLocal ? pullDirLocal.x : lateralLoad * 0.65;
+    const pullY = pullDirLocal ? Math.min(-0.22, pullDirLocal.y) : -0.95;
+    const shakeJitter =
+      shakeAmplitude > 0.001
+        ? Math.sin(elapsed * 42) * shakeAmplitude * 0.09
+        : 0;
+
     for (let i = 0; i <= this.rodSegments; i++) {
       const t = i / this.rodSegments;
       const curvePower = 1.45 + tipAction * 1.35;
-      let bendDown = Math.pow(t, curvePower) * blankFlex * visualLen * 0.56;
+      const bendMag = Math.pow(t, curvePower) * blankFlex * visualLen * 0.58;
+
+      let bendY = pullY * bendMag;
+      let bendX = pullX * bendMag + Math.pow(t, 2.2) * shakeJitter;
 
       if (tipBiteDip > 0.001 && t > 0.65) {
         const tipT = (t - 0.65) / 0.35;
-        bendDown += Math.pow(tipT, 1.7) * tipBiteDip * 0.25;
+        bendY -= Math.pow(tipT, 1.7) * tipBiteDip * 0.25;
       }
 
-      const bendSide = Math.pow(t, 1.9) * lateralLoad * visualLen * 0.28;
-      const foreshorten = Math.min(0.28, bendDown * 0.22);
+      const totalDeflect = Math.hypot(bendX, bendY);
+      const foreshorten = Math.min(0.32, totalDeflect * 0.24);
       let z = -(t * visualLen - foreshorten * t);
-      let y = 0.08 * t - bendDown;
-      let x = bendSide;
+      let y = 0.08 * t + bendY;
+      let x = bendX;
 
       if (broken && t > 0.55) {
         const bt = (t - 0.55) / 0.45;
@@ -915,14 +929,31 @@ export class LakeScene {
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
       this.rodPivot.rotation.y = -st.rodRollImpulse * 0.25;
 
+      this.anglerGroup.updateMatrixWorld(true);
+      let pullDirLocal: THREE.Vector3 | null = null;
+      if (st.lureVisible && (st.phase === 'fight' || st.phase === 'bite' || st.rodBendLoad > 0.08)) {
+        const targetLocal = new THREE.Vector3(
+          st.lureWorldPos.x,
+          st.lureWorldPos.y,
+          st.lureWorldPos.z
+        );
+        this.rodPivot.worldToLocal(targetLocal);
+        const visualLen = Math.max(1.3, Math.min(2.75, st.loadout.rod.lengthM)) * 0.92;
+        const unbentTip = new THREE.Vector3(0, 0.08, -visualLen);
+        pullDirLocal = targetLocal.sub(unbentTip).normalize();
+      }
+
       this.updateRodGeometry(
         st.loadout.rod.lengthM,
         st.loadout.rod.stiffness,
         st.loadout.rod.tipAction,
         st.rodBendLoad,
         st.rodLateralLoad,
+        st.rodShakeAmplitude,
         st.tipBiteDip,
-        st.rodBroken
+        st.rodBroken,
+        pullDirLocal,
+        elapsed
       );
 
       const tipMat = this.rodTipSphere.material as THREE.MeshBasicMaterial;

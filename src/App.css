@@ -3,7 +3,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: calc(20px + env(safe-area-inset-top, 0px))
+    calc(20px + env(safe-area-inset-right, 0px))
+    calc(20px + env(safe-area-inset-bottom, 0px))
+    calc(20px + env(safe-area-inset-left, 0px));
   background: radial-gradient(circle at 50% 25%, #122845, #08101c 75%);
 }
 
@@ -93,7 +96,10 @@
 .setup-screen {
   max-width: 1260px;
   margin: 0 auto;
-  padding: 18px 16px 96px;
+  padding: calc(18px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(96px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .setup-header {
@@ -544,7 +550,9 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 12px 14px;
+    padding: 12px calc(14px + env(safe-area-inset-right, 0px))
+      calc(12px + env(safe-area-inset-bottom, 0px))
+      calc(14px + env(safe-area-inset-left, 0px));
     background: rgba(9, 17, 30, 0.94);
     backdrop-filter: blur(8px);
     border-top: 1px solid #1e293b;
@@ -577,7 +585,10 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px;
+  padding: calc(12px + env(safe-area-inset-top, 0px))
+    calc(12px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
 }
 
 .hud-top,
@@ -654,7 +665,7 @@
 
 .hud-toast {
   position: absolute;
-  top: 58px;
+  top: calc(58px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   max-width: min(92vw, 480px);
@@ -691,7 +702,7 @@
 
 .bite-alert {
   position: absolute;
-  top: 106px;
+  top: calc(106px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -940,8 +951,8 @@
 
 .catch-log-panel {
   position: absolute;
-  top: 56px;
-  right: 12px;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
   width: 260px;
   max-height: 280px;
   overflow-y: auto;
