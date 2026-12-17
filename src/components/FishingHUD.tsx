@@ -40,20 +40,17 @@ export interface FishingHudProps {
   rodBroken: boolean;
   hookedFish: HookedFish | null;
   biteSpeciesHint: string | null;
-  gyroEnabled: boolean;
   soundEnabled: boolean;
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
   onCycleActivity: () => void;
-  onToggleGyro: () => void;
   onToggleSound: () => void;
   onDragChange: (pct: number) => void;
   onRetrieveSpeedChange: (speed: 1 | 2 | 3) => void;
   onAimStep: (deltaRad: number) => void;
   onPrimaryDown: () => void;
   onPrimaryUp: () => void;
-  onJigTwitch: () => void;
   onRepairGear: () => void;
 }
 
@@ -74,20 +71,17 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   rodBroken,
   hookedFish,
   biteSpeciesHint,
-  gyroEnabled,
   soundEnabled,
   toastMessage,
   catches,
   onOpenSetup,
   onCycleActivity,
-  onToggleGyro,
   onToggleSound,
   onDragChange,
   onRetrieveSpeedChange,
   onAimStep,
   onPrimaryDown,
   onPrimaryUp,
-  onJigTwitch,
   onRepairGear,
 }) => {
   const [showLog, setShowLog] = React.useState(false);
@@ -130,13 +124,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           >
             <Activity size={14} /> {FISH_ACTIVITY_LEVELS[activity].shortLabel}
           </button>
-          <button
-            className={`hud-btn icon-only ${gyroEnabled ? 'active-green' : ''}`}
-            onClick={onToggleGyro}
-            title="Toggle Gyroscope Jig/Twitch"
-          >
-            <Smartphone size={16} />
-          </button>
+          <span className="hud-btn active-green" title="Gyroscope Active — Flick phone to jig & twitch">
+            <Smartphone size={15} /> GYRO
+          </span>
           <button
             className="hud-btn icon-only"
             onClick={onToggleSound}
@@ -180,7 +170,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
       {phase === 'bite' && (
         <div className="bite-alert">
-          <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — JIG / REEL TO HOOK!
+          <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — FLICK PHONE TO HOOK!
         </div>
       )}
 
@@ -269,9 +259,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                   : physics.sinkRateMs < -0.01
                   ? `↑ Floating ${Math.abs(physics.sinkRateMs)}m/s`
                   : '— Suspending'
-                : gyroEnabled
-                ? 'Gyro: ON (Flick to Jig)'
-                : 'Gyro: OFF (Use Jig btn)'}
+                : 'Flick phone to Jig / Twitch'}
             </span>
           </div>
         </div>
@@ -346,18 +334,6 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
 
         <div className="hud-right-controls">
-          <button
-            className={`jig-btn ${phase === 'bite' ? 'pulse-bite' : ''}`}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onJigTwitch();
-            }}
-            disabled={phase === 'idle' || phase === 'aiming' || phase === 'casting' || gearDisabled}
-          >
-            <span>JIG</span>
-            <small>{gyroEnabled ? 'or Flick' : 'Twitch'}</small>
-          </button>
-
           <button
             className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${
               phase === 'bite' ? 'pulse-bite' : ''

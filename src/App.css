@@ -1,3 +1,95 @@
+.gyro-gate-screen {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 25%, #122845, #08101c 75%);
+}
+
+.gyro-gate-card {
+  width: 100%;
+  max-width: 420px;
+  background: #0f1b2d;
+  border: 1px solid #1e324d;
+  border-radius: 18px;
+  padding: 28px 22px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.gyro-gate-icon {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gyro-gate-card h1 {
+  margin: 0;
+  font-size: 1.55rem;
+  letter-spacing: 0.1em;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.gyro-gate-sub {
+  margin: 6px 0 14px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.gyro-gate-desc {
+  margin: 0 0 16px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.gyro-feature-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.gyro-feature-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: #16263d;
+  border: 1px solid #243b5a;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.gyro-error-box {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.gyro-gate-foot {
+  margin: 14px 0 0;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
 .setup-screen {
   max-width: 1260px;
   margin: 0 auto;
@@ -795,32 +887,6 @@
   display: flex;
   align-items: flex-end;
   gap: 10px;
-}
-
-.jig-btn {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  border: 2px solid #38bdf8;
-  background: rgba(15, 27, 45, 0.88);
-  color: #e0f2fe;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 0.85rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-
-.jig-btn small {
-  font-size: 0.62rem;
-  font-weight: 600;
-  color: #7dd3fc;
-}
-
-.jig-btn:disabled {
-  opacity: 0.35;
 }
 
 .primary-action-btn {

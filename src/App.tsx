@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
   FISH_ACTIVITY_LEVELS,
@@ -31,9 +32,12 @@ import {
   triggerBiteHaptic,
   triggerBottomTapHaptic,
   triggerCatchHaptic,
-  triggerDragPulseHaptic,
+  triggerDragScreamHaptic,
+  triggerHeadWiggleHaptic,
+  triggerJigFlickHaptic,
   triggerSnapHaptic,
   triggerSplashHaptic,
+  unlockAudioAndHaptics,
 } from './engine/haptics';
 import { GyroController } from './engine/gyro';
 import { LakeScene } from './scene/LakeScene';
@@ -74,6 +78,8 @@ function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
 }
 
 export default function App() {
+  const [gyroGate, setGyroGate] = useState<'prompt' | 'checking' | 'granted' | 'denied'>('prompt');
+  const [gyroError, setGyroError] = useState<string | null>(null);
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
   const [loadout, setLoadout] = useState<TackleLoadout>(INITIAL_LOADOUT);
   const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
@@ -86,7 +92,6 @@ export default function App() {
 
   const [dragPercent, setDragPercent] = useState(45);
   const [retrieveSpeed, setRetrieveSpeed] = useState<1 | 2 | 3>(2);
-  const [gyroEnabled, setGyroEnabled] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [catches, setCatches] = useState<CatchRecord[]>([]);
   const [toast, setToast] = useState<{
@@ -149,6 +154,7 @@ export default function App() {
     prevLureX: 0,
     prevLureZ: 0,
     lastDragPulseMs: 0,
+    lastHeadWiggleMs: 0,
     gyroPitch: 0,
     gyroRoll: 0,
     swipePointerId: null as number | null,
@@ -228,7 +234,7 @@ export default function App() {
   }, [showToast]);
 
   const applyJigImpulse = useCallback(
-    (strength = 0.85, lateral = 0) => {
+    (strength = 0.85, lateral = 0, isHardStrike = false) => {
       const s = simRef.current;
       const { physics: ph } = latestPropsRef.current;
       if (s.phase === 'bite') {
@@ -237,9 +243,10 @@ export default function App() {
       }
       if (s.phase !== 'in_water') return;
 
-      s.rodPitchImpulse = Math.min(1.0, 0.55 * strength);
-      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.85));
-      s.recentJigEnergy = Math.min(1.8, s.recentJigEnergy + 0.9 * strength);
+      triggerJigFlickHaptic(strength);
+      s.rodPitchImpulse = Math.min(1.1, (isHardStrike ? 0.8 : 0.55) * strength);
+      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9));
+      s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength);
 
       const hopVel = 1.65 * strength * ph.jigEfficiency;
       s.lureVelY = Math.max(s.lureVelY, hopVel);
@@ -270,30 +277,32 @@ export default function App() {
     };
   }, []);
 
-  const handleToggleGyro = useCallback(async () => {
-    if (gyroEnabled) {
-      gyroRef.current?.disable();
-      setGyroEnabled(false);
-      showToast('Gyroscope disabled.', 'info', 1800);
-      return;
-    }
+  const handleRequestGyroAccess = useCallback(async () => {
+    setGyroGate('checking');
+    setGyroError(null);
+    unlockAudioAndHaptics();
+
     if (!gyroRef.current) {
       gyroRef.current = new GyroController({
-        onJigImpulse: (strength, lateral) => applyJigImpulse(strength, lateral),
+        onJigImpulse: (strength, lateral, isHardStrike) =>
+          applyJigImpulse(strength, lateral, isHardStrike),
         onTiltUpdate: (pitch, roll) => {
           simRef.current.gyroPitch = pitch;
           simRef.current.gyroRoll = roll;
         },
       });
     }
-    const res = await gyroRef.current.enable();
+
+    const res = await gyroRef.current.enableAndVerify();
     if (res.ok) {
-      setGyroEnabled(true);
-      showToast('Gyroscope active! Flick your phone to jig, twitch, or set the hook.', 'success', 2600);
+      setGyroGate('granted');
     } else {
-      showToast(res.reason ?? 'Gyroscope unavailable. Use the JIG button instead.', 'warn', 3000);
+      setGyroError(
+        res.reason ?? 'Gyroscope access was declined. Tevzavi cannot be played without motion sensors.'
+      );
+      setGyroGate('denied');
     }
-  }, [gyroEnabled, applyJigImpulse, showToast]);
+  }, [applyJigImpulse]);
 
   const handleToggleSound = useCallback(() => {
     setSoundOn((prev) => {
@@ -409,10 +418,7 @@ export default function App() {
     if (screen !== 'fishing') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.code === 'Space' || e.key === 'j' || e.key === 'J') {
-        e.preventDefault();
-        applyJigImpulse(0.9, (Math.random() - 0.5) * 0.5);
-      } else if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft') {
         handleAimStep(0.12);
       } else if (e.key === 'ArrowRight') {
         handleAimStep(-0.12);
@@ -431,7 +437,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [screen, applyJigImpulse, handleAimStep, handlePrimaryDown, handlePrimaryUp]);
+  }, [screen, handleAimStep, handlePrimaryDown, handlePrimaryUp]);
 
   useEffect(() => {
     if (screen !== 'fishing') return;
@@ -549,7 +555,7 @@ export default function App() {
               s.lureDepthM = maxLureDepth;
               s.onBottom = true;
               if (!s.wasOnBottom && ph.sinkRateMs > 0.05) {
-                triggerBottomTapHaptic();
+                triggerBottomTapHaptic(ph.totalWeightG);
               }
             } else {
               s.onBottom = false;
@@ -596,7 +602,7 @@ export default function App() {
             s.phase = 'in_water';
             s.biteSpecies = null;
             s.tipBiteDip = 0;
-            showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
+            showToast('Missed the bite! Flick your phone right when you feel the bite.', 'info', 2100);
           }
         }
       } else if (s.phase === 'fight' && s.hookedFish) {
@@ -652,21 +658,32 @@ export default function App() {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.11);
-            if (now - s.lastDragPulseMs > 180) {
+            const dragIntervalMs = Math.max(125, 240 - peelSpeed * 32);
+            if (now - s.lastDragPulseMs > dragIntervalMs) {
               s.lastDragPulseMs = now;
-              triggerDragPulseHaptic();
+              triggerDragScreamHaptic(peelSpeed);
             }
           }
         } else {
           const targetTension = Math.min(dragKg, fish.pullForceKg * 0.75);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 6);
           if (fish.isBursting) {
-            fish.distanceM = Math.min(
-              maxLakeRay,
-              fish.distanceM + Math.min(2.8, fish.pullForceKg * 0.32) * dt
-            );
+            const burstPeel = Math.min(2.8, fish.pullForceKg * 0.32);
+            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
             fish.stamina = Math.max(0.08, fish.stamina - dt * 0.05);
+            if (fish.pullForceKg > dragKg * 0.85 && now - s.lastDragPulseMs > 190) {
+              s.lastDragPulseMs = now;
+              triggerDragScreamHaptic(burstPeel);
+            }
           }
+        }
+
+        const wiggleCadenceMs = fish.isBursting
+          ? Math.max(290, 460 - fish.weightKg * 12)
+          : 740;
+        if (now - s.lastHeadWiggleMs > wiggleCadenceMs) {
+          s.lastHeadWiggleMs = now;
+          triggerHeadWiggleHaptic(fish.weightKg, fish.isBursting);
         }
 
         const effectiveTargetDepth =
@@ -771,8 +788,8 @@ export default function App() {
           rodBendLoad: s.rodBendLoad,
           rodLateralLoad: s.rodLateralLoad,
           tipBiteDip: s.tipBiteDip,
-          rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.35,
-          rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.35,
+          rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.65,
+          rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,
           lineSlack,
           rodBroken: broken,
           splashPulse: s.splashPulse,
@@ -814,6 +831,64 @@ export default function App() {
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [screen, resetToIdle, showToast]);
+
+  if (gyroGate !== 'granted') {
+    return (
+      <div className="gyro-gate-screen">
+        <div className="gyro-gate-card">
+          <div className="gyro-gate-icon">
+            {gyroGate === 'denied' ? (
+              <ShieldAlert size={36} className="text-rose-400" />
+            ) : (
+              <Smartphone size={36} className="text-sky-400" />
+            )}
+          </div>
+          <h1>TEVZAVI</h1>
+          <p className="gyro-gate-sub">
+            {gyroGate === 'denied'
+              ? 'Gyroscope Access Required'
+              : 'Motion Sensors & Haptic Feedback Required'}
+          </p>
+
+          <p className="gyro-gate-desc">
+            Jigging, twitching, and setting the hook in Tevzavi work exclusively through your
+            phone&apos;s <strong>gyroscope</strong>, while fish bites, head wiggles, bottom taps,
+            and drag scream are telegraphed directly via <strong>haptic feedback</strong>.
+          </p>
+
+          <div className="gyro-feature-pills">
+            <span>
+              <Smartphone size={14} /> Flick phone to Jig &amp; Hook
+            </span>
+            <span>
+              <Vibrate size={14} /> Feel Bites, Head-Shakes &amp; Drag
+            </span>
+          </div>
+
+          {gyroGate === 'denied' && gyroError && (
+            <div className="gyro-error-box">{gyroError}</div>
+          )}
+
+          <button
+            className="btn-primary full"
+            disabled={gyroGate === 'checking'}
+            onClick={handleRequestGyroAccess}
+          >
+            <Smartphone size={17} />
+            {gyroGate === 'checking'
+              ? 'Checking Gyroscope Sensors...'
+              : gyroGate === 'denied'
+              ? 'Retry Gyroscope Access'
+              : 'Allow Gyroscope & Start'}
+          </button>
+
+          <p className="gyro-gate-foot">
+            Declining sensor access or opening on a device without a gyroscope locks gameplay.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (screen === 'setup') {
     return (
@@ -863,7 +938,6 @@ export default function App() {
         rodBroken={rodBroken}
         hookedFish={hudState.hookedFish}
         biteSpeciesHint={hudState.biteSpeciesHint}
-        gyroEnabled={gyroEnabled}
         soundEnabled={soundOn}
         toastMessage={toast}
         catches={catches}
@@ -881,14 +955,12 @@ export default function App() {
             3800
           );
         }}
-        onToggleGyro={handleToggleGyro}
         onToggleSound={handleToggleSound}
         onDragChange={setDragPercent}
         onRetrieveSpeedChange={setRetrieveSpeed}
         onAimStep={handleAimStep}
         onPrimaryDown={handlePrimaryDown}
         onPrimaryUp={handlePrimaryUp}
-        onJigTwitch={() => applyJigImpulse(0.95, (Math.random() - 0.5) * 0.45)}
         onRepairGear={handleRepairGear}
       />
     </div>
