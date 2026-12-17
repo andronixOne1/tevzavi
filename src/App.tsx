@@ -1,0 +1,779 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BRAIDS,
+  LAKE_HALF_M,
+  LEADERS,
+  LURES,
+  PRESET_SPOTS,
+  REELS,
+  RIGS,
+  RODS,
+  WEIGHTS,
+} from './data/tackle';
+import type { FishingSpot, FishSpeciesSpec, TackleLoadout } from './data/tackle';
+import {
+  createHookedFish,
+  evaluateFishBite,
+  evaluateSetup,
+  getLakeDepth,
+} from './engine/physics';
+import type { HookedFish } from './engine/physics';
+import {
+  setSoundEnabled,
+  triggerBiteHaptic,
+  triggerBottomTapHaptic,
+  triggerCatchHaptic,
+  triggerDragPulseHaptic,
+  triggerSnapHaptic,
+  triggerSplashHaptic,
+} from './engine/haptics';
+import { GyroController } from './engine/gyro';
+import { LakeScene } from './scene/LakeScene';
+import type { SceneVisualState } from './scene/LakeScene';
+import { TackleSetup } from './components/TackleSetup';
+import { FishingHUD } from './components/FishingHUD';
+import type { CatchRecord } from './components/FishingHUD';
+import './App.css';
+
+type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
+
+const INITIAL_LOADOUT: TackleLoadout = {
+  rod: RODS.find((r) => r.id === 'ultralight')!,
+  reel: REELS.find((r) => r.size === 2000)!,
+  braid: BRAIDS.find((b) => b.pe === 0.4)!,
+  leader: LEADERS.find((l) => l.id === 'fluoro_thin')!,
+  lure: LURES.find((l) => l.id === 'sb_finesse_shad')!,
+  rig: RIGS.find((r) => r.id === 'jighead')!,
+  weight: WEIGHTS.find((w) => w.grams === 3.5)!,
+};
+
+function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  const limit = LAKE_HALF_M - 2.5;
+  let maxT = 150;
+
+  if (Math.abs(fx) > 1e-5) {
+    const tx = fx > 0 ? (limit - spot.x) / fx : (-limit - spot.x) / fx;
+    if (tx > 0) maxT = Math.min(maxT, tx);
+  }
+  if (Math.abs(fz) > 1e-5) {
+    const tz = fz > 0 ? (limit - spot.z) / fz : (-limit - spot.z) / fz;
+    if (tz > 0) maxT = Math.min(maxT, tz);
+  }
+  return Math.max(4, maxT);
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
+  const [loadout, setLoadout] = useState<TackleLoadout>(INITIAL_LOADOUT);
+  const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
+
+  const [rodBroken, setRodBroken] = useState(false);
+  const [reelDurability, setReelDurability] = useState<Record<string, number>>(() =>
+    Object.fromEntries(REELS.map((r) => [r.id, 100]))
+  );
+
+  const [dragPercent, setDragPercent] = useState(45);
+  const [retrieveSpeed, setRetrieveSpeed] = useState<1 | 2 | 3>(2);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [catches, setCatches] = useState<CatchRecord[]>([]);
+  const [toast, setToast] = useState<{
+    text: string;
+    tone: 'info' | 'success' | 'danger' | 'warn';
+  } | null>(null);
+
+  const [hudState, setHudState] = useState<{
+    phase: GamePhase;
+    crosshairDistanceM: number;
+    lureDistanceM: number;
+    lureDepthM: number;
+    bottomDepthM: number;
+    onBottom: boolean;
+    tensionKg: number;
+    hookedFish: HookedFish | null;
+    biteSpeciesHint: string | null;
+  }>({
+    phase: 'idle',
+    crosshairDistanceM: 8,
+    lureDistanceM: 0,
+    lureDepthM: 0,
+    bottomDepthM: 0.6,
+    onBottom: false,
+    tensionKg: 0,
+    hookedFish: null,
+    biteSpeciesHint: null,
+  });
+
+  const physics = useMemo(() => evaluateSetup(loadout), [loadout]);
+
+  const simRef = useRef({
+    phase: 'idle' as GamePhase,
+    aimYawOffsetRad: 0,
+    primaryHeld: false,
+    crosshairDistanceM: 6,
+    crosshairDir: 1,
+    castStartDist: 0,
+    castTargetDist: 20,
+    castProgress: 0,
+    lureDistanceM: 0,
+    lureDepthM: 0,
+    lureVelY: 0,
+    bottomDepthM: 0.6,
+    onBottom: false,
+    wasOnBottom: false,
+    recentJigEnergy: 0,
+    rodPitchImpulse: 0,
+    rodRollImpulse: 0,
+    rodBendLoad: 0,
+    rodLateralLoad: 0,
+    tipBiteDip: 0,
+    splashPulse: 0,
+    tensionKg: 0,
+    biteTimer: 0,
+    biteSpecies: null as FishSpeciesSpec | null,
+    hookedFish: null as HookedFish | null,
+    lastDragPulseMs: 0,
+    gyroPitch: 0,
+    gyroRoll: 0,
+  });
+
+  const sceneContainerRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<LakeScene | null>(null);
+  const gyroRef = useRef<GyroController | null>(null);
+  const toastTimeoutRef = useRef<number | null>(null);
+
+  const latestPropsRef = useRef({
+    loadout,
+    spot,
+    physics,
+    dragPercent,
+    retrieveSpeed,
+    rodBroken,
+    reelDurability,
+  });
+  latestPropsRef.current = {
+    loadout,
+    spot,
+    physics,
+    dragPercent,
+    retrieveSpeed,
+    rodBroken,
+    reelDurability,
+  };
+
+  const showToast = useCallback(
+    (text: string, tone: 'info' | 'success' | 'danger' | 'warn' = 'info', durationMs = 3400) => {
+      setToast({ text, tone });
+      if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
+      toastTimeoutRef.current = window.setTimeout(() => setToast(null), durationMs);
+    },
+    []
+  );
+
+  const resetToIdle = useCallback(() => {
+    const s = simRef.current;
+    s.phase = 'idle';
+    s.primaryHeld = false;
+    s.lureDistanceM = 0;
+    s.lureDepthM = 0;
+    s.lureVelY = 0;
+    s.onBottom = false;
+    s.wasOnBottom = false;
+    s.tensionKg = 0;
+    s.biteSpecies = null;
+    s.hookedFish = null;
+    s.tipBiteDip = 0;
+    s.rodBendLoad = 0;
+    s.rodLateralLoad = 0;
+  }, []);
+
+  const hookFishFromBite = useCallback(() => {
+    const s = simRef.current;
+    if (s.phase !== 'bite' || !s.biteSpecies) return;
+    const { loadout: ld } = latestPropsRef.current;
+    const fish = createHookedFish(
+      s.biteSpecies,
+      ld.lure.lengthMm,
+      Math.max(4, s.lureDistanceM),
+      Math.max(0.5, s.lureDepthM)
+    );
+    s.hookedFish = fish;
+    s.phase = 'fight';
+    s.biteSpecies = null;
+    s.rodPitchImpulse = 0.75;
+    s.splashPulse = 0.85;
+    triggerBiteHaptic('strike');
+    showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
+  }, [showToast]);
+
+  const applyJigImpulse = useCallback(
+    (strength = 0.85, lateral = 0) => {
+      const s = simRef.current;
+      const { physics: ph } = latestPropsRef.current;
+      if (s.phase === 'bite') {
+        hookFishFromBite();
+        return;
+      }
+      if (s.phase !== 'in_water') return;
+
+      s.rodPitchImpulse = Math.min(1.0, 0.55 * strength);
+      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.85));
+      s.recentJigEnergy = Math.min(1.8, s.recentJigEnergy + 0.9 * strength);
+
+      const hopVel = 1.65 * strength * ph.jigEfficiency;
+      s.lureVelY = Math.max(s.lureVelY, hopVel);
+      s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
+      s.onBottom = false;
+      if (s.lureDepthM < 0.35) {
+        s.splashPulse = 0.7;
+      }
+    },
+    [hookFishFromBite]
+  );
+
+  useEffect(() => {
+    if (screen !== 'fishing' || !sceneContainerRef.current) return;
+    const lakeScene = new LakeScene(sceneContainerRef.current);
+    sceneRef.current = lakeScene;
+    resetToIdle();
+
+    return () => {
+      lakeScene.dispose();
+      sceneRef.current = null;
+    };
+  }, [screen, resetToIdle]);
+
+  useEffect(() => {
+    return () => {
+      gyroRef.current?.disable();
+    };
+  }, []);
+
+  const handleToggleGyro = useCallback(async () => {
+    if (gyroEnabled) {
+      gyroRef.current?.disable();
+      setGyroEnabled(false);
+      showToast('Gyroscope disabled.', 'info', 1800);
+      return;
+    }
+    if (!gyroRef.current) {
+      gyroRef.current = new GyroController({
+        onJigImpulse: (strength, lateral) => applyJigImpulse(strength, lateral),
+        onTiltUpdate: (pitch, roll) => {
+          simRef.current.gyroPitch = pitch;
+          simRef.current.gyroRoll = roll;
+        },
+      });
+    }
+    const res = await gyroRef.current.enable();
+    if (res.ok) {
+      setGyroEnabled(true);
+      showToast('Gyroscope active! Flick your phone to jig, twitch, or set the hook.', 'success', 2600);
+    } else {
+      showToast(res.reason ?? 'Gyroscope unavailable. Use the JIG button instead.', 'warn', 3000);
+    }
+  }, [gyroEnabled, applyJigImpulse, showToast]);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundOn((prev) => {
+      const next = !prev;
+      setSoundEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handlePrimaryDown = useCallback(() => {
+    const s = simRef.current;
+    const { rodBroken: broken, reelDurability: rDur, loadout: ld } = latestPropsRef.current;
+    if (broken || (rDur[ld.reel.id] ?? 100) <= 0) return;
+
+    s.primaryHeld = true;
+    if (s.phase === 'idle') {
+      s.phase = 'aiming';
+      s.crosshairDistanceM = 4;
+      s.crosshairDir = 1;
+    } else if (s.phase === 'bite') {
+      hookFishFromBite();
+    }
+  }, [hookFishFromBite]);
+
+  const handlePrimaryUp = useCallback(() => {
+    const s = simRef.current;
+    s.primaryHeld = false;
+
+    if (s.phase === 'aiming') {
+      const { loadout: ld, physics: ph } = latestPropsRef.current;
+
+      setReelDurability((prev) => {
+        const cur = prev[ld.reel.id] ?? 100;
+        const next = Math.max(0, Number((cur - ph.reelWearPerCast).toFixed(2)));
+        if (cur > 0 && next <= 0) {
+          triggerSnapHaptic();
+          showToast(
+            `REEL BROKEN! ${ld.reel.name} gears stripped from heavy loads (${ph.totalWeightG}g).`,
+            'danger',
+            4500
+          );
+        }
+        return { ...prev, [ld.reel.id]: next };
+      });
+
+      if (ph.rodBreakChanceOnCast > 0 && Math.random() < ph.rodBreakChanceOnCast) {
+        setRodBroken(true);
+        triggerSnapHaptic();
+        resetToIdle();
+        showToast(
+          `ROD SNAPPED! ${ld.rod.name} (${ld.rod.minTestG}–${ld.rod.maxTestG}g) overloaded with ${ph.totalWeightG}g!`,
+          'danger',
+          5000
+        );
+        return;
+      }
+
+      if (ph.braidSnapChanceOnCast > 0 && Math.random() < ph.braidSnapChanceOnCast) {
+        triggerSnapHaptic();
+        resetToIdle();
+        showToast(
+          `LINE CRACK-OFF! ${ld.braid.label} (${ld.braid.breakKg}kg) snapped casting ${ph.totalWeightG}g!`,
+          'danger',
+          4500
+        );
+        return;
+      }
+
+      s.phase = 'casting';
+      s.castStartDist = 1.0;
+      s.castTargetDist = s.crosshairDistanceM;
+      s.castProgress = 0;
+      s.rodPitchImpulse = -0.6;
+    }
+  }, [resetToIdle, showToast]);
+
+  const handleAimStep = useCallback((deltaRad: number) => {
+    const s = simRef.current;
+    s.aimYawOffsetRad = Math.max(-0.95, Math.min(0.95, s.aimYawOffsetRad + deltaRad));
+  }, []);
+
+  const handleRepairGear = useCallback(() => {
+    setRodBroken(false);
+    setReelDurability((prev) => ({ ...prev, [loadout.reel.id]: 100 }));
+    showToast('Gear repaired and ready!', 'success', 2000);
+  }, [loadout.reel.id, showToast]);
+
+  useEffect(() => {
+    if (screen !== 'fishing') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'Space' || e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        applyJigImpulse(0.9, (Math.random() - 0.5) * 0.5);
+      } else if (e.key === 'ArrowLeft') {
+        handleAimStep(0.12);
+      } else if (e.key === 'ArrowRight') {
+        handleAimStep(-0.12);
+      } else if (e.key === 'c' || e.key === 'C' || e.key === 'r' || e.key === 'R') {
+        handlePrimaryDown();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'c' || e.key === 'C' || e.key === 'r' || e.key === 'R') {
+        handlePrimaryUp();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [screen, applyJigImpulse, handleAimStep, handlePrimaryDown, handlePrimaryUp]);
+
+  useEffect(() => {
+    if (screen !== 'fishing') return;
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let hudSyncAccum = 0;
+
+    const tick = (now: number) => {
+      rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const s = simRef.current;
+      const {
+        loadout: ld,
+        spot: sp,
+        physics: ph,
+        dragPercent: dragPct,
+        retrieveSpeed: retSpd,
+        rodBroken: broken,
+      } = latestPropsRef.current;
+
+      const totalYaw = sp.facingYaw + s.aimYawOffsetRad;
+      const fx = -Math.sin(totalYaw);
+      const fz = -Math.cos(totalYaw);
+      const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
+
+      s.rodPitchImpulse *= Math.exp(-7.5 * dt);
+      s.rodRollImpulse *= Math.exp(-7.5 * dt);
+      s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * 0.65);
+      s.splashPulse = Math.max(0, s.splashPulse - dt * 1.6);
+
+      const lateralAngle = s.hookedFish ? s.hookedFish.lateralAngleRad : 0;
+      const lureYaw = totalYaw + lateralAngle;
+      const lfx = -Math.sin(lureYaw);
+      const lfz = -Math.cos(lureYaw);
+      const lureWorldX = sp.x + lfx * s.lureDistanceM;
+      const lureWorldZ = sp.z + lfz * s.lureDistanceM;
+      s.bottomDepthM = getLakeDepth(lureWorldX, lureWorldZ);
+
+      let lureWorldY = -s.lureDepthM;
+      let lureVisible = false;
+      let lineSlack = 0;
+
+      if (s.phase === 'aiming') {
+        const oscSpeed = Math.max(14, maxAllowedCast * 0.85);
+        s.crosshairDistanceM += s.crosshairDir * oscSpeed * dt;
+        if (s.crosshairDistanceM >= maxAllowedCast) {
+          s.crosshairDistanceM = maxAllowedCast;
+          s.crosshairDir = -1;
+        } else if (s.crosshairDistanceM <= 3.0) {
+          s.crosshairDistanceM = 3.0;
+          s.crosshairDir = 1;
+        }
+        s.rodPitchImpulse = 0.45;
+        s.rodBendLoad = Math.min(0.45, ph.totalWeightG / (ld.rod.maxTestG * 1.4));
+        const aimX = sp.x + fx * s.crosshairDistanceM;
+        const aimZ = sp.z + fz * s.crosshairDistanceM;
+        s.bottomDepthM = getLakeDepth(aimX, aimZ);
+      } else if (s.phase === 'casting') {
+        lureVisible = true;
+        const flightDuration = Math.max(0.45, Math.min(1.5, s.castTargetDist / 38));
+        s.castProgress += dt / flightDuration;
+        if (s.castProgress >= 1) {
+          s.castProgress = 1;
+          s.lureDistanceM = s.castTargetDist;
+          s.lureDepthM = 0.08;
+          s.lureVelY = 0;
+          s.phase = 'in_water';
+          s.splashPulse = 1.0;
+          triggerSplashHaptic(ph.totalWeightG);
+        } else {
+          s.lureDistanceM =
+            s.castStartDist + (s.castTargetDist - s.castStartDist) * s.castProgress;
+          const arcHeight = Math.min(11, s.castTargetDist * 0.16);
+          lureWorldY = 1.5 * (1 - s.castProgress) + 4 * s.castProgress * (1 - s.castProgress) * arcHeight;
+        }
+        s.rodBendLoad = 0.18 * (1 - s.castProgress);
+      } else if (s.phase === 'in_water' || s.phase === 'bite') {
+        lureVisible = true;
+
+        const isReeling = s.primaryHeld && s.phase === 'in_water';
+        if (isReeling) {
+          const speedMult = retSpd === 1 ? 0.65 : retSpd === 2 ? 1.15 : 1.75;
+          const retrieveMs = (ld.reel.retrieveCmPerTurn / 100) * 1.8 * speedMult;
+          s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
+
+          if (ld.lure.targetRunDepthM !== undefined) {
+            const targetD = Math.min(ld.lure.targetRunDepthM, Math.max(0.05, s.bottomDepthM - 0.12));
+            s.lureDepthM += (targetD - s.lureDepthM) * Math.min(1, dt * 2.4);
+          } else {
+            const liftRate = 0.25 + speedMult * 0.45 - Math.max(0, ph.sinkRateMs) * 0.35;
+            s.lureDepthM = Math.max(0.08, s.lureDepthM - liftRate * dt);
+          }
+          s.onBottom = false;
+          s.tensionKg = Math.min(0.6, 0.04 + ph.totalWeightG * 0.008 * speedMult);
+          s.rodBendLoad = Math.min(0.35, 0.06 + (ph.totalWeightG / ld.rod.maxTestG) * 0.18);
+          lineSlack = 0.04;
+        } else {
+          if (s.lureVelY > 0.01) {
+            s.lureDepthM = Math.max(0.05, s.lureDepthM - s.lureVelY * dt);
+            s.lureVelY = Math.max(0, s.lureVelY - 4.2 * dt);
+          } else {
+            const maxLureDepth = Math.max(0.1, s.bottomDepthM - ld.rig.bottomHoverM);
+            s.lureDepthM += ph.sinkRateMs * dt;
+            if (s.lureDepthM <= 0.04) {
+              s.lureDepthM = 0.04;
+            }
+            if (s.lureDepthM >= maxLureDepth) {
+              s.lureDepthM = maxLureDepth;
+              s.onBottom = true;
+              if (!s.wasOnBottom && ph.sinkRateMs > 0.05) {
+                triggerBottomTapHaptic();
+              }
+            } else {
+              s.onBottom = false;
+            }
+          }
+          s.wasOnBottom = s.onBottom;
+          s.tensionKg = s.onBottom ? 0.01 : Math.min(0.15, ph.totalWeightG * 0.004);
+          s.rodBendLoad = s.onBottom ? 0.02 : Math.min(0.16, (ph.totalWeightG / ld.rod.maxTestG) * 0.08);
+          lineSlack = s.onBottom ? 0.85 : 0.25;
+        }
+
+        lureWorldY = -s.lureDepthM;
+
+        if (s.lureDistanceM <= 1.15 && s.phase === 'in_water') {
+          resetToIdle();
+        } else if (s.phase === 'in_water') {
+          const struck = evaluateFishBite(
+            ld,
+            ph,
+            s.lureDepthM,
+            s.bottomDepthM,
+            isReeling,
+            s.recentJigEnergy,
+            s.lureDistanceM,
+            dt
+          );
+          if (struck) {
+            s.phase = 'bite';
+            s.biteSpecies = struck;
+            s.biteTimer = struck.biteStyle === 'nibble' ? 2.1 : struck.biteStyle === 'thump' ? 1.6 : 1.75;
+            triggerBiteHaptic(struck.biteStyle);
+          }
+        } else if (s.phase === 'bite') {
+          s.biteTimer -= dt;
+          const freq = s.biteSpecies?.biteStyle === 'nibble' ? 24 : 14;
+          s.tipBiteDip = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.001 * freq));
+          s.rodBendLoad = Math.max(s.rodBendLoad, 0.22);
+          lineSlack = 0.02;
+
+          if (s.biteTimer <= 0) {
+            s.phase = 'in_water';
+            s.biteSpecies = null;
+            s.tipBiteDip = 0;
+            showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
+          }
+        }
+      } else if (s.phase === 'fight' && s.hookedFish) {
+        lureVisible = true;
+        const fish = s.hookedFish;
+        fish.fightElapsedS += dt;
+
+        fish.burstTimer -= dt;
+        if (fish.burstTimer <= 0) {
+          fish.isBursting = !fish.isBursting;
+          fish.burstTimer = fish.isBursting
+            ? 0.8 + Math.random() * 1.4
+            : 1.0 + Math.random() * 1.5;
+          fish.lateralAngleRad = Math.max(
+            -0.55,
+            Math.min(0.55, fish.lateralAngleRad + (Math.random() - 0.5) * 0.4)
+          );
+        }
+
+        const staminaMult = 0.35 + 0.65 * fish.stamina;
+        const burstMult = fish.isBursting ? 1.38 : 0.62;
+        fish.pullForceKg = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
+
+        const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
+        const reeling = s.primaryHeld;
+
+        if (reeling) {
+          const reelForce = dragKg;
+          s.tensionKg = Math.min(dragKg * 1.08, fish.pullForceKg * 0.72 + reelForce * 0.42);
+
+          if (reelForce >= fish.pullForceKg * 0.85) {
+            const gainSpeed =
+              ((ld.reel.retrieveCmPerTurn / 100) * 1.65) *
+              Math.max(0.25, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
+            fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
+            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.14);
+          } else {
+            const peelSpeed = Math.min(4.5, (fish.pullForceKg - dragKg) * 0.7);
+            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.11);
+            if (now - s.lastDragPulseMs > 180) {
+              s.lastDragPulseMs = now;
+              triggerDragPulseHaptic();
+            }
+          }
+        } else {
+          s.tensionKg = Math.min(dragKg, fish.pullForceKg * 0.75);
+          if (fish.isBursting) {
+            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + Math.min(3.0, fish.pullForceKg * 0.35) * dt);
+            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.05);
+          }
+        }
+
+        fish.depthM = Math.max(
+          0.15,
+          Math.min(s.bottomDepthM - 0.15, fish.depthM + (fish.distanceM < 5 ? -0.8 * dt : 0))
+        );
+        s.lureDistanceM = fish.distanceM;
+        s.lureDepthM = fish.depthM;
+        lureWorldY = -fish.depthM;
+        if (fish.depthM < 0.7 && fish.isBursting) {
+          s.splashPulse = Math.max(s.splashPulse, 0.7);
+        }
+
+        const headShake = Math.sin(now * 0.018) * 0.08 * (fish.isBursting ? 1.5 : 0.7);
+        s.rodBendLoad = Math.min(
+          1.45,
+          (s.tensionKg / Math.max(0.8, ld.rod.maxTestG * 0.14 + 0.7)) + headShake
+        );
+        s.rodLateralLoad = fish.lateralAngleRad * 1.4;
+        s.tipBiteDip = 0;
+        lineSlack = 0;
+
+        if (
+          fish.species.hasRazorTeeth &&
+          ld.leader.pikeBiteOffChance > 0 &&
+          fish.fightElapsedS > (fish.biteOffChecksDone + 1) * 2.1 &&
+          fish.biteOffChecksDone < 3
+        ) {
+          fish.biteOffChecksDone += 1;
+          if (Math.random() < ld.leader.pikeBiteOffChance * 0.55) {
+            triggerSnapHaptic();
+            resetToIdle();
+            showToast(
+              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} — use a String (Steel) leader!`,
+              'danger',
+              5200
+            );
+            return;
+          }
+        }
+
+        if (s.tensionKg > ph.effectiveBreakKg * 1.02) {
+          triggerSnapHaptic();
+          resetToIdle();
+          showToast(
+            `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded ${ld.braid.label} / leader test (${ph.effectiveBreakKg}kg). Lower drag!`,
+            'danger',
+            5000
+          );
+          return;
+        }
+
+        if (fish.distanceM <= 1.5) {
+          triggerCatchHaptic();
+          const rec: CatchRecord = {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            speciesName: fish.species.name,
+            weightKg: fish.weightKg,
+            lureName: ld.lure.name,
+            timestamp: new Date().toLocaleTimeString(),
+          };
+          setCatches((prev) => [rec, ...prev]);
+          showToast(
+            `Caught ${fish.species.name} — ${fish.weightKg.toFixed(2)} kg on ${ld.lure.name}!`,
+            'success',
+            4200
+          );
+          resetToIdle();
+        }
+      }
+
+      if (sceneRef.current) {
+        const visual: SceneVisualState = {
+          spot: sp,
+          aimYawOffsetRad: s.aimYawOffsetRad,
+          loadout: ld,
+          phase: s.phase,
+          crosshairDistanceM: s.crosshairDistanceM,
+          lureWorldPos: { x: lureWorldX, y: lureWorldY, z: lureWorldZ },
+          lureVisible,
+          rodBendLoad: s.rodBendLoad,
+          rodLateralLoad: s.rodLateralLoad,
+          tipBiteDip: s.tipBiteDip,
+          rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.35,
+          rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.35,
+          lineSlack,
+          rodBroken: broken,
+          splashPulse: s.splashPulse,
+        };
+        sceneRef.current.updateState(visual);
+      }
+
+      hudSyncAccum += dt;
+      if (hudSyncAccum >= 0.05) {
+        hudSyncAccum = 0;
+        setHudState({
+          phase: s.phase,
+          crosshairDistanceM: s.crosshairDistanceM,
+          lureDistanceM: s.lureDistanceM,
+          lureDepthM: s.lureDepthM,
+          bottomDepthM: s.bottomDepthM,
+          onBottom: s.onBottom,
+          tensionKg: s.tensionKg,
+          hookedFish: s.hookedFish ? { ...s.hookedFish } : null,
+          biteSpeciesHint: s.biteSpecies
+            ? s.biteSpecies.biteStyle === 'nibble'
+              ? 'Light Nibble'
+              : s.biteSpecies.biteStyle === 'thump'
+              ? 'Sharp Thump'
+              : 'Heavy Strike'
+            : null,
+        });
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [screen, resetToIdle, showToast]);
+
+  if (screen === 'setup') {
+    return (
+      <TackleSetup
+        loadout={loadout}
+        spot={spot}
+        rodBroken={rodBroken}
+        reelDurability={reelDurability}
+        catchesCount={catches.length}
+        onChangeLoadout={(next) => {
+          setLoadout(next);
+          if (next.rod.id !== loadout.rod.id) setRodBroken(false);
+        }}
+        onChangeSpot={setSpot}
+        onRepairGear={handleRepairGear}
+        onStartFishing={() => setScreen('fishing')}
+      />
+    );
+  }
+
+  return (
+    <div className="fishing-viewport">
+      <div ref={sceneContainerRef} className="three-canvas-host" />
+      <FishingHUD
+        loadout={loadout}
+        physics={physics}
+        phase={hudState.phase}
+        crosshairDistanceM={hudState.crosshairDistanceM}
+        lureDistanceM={hudState.lureDistanceM}
+        lureDepthM={hudState.lureDepthM}
+        bottomDepthM={hudState.bottomDepthM}
+        onBottom={hudState.onBottom}
+        tensionKg={hudState.tensionKg}
+        dragPercent={dragPercent}
+        retrieveSpeed={retrieveSpeed}
+        reelDurabilityPct={reelDurability[loadout.reel.id] ?? 100}
+        rodBroken={rodBroken}
+        hookedFish={hudState.hookedFish}
+        biteSpeciesHint={hudState.biteSpeciesHint}
+        gyroEnabled={gyroEnabled}
+        soundEnabled={soundOn}
+        toastMessage={toast}
+        catches={catches}
+        onOpenSetup={() => {
+          resetToIdle();
+          setScreen('setup');
+        }}
+        onToggleGyro={handleToggleGyro}
+        onToggleSound={handleToggleSound}
+        onDragChange={setDragPercent}
+        onRetrieveSpeedChange={setRetrieveSpeed}
+        onAimStep={handleAimStep}
+        onPrimaryDown={handlePrimaryDown}
+        onPrimaryUp={handlePrimaryUp}
+        onJigTwitch={() => applyJigImpulse(0.95, (Math.random() - 0.5) * 0.45)}
+        onRepairGear={handleRepairGear}
+      />
+    </div>
+  );
+}
