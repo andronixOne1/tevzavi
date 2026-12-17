@@ -125,7 +125,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   };
 
   return (
-    <div className="setup-screen">
+    <>
+      <div className="setup-scroll-shell">
+        <div className="setup-screen">
       <header className="setup-header">
         <div>
           <div className="brand-row">
@@ -564,6 +566,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           </section>
         </div>
       </div>
+      </div>
+      </div>
 
       <div className="mobile-start-bar">
         <button
@@ -574,6 +578,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           <Play size={17} /> Start Fishing ({report.maxCastDistanceM}m max cast)
         </button>
       </div>
-    </div>
+    </>
   );
 };
