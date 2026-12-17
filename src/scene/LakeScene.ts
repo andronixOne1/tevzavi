@@ -31,7 +31,6 @@ import {
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
-  /** Gyroscope free-look camera offsets (rad) */
   lookYawOffsetRad: number;
   lookPitchOffsetRad: number;
   loadout: TackleLoadout;
@@ -50,7 +49,6 @@ export interface SceneVisualState {
   lureVisible: boolean;
   rodBendLoad: number;
   rodLateralLoad: number;
-  /** 0..1 erratic head-shake tremor on the rod tip */
   rodShakeAmplitude: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
@@ -124,10 +122,8 @@ const SKY_FRAGMENT_SHADER = `
   void main() {
     vec3 dir = normalize(vWorldPosition);
     float h = clamp(dir.y, 0.0, 1.0);
-    // Valheim-like warm atmospheric horizon band blending into deep Nordic/Caucasus zenith
     vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.48));
 
-    // Shining sun disk + painterly Valheim atmospheric bloom halo
     float sunVis = 1.0 - clamp(uCloudCover * 0.78, 0.0, 0.85);
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
     float wideScatter = pow(sunDot, 4.0) * 0.28 * sunVis;
@@ -136,7 +132,6 @@ const SKY_FRAGMENT_SHADER = `
     float core = smoothstep(0.9980, 0.9993, sunDot) * 2.4 * sunVis;
     sky += uSunColor * (wideScatter + halo + glow + core);
 
-    // Stylized drifting Valheim clouds
     if (dir.y > 0.015 && uCloudCover > 0.04) {
       vec2 cloudUv = dir.xz / (dir.y + 0.20) * 1.35 + vec2(uTime * 0.012, uTime * 0.007);
       float n = fbm(cloudUv);
@@ -196,7 +191,6 @@ const WATER_FRAGMENT_SHADER = `
     float chop = 0.48 + uWind * 1.25;
     float t = uTime * (1.45 + uWind * 1.05);
 
-    // Rich Valheim-style layered water ripples
     float nx = cos(vWorldPos.x * 0.52 + t) * 0.055
              + cos(vWorldPos.x * 1.45 - t * 1.35 + vWorldPos.z * 0.72) * 0.034
              + sin(vWorldPos.x * 2.8 + vWorldPos.z * 2.4 + t * 2.1) * 0.015;
@@ -211,7 +205,6 @@ const WATER_FRAGMENT_SHADER = `
     float shallowMix = 1.0 - smoothstep(1.0, 26.0, vShoreDist);
     vec3 waterBody = mix(uDeepColor, uShallowColor, shallowMix);
 
-    // Stylized Valheim shoreline foam lapping gently against reeds & gravel banks
     float foamWave = sin(vShoreDist * 2.6 - uTime * 2.2 + vWorldPos.x * 0.35 + vWorldPos.z * 0.35);
     float shoreFoam = (1.0 - smoothstep(0.0, 3.2, vShoreDist)) * smoothstep(0.05, 0.75, foamWave) * 0.55;
 
@@ -224,7 +217,6 @@ const WATER_FRAGMENT_SHADER = `
     float crest = smoothstep(0.052, 0.105, vWaveH) * clamp(uWind - 0.22, 0.0, 1.0) * 0.32;
     vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.82)) + specular + vec3(crest + shoreFoam * 0.72);
 
-    // Match scene exponential atmospheric mist so distant lake blends seamlessly into Valheim hills
     float camDist = length(cameraPosition - vWorldPos);
     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
@@ -278,7 +270,6 @@ export class LakeScene {
 
   private waterMesh: THREE.Mesh;
 
-  // Angler dock & rod rig
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
@@ -289,12 +280,10 @@ export class LakeScene {
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
 
-  // Fishing line
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
   private readonly lineSegments = 26;
 
-  // Detailed Lure & 3D Hooked Fish
   private lureGroup: THREE.Group;
   private fishGroup: THREE.Group;
   private fishTailPivot: THREE.Group | null = null;
@@ -303,7 +292,6 @@ export class LakeScene {
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
 
-  // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
   private readonly rodSegments = 18;
   private clock = new THREE.Clock();
@@ -316,7 +304,6 @@ export class LakeScene {
   private currentLureKey = '';
   private currentWeatherKey = '';
 
-  // Lazy camera easing & loaded-rod taper smoothing state
   private smoothCamYaw: number | null = null;
   private smoothCamPitchY = -0.18;
   private smoothRodPitchX = 0.22;
@@ -344,7 +331,6 @@ export class LakeScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    // ==================== VALHEIM GOLDEN-HOUR SKY & SUN ====================
     const sunDirection = new THREE.Vector3(0.55, 0.28, -0.78).normalize();
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color('#245582') },
@@ -366,7 +352,6 @@ export class LakeScene {
     );
     this.scene.add(skyDome);
 
-    // Rich Valheim warm-sun vs cool-sky lighting with soft shadows
     this.hemiLight = new THREE.HemisphereLight('#cde4f5', '#344732', 0.92);
     this.scene.add(this.hemiLight);
 
@@ -386,10 +371,8 @@ export class LakeScene {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build real Lisi Lake Valheim-style sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
     this.buildLisiLakeValheimWorld();
 
-    // ==================== VALHEIM STYLIZED GLSL WATER ====================
     const waterW = LISI_WORLD_HALF_X * 2 + 24;
     const waterD = LISI_WORLD_HALF_Z * 2 + 24;
     const waterGeo = new THREE.PlaneGeometry(waterW, waterD, 92, 72);
@@ -425,7 +408,6 @@ export class LakeScene {
     this.waterMesh.position.y = 0;
     this.scene.add(this.waterMesh);
 
-    // ==================== LIVE 3D WEATHER RAIN PARTICLES ====================
     this.rainPositions = new Float32Array(this.rainCount * 6);
     for (let i = 0; i < this.rainCount; i++) {
       const rx = (Math.random() - 0.5) * 42;
@@ -448,7 +430,6 @@ export class LakeScene {
     this.rainLines.frustumCulled = false;
     this.scene.add(this.rainLines);
 
-    // ==================== ANGLER GROUP (VALHEIM DOCK + DETAILED ROD + REEL) ====================
     this.anglerGroup = new THREE.Group();
     this.scene.add(this.anglerGroup);
 
@@ -499,7 +480,6 @@ export class LakeScene {
     for (let i = 0; i <= this.rodSegments; i++) {
       this.rodPoints.push(new THREE.Vector3(0, 0, -(i / this.rodSegments) * 2.1));
     }
-    // Vertex-colored blank: dark carbon shaft transitioning cleanly into each rod's painted tip color (NO ball!)
     const blankMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.26,
@@ -516,7 +496,6 @@ export class LakeScene {
       this.rodGuides.push(gMesh);
     }
 
-    // Invisible tip anchor (no sphere/ball on the rod tip!)
     this.rodTipAnchor = new THREE.Object3D();
     this.rodPivot.add(this.rodTipAnchor);
 
@@ -841,41 +820,129 @@ export class LakeScene {
       this.scene.add(tree);
     }
 
-    const reedMat = new THREE.MeshStandardMaterial({ color: '#6b8540', roughness: 0.88 });
-    const reedPlumeMat = new THREE.MeshStandardMaterial({ color: '#b59f6b', roughness: 0.92 });
-    const lilyMat = new THREE.MeshStandardMaterial({ color: '#2f6b3a', roughness: 0.72 });
+    // DENSE LISI LAKE PHRAGMITES REEDBEDS, CATTAILS, LILY PADS, WEED MATS & DRIFTWOOD
+    const reedMat = new THREE.MeshStandardMaterial({ color: '#5f7d3a', roughness: 0.88 });
+    const reedDryMat = new THREE.MeshStandardMaterial({ color: '#8f8450', roughness: 0.92 });
+    const reedPlumeMat = new THREE.MeshStandardMaterial({ color: '#c4ae78', roughness: 0.92 });
+    const cattailMat = new THREE.MeshStandardMaterial({ color: '#4a2e1b', roughness: 0.95 });
+    const lilyMat = new THREE.MeshStandardMaterial({ color: '#2b6637', roughness: 0.72 });
+    const blossomMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6 });
+    const weedMat = new THREE.MeshStandardMaterial({
+      color: '#2a4d2c',
+      roughness: 0.9,
+      transparent: true,
+      opacity: 0.72,
+    });
 
     for (const cluster of LISI_REED_CLUSTERS) {
-      const stalkCount = Math.round(14 * cluster.density);
+      const stalkCount = Math.round(28 * cluster.density);
       for (let r = 0; r < stalkCount; r++) {
         const a = rand() * Math.PI * 2;
         const dist = Math.sqrt(rand()) * cluster.radius;
         const rx = cluster.x + Math.cos(a) * dist;
         const rz = cluster.z + Math.sin(a) * dist;
-        if (signedDistanceToLisiShore(rx, rz) < -2.5) continue;
+        if (signedDistanceToLisiShore(rx, rz) < -3.5) continue;
 
-        const h = 1.35 + rand() * 0.95;
-        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.048, h, 5), reedMat);
-        stalk.position.set(rx, h * 0.36, rz);
-        const baseRotZ = (rand() - 0.5) * 0.16;
+        const isHeavyMarsh = cluster.density >= 1.4;
+        const h = (isHeavyMarsh ? 2.0 : 1.4) + rand() * (isHeavyMarsh ? 1.5 : 1.05);
+        const sMat = r % 3 === 0 ? reedDryMat : reedMat;
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.052, h, 5), sMat);
+        stalk.position.set(rx, h * 0.38, rz);
+        const baseRotZ = (rand() - 0.5) * 0.22;
         stalk.rotation.z = baseRotZ;
-        stalk.rotation.x = (rand() - 0.5) * 0.12;
-        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 5), reedPlumeMat);
-        plume.position.y = h * 0.52;
-        stalk.add(plume);
+        stalk.rotation.x = (rand() - 0.5) * 0.16;
+
+        if (r % 4 === 0) {
+          const cattail = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.28, 6), cattailMat);
+          cattail.position.y = h * 0.44;
+          stalk.add(cattail);
+        } else {
+          const plume = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 5), reedPlumeMat);
+          plume.position.y = h * 0.52;
+          stalk.add(plume);
+        }
         this.scene.add(stalk);
-        this.reedStalks.push({ mesh: stalk, baseRotZ, phase: rand() * Math.PI * 2 });
+        if (r % 2 === 0) {
+          this.reedStalks.push({ mesh: stalk, baseRotZ, phase: rand() * Math.PI * 2 });
+        }
       }
-      for (let l = 0; l < 5; l++) {
-        const lx = cluster.x + (rand() - 0.5) * cluster.radius * 1.4;
-        const lz = cluster.z + (rand() - 0.5) * cluster.radius * 1.4;
-        if (signedDistanceToLisiShore(lx, lz) < 1.5) continue;
+
+      const padCount = Math.round(11 * cluster.density);
+      for (let l = 0; l < padCount; l++) {
+        const lx = cluster.x + (rand() - 0.5) * cluster.radius * 1.55;
+        const lz = cluster.z + (rand() - 0.5) * cluster.radius * 1.55;
+        if (signedDistanceToLisiShore(lx, lz) < 1.2) continue;
         const pad = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.42 + rand() * 0.26, 0.42, 0.03, 9),
+          new THREE.CylinderGeometry(0.38 + rand() * 0.3, 0.38, 0.03, 9),
           lilyMat
         );
         pad.position.set(lx, 0.04, lz);
+        if (l % 4 === 0) {
+          const flower = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.12, 6), blossomMat);
+          flower.position.y = 0.06;
+          pad.add(flower);
+        }
         this.scene.add(pad);
+      }
+
+      for (let w = 0; w < 4; w++) {
+        const wx = cluster.x + (rand() - 0.5) * cluster.radius * 1.8;
+        const wz = cluster.z + (rand() - 0.5) * cluster.radius * 1.8;
+        if (signedDistanceToLisiShore(wx, wz) < 2.2) continue;
+        const matMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(1.6 + rand() * 2.2, 8),
+          weedMat
+        );
+        matMesh.rotation.x = -Math.PI / 2;
+        matMesh.position.set(wx, 0.02, wz);
+        this.scene.add(matMesh);
+      }
+    }
+
+    const driftwoodMat = new THREE.MeshStandardMaterial({ map: barkTex, color: '#6b5340', roughness: 0.94 });
+    const logSpecs: Array<[number, number, number, number]> = [
+      [-62, 20, 0.45, 7.5],
+      [-34, 34, -0.7, 6.2],
+      [48, -44, 0.9, 6.8],
+      [82, -20, -0.35, 5.8],
+      [-86, 4, 0.22, 6.4],
+      [34, 48, 1.15, 5.5],
+    ];
+    for (const [lx, lz, rot, len] of logSpecs) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, len, 7), driftwoodMat);
+      log.rotation.z = Math.PI / 2 - 0.08;
+      log.rotation.y = rot;
+      log.position.set(lx, 0.06, lz);
+      this.scene.add(log);
+    }
+
+    const pilingSpots: Array<[number, number]> = [
+      [52, 54],
+      [55, 53],
+      [88, 22],
+      [91, 20],
+      [24, 49],
+    ];
+    for (const [px, pz] of pilingSpots) {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.8, 7), driftwoodMat);
+      piling.position.set(px, 0.35, pz);
+      piling.rotation.z = (rand() - 0.5) * 0.12;
+      this.scene.add(piling);
+    }
+
+    for (let i = 0; i < LISI_SHORELINE_PTS.length; i++) {
+      const [sx, sz] = LISI_SHORELINE_PTS[i];
+      const len = Math.hypot(sx, sz) || 1;
+      for (let g = 0; g < 3; g++) {
+        const gx = sx + (sx / len) * (1.4 + rand() * 2.4) + (rand() - 0.5) * 4.5;
+        const gz = sz + (sz / len) * (1.4 + rand() * 2.4) + (rand() - 0.5) * 4.5;
+        const gy = this.sampleLisiHillHeight(gx, gz, signedDistanceToLisiShore(gx, gz));
+        const tuft = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45 + rand() * 0.35, 0.75 + rand() * 0.5, 5),
+          g % 2 === 0 ? reedMat : reedDryMat
+        );
+        tuft.position.set(gx, gy + 0.25, gz);
+        this.scene.add(tuft);
       }
     }
 

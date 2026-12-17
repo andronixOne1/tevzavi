@@ -30,7 +30,11 @@ import {
   RODS,
   WEIGHTS,
 } from '../data/tackle';
-import { LISI_SHORELINE_PTS, snapToLisiShore } from '../data/lisiMap';
+import {
+  LISI_SHORELINE_PTS,
+  LISI_UNFISHABLE_NW_REEDS,
+  snapToLisiShore,
+} from '../data/lisiMap';
 import type {
   FishActivityLevel,
   FishingSpot,
@@ -125,7 +129,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const wx = ((e.clientX - rect.left) / rect.width) * 264 - 132;
     const wz = ((e.clientY - rect.top) / rect.height) * 188 - 94;
-    onChangeSpot(snapToLisiShore(wx, wz));
+    const snapped = snapToLisiShore(wx, wz);
+    if (snapped) onChangeSpot(snapped);
   };
 
   const tiers: GearTier[] = ['budget', 'mid', 'flagship'];
@@ -164,7 +169,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </header>
 
-          {/* EQUIPPED SUMMARY + LIVE LISI WEATHER STRIP */}
           <section className="card telemetry-card" style={{ marginBottom: 14 }}>
             <div className="card-head">
               <h2>
@@ -256,7 +260,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </section>
 
-          {/* INVENTORY FOLDER TABS */}
           <div className="folder-bar" role="tablist" aria-label="Fishing Inventory Folders">
             {(
               [
@@ -283,7 +286,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             ))}
           </div>
 
-          {/* ACTIVE FOLDER CONTENT */}
           {activeFolder === 'rods' && (
             <section className="card">
               <div className="card-head">
@@ -586,7 +588,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <span className="meta-pill">{spot.label}</span>
               </div>
 
-              {/* Per-species live activity & ecology breakdown */}
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
                 {(
                   ['small_perch', 'big_perch', 'small_pike', 'large_pike', 'zander'] as const
@@ -635,6 +636,19 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <text x="142" y="96" textAnchor="middle" fill="#bae6fd" fontSize="11" fontWeight="700">
                     LISI LAKE
                   </text>
+                  {LISI_UNFISHABLE_NW_REEDS.map((z, idx) => (
+                    <ellipse
+                      key={idx}
+                      cx={z.x + 132}
+                      cy={z.z + 94}
+                      rx={z.rx}
+                      ry={z.rz}
+                      fill="rgba(74, 102, 42, 0.72)"
+                      stroke="rgba(163, 198, 92, 0.65)"
+                      strokeWidth="1"
+                      strokeDasharray="2 2"
+                    />
+                  ))}
 
                   {PRESET_SPOTS.map((p) => (
                     <circle
