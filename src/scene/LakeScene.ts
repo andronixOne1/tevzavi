@@ -17,6 +17,9 @@ import { getLakeDepth } from '../engine/physics';
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
+  /** Gyroscope free-look camera offsets (rad) */
+  lookYawOffsetRad: number;
+  lookPitchOffsetRad: number;
   loadout: TackleLoadout;
   activity: FishActivityLevel;
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
@@ -27,6 +30,7 @@ export interface SceneVisualState {
   lureVisible: boolean;
   rodBendLoad: number;
   rodLateralLoad: number;
+  /** 0..1 erratic head-shake tremor on the rod tip */
   rodShakeAmplitude: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
@@ -71,6 +75,7 @@ const SKY_FRAGMENT_SHADER = `
     float h = clamp(dir.y, 0.0, 1.0);
     vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.52));
 
+    // Shining sun disk + soft atmospheric halo
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
     float halo = pow(sunDot, 10.0) * 0.42;
     float glow = pow(sunDot, 90.0) * 0.85;
@@ -100,6 +105,7 @@ export class LakeScene {
   private waterBaseY: Float32Array;
   private waterFrameCount = 0;
 
+  // Angler dock & rod rig
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
@@ -110,10 +116,12 @@ export class LakeScene {
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
 
+  // Fishing line
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
   private readonly lineSegments = 26;
 
+  // Detailed Lure & 3D Hooked Fish
   private lureGroup: THREE.Group;
   private fishGroup: THREE.Group;
   private fishTailPivot: THREE.Group | null = null;
@@ -122,6 +130,7 @@ export class LakeScene {
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
 
+  // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
   private readonly rodSegments = 18;
   private clock = new THREE.Clock();
@@ -154,6 +163,7 @@ export class LakeScene {
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
+    // ==================== SHINING SUN & SKY DOME ====================
     const sunDirection = new THREE.Vector3(0.45, 0.34, -0.82).normalize();
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color('#1d5fa8') },
@@ -173,6 +183,7 @@ export class LakeScene {
     );
     this.scene.add(skyDome);
 
+    // Lighting matching the shining sun
     this.hemiLight = new THREE.HemisphereLight('#d6eeff', '#2c4a3e', 0.95);
     this.scene.add(this.hemiLight);
 
@@ -180,6 +191,7 @@ export class LakeScene {
     this.sunLight.position.copy(sunDirection).multiplyScalar(180);
     this.scene.add(this.sunLight);
 
+    // ==================== SQUARE LAKE BATHYMETRY BED ====================
     const bedSegs = 68;
     const bedGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, bedSegs, bedSegs);
     bedGeo.rotateX(-Math.PI / 2);
@@ -220,6 +232,7 @@ export class LakeScene {
 
     this.buildEnvironmentDetails();
 
+    // ==================== HALF-TRANSPARENT SHIMMERING WATER ====================
     this.waterGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, 72, 72);
     this.waterGeo.rotateX(-Math.PI / 2);
     this.waterBaseY = new Float32Array(this.waterGeo.attributes.position.count);
@@ -237,6 +250,7 @@ export class LakeScene {
     this.waterMesh = new THREE.Mesh(this.waterGeo, waterMat);
     this.scene.add(this.waterMesh);
 
+    // Subtle distance rings on the surface (20m, 40m, 60m radius from center)
     const ringMat = new THREE.LineBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.16 });
     for (const radius of [20, 40, 60]) {
       const pts: THREE.Vector3[] = [];
@@ -248,6 +262,7 @@ export class LakeScene {
       this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
     }
 
+    // ==================== ANGLER GROUP (DOCK + DETAILED ROD + REEL) ====================
     this.anglerGroup = new THREE.Group();
     this.scene.add(this.anglerGroup);
 
@@ -563,7 +578,7 @@ export class LakeScene {
       spoolMat
     );
     spoolLip.rotation.x = Math.PI / 2;
-    spoolLip.position.set(0, -0.01, -0.041 * scale);
+    spoolLip.position.set(0, -0.01, -0.043 * scale);
 
     const ratioRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.025 * scale, 0.0025 * scale, 8, 18),
@@ -880,20 +895,23 @@ export class LakeScene {
         this.currentActivity = st.activity;
       }
 
-      const totalYaw = st.spot.facingYaw + st.aimYawOffsetRad;
+      const castYaw = st.spot.facingYaw + st.aimYawOffsetRad;
+      const cameraYaw = castYaw + st.lookYawOffsetRad;
       this.anglerGroup.position.set(st.spot.x, 1.0, st.spot.z);
-      this.anglerGroup.rotation.y = totalYaw;
+      // Angler & rod follow the cast/line direction, with a gentle turn toward where you look
+      this.anglerGroup.rotation.y = castYaw + st.lookYawOffsetRad * 0.25;
 
       const camOffset = new THREE.Vector3(0, 1.85, 0.45);
-      camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), totalYaw);
+      camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraYaw);
       this.camera.position.set(
         st.spot.x + camOffset.x,
         1.0 + camOffset.y,
         st.spot.z + camOffset.z
       );
-      const lookDir = new THREE.Vector3(0, -0.18, -1).applyAxisAngle(
+      const pitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
+      const lookDir = new THREE.Vector3(0, pitchY, -1).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
-        totalYaw
+        cameraYaw
       );
       this.camera.lookAt(
         this.camera.position.x + lookDir.x * 25,
@@ -973,8 +991,8 @@ export class LakeScene {
 
       if (st.phase === 'aiming') {
         this.crosshairGroup.visible = true;
-        const forwardX = -Math.sin(totalYaw);
-        const forwardZ = -Math.cos(totalYaw);
+        const forwardX = -Math.sin(castYaw);
+        const forwardZ = -Math.cos(castYaw);
         const cx = Math.max(-LAKE_HALF_M + 2, Math.min(LAKE_HALF_M - 2, st.spot.x + forwardX * st.crosshairDistanceM));
         const cz = Math.max(-LAKE_HALF_M + 2, Math.min(LAKE_HALF_M - 2, st.spot.z + forwardZ * st.crosshairDistanceM));
         this.crosshairGroup.position.set(cx, 0.09, cz);
@@ -1004,7 +1022,7 @@ export class LakeScene {
       if (st.lureVisible) {
         this.lureGroup.visible = !st.fishVisual;
         this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
-        this.lureGroup.rotation.y = totalYaw + (st.isReeling ? Math.sin(elapsed * 22) * 0.28 : 0);
+        this.lureGroup.rotation.y = castYaw + (st.isReeling ? Math.sin(elapsed * 22) * 0.28 : 0);
 
         this.fishingLine.visible = true;
         const lureVec = this.lureGroup.position;
