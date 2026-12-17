@@ -100,6 +100,7 @@ export default function App() {
     tone: 'info' | 'success' | 'danger' | 'warn';
   } | null>(null);
 
+  // HUD synced snapshot
   const [hudState, setHudState] = useState<{
     phase: GamePhase;
     crosshairDistanceM: number;
@@ -110,6 +111,8 @@ export default function App() {
     tensionKg: number;
     hookedFish: HookedFish | null;
     biteSpeciesHint: string | null;
+    isPumpingRod: boolean;
+    isPumpAndReelDanger: boolean;
   }>({
     phase: 'idle',
     crosshairDistanceM: 8,
@@ -120,13 +123,17 @@ export default function App() {
     tensionKg: 0,
     hookedFish: null,
     biteSpeciesHint: null,
+    isPumpingRod: false,
+    isPumpAndReelDanger: false,
   });
 
   const physics = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
 
+  // Mutable high-frequency simulation ref
   const simRef = useRef({
     phase: 'idle' as GamePhase,
     aimYawOffsetRad: 0,
+    castGyroYaw: 0,
     primaryHeld: false,
     crosshairDistanceM: 6,
     crosshairDir: 1,
@@ -160,7 +167,14 @@ export default function App() {
     nextHeadShakeTimer: 0.45,
     headShakeActiveTimer: 0,
     gyroPitch: 0,
+    prevGyroPitch: 0,
     gyroRoll: 0,
+    gyroYaw: 0,
+    gyroPitchRateDegS: 0,
+    rodLiftPower: 0,
+    pumpSlackTimer: 0,
+    isPumpingRod: false,
+    isPumpAndReelDanger: false,
     swipePointerId: null as number | null,
     swipeLastX: 0,
   });
@@ -170,6 +184,7 @@ export default function App() {
   const gyroRef = useRef<GyroController | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
 
+  // Latest React values accessible inside rAF loop
   const latestPropsRef = useRef({
     loadout,
     spot,
@@ -209,7 +224,6 @@ export default function App() {
     s.lureVelY = 0;
     s.onBottom = false;
     s.wasOnBottom = false;
-    s.pauseDurationS = 0;
     s.tensionKg = 0;
     s.biteSpecies = null;
     s.hookedFish = null;
@@ -218,6 +232,10 @@ export default function App() {
     s.rodLateralLoad = 0;
     s.rodShakeAmplitude = 0;
     s.headShakeActiveTimer = 0;
+    s.rodLiftPower = 0;
+    s.pumpSlackTimer = 0;
+    s.isPumpingRod = false;
+    s.isPumpAndReelDanger = false;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -254,6 +272,7 @@ export default function App() {
       s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9));
       s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength);
 
+      // Physical upward hop in water column (scaled by rod jigEfficiency)
       const hopVel = 1.65 * strength * ph.jigEfficiency;
       s.lureVelY = Math.max(s.lureVelY, hopVel);
       s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
@@ -265,10 +284,12 @@ export default function App() {
     [hookFishFromBite]
   );
 
+  // Mount / Unmount Three.js scene when entering/leaving fishing view
   useEffect(() => {
     if (screen !== 'fishing' || !sceneContainerRef.current) return;
     const lakeScene = new LakeScene(sceneContainerRef.current);
     sceneRef.current = lakeScene;
+    gyroRef.current?.recenter();
     resetToIdle();
 
     return () => {
@@ -277,6 +298,15 @@ export default function App() {
     };
   }, [screen, resetToIdle]);
 
+  const handleRecenterGyro = useCallback(() => {
+    gyroRef.current?.recenter();
+    simRef.current.gyroYaw = 0;
+    simRef.current.gyroPitch = 0;
+    simRef.current.gyroRoll = 0;
+    showToast('Gyroscope view recentered', 'info', 1400);
+  }, [showToast]);
+
+  // Cleanup gyroscope on unmount
   useEffect(() => {
     return () => {
       gyroRef.current?.disable();
@@ -292,9 +322,11 @@ export default function App() {
       gyroRef.current = new GyroController({
         onJigImpulse: (strength, lateral, isHardStrike) =>
           applyJigImpulse(strength, lateral, isHardStrike),
-        onTiltUpdate: (pitch, roll) => {
+        onTiltUpdate: (pitch, roll, yaw, pitchRateDegS) => {
           simRef.current.gyroPitch = pitch;
           simRef.current.gyroRoll = roll;
+          simRef.current.gyroYaw = yaw;
+          simRef.current.gyroPitchRateDegS = pitchRateDegS;
         },
       });
     }
@@ -340,6 +372,7 @@ export default function App() {
     if (s.phase === 'aiming') {
       const { loadout: ld, physics: ph } = latestPropsRef.current;
 
+      // 1. Apply reel wear per cast
       setReelDurability((prev) => {
         const cur = prev[ld.reel.id] ?? 100;
         const next = Math.max(0, Number((cur - ph.reelWearPerCast).toFixed(2)));
@@ -354,6 +387,7 @@ export default function App() {
         return { ...prev, [ld.reel.id]: next };
       });
 
+      // 2. Check rod break from overload
       if (ph.rodBreakChanceOnCast > 0 && Math.random() < ph.rodBreakChanceOnCast) {
         setRodBroken(true);
         triggerSnapHaptic();
@@ -366,6 +400,7 @@ export default function App() {
         return;
       }
 
+      // 3. Check thin braid crack-off on heavy cast
       if (ph.braidSnapChanceOnCast > 0 && Math.random() < ph.braidSnapChanceOnCast) {
         triggerSnapHaptic();
         resetToIdle();
@@ -377,6 +412,8 @@ export default function App() {
         return;
       }
 
+      // Launch cast! Lock current gyro heading into the cast direction
+      s.castGyroYaw = s.gyroYaw;
       s.phase = 'casting';
       s.castStartDist = 1.0;
       s.castTargetDist = s.crosshairDistanceM;
@@ -390,6 +427,7 @@ export default function App() {
     s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad + deltaRad));
   }, []);
 
+  // Swipe left/right anywhere on the 3D lake canvas to smoothly aim
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const s = simRef.current;
     if (s.phase !== 'idle' && s.phase !== 'aiming') return;
@@ -403,6 +441,7 @@ export default function App() {
     if (s.phase !== 'idle' && s.phase !== 'aiming') return;
     const dx = e.clientX - s.swipeLastX;
     s.swipeLastX = e.clientX;
+    // Swiping finger right turns camera smoothly across the water
     const sensitivity = 0.0048;
     s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad - dx * sensitivity));
   }, []);
@@ -420,6 +459,7 @@ export default function App() {
     showToast('Gear repaired and ready!', 'success', 2000);
   }, [loadout.reel.id, showToast]);
 
+  // Keyboard aim/cast helpers (no keyboard jigging — gyroscope is the only way to jig!)
   useEffect(() => {
     if (screen !== 'fishing') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -445,6 +485,7 @@ export default function App() {
     };
   }, [screen, handleAimStep, handlePrimaryDown, handlePrimaryUp]);
 
+  // Main 60fps Physics Simulation Loop
   useEffect(() => {
     if (screen !== 'fishing') return;
 
@@ -468,17 +509,35 @@ export default function App() {
         rodBroken: broken,
       } = latestPropsRef.current;
 
-      const totalYaw = sp.facingYaw + s.aimYawOffsetRad;
+      const isPreCast = s.phase === 'idle' || s.phase === 'aiming';
+      // Before casting, gyro look-around also aims the cast; once cast, the line stays anchored while gyro freely looks around!
+      const activeCastYawOffset = isPreCast
+        ? Math.max(-1.2, Math.min(1.2, s.aimYawOffsetRad + s.gyroYaw))
+        : Math.max(-1.2, Math.min(1.2, s.aimYawOffsetRad + s.castGyroYaw));
+      const lookYawOffsetRad = isPreCast ? 0 : s.gyroYaw - s.castGyroYaw;
+      const totalYaw = sp.facingYaw + activeCastYawOffset;
       const fx = -Math.sin(totalYaw);
       const fz = -Math.cos(totalYaw);
       const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
+      // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
+      const pitchDeltaRate = Math.max(0, (s.gyroPitch - s.prevGyroPitch) / Math.max(0.008, dt));
+      s.prevGyroPitch = s.gyroPitch;
+      const gyroUpRate = Math.max(0, s.gyroPitchRateDegS / 65);
+      const instantLift = Math.max(pitchDeltaRate * 1.15, gyroUpRate);
+      const heldLift = s.gyroPitch > 0.24 ? Math.min(0.7, (s.gyroPitch - 0.24) * 1.4) : 0;
+      const targetLift = Math.min(1.25, Math.max(instantLift, heldLift));
+      s.rodLiftPower += (targetLift - s.rodLiftPower) * Math.min(1, dt * 10);
+      s.pumpSlackTimer = Math.max(0, s.pumpSlackTimer - dt);
+
+      // Decay visual impulses smoothly
       s.rodPitchImpulse *= Math.exp(-7.5 * dt);
       s.rodRollImpulse *= Math.exp(-7.5 * dt);
       s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * 0.65);
       s.splashPulse = Math.max(0, s.splashPulse - dt * 1.6);
 
+      // Helper to compute world coordinates of lure
       const lateralAngle = s.hookedFish ? s.hookedFish.lateralAngleRad : 0;
       const lureYaw = totalYaw + lateralAngle;
       const lfx = -Math.sin(lureYaw);
@@ -501,7 +560,7 @@ export default function App() {
           s.crosshairDistanceM = 3.0;
           s.crosshairDir = 1;
         }
-        s.rodPitchImpulse = 0.45;
+        s.rodPitchImpulse = 0.45; // backswing while holding cast
         s.rodBendLoad = Math.min(0.45, ph.totalWeightG / (ld.rod.maxTestG * 1.4));
         const aimX = sp.x + fx * s.crosshairDistanceM;
         const aimZ = sp.z + fz * s.crosshairDistanceM;
@@ -528,6 +587,7 @@ export default function App() {
       } else if (s.phase === 'in_water' || s.phase === 'bite') {
         lureVisible = true;
 
+        // Horizontal retrieve
         const isReeling = s.primaryHeld && s.phase === 'in_water';
         if (isReeling) {
           s.pauseDurationS = 0;
@@ -535,10 +595,12 @@ export default function App() {
           const retrieveMs = (ph.effectiveRetrieveCmPerTurn / 100) * 1.8 * speedMult;
           s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
 
+          // Vertical motion while retrieving
           if (ld.lure.targetRunDepthM !== undefined) {
             const targetD = Math.min(ld.lure.targetRunDepthM, Math.max(0.05, s.bottomDepthM - 0.12));
             s.lureDepthM += (targetD - s.lureDepthM) * Math.min(1, dt * 2.4);
           } else {
+            // Spoons & softbaits lift slightly as you reel faster
             const liftRate = 0.25 + speedMult * 0.45 - Math.max(0, ph.sinkRateMs) * 0.35;
             s.lureDepthM = Math.max(0.08, s.lureDepthM - liftRate * dt);
           }
@@ -548,6 +610,7 @@ export default function App() {
           lineSlack = 0.04;
         } else {
           s.pauseDurationS += dt;
+          // Paused: apply jig upward velocity + realistic sink / float / suspend physics
           if (s.lureVelY > 0.01) {
             s.lureDepthM = Math.max(0.05, s.lureDepthM - s.lureVelY * dt);
             s.lureVelY = Math.max(0, s.lureVelY - 4.2 * dt);
@@ -555,7 +618,7 @@ export default function App() {
             const maxLureDepth = Math.max(0.1, s.bottomDepthM - ld.rig.bottomHoverM);
             s.lureDepthM += ph.sinkRateMs * dt;
             if (s.lureDepthM <= 0.04) {
-              s.lureDepthM = 0.04;
+              s.lureDepthM = 0.04; // Floating on surface
             }
             if (s.lureDepthM >= maxLureDepth) {
               s.lureDepthM = maxLureDepth;
@@ -575,9 +638,11 @@ export default function App() {
 
         lureWorldY = -s.lureDepthM;
 
+        // Retrieved all the way back to bank?
         if (s.lureDistanceM <= 1.15 && s.phase === 'in_water') {
           resetToIdle();
         } else if (s.phase === 'in_water') {
+          // Roll for fish bite
           const struck = evaluateFishBite(
             ld,
             ph,
@@ -599,16 +664,18 @@ export default function App() {
           }
         } else if (s.phase === 'bite') {
           s.biteTimer -= dt;
+          // Distinct rod tip dip/twitch animation during bite!
           const freq = s.biteSpecies?.biteStyle === 'nibble' ? 24 : 14;
           s.tipBiteDip = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.001 * freq));
           s.rodBendLoad = Math.max(s.rodBendLoad, 0.22);
           lineSlack = 0.02;
 
           if (s.biteTimer <= 0) {
+            // Missed the bite window
             s.phase = 'in_water';
             s.biteSpecies = null;
             s.tipBiteDip = 0;
-            showToast('Missed the bite! Flick your phone right when you feel the bite.', 'info', 2100);
+            showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
           }
         }
       } else if (s.phase === 'fight' && s.hookedFish) {
@@ -618,43 +685,86 @@ export default function App() {
         fish.fightElapsedS += dt;
         fish.headShakePhase += dt * (spId === 'perch' ? 28 : spId === 'zander' ? 18 : 11);
 
+        // Species-specific realistic swimming & fight behaviour with fatigue cycles:
+        // - Perch: rapid erratic darting + frequent sharp head shakes
+        // - Pike: long heavy dragging sweeps across the lake, rare head shakes
+        // - Zander: deep bottom-hugging pulls, very rare head shakes
         fish.burstTimer -= dt;
         if (fish.burstTimer <= 0) {
-          fish.isBursting = !fish.isBursting;
-          if (spId === 'perch') {
-            fish.burstTimer = fish.isBursting
-              ? 0.65 + Math.random() * 0.75
-              : 0.55 + Math.random() * 0.7;
-          } else if (spId === 'pike') {
-            fish.burstTimer = fish.isBursting
-              ? 1.9 + Math.random() * 1.5
-              : 1.1 + Math.random() * 1.2;
+          if (fish.energyState === 'burst') {
+            // After a burst, chance to enter a fatigue rest window grows as stamina drops
+            const fatigueChance = 0.48 + (1 - fish.stamina) * 0.42;
+            if (Math.random() < fatigueChance) {
+              fish.energyState = 'fatigued';
+              fish.isBursting = false;
+              fish.isFatigued = true;
+              fish.burstTimer = 2.0 + (1 - fish.stamina) * 2.3 + Math.random() * 1.1;
+            } else {
+              fish.energyState = 'steady';
+              fish.isBursting = false;
+              fish.isFatigued = false;
+              fish.burstTimer = 0.8 + Math.random() * 0.9;
+            }
+          } else if (fish.energyState === 'fatigued') {
+            // After resting, rally into a steady pull or burst (shorter when tired)
+            const rallyBurst = Math.random() < 0.35 + fish.stamina * 0.45;
+            fish.energyState = rallyBurst ? 'burst' : 'steady';
+            fish.isBursting = rallyBurst;
+            fish.isFatigued = false;
+            const staminaScale = 0.45 + 0.55 * fish.stamina;
+            if (spId === 'perch') {
+              fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale;
+            } else if (spId === 'pike') {
+              fish.burstTimer = (1.5 + Math.random() * 1.3) * staminaScale;
+            } else {
+              fish.burstTimer = (1.0 + Math.random() * 1.0) * staminaScale;
+            }
           } else {
-            fish.burstTimer = fish.isBursting
-              ? 1.2 + Math.random() * 1.2
-              : 1.0 + Math.random() * 1.1;
+            // From steady -> either fatigue or burst
+            const toFatigue = Math.random() < 0.35 + (1 - fish.stamina) * 0.45;
+            if (toFatigue) {
+              fish.energyState = 'fatigued';
+              fish.isBursting = false;
+              fish.isFatigued = true;
+              fish.burstTimer = 1.8 + (1 - fish.stamina) * 2.0 + Math.random() * 0.9;
+            } else {
+              fish.energyState = 'burst';
+              fish.isBursting = true;
+              fish.isFatigued = false;
+              const staminaScale = 0.5 + 0.5 * fish.stamina;
+              fish.burstTimer =
+                (spId === 'pike' ? 1.6 + Math.random() * 1.3 : 0.8 + Math.random() * 0.9) *
+                staminaScale;
+            }
           }
 
+          const swingScale = fish.isFatigued ? 0.35 : 1.0;
           const swing =
             (Math.random() > 0.5 ? 1 : -1) *
-            (spId === 'pike' ? 0.25 + Math.random() * 0.35 : 0.16 + Math.random() * 0.32);
+            (spId === 'pike' ? 0.25 + Math.random() * 0.35 : 0.16 + Math.random() * 0.32) *
+            swingScale;
           fish.targetLateralAngleRad = Math.max(-0.58, Math.min(0.58, swing));
 
           const minD = Math.min(0.4, s.bottomDepthM * 0.3);
           const maxD = Math.max(0.5, s.bottomDepthM - 0.25);
-          if (spId === 'zander') {
+          if (fish.isFatigued) {
+            // Fatigued fish rises slightly and yields toward the angler
+            fish.targetDepthM = Math.min(maxD, Math.max(minD, fish.depthM * 0.72));
+          } else if (spId === 'zander') {
+            // Zander aggressively hugs the lake bed
             fish.targetDepthM = Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.72 + Math.random() * 0.22)));
           } else {
             fish.targetDepthM = fish.isBursting
               ? Math.min(maxD, Math.max(minD, s.bottomDepthM * (0.45 + Math.random() * 0.4)))
-              : Math.min(maxD, Math.max(minD, fish.depthM * 0.74));
+              : Math.min(maxD, Math.max(minD, fish.depthM * 0.78));
           }
         }
 
+        // Smooth lateral velocity integration (NO teleporting!)
         const angleErr = fish.targetLateralAngleRad - fish.lateralAngleRad;
         const speciesAgility = spId === 'perch' ? 1.35 : spId === 'zander' ? 0.95 : 0.78;
-        const maxAngularSpeed =
-          (fish.isBursting ? 0.52 : 0.22) * speciesAgility * (0.4 + 0.6 * fish.stamina);
+        const stateSpeed = fish.isFatigued ? 0.12 : fish.isBursting ? 0.52 : 0.24;
+        const maxAngularSpeed = stateSpeed * speciesAgility * (0.35 + 0.65 * fish.stamina);
         const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.75));
         fish.lateralVelRad += (desiredVel - fish.lateralVelRad) * Math.min(1, dt * 3.8);
         fish.lateralAngleRad = Math.max(
@@ -662,78 +772,164 @@ export default function App() {
           Math.min(0.62, fish.lateralAngleRad + fish.lateralVelRad * dt)
         );
 
-        const staminaMult = 0.35 + 0.65 * fish.stamina;
-        const burstMult =
-          spId === 'pike'
-            ? fish.isBursting
-              ? 1.48
-              : 0.78
-            : fish.isBursting
-            ? 1.32
-            : 0.6;
+        const staminaMult = 0.28 + 0.72 * fish.stamina;
+        const burstMult = fish.isFatigued
+          ? 0.24
+          : spId === 'pike'
+          ? fish.isBursting
+            ? 1.48
+            : 0.78
+          : fish.isBursting
+          ? 1.32
+          : 0.62;
         const targetPull = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
         const reeling = s.primaryHeld;
+        const isPullingRod = s.rodLiftPower > 0.28;
+        const isPumpAndReel = reeling && isPullingRod;
+        s.isPumpingRod = isPullingRod && !reeling;
+        s.isPumpAndReelDanger = isPumpAndReel;
+
+        // Fluorocarbon stretch + soft rod blank cushion shock spikes during fights
+        const shockDamp = 1 / (0.68 + 0.32 * ph.shockCushionMultiplier);
         let isPullingHard = false;
 
-        if (reeling) {
-          const reelForce = dragKg;
-          const targetTension = Math.min(dragKg * 1.08, fish.pullForceKg * 0.72 + reelForce * 0.42);
-          s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 8);
+        if (isPumpAndReel) {
+          // DANGER: Pulling up the rod WHILE reeling spikes line tension sharply!
+          const spikeMult = (1.42 + s.rodLiftPower * 0.52) * shockDamp;
+          const targetTension = Math.min(
+            ph.effectiveFightBreakKg * 1.48,
+            (fish.pullForceKg * 0.85 + dragKg * 0.68) * spikeMult
+          );
+          s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 11);
+          fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14);
+          isPullingHard = true;
 
-          if (reelForce >= fish.pullForceKg * 0.85) {
+          // Minimal gain while risking a snap
+          if (dragKg >= fish.pullForceKg * 0.9) {
+            fish.distanceM = Math.max(0, fish.distanceM - 0.55 * dt);
+          } else {
+            const peelSpeed = Math.min(3.5, (fish.pullForceKg - dragKg) * 0.5);
+            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+          }
+
+          // Very high probabilistic snap risk when tension approaches fight break threshold!
+          if (s.tensionKg > ph.effectiveFightBreakKg * 0.82) {
+            const overFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg) - 0.82;
+            const snapProbThisTick = Math.min(0.65, (0.85 + overFrac * 4.5) * dt);
+            if (Math.random() < snapProbThisTick) {
+              triggerSnapHaptic();
+              resetToIdle();
+              showToast(
+                'LINE SNAPPED! Never reel while pulling the rod up — pause reeling to pump, then reel as you lower the tip!',
+                'danger',
+                5400
+              );
+              return;
+            }
+          }
+        } else if (reeling) {
+          // Proper wind phase: reeling while keeping rod steady/lowering (bonus if right after a pump!)
+          const postPumpBonus = s.pumpSlackTimer > 0 ? 1.45 : 1.0;
+          const postPumpRelief = s.pumpSlackTimer > 0 ? 0.84 : 1.0;
+          const reelForce = dragKg * (fish.isFatigued ? 1.35 : 1.0) * postPumpBonus;
+          const rawTargetTension = Math.min(
+            dragKg * 1.08,
+            (fish.pullForceKg * 0.72 + dragKg * 0.38) * postPumpRelief * shockDamp
+          );
+          s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * 8);
+
+          if (reelForce >= fish.pullForceKg * 0.82 || fish.isFatigued) {
+            const fatigueGainBoost = fish.isFatigued ? 1.45 : 1.0;
             const gainSpeed =
-              ((ph.effectiveRetrieveCmPerTurn / 100) * 1.65 * ld.gearRatio.torqueBonus) *
-              Math.max(0.25, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
+              (ph.effectiveRetrieveCmPerTurn / 100) *
+              1.65 *
+              ld.gearRatio.torqueBonus *
+              postPumpBonus *
+              fatigueGainBoost *
+              Math.max(0.28, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
-            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.14);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14);
             isPullingHard = fish.isBursting;
           } else {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
-            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.11);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.13);
             isPullingHard = true;
+            // Audio-only reel drag click (no drag haptics!)
             if (now - s.lastDragAudioMs > Math.max(130, 240 - peelSpeed * 32)) {
               s.lastDragAudioMs = now;
               playDragClickAudio(peelSpeed);
             }
           }
+        } else if (isPullingRod) {
+          // Proper PUMP phase (reeling paused, pulling rod up!):
+          // Adds controlled tension, tires fish faster, and pulls fish closer (huge gain when fatigued!)
+          const pumpExtraTension = (dragKg * 0.42 + fish.pullForceKg * 0.34) * Math.min(1, s.rodLiftPower);
+          const targetTension = Math.min(
+            ph.effectiveFightBreakKg * 0.94,
+            (fish.pullForceKg * 0.7 + pumpExtraTension) * shockDamp
+          );
+          s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.5);
+
+          const pumpStateMult = fish.isFatigued ? 2.5 : fish.isBursting ? 0.35 : 1.35;
+          const rodLeverage = 0.78 + (ld.rod.lengthM / 2.4) * 0.42;
+          const capacityFactor = Math.max(
+            0.32,
+            1.3 - fish.pullForceKg / Math.max(0.6, ph.effectiveFightBreakKg * 1.15)
+          );
+          const pumpGainMs = s.rodLiftPower * pumpStateMult * rodLeverage * capacityFactor;
+          fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
+          fish.stamina = Math.max(0.05, fish.stamina - dt * (0.16 + 0.14 * s.rodLiftPower));
+          s.pumpSlackTimer = 1.35;
+          isPullingHard = !fish.isFatigued;
         } else {
-          const targetTension = Math.min(dragKg, fish.pullForceKg * 0.75);
+          // Paused & rod steady: let fish tire itself against drag on bursts
+          const targetTension = Math.min(dragKg, fish.pullForceKg * 0.72 * shockDamp);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 6);
           if (fish.isBursting) {
             const burstPeel = Math.min(2.8, fish.pullForceKg * 0.32);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
-            fish.stamina = Math.max(0.08, fish.stamina - dt * 0.05);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.09);
             isPullingHard = true;
             if (fish.pullForceKg > dragKg * 0.85 && now - s.lastDragAudioMs > 190) {
               s.lastDragAudioMs = now;
               playDragClickAudio(burstPeel);
             }
+          } else if (fish.isFatigued) {
+            // If you don't pump or reel while it's fatigued, it slowly catches its breath
+            fish.stamina = Math.min(0.65, fish.stamina + dt * 0.025);
           }
         }
 
+        // Species-specific tactile haptics:
+        // 1) Head-shake bursts (quiet during fatigue windows!)
         s.nextHeadShakeTimer -= dt;
         s.headShakeActiveTimer = Math.max(0, s.headShakeActiveTimer - dt);
         if (s.nextHeadShakeTimer <= 0) {
-          if (spId === 'perch') {
+          if (fish.isFatigued) {
+            s.nextHeadShakeTimer = 0.85;
+          } else if (spId === 'perch') {
             s.nextHeadShakeTimer = 0.36 + Math.random() * 0.48;
             s.headShakeActiveTimer = 0.26;
             triggerFishHeadShakeHaptic('perch', fish.weightKg);
           } else if (spId === 'zander') {
+            // Zander: fewer head shakes, mostly steady bottom-hugging pulls
             s.nextHeadShakeTimer = 2.0 + Math.random() * 1.6;
             s.headShakeActiveTimer = 0.22;
             triggerFishHeadShakeHaptic('zander', fish.weightKg);
           } else {
+            // Pike: rare heavy head shakes
             s.nextHeadShakeTimer = 2.8 + Math.random() * 2.0;
             s.headShakeActiveTimer = 0.2;
             triggerFishHeadShakeHaptic('pike', fish.weightKg);
           }
         }
 
-        if ((spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.35)) {
+        // 2) Weakest micro-tick haptics in rapid succession during pulls (Pike & Zander primary feel)
+        if (!fish.isFatigued && (spId === 'pike' || spId === 'zander') && (isPullingHard || s.tensionKg > 0.35)) {
           const pullCadenceMs = spId === 'pike' ? 52 : 60;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
@@ -741,6 +937,7 @@ export default function App() {
           }
         }
 
+        // Smooth depth transitions (comes up near surface as it nears the dock)
         const effectiveTargetDepth =
           fish.distanceM < 5.5
             ? Math.min(fish.targetDepthM, Math.max(0.18, fish.distanceM * 0.16))
@@ -755,6 +952,7 @@ export default function App() {
           s.splashPulse = Math.max(s.splashPulse, 0.72);
         }
 
+        // Compute smooth swimming heading for the 3D fish mesh
         const moveDx = lureWorldX - s.prevLureX;
         const moveDz = lureWorldZ - s.prevLureZ;
         if (Math.hypot(moveDx, moveDz) > 0.002) {
@@ -765,6 +963,7 @@ export default function App() {
           s.fishHeadingYaw += diff * Math.min(1, dt * 6);
         }
 
+        // Realistic rod bending based on tension vs rod test & stiffness
         const baseBend = computeRodBendLoad(s.tensionKg, ld.rod.maxTestG, ld.rod.stiffness);
         const shakeFactor = s.headShakeActiveTimer > 0 ? 1.0 : 0.12;
         const headShake =
@@ -783,6 +982,7 @@ export default function App() {
         s.tipBiteDip = 0;
         lineSlack = 0;
 
+        // 1. Check Pike razor-teeth bite-off!
         if (
           fish.species.hasRazorTeeth &&
           ld.leader.pikeBiteOffChance > 0 &&
@@ -802,17 +1002,19 @@ export default function App() {
           }
         }
 
-        if (s.tensionKg > ph.effectiveBreakKg * 1.02) {
+        // 2. Check braid / leader snap from excessive tension (cushioned by fluorocarbon & soft rod!)
+        if (s.tensionKg > ph.effectiveFightBreakKg * 1.03) {
           triggerSnapHaptic();
           resetToIdle();
           showToast(
-            `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded ${ld.braid.label} / leader test (${ph.effectiveBreakKg}kg). Lower drag!`,
+            `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${ph.effectiveFightBreakKg}kg). Lower drag or pump during fatigue!`,
             'danger',
             5000
           );
           return;
         }
 
+        // 3. Check if fish is landed!
         if (fish.distanceM <= 1.5) {
           triggerCatchHaptic();
           const rec: CatchRecord = {
@@ -835,10 +1037,13 @@ export default function App() {
       s.prevLureX = lureWorldX;
       s.prevLureZ = lureWorldZ;
 
+      // Push live visual state to Three.js scene
       if (sceneRef.current) {
         const visual: SceneVisualState = {
           spot: sp,
-          aimYawOffsetRad: s.aimYawOffsetRad,
+          aimYawOffsetRad: activeCastYawOffset,
+          lookYawOffsetRad,
+          lookPitchOffsetRad: s.gyroPitch,
           loadout: ld,
           activity: actLvl,
           phase: s.phase,
@@ -868,6 +1073,7 @@ export default function App() {
         sceneRef.current.updateState(visual);
       }
 
+      // Sync lightweight HUD state at ~20Hz to keep React ultra-smooth
       hudSyncAccum += dt;
       if (hudSyncAccum >= 0.05) {
         hudSyncAccum = 0;
@@ -880,6 +1086,8 @@ export default function App() {
           onBottom: s.onBottom,
           tensionKg: s.tensionKg,
           hookedFish: s.hookedFish ? { ...s.hookedFish } : null,
+          isPumpingRod: s.isPumpingRod,
+          isPumpAndReelDanger: s.isPumpAndReelDanger,
           biteSpeciesHint: s.biteSpecies
             ? s.biteSpecies.biteStyle === 'nibble'
               ? 'Light Nibble'
@@ -895,6 +1103,7 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [screen, resetToIdle, showToast]);
 
+  // Mandatory Gyroscope & Haptics Access Gate — game cannot be played if declined
   if (gyroGate !== 'granted') {
     return (
       <div className="gyro-gate-screen">
@@ -916,7 +1125,7 @@ export default function App() {
           <p className="gyro-gate-desc">
             Jigging, twitching, and setting the hook in Tevzavi work exclusively through your
             phone&apos;s <strong>gyroscope</strong>, while fish bites, head wiggles, bottom taps,
-            and pulls are telegraphed directly via <strong>haptic feedback</strong>.
+            and drag scream are telegraphed directly via <strong>haptic feedback</strong>.
           </p>
 
           <div className="gyro-feature-pills">
@@ -924,7 +1133,7 @@ export default function App() {
               <Smartphone size={14} /> Flick phone to Jig &amp; Hook
             </span>
             <span>
-              <Vibrate size={14} /> Feel Bites, Shakes &amp; Pulls
+              <Vibrate size={14} /> Feel Bites, Head-Shakes &amp; Drag
             </span>
           </div>
 
@@ -1000,6 +1209,8 @@ export default function App() {
         reelDurabilityPct={reelDurability[loadout.reel.id] ?? 100}
         rodBroken={rodBroken}
         hookedFish={hudState.hookedFish}
+        isPumpingRod={hudState.isPumpingRod}
+        isPumpAndReelDanger={hudState.isPumpAndReelDanger}
         biteSpeciesHint={hudState.biteSpeciesHint}
         soundEnabled={soundOn}
         toastMessage={toast}
@@ -1008,6 +1219,7 @@ export default function App() {
           resetToIdle();
           setScreen('setup');
         }}
+        onRecenterGyro={handleRecenterGyro}
         onCycleActivity={() => {
           const order: FishActivityLevel[] = ['passive', 'neutral', 'active'];
           const next = order[(order.indexOf(activity) + 1) % order.length];
