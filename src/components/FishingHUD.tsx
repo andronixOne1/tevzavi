@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Fish,
+  Map,
   Settings2,
   Smartphone,
   Volume2,
@@ -11,6 +12,7 @@ import {
   Waves,
   Wrench,
 } from 'lucide-react';
+import { LisiMapModal } from './LisiMapModal';
 import { MAX_LAKE_DEPTH_M } from '../data/tackle';
 import type { FishingSpot, TackleLoadout } from '../data/tackle';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
@@ -51,6 +53,7 @@ export interface FishingHudProps {
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
+  onTeleportSpot: (spot: FishingSpot) => void;
   onRecenterGyro: () => void;
   onShowScannerTip: () => void;
   onToggleSound: () => void;
@@ -87,6 +90,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   toastMessage,
   catches,
   onOpenSetup,
+  onTeleportSpot,
   onRecenterGyro,
   onShowScannerTip,
   onToggleSound,
@@ -98,18 +102,21 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onRepairGear,
 }) => {
   const [showLog, setShowLog] = React.useState(false);
+  const [showMap, setShowMap] = React.useState(false);
 
   const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
 
+  // Compute SVG coordinates for the compact water-column side view using REAL bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
   const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
   const lureY = 12 + Math.min(1, lureDepthM / MAX_LAKE_DEPTH_M) * 48;
   const bedYAtLure = 12 + Math.min(1, bottomDepthM / MAX_LAKE_DEPTH_M) * 48;
 
+  // Sample actual lake-bed depth along the cast ray so the drawn floor matches lure contact pixel-for-pixel!
   const lakeBedPathD = React.useMemo(() => {
     const fx = -Math.sin(castYawRad);
     const fz = -Math.cos(castYawRad);
@@ -128,10 +135,20 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   return (
     <div className="hud-layer">
+      {/* TOP BAR */}
       <div className="hud-top">
-        <button className="hud-btn" onClick={onOpenSetup}>
-          <Settings2 size={16} /> Tackle
-        </button>
+        <div className="hud-top-left">
+          <button className="hud-btn" onClick={onOpenSetup}>
+            <Settings2 size={16} /> Tackle
+          </button>
+          <button
+            className="hud-btn"
+            onClick={() => setShowMap(true)}
+            title="Open Lisi Lake Map & Teleport"
+          >
+            <Map size={15} /> Map
+          </button>
+        </div>
 
         <div className="hud-rig-pill">
           <span>{loadout.rod.name}</span>
@@ -173,6 +190,16 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       </div>
 
+      {/* ENLARGEABLE LISI LAKE TELEPORT MAP MODAL */}
+      {showMap && (
+        <LisiMapModal
+          currentSpot={spot}
+          onTeleport={onTeleportSpot}
+          onClose={() => setShowMap(false)}
+        />
+      )}
+
+      {/* CATCH LOG POPOVER */}
       {showLog && (
         <div className="catch-log-panel">
           <div className="catch-log-head">
@@ -197,18 +224,21 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
+      {/* EVENT / TELEGRAPH TOAST */}
       {toastMessage && (
         <div className={`hud-toast ${toastMessage.tone}`}>
           {toastMessage.text}
         </div>
       )}
 
+      {/* SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
       {phase === 'bite' && (
         <div className="bite-alert">
           <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — FLICK PHONE TO HOOK!
         </div>
       )}
 
+      {/* BROKEN GEAR OVERLAY */}
       {gearDisabled && (
         <div className="broken-banner">
           <span>
@@ -222,7 +252,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
+      {/* SIDE TELEMETRY: WATER COLUMN & FIGHT TENSION */}
       <div className="hud-mid-row">
+        {/* Water-column profile */}
         <div className="sonar-card">
           <div className="sonar-head">
             <span>
@@ -238,8 +270,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </span>
           </div>
           <svg viewBox="0 0 200 68" className="sonar-svg">
+            {/* Water surface */}
             <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.6" />
-            <path d={lakeBedPathD} fill="#1e293b" stroke="#475569" strokeWidth="1" />
+            {/* Real lake bed bathymetry profile along the cast ray */}
+            <path
+              d={lakeBedPathD}
+              fill="#1e293b"
+              stroke="#475569"
+              strokeWidth="1"
+            />
             {phase !== 'idle' && (
               <>
                 <line
@@ -294,6 +333,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </div>
         </div>
 
+        {/* Tension & Drag Card (visible when line in water or fighting) */}
         {(phase === 'in_water' || phase === 'bite' || phase === 'fight') && (
           <div className={`tension-card ${isPumpAndReelDanger ? 'pump-danger' : ''}`}>
             <div className="tension-row">
@@ -375,7 +415,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         )}
       </div>
 
+      {/* BOTTOM CONTROLS */}
       <div className="hud-bottom">
+        {/* Left: Aim & Retrieve Speed */}
         <div className="hud-left-controls">
           <div className="aim-group">
             <button
@@ -410,6 +452,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </div>
         </div>
 
+        {/* Right: Main Press-and-Hold Cast/Reel Button (Gyroscope is the only way to jig/twitch!) */}
         <div className="hud-right-controls">
           <button
             className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${

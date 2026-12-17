@@ -1,9 +1,13 @@
 import {
   FISH_ACTIVITY_LEVELS,
   FISH_SPECIES,
-  LAKE_HALF_M,
   MAX_LAKE_DEPTH_M,
 } from '../data/tackle';
+import {
+  getHiddenLisiHabitatMultiplier,
+  getLisiLakeDepth,
+  isInsideLisiLake,
+} from '../data/lisiMap';
 import type {
   FishActivityLevel,
   FishSpeciesId,
@@ -24,14 +28,20 @@ export interface SetupPhysicsReport {
   reelWearPerCast: number;
   effectiveRetrieveCmPerTurn: number;
   jigEfficiency: number;
+  /** Positive = sinks (m/s), negative = floats up (m/s), 0 = suspends */
   sinkRateMs: number;
   effectiveBreakKg: number;
+  /** Shock absorption multiplier from fluorocarbon stretch + soft rod blank flex (1.0..1.58) */
   shockCushionMultiplier: number;
+  /** Dynamic fight break threshold (kg) after fluorocarbon & rod softness shock absorption */
   effectiveFightBreakKg: number;
+  /** Combined tackle haptic sensitivity (0.25..1.0) from rod + reel + braid quality */
   tackleSensitivity: number;
+  /** False on cheapest budget rods — suppresses subtle jig bottom-tap haptics */
   canFeelBottomTap: boolean;
   pikeBiteOffRiskLabel: 'Safe' | 'Low' | 'Medium' | 'High' | 'Extreme';
   biteStealthMultiplier: number;
+  /** 0..100 match score against current fish activity conditions */
   activityMatchPct: number;
   activityMatchLabel: 'Poor' | 'Fair' | 'Good' | 'Ideal';
   warnings: string[];
@@ -59,28 +69,27 @@ export interface HookedFish {
   biteOffChecksDone: number;
 }
 
+/**
+ * Distance attenuation for tactile feedback: the farther the jig/fish, the weaker the haptics.
+ */
 export function computeDistanceHapticFactor(distanceM: number): number {
   return Math.max(0.26, Math.min(1.0, 1.0 - Math.max(0, distanceM - 3) / 80));
 }
 
+/**
+ * Real Lisi Lake bathymetry interpolated from scanner sonar points.
+ */
 export function getLakeDepth(x: number, z: number): number {
-  const nx = Math.min(1, Math.abs(x) / LAKE_HALF_M);
-  const nz = Math.min(1, Math.abs(z) / LAKE_HALF_M);
-  const squareDist = Math.max(nx, nz);
-  const radialDist = Math.min(1, Math.hypot(nx, nz) / Math.SQRT2);
-  const distFromCenter = 0.65 * squareDist + 0.35 * radialDist;
-
-  const centerFactor = Math.max(0, 1 - distFromCenter);
-  const curved = Math.pow(centerFactor, 1.35);
-  const shelf = 0.55 + (MAX_LAKE_DEPTH_M - 0.55) * curved;
-  return Math.max(0.45, Math.min(MAX_LAKE_DEPTH_M, shelf));
+  return getLisiLakeDepth(x, z);
 }
 
 export function isInsideLake(x: number, z: number, marginM = 1.5): boolean {
-  const limit = LAKE_HALF_M - marginM;
-  return Math.abs(x) <= limit && Math.abs(z) <= limit;
+  return isInsideLisiLake(x, z, marginM);
 }
 
+/**
+ * Computes full spinning tackle physics including gear sensitivity, ratio, and activity match.
+ */
 export function evaluateSetup(
   loadout: TackleLoadout,
   activity: FishActivityLevel = 'neutral'
@@ -90,6 +99,7 @@ export function evaluateSetup(
   const totalWeightG = Number((lure.weightG + sinkerG + rig.hardwareWeightG).toFixed(2));
   const warnings: string[] = [];
 
+  // 1. Rod loading physics
   let rodStatus: RodLoadStatus = 'optimal';
   let rodCastEfficiency = 1.0;
   let rodBreakChanceOnCast = 0;
@@ -122,6 +132,7 @@ export function evaluateSetup(
     rodCastEfficiency = Math.max(0.92, Math.min(1.06, sweetSpot));
   }
 
+  // 2. Reel & gear ratio physics
   const lightWeightBlend = Math.max(0, Math.min(1, (14 - totalWeightG) / 14));
   const reelCastFactor = 1 * (1 - lightWeightBlend) + reel.lightWeightCastFactor * lightWeightBlend;
   const effectiveRetrieveCmPerTurn = Math.round(
@@ -138,6 +149,7 @@ export function evaluateSetup(
     );
   }
 
+  // 3. Braid physics
   const weightMomentum = Math.pow(Math.max(0.2, totalWeightG), 0.52);
   const braidDragRatio = braid.castDrag / (0.35 + 0.22 * weightMomentum);
   const braidDistanceFactor = Math.max(0.16, 1 / (1 + 0.72 * braidDragRatio));
@@ -158,6 +170,7 @@ export function evaluateSetup(
     );
   }
 
+  // 4. Max cast distance
   const lengthBonus = 0.72 + (rod.lengthM / 2.4) * 0.34;
   const rawBallisticM = 11.5 + 16.5 * Math.pow(Math.max(0.1, totalWeightG), 0.37);
   const rawDistance =
@@ -171,6 +184,7 @@ export function evaluateSetup(
 
   const maxCastDistanceM = Number(Math.max(2.5, Math.min(115, rawDistance)).toFixed(1));
 
+  // 5. Lure sink / float physics (hydrodynamic water drag — realistic slow gliding fall!)
   let sinkRateMs = lure.baseSinkRateMs;
   if (lure.supportsRig) {
     const weightSink = sinkerG > 0 ? 0.145 * Math.pow(sinkerG, 0.44) : 0;
@@ -188,6 +202,7 @@ export function evaluateSetup(
   const shockCushionMultiplier = Number((1 + fluoroStretchBonus + rodSoftnessBonus).toFixed(2));
   const effectiveFightBreakKg = Number((effectiveBreakKg * shockCushionMultiplier).toFixed(2));
 
+  // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%)
   const tackleSensitivity = Number(
     Math.max(
       0.2,
@@ -206,6 +221,7 @@ export function evaluateSetup(
     (leader.stealthFactor * (totalWeightG < 3 ? leader.finessePenalty : 1)).toFixed(2)
   );
 
+  // 6. Activity Match Score
   const act = FISH_ACTIVITY_LEVELS[activity];
   const ratioFit = gearRatio.activityBiteFactor[activity];
   const sizeDiff = Math.abs(lure.lengthMm - act.idealLureMm) / Math.max(40, act.idealLureMm);
@@ -259,6 +275,11 @@ export function evaluateSetup(
   };
 }
 
+/**
+ * Evaluates fish bites across all 5 balanced Lisi Lake species groups
+ * (Small Perch, Big Perch, Small Pike, Big Pike, Zander), integrating live scanner activity,
+ * school abundance, and finesse rules for lazy/inactive fish.
+ */
 export function evaluateFishBite(
   loadout: TackleLoadout,
   physics: SetupPhysicsReport,
@@ -272,6 +293,8 @@ export function evaluateFishBite(
   isRetrieving: boolean,
   recentJigEnergy: number,
   distanceFromShoreM: number,
+  lureX: number,
+  lureZ: number,
   dt: number
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
@@ -288,6 +311,8 @@ export function evaluateFishBite(
     !isRetrieving && Math.abs(physics.sinkRateMs) > 0.05 && distFromBottom > 0.08;
   const isSuspendingPause = !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.05;
 
+  // Finesse detection for lazy/inactive fish:
+  // Small gentle jig hops (<= 0.72) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
   const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= 0.75;
   const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > 1.05;
   const isLongFinessePause = !isRetrieving && pauseDurationS >= 1.8 && pauseDurationS <= 7.0;
@@ -320,6 +345,7 @@ export function evaluateFishBite(
     const pauseBonus = activity === 'passive' ? 1.62 : activity === 'neutral' ? 1.25 : 0.95;
     presentationScore = 1.05 * pauseBonus;
   } else if (isLongFinessePause) {
+    // Bottom rest pause after small jig hop — crucial for lazy/inactive fish!
     if (activity === 'passive') {
       presentationScore = rig.id === 'dropshot' ? 1.55 : isSmallGentleJig ? 1.42 : 1.05;
     } else {
@@ -327,10 +353,12 @@ export function evaluateFishBite(
     }
   }
 
+  // Jigging/twitching energy impact
   if (activity === 'passive') {
     if (isSmallGentleJig) {
       presentationScore += Math.min(0.9, recentJigEnergy * 0.95) * physics.jigEfficiency;
     } else if (isBigAggressiveJig) {
+      // Aggressive huge hops spook lazy passive fish!
       presentationScore *= 0.52;
     }
   } else {
@@ -342,6 +370,7 @@ export function evaluateFishBite(
     presentationScore *= activity === 'passive' ? 1.55 : 1.3;
   }
 
+  // Lure size & scanner category match
   const scannerCatBonus =
     scanner && scanner.recommendedCategories.includes(lure.category) ? 1.22 : 0.92;
 
@@ -357,6 +386,7 @@ export function evaluateFishBite(
     activitySizeWeightFit = bigLureBonus * lureTypeBonus;
   }
 
+  // Evaluate all 5 ecological species groups
   const candidates: Array<{ species: FishSpeciesSpec; score: number }> = [];
   const speciesList: FishSpeciesId[] = [
     'small_perch',
@@ -395,8 +425,12 @@ export function evaluateFishBite(
         ? Math.max(0.35, 1 - (1 - leader.stealthFactor) * sp.leaderShyness * act.leaderScrutiny)
         : 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
 
+    // Live scanner per-species activity (12..96 -> 0.28..1.35, NEVER 0!)
     const liveSpScore = scanner ? scanner.speciesActivity[id] : 55;
     const liveActMult = 0.25 + (Math.max(12, liveSpScore) / 100) * 1.12;
+
+    // Hidden real Lisi Lake spatial habitat zones from scanner website (never shown visually!)
+    const habitatZoneMult = getHiddenLisiHabitatMultiplier(lureX, lureZ, id, scanner);
 
     const affinity =
       lure.speciesAffinity[sp.baseSpecies] * rig.speciesBonus[sp.baseSpecies];
@@ -412,6 +446,7 @@ export function evaluateFishBite(
       activitySizeWeightFit *
       scannerCatBonus *
       liveActMult *
+      habitatZoneMult *
       act.baseBiteRate;
 
     if (score > 0.025) {
@@ -433,6 +468,9 @@ export function evaluateFishBite(
   return candidates[candidates.length - 1].species;
 }
 
+/**
+ * Computes realistic rod bend load (0..1.75) based on tension (kg) vs rod blank test & stiffness.
+ */
 export function computeRodBendLoad(tensionKg: number, maxTestG: number, stiffness: number): number {
   const fullCurveKg = 0.28 + Math.pow(maxTestG, 0.76) * 0.22 * (0.75 + stiffness * 0.5);
   const rawRatio = tensionKg / Math.max(0.25, fullCurveKg);
@@ -446,12 +484,14 @@ export function createHookedFish(
   distanceM: number,
   depthM: number
 ): HookedFish {
+  // Bigger fish are exponentially rarer within each species bracket!
   const sizeBias = Math.min(0.28, (lureLengthMm / 240) * 0.22 + (depthM / MAX_LAKE_DEPTH_M) * 0.1);
   const roll = Math.pow(Math.random(), Math.max(1.25, species.rarityExponent - sizeBias));
   const lengthCm = Math.round(
     species.minLengthCm + (species.maxLengthCm - species.minLengthCm) * roll
   );
 
+  // Smooth cubic allometric weight curve from lengthCm
   const lenFrac =
     (lengthCm - species.minLengthCm) / Math.max(1, species.maxLengthCm - species.minLengthCm);
   const weightCurve = Math.pow(lenFrac, 2.35);
