@@ -516,8 +516,10 @@ export function evaluateFishBite(
 }
 
 /**
- * Evaluates whether a strike actually connects with the hook or results in a realistic short-strike/miss.
- * Lazy/low-activity fish nip tails and tap sinkers far more often without hooking!
+ * Evaluates whether a strike connects with the hook or results in a short-strike/nibble.
+ * - Small baits (< 62mm / < 2.5"): very high hookup rate (~88–96%), rarely missed.
+ * - 2.5"+ baits (>= 62mm): smaller fish (Small Perch, or Small Pike on huge lures)
+ *   frequently nip the tail without taking the hook, while larger fish hook cleanly.
  */
 export function evaluateHooksetSuccess(
   species: FishSpeciesSpec,
@@ -527,24 +529,39 @@ export function evaluateHooksetSuccess(
   remainingWindowFrac: number
 ): { hooked: boolean; missMessage: string } {
   const spScore = scanner ? scanner.speciesActivity[species.id] : 50;
-  // Base hookup probability: ~50% at 13% activity, up to ~88% at 90% activity
-  let hookProb = 0.44 + (Math.max(12, spScore) / 100) * 0.44;
+  const lureMm = loadout.lure.lengthMm;
+  const isTwoHalfOrBigger = lureMm >= 62; // 2.5" = 63.5mm (covers 2.5" 62mm+ baits)
 
-  if (activity === 'passive') hookProb -= 0.07;
-  else if (activity === 'active') hookProb += 0.06;
+  let hookProb: number;
 
-  // Perch nibbles short-strike more often than committed Pike strikes
-  if (species.biteStyle === 'nibble') hookProb -= 0.08;
-  else hookProb += 0.04;
-
-  // Finesse rigs & treble-hook hardbaits/spoons slightly aid hookups
-  if (loadout.rig.id === 'dropshot' || loadout.lure.category === 'hardbait') {
-    hookProb += 0.05;
+  if (!isTwoHalfOrBigger) {
+    // Small finesse baits (< 2.5"): drastically fewer empty nibbles!
+    hookProb = 0.87 + (Math.max(12, spScore) / 100) * 0.09;
+    if (activity === 'passive') hookProb -= 0.03;
+    else if (activity === 'active') hookProb += 0.02;
+  } else if (species.id === 'small_perch') {
+    // Small perch attacking 2.5"+ bait often just nip the tail without hooking!
+    const oversizeRatio = Math.min(1, (lureMm - 60) / 55);
+    hookProb = 0.56 - oversizeRatio * 0.22 + (Math.max(12, spScore) / 100) * 0.14;
+    if (activity === 'passive') hookProb -= 0.08;
+  } else if (species.id === 'small_pike' && lureMm >= 95) {
+    // Small pike slashing at big 4"+ lures can short-strike
+    hookProb = 0.68 + (Math.max(12, spScore) / 100) * 0.14;
+    if (activity === 'passive') hookProb -= 0.06;
+  } else {
+    // Big perch & pike taking properly sized 2.5"+ lures hook reliably
+    hookProb = 0.82 + (Math.max(12, spScore) / 100) * 0.12;
+    if (activity === 'passive') hookProb -= 0.04;
   }
-  // Quick reaction during the bite window improves hookset
-  hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.14;
 
-  const clamped = Math.max(0.28, Math.min(0.92, hookProb));
+  // Treble hooks & dropshot slightly aid hookups
+  if (loadout.rig.id === 'dropshot' || loadout.lure.category === 'hardbait') {
+    hookProb += 0.03;
+  }
+  // Quick reaction during the bite window helps
+  hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;
+
+  const clamped = Math.max(0.28, Math.min(0.96, hookProb));
   if (Math.random() < clamped) {
     return { hooked: true, missMessage: '' };
   }
@@ -552,7 +569,9 @@ export function evaluateHooksetSuccess(
   const sp = species.baseSpecies;
   const missMessage =
     sp === 'perch'
-      ? 'Short strike! Perch nipped the tail without taking the hook.'
+      ? isTwoHalfOrBigger
+        ? 'Short strike! A small perch nipped the tail of your large bait without taking the hook.'
+        : 'Short strike! Perch nipped the bait without hooking.'
       : 'Short strike! Pike slashed at the lure and missed the hooks.';
 
   return { hooked: false, missMessage };

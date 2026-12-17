@@ -1591,7 +1591,13 @@ export default function App() {
           onOpenShop={() => setShowShop(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onEditName={() => setShowNameModal(true)}
-          onStartFishing={() => setScreen('fishing')}
+          onStartFishing={() => {
+            gyroRef.current?.recenter();
+            simRef.current.gyroPitch = 0;
+            simRef.current.gyroRoll = 0;
+            simRef.current.gyroYaw = 0;
+            setScreen('fishing');
+          }}
         />
         {showShop && (
           <ShopModal

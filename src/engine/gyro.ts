@@ -17,6 +17,7 @@ export class GyroController {
   private orientHandler: (e: DeviceOrientationEvent) => void;
   private baseAlphaDeg: number | null = null;
   private baseBetaDeg: number | null = null;
+  private baseGammaDeg: number | null = null;
   private smoothYawRad = 0;
   private smoothPitchRad = 0;
   private smoothRollRad = 0;
@@ -74,23 +75,27 @@ export class GyroController {
       if (alpha !== null && this.baseAlphaDeg === null) {
         this.baseAlphaDeg = alpha;
       }
+      // Capture the user's EXACT posture (standing, sitting, or laying down) without clamping!
       if (this.baseBetaDeg === null) {
-        this.baseBetaDeg = Math.max(25, Math.min(75, beta));
+        this.baseBetaDeg = beta;
+      }
+      if (this.baseGammaDeg === null) {
+        this.baseGammaDeg = gamma;
       }
 
-      // Signed shortest angular delta around compass heading for smooth 360-safe look-around
+      // Signed shortest angular deltas (wrap-safe across ±180° for any posture!)
       let targetYawRad = this.smoothYawRad;
       if (alpha !== null && this.baseAlphaDeg !== null) {
         const dAlpha = ((alpha - this.baseAlphaDeg + 540) % 360) - 180;
         targetYawRad = Math.max(-1.15, Math.min(1.15, (dAlpha * Math.PI) / 180));
       }
 
-      // Smoothly map holding phone upright / tilted forward/back to rod elevation & camera look pitch
-      const targetPitchRad = Math.max(
-        -0.55,
-        Math.min(0.82, ((beta - this.baseBetaDeg) * Math.PI) / 180)
-      );
-      const targetRollRad = Math.max(-0.65, Math.min(0.65, (gamma * Math.PI) / 180));
+      const dBeta = ((beta - this.baseBetaDeg + 540) % 360) - 180;
+      const dGamma = ((gamma - this.baseGammaDeg + 540) % 360) - 180;
+
+      // Smoothly map relative tilt from the user's neutral posture to rod pitch & roll
+      const targetPitchRad = Math.max(-0.55, Math.min(0.82, (dBeta * Math.PI) / 180));
+      const targetRollRad = Math.max(-0.65, Math.min(0.65, (dGamma * Math.PI) / 180));
 
       // Hand-shake dampening: tiny micro-tremors (< 1.5 deg) are strongly filtered out,
       // while intentional turns/tilts glide smoothly.
@@ -236,6 +241,7 @@ export class GyroController {
   public recenter(): void {
     this.baseAlphaDeg = null;
     this.baseBetaDeg = null;
+    this.baseGammaDeg = null;
     this.smoothYawRad = 0;
     this.smoothPitchRad = 0;
     this.smoothRollRad = 0;
