@@ -5,23 +5,29 @@ import {
   MAX_LAKE_DEPTH_M,
 } from '../data/tackle';
 import type {
+  BaseSpeciesId,
   FishActivityLevel,
   FishingSpot,
-  FishSpeciesId,
   LureSpec,
   RigSpec,
   TackleLoadout,
 } from '../data/tackle';
+import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
-  /** Gyroscope free-look camera offsets (rad) */
   lookYawOffsetRad: number;
   lookPitchOffsetRad: number;
   loadout: TackleLoadout;
   activity: FishActivityLevel;
+  weather: {
+    condition: WeatherCondition;
+    cloudCoverPct: number;
+    windSpeedKmh: number;
+    lightPhase: LightPhase;
+  };
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight';
   isReeling: boolean;
   retrieveSpeed: 1 | 2 | 3;
@@ -30,7 +36,6 @@ export interface SceneVisualState {
   lureVisible: boolean;
   rodBendLoad: number;
   rodLateralLoad: number;
-  /** 0..1 erratic head-shake tremor on the rod tip */
   rodShakeAmplitude: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
@@ -39,7 +44,7 @@ export interface SceneVisualState {
   rodBroken: boolean;
   splashPulse: number;
   fishVisual: {
-    speciesId: FishSpeciesId;
+    speciesId: BaseSpeciesId;
     weightKg: number;
     headingYaw: number;
     isBursting: boolean;
@@ -69,20 +74,123 @@ const SKY_FRAGMENT_SHADER = `
   uniform vec3 uHorizonColor;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
+  uniform float uCloudCover;
+  uniform float uTime;
   varying vec3 vWorldPosition;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * vnoise(p);
+      p = p * 2.03 + vec2(13.7, 7.1);
+      a *= 0.5;
+    }
+    return v;
+  }
+
   void main() {
     vec3 dir = normalize(vWorldPosition);
     float h = clamp(dir.y, 0.0, 1.0);
     vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.52));
 
-    // Shining sun disk + soft atmospheric halo
+    float sunVis = 1.0 - clamp(uCloudCover * 0.82, 0.0, 0.88);
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-    float halo = pow(sunDot, 10.0) * 0.42;
-    float glow = pow(sunDot, 90.0) * 0.85;
-    float core = smoothstep(0.9982, 0.9994, sunDot) * 2.2;
+    float halo = pow(sunDot, 10.0) * 0.42 * sunVis;
+    float glow = pow(sunDot, 90.0) * 0.85 * sunVis;
+    float core = smoothstep(0.9982, 0.9994, sunDot) * 2.2 * sunVis;
     sky += uSunColor * (halo + glow + core);
 
+    if (dir.y > 0.02 && uCloudCover > 0.05) {
+      vec2 cloudUv = dir.xz / (dir.y + 0.22) * 1.45 + vec2(uTime * 0.014, uTime * 0.008);
+      float n = fbm(cloudUv);
+      float thresh = mix(0.76, 0.24, uCloudCover);
+      float cMask = smoothstep(thresh, thresh + 0.28, n) * smoothstep(0.02, 0.24, dir.y);
+      vec3 cloudBright = mix(vec3(0.95, 0.97, 1.0), vec3(0.55, 0.60, 0.66), uCloudCover * 0.72);
+      vec3 cloudShade = mix(uHorizonColor * 0.82, vec3(0.32, 0.37, 0.43), uCloudCover * 0.78);
+      vec3 cloudCol = mix(cloudShade, cloudBright, smoothstep(0.35, 0.8, n) + pow(sunDot, 4.0) * 0.28 * sunVis);
+      sky = mix(sky, cloudCol, cMask * (0.45 + 0.5 * uCloudCover));
+    }
+
     gl_FragColor = vec4(sky, 1.0);
+  }
+`;
+
+const WATER_VERTEX_SHADER = `
+  uniform float uTime;
+  uniform float uWind;
+  varying vec3 vWorldPos;
+  varying float vWaveH;
+
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    float chop = 0.45 + uWind * 1.35;
+    float w1 = sin(wp.x * 0.26 + uTime * (1.6 + uWind * 1.2)) * 0.036;
+    float w2 = cos(wp.z * 0.31 + uTime * (1.3 + uWind * 0.9)) * 0.032;
+    float w3 = sin((wp.x * 0.18 + wp.z * 0.22) - uTime * (1.8 + uWind)) * 0.022;
+    float wave = (w1 + w2 + w3) * chop;
+    wp.y += wave;
+    vWaveH = wave;
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const WATER_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform float uWind;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uSkyColor;
+  uniform vec3 uDeepColor;
+  uniform vec3 uShallowColor;
+  uniform float uCloudCover;
+  varying vec3 vWorldPos;
+  varying float vWaveH;
+
+  void main() {
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float chop = 0.5 + uWind * 1.3;
+    float t = uTime * (1.5 + uWind * 1.1);
+
+    float nx = cos(vWorldPos.x * 0.55 + t) * 0.055 + cos(vWorldPos.x * 1.35 - t * 1.3 + vWorldPos.z * 0.6) * 0.032;
+    float nz = -sin(vWorldPos.z * 0.62 + t * 0.9) * 0.055 + sin(vWorldPos.z * 1.4 + t * 1.15 - vWorldPos.x * 0.5) * 0.032;
+    vec3 N = normalize(vec3(-nx * chop, 1.0, -nz * chop));
+
+    float NdotV = max(dot(N, V), 0.0);
+    float fresnel = 0.06 + 0.94 * pow(1.0 - NdotV, 3.6);
+
+    float distEdge = max(abs(vWorldPos.x), abs(vWorldPos.z)) / 80.0;
+    vec3 waterBody = mix(uDeepColor, uShallowColor, clamp(pow(distEdge, 1.5), 0.0, 1.0));
+
+    vec3 L = normalize(uSunDir);
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), mix(180.0, 52.0, clamp(uWind, 0.0, 1.0)));
+    float sunVis = 1.0 - clamp(uCloudCover * 0.78, 0.0, 0.85);
+    vec3 specular = uSunColor * spec * 1.45 * sunVis;
+
+    float crest = smoothstep(0.055, 0.11, vWaveH) * clamp(uWind - 0.3, 0.0, 1.0) * 0.35;
+    vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.82)) + specular + vec3(crest);
+
+    float alpha = mix(0.46, 0.76, fresnel);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -98,14 +206,26 @@ export class LakeScene {
     uHorizonColor: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
+    uCloudCover: { value: number };
+    uTime: { value: number };
   };
+  private waterUniforms: {
+    uTime: { value: number };
+    uWind: { value: number };
+    uSunDir: { value: THREE.Vector3 };
+    uSunColor: { value: THREE.Color };
+    uSkyColor: { value: THREE.Color };
+    uDeepColor: { value: THREE.Color };
+    uShallowColor: { value: THREE.Color };
+    uCloudCover: { value: number };
+  };
+  private rainLines: THREE.LineSegments;
+  private rainPositions: Float32Array;
+  private readonly rainCount = 260;
 
   private waterMesh: THREE.Mesh;
   private waterGeo: THREE.PlaneGeometry;
-  private waterBaseY: Float32Array;
-  private waterFrameCount = 0;
 
-  // Angler dock & rod rig
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
@@ -116,12 +236,10 @@ export class LakeScene {
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
 
-  // Fishing line
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
   private readonly lineSegments = 26;
 
-  // Detailed Lure & 3D Hooked Fish
   private lureGroup: THREE.Group;
   private fishGroup: THREE.Group;
   private fishTailPivot: THREE.Group | null = null;
@@ -130,7 +248,6 @@ export class LakeScene {
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
 
-  // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
   private readonly rodSegments = 18;
   private clock = new THREE.Clock();
@@ -141,9 +258,8 @@ export class LakeScene {
   private currentRodColor = '';
   private currentReelKey = '';
   private currentLureKey = '';
-  private currentActivity: FishActivityLevel | '' = '';
+  private currentWeatherKey = '';
 
-  // Lazy camera easing & loaded-rod taper smoothing state
   private smoothCamYaw: number | null = null;
   private smoothCamPitchY = -0.18;
   private smoothRodPitchX = 0.22;
@@ -169,13 +285,14 @@ export class LakeScene {
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
-    // ==================== SHINING SUN & SKY DOME ====================
     const sunDirection = new THREE.Vector3(0.45, 0.34, -0.82).normalize();
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color('#1d5fa8') },
       uHorizonColor: { value: new THREE.Color('#b6d9f2') },
       uSunDir: { value: sunDirection.clone() },
       uSunColor: { value: new THREE.Color('#fff1c1') },
+      uCloudCover: { value: 0.35 },
+      uTime: { value: 0 },
     };
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(480, 32, 20),
@@ -189,7 +306,6 @@ export class LakeScene {
     );
     this.scene.add(skyDome);
 
-    // Lighting matching the shining sun
     this.hemiLight = new THREE.HemisphereLight('#d6eeff', '#2c4a3e', 0.95);
     this.scene.add(this.hemiLight);
 
@@ -197,7 +313,6 @@ export class LakeScene {
     this.sunLight.position.copy(sunDirection).multiplyScalar(180);
     this.scene.add(this.sunLight);
 
-    // ==================== SQUARE LAKE BATHYMETRY BED ====================
     const bedSegs = 68;
     const bedGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, bedSegs, bedSegs);
     bedGeo.rotateX(-Math.PI / 2);
@@ -238,25 +353,50 @@ export class LakeScene {
 
     this.buildEnvironmentDetails();
 
-    // ==================== HALF-TRANSPARENT SHIMMERING WATER ====================
-    this.waterGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, 72, 72);
+    this.waterGeo = new THREE.PlaneGeometry(LAKE_SIZE_M, LAKE_SIZE_M, 76, 76);
     this.waterGeo.rotateX(-Math.PI / 2);
-    this.waterBaseY = new Float32Array(this.waterGeo.attributes.position.count);
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      color: '#1b7fb8',
-      emissive: '#062033',
-      roughness: 0.08,
-      metalness: 0.08,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      reflectivity: 0.95,
+    this.waterUniforms = {
+      uTime: { value: 0 },
+      uWind: { value: 0.3 },
+      uSunDir: { value: sunDirection.clone() },
+      uSunColor: { value: new THREE.Color('#fff5db') },
+      uSkyColor: { value: new THREE.Color('#9ed0f0') },
+      uDeepColor: { value: new THREE.Color('#0c4a6e') },
+      uShallowColor: { value: new THREE.Color('#2d8c8a') },
+      uCloudCover: { value: 0.35 },
+    };
+    const waterMat = new THREE.ShaderMaterial({
+      vertexShader: WATER_VERTEX_SHADER,
+      fragmentShader: WATER_FRAGMENT_SHADER,
+      uniforms: this.waterUniforms,
       transparent: true,
-      opacity: 0.52,
+      depthWrite: false,
     });
     this.waterMesh = new THREE.Mesh(this.waterGeo, waterMat);
     this.scene.add(this.waterMesh);
 
-    // Subtle distance rings on the surface (20m, 40m, 60m radius from center)
+    this.rainPositions = new Float32Array(this.rainCount * 6);
+    for (let i = 0; i < this.rainCount; i++) {
+      const rx = (Math.random() - 0.5) * 38;
+      const ry = Math.random() * 18;
+      const rz = (Math.random() - 0.5) * 38;
+      this.rainPositions[i * 6] = rx;
+      this.rainPositions[i * 6 + 1] = ry;
+      this.rainPositions[i * 6 + 2] = rz;
+      this.rainPositions[i * 6 + 3] = rx - 0.08;
+      this.rainPositions[i * 6 + 4] = ry - 0.65;
+      this.rainPositions[i * 6 + 5] = rz;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
+    this.rainLines = new THREE.LineSegments(
+      rainGeo,
+      new THREE.LineBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.52 })
+    );
+    this.rainLines.visible = false;
+    this.rainLines.frustumCulled = false;
+    this.scene.add(this.rainLines);
+
     const ringMat = new THREE.LineBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.16 });
     for (const radius of [20, 40, 60]) {
       const pts: THREE.Vector3[] = [];
@@ -268,7 +408,6 @@ export class LakeScene {
       this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
     }
 
-    // ==================== ANGLER GROUP (DOCK + DETAILED ROD + REEL) ====================
     this.anglerGroup = new THREE.Group();
     this.scene.add(this.anglerGroup);
 
@@ -702,7 +841,7 @@ export class LakeScene {
     }
   }
 
-  private buildHookedFishMesh(speciesId: FishSpeciesId, weightKg: number): void {
+  private buildHookedFishMesh(speciesId: BaseSpeciesId, weightKg: number): void {
     while (this.fishGroup.children.length > 0) {
       this.fishGroup.remove(this.fishGroup.children[0]);
     }
@@ -739,28 +878,56 @@ export class LakeScene {
     this.fishGroup.add(body, belly, dorsal, tailPivot);
   }
 
-  private applyActivityAtmosphere(activity: FishActivityLevel): void {
-    if (activity === 'passive') {
-      this.skyUniforms.uTopColor.value.set('#2c527a');
-      this.skyUniforms.uHorizonColor.value.set('#b7cadb');
-      this.skyUniforms.uSunColor.value.set('#f1f5f9');
-      this.scene.fog = new THREE.FogExp2('#9eb8ce', 0.003);
-      this.sunLight.color.set('#e2efff');
-      this.sunLight.intensity = 1.65;
-    } else if (activity === 'active') {
-      this.skyUniforms.uTopColor.value.set('#1e4e8c');
-      this.skyUniforms.uHorizonColor.value.set('#f5c68a');
-      this.skyUniforms.uSunColor.value.set('#ffdf8c');
-      this.scene.fog = new THREE.FogExp2('#c9b59c', 0.0024);
-      this.sunLight.color.set('#ffe2ad');
-      this.sunLight.intensity = 2.55;
+  private applyWeatherAtmosphere(weather: SceneVisualState['weather']): void {
+    const cloud01 = Math.max(0, Math.min(1, weather.cloudCoverPct / 100));
+    const wind01 = Math.max(0, Math.min(1.2, weather.windSpeedKmh / 35));
+    this.skyUniforms.uCloudCover.value = cloud01;
+    this.waterUniforms.uCloudCover.value = cloud01;
+    this.waterUniforms.uWind.value = wind01;
+
+    const isRain = weather.condition === 'rain' || weather.condition === 'storm';
+    this.rainLines.visible = isRain;
+
+    if (weather.lightPhase === 'night') {
+      this.skyUniforms.uTopColor.value.set('#071226');
+      this.skyUniforms.uHorizonColor.value.set('#162944');
+      this.skyUniforms.uSunColor.value.set('#94a3b8');
+      this.scene.fog = new THREE.FogExp2('#14253d', 0.0042);
+      this.sunLight.color.set('#93c5fd');
+      this.sunLight.intensity = 0.65;
+      this.hemiLight.intensity = 0.48;
+      this.waterUniforms.uSkyColor.value.set('#1e3a5f');
+      this.waterUniforms.uSunColor.value.set('#cbd5e1');
+    } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
+      this.skyUniforms.uTopColor.value.set('#1e4578');
+      this.skyUniforms.uHorizonColor.value.set('#f4b47c');
+      this.skyUniforms.uSunColor.value.set('#ffd782');
+      this.scene.fog = new THREE.FogExp2('#c9a68b', 0.0028);
+      this.sunLight.color.set('#ffd79a');
+      this.sunLight.intensity = isRain ? 1.15 : 2.2;
+      this.hemiLight.intensity = 0.85;
+      this.waterUniforms.uSkyColor.value.set('#e5b48a');
+      this.waterUniforms.uSunColor.value.set('#ffe09e');
+    } else if (isRain || weather.condition === 'overcast') {
+      this.skyUniforms.uTopColor.value.set(weather.condition === 'storm' ? '#2c394b' : '#4a5c70');
+      this.skyUniforms.uHorizonColor.value.set(weather.condition === 'storm' ? '#5c6b7a' : '#8ea0b2');
+      this.skyUniforms.uSunColor.value.set('#cbd5e1');
+      this.scene.fog = new THREE.FogExp2(weather.condition === 'storm' ? '#586675' : '#8497aa', isRain ? 0.0045 : 0.0033);
+      this.sunLight.color.set('#cbd5e1');
+      this.sunLight.intensity = weather.condition === 'storm' ? 0.85 : 1.25;
+      this.hemiLight.intensity = 0.82;
+      this.waterUniforms.uSkyColor.value.set('#7a8ea3');
+      this.waterUniforms.uSunColor.value.set('#e2e8f0');
     } else {
       this.skyUniforms.uTopColor.value.set('#1d5fa8');
       this.skyUniforms.uHorizonColor.value.set('#b6d9f2');
       this.skyUniforms.uSunColor.value.set('#fff1c1');
-      this.scene.fog = new THREE.FogExp2('#97c1e0', 0.0024);
+      this.scene.fog = new THREE.FogExp2('#97c1e0', 0.0023);
       this.sunLight.color.set('#fff5db');
-      this.sunLight.intensity = 2.2;
+      this.sunLight.intensity = 2.25 - cloud01 * 0.55;
+      this.hemiLight.intensity = 0.95;
+      this.waterUniforms.uSkyColor.value.set('#9fd2f2');
+      this.waterUniforms.uSunColor.value.set('#fff5db');
     }
   }
 
@@ -791,24 +958,18 @@ export class LakeScene {
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const segLen = visualLen / this.rodSegments;
-    // Stronger visual curve differentiation: light rods bend deeply, stiff rods hold their spine
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    // Target direction in rodPivot local space that the rod tip should curve toward!
-    // When hooked/loaded, pullDirLocal points straight from the rod toward the fish/lure
-    // (preserving exact left/right X AND downward Y so the rod tip aims directly at the fish!).
     const baseDir = new THREE.Vector3(0, 0.04, -1).normalize();
     const targetDir = new THREE.Vector3();
     if (pullDirLocal) {
       targetDir.copy(pullDirLocal);
-      // Ensure a clear downward fighting bow even if the fish is close to the surface
       targetDir.y = Math.min(targetDir.y, -0.35);
       targetDir.normalize();
     } else {
       targetDir.set(lateralLoad * 0.55, -0.92, -0.35).normalize();
     }
 
-    // How strongly the tip tangent aligns with the fish direction (0 = straight rod, 1 = tip aims right at fish)
     const tipAlign = Math.min(1.0, blankFlex * 0.92);
     const curvePower = 1.15 + tipAction * 1.45;
     const shakeDown =
@@ -816,8 +977,6 @@ export class LakeScene {
         ? (0.5 + 0.5 * Math.sin(elapsed * 38)) * shakeAmplitude * 0.22
         : 0;
 
-    // Integrate constant-length cantilever beam segments so the rod preserves exact length
-    // and its tip tangent genuinely points at the fish!
     this.rodPoints[0].set(0, 0, 0);
     const segDir = new THREE.Vector3();
     for (let i = 1; i <= this.rodSegments; i++) {
@@ -825,11 +984,9 @@ export class LakeScene {
       const w = Math.min(1, Math.pow(t, curvePower) * tipAlign);
       segDir.lerpVectors(baseDir, targetDir, w);
 
-      // Downward head-shake nod near the upper half of the blank
       if (shakeDown > 0.001) {
         segDir.y -= Math.pow(t, 1.8) * shakeDown;
       }
-      // Subtle tip-dip telegraph during bites
       if (tipBiteDip > 0.001 && t > 0.62) {
         const tipT = (t - 0.62) / 0.38;
         segDir.y -= Math.pow(tipT, 1.5) * tipBiteDip * 0.45;
@@ -893,35 +1050,43 @@ export class LakeScene {
     const elapsed = this.clock.getElapsedTime();
     const dt = Math.min(0.05, Math.max(0.001, elapsed - this.lastAnimTime));
     this.lastAnimTime = elapsed;
-    this.waterFrameCount++;
 
-    const wPos = this.waterGeo.attributes.position;
-    for (let i = 0; i < wPos.count; i++) {
-      const wx = wPos.getX(i);
-      const wz = wPos.getZ(i);
-      const wave =
-        Math.sin(wx * 0.22 + elapsed * 1.7) * 0.04 +
-        Math.cos(wz * 0.26 + elapsed * 1.35) * 0.036 +
-        Math.sin((wx + wz) * 0.14 - elapsed * 1.1) * 0.025;
-      wPos.setY(i, this.waterBaseY[i] + wave);
-    }
-    wPos.needsUpdate = true;
-    if (this.waterFrameCount % 2 === 0) {
-      this.waterGeo.computeVertexNormals();
-    }
+    this.skyUniforms.uTime.value = elapsed;
+    this.waterUniforms.uTime.value = elapsed;
 
     const st = this.latestState;
     if (st) {
-      if (this.currentActivity !== st.activity) {
-        this.applyActivityAtmosphere(st.activity);
-        this.currentActivity = st.activity;
+      const wKey = `${st.weather.condition}_${st.weather.cloudCoverPct}_${st.weather.windSpeedKmh}_${st.weather.lightPhase}`;
+      if (this.currentWeatherKey !== wKey) {
+        this.applyWeatherAtmosphere(st.weather);
+        this.currentWeatherKey = wKey;
+      }
+
+      if (this.rainLines.visible) {
+        const dropSpeed = st.weather.condition === 'storm' ? 24 : 17;
+        const windDrift = (st.weather.windSpeedKmh / 20) * 1.4;
+        this.rainLines.position.set(st.spot.x, 0, st.spot.z);
+        for (let i = 0; i < this.rainCount; i++) {
+          let y = this.rainPositions[i * 6 + 1] - dropSpeed * dt;
+          let x = this.rainPositions[i * 6] - windDrift * dt;
+          if (y < 0.1) {
+            y = 14 + Math.random() * 5;
+            x = (Math.random() - 0.5) * 38;
+          }
+          const z = this.rainPositions[i * 6 + 2];
+          this.rainPositions[i * 6] = x;
+          this.rainPositions[i * 6 + 1] = y;
+          this.rainPositions[i * 6 + 3] = x - windDrift * 0.04;
+          this.rainPositions[i * 6 + 4] = y - 0.65;
+          this.rainPositions[i * 6 + 5] = z;
+        }
+        this.rainLines.geometry.attributes.position.needsUpdate = true;
       }
 
       const castYaw = st.spot.facingYaw + st.aimYawOffsetRad;
       const targetCamYaw = castYaw + st.lookYawOffsetRad;
       const targetPitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
 
-      // Lazy camera easing with micro-shake deadband so looking around feels smooth & cinema-steady
       if (this.smoothCamYaw === null) {
         this.smoothCamYaw = targetCamYaw;
         this.smoothCamPitchY = targetPitchY;
@@ -938,7 +1103,6 @@ export class LakeScene {
       }
 
       this.anglerGroup.position.set(st.spot.x, 1.0, st.spot.z);
-      // Angler & rod follow the cast/line direction, with a gentle turn toward where you look
       this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
 
       const camOffset = new THREE.Vector3(0, 1.85, 0.45);
@@ -985,14 +1149,12 @@ export class LakeScene {
 
       const idleBreath = Math.sin(elapsed * 2.1) * 0.015;
       const targetRodPitchX = 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
-      // Loaded rod easing taper: when fighting a fish, lifting the rod resists & eases smoothly
       const rodPitchSpeed = st.phase === 'fight' ? 3.8 : 11.0;
       this.smoothRodPitchX += (targetRodPitchX - this.smoothRodPitchX) * (1 - Math.exp(-rodPitchSpeed * dt));
       this.rodPivot.rotation.x = this.smoothRodPitchX;
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
       this.rodPivot.rotation.y = -st.rodRollImpulse * 0.25;
 
-      // Update rodPivot world matrix first so we can transform the fish/lure pull vector into rod-local space
       this.anglerGroup.updateMatrixWorld(true);
       let pullDirLocal: THREE.Vector3 | null = null;
       if (st.lureVisible && (st.phase === 'fight' || st.phase === 'bite' || st.rodBendLoad > 0.08)) {
@@ -1002,7 +1164,6 @@ export class LakeScene {
           st.lureWorldPos.z
         );
         this.rodPivot.worldToLocal(targetLocal);
-        // Compute direction from mid-blank toward the fish so the tip aims straight at the fish!
         const visualLen = Math.max(1.3, Math.min(2.75, st.loadout.rod.lengthM)) * 0.92;
         const midBlank = new THREE.Vector3(0, 0.04, -visualLen * 0.55);
         pullDirLocal = targetLocal.sub(midBlank).normalize();
