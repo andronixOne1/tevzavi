@@ -459,12 +459,20 @@ export default function App() {
       const distFactor = computeDistanceHapticFactor(s.lureDistanceM);
       triggerJigFlickHaptic(strength, ph.tackleSensitivity * distFactor);
       s.lastJigStrength = strength;
-      s.rodPitchImpulse = Math.min(1.1, (isHardStrike ? 0.8 : 0.55) * strength);
-      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9));
-      s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength);
+      // Under-test = sharper impulse; over-test = heavier damped impulse + tip bend
+      const tipResp = ph.rodTipResponsiveness;
+      const impulseGain = Math.max(0.45, Math.min(1.45, tipResp));
+      s.rodPitchImpulse = Math.min(1.25, (isHardStrike ? 0.8 : 0.55) * strength * impulseGain);
+      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9 * impulseGain));
+      s.rodBendLoad = Math.min(
+        0.65,
+        Math.max(s.rodBendLoad, ph.rodTipStaticSag + (0.08 + 0.14 * strength) / Math.max(0.35, tipResp))
+      );
+      s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength * ph.jigEfficiency);
 
-      // Physical upward hop in water column (realistic 0.9–1.7m lift with long gliding fall!)
-      const hopVel = (2.15 + 0.85 * strength) * ph.jigEfficiency;
+      // Physical upward hop in water column scaled by jig efficiency & sinker weight
+      const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
+      const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
       s.lureVelY = Math.max(s.lureVelY, hopVel);
       s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
       s.onBottom = false;
@@ -736,9 +744,10 @@ export default function App() {
       s.rodLiftPower += (targetLift - s.rodLiftPower) * Math.min(1, dt * liftEaseRate);
       s.pumpSlackTimer = Math.max(0, s.pumpSlackTimer - dt);
 
-      // Decay visual impulses smoothly
-      s.rodPitchImpulse *= Math.exp(-7.5 * dt);
-      s.rodRollImpulse *= Math.exp(-7.5 * dt);
+      // Decay visual impulses: sharp snap-back when under-test, heavy slow smoothing when overloaded!
+      const tipDecay = 7.5 * Math.max(0.32, Math.min(1.75, ph.rodTipResponsiveness));
+      s.rodPitchImpulse *= Math.exp(-tipDecay * dt);
+      s.rodRollImpulse *= Math.exp(-tipDecay * dt);
       s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * 0.65);
       s.splashPulse = Math.max(0, s.splashPulse - dt * 1.6);
 
@@ -814,14 +823,21 @@ export default function App() {
           s.onBottom = false;
           s.wasOnBottom = false;
           s.tensionKg = Math.min(0.6, 0.04 + ph.totalWeightG * 0.008 * speedMult);
-          s.rodBendLoad = Math.min(0.35, 0.06 + (ph.totalWeightG / ld.rod.maxTestG) * 0.18);
+          const targetReelBend = Math.min(
+            0.55,
+            ph.rodTipStaticSag + 0.05 + (ph.totalWeightG / ld.rod.maxTestG) * 0.16
+          );
+          const bendRate = Math.max(2.5, Math.min(18.0, 9.5 * ph.rodTipResponsiveness));
+          s.rodBendLoad += (targetReelBend - s.rodBendLoad) * Math.min(1, dt * bendRate);
           lineSlack = 0.04;
         } else {
           s.pauseDurationS += dt;
-          // Paused: continuous smooth vertical velocity (upward hop -> apex hang -> terminal glide down)
+          // Paused: continuous weight-differentiated vertical acceleration
+          // Heavy sinkers accelerate downward briskly; light nano jigs hang & glide smoothly!
           const maxLureDepth = Math.max(0.1, s.bottomDepthM - ld.rig.bottomHoverM);
           const targetVelY = -ph.sinkRateMs; // positive = rising, negative = sinking
-          const velBlend = s.lureVelY > 0 ? 2.25 : 2.6;
+          const gravityAccel = Math.max(0, ph.sinkRateMs) * 1.55;
+          const velBlend = s.lureVelY > 0 ? 2.1 + gravityAccel * 0.85 : 2.5 + gravityAccel;
           s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * velBlend);
           s.lureDepthM -= s.lureVelY * dt;
 
@@ -842,7 +858,11 @@ export default function App() {
           }
           s.wasOnBottom = s.onBottom;
           s.tensionKg = s.onBottom ? 0.01 : Math.min(0.15, ph.totalWeightG * 0.004);
-          s.rodBendLoad = s.onBottom ? 0.02 : Math.min(0.16, (ph.totalWeightG / ld.rod.maxTestG) * 0.08);
+          const targetPauseBend = s.onBottom
+            ? ph.rodTipStaticSag * 0.25
+            : Math.min(0.48, ph.rodTipStaticSag + (ph.totalWeightG / ld.rod.maxTestG) * 0.06);
+          const bendRate = Math.max(2.2, Math.min(18.0, 9.0 * ph.rodTipResponsiveness));
+          s.rodBendLoad += (targetPauseBend - s.rodBendLoad) * Math.min(1, dt * bendRate);
           lineSlack = s.onBottom ? 0.85 : 0.25;
         }
 
@@ -1407,6 +1427,7 @@ export default function App() {
           tipBiteDip: s.tipBiteDip,
           rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.65,
           rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,
+          rodTipResponsiveness: ph.rodTipResponsiveness,
           lineSlack,
           rodBroken: broken,
           splashPulse: s.splashPulse,

@@ -29,6 +29,15 @@ export interface SetupPhysicsReport {
   reelWearPerCast: number;
   effectiveRetrieveCmPerTurn: number;
   jigEfficiency: number;
+  /**
+   * Rod tip jigging responsiveness based on lure weight vs rod test:
+   * > 1.3 = under-test (very sharp, rigid, un-damped flicks)
+   * ~ 1.0 = optimal in-range (perfect crisp springy jigging)
+   * < 0.65 = over-test (heavily smoothed, sluggish overloaded tip)
+   */
+  rodTipResponsiveness: number;
+  /** Baseline static rod-tip droop from lure weight (0.005 under-test .. 0.48 overloaded) */
+  rodTipStaticSag: number;
   /** Positive = sinks (m/s), negative = floats up (m/s), 0 = suspends */
   sinkRateMs: number;
   effectiveBreakKg: number;
@@ -100,37 +109,49 @@ export function evaluateSetup(
   const totalWeightG = Number((lure.weightG + sinkerG + rig.hardwareWeightG).toFixed(2));
   const warnings: string[] = [];
 
-  // 1. Rod loading physics
+  // 1. Rod loading & tip-response physics
   let rodStatus: RodLoadStatus = 'optimal';
   let rodCastEfficiency = 1.0;
   let rodBreakChanceOnCast = 0;
   let jigEfficiency = 1.0;
+  let rodTipResponsiveness = 1.0;
+  let rodTipStaticSag = 0.05;
   let rodStatusMessage = `Optimal load (${rod.minTestG}–${rod.maxTestG}g)`;
 
   if (totalWeightG < rod.minTestG) {
     rodStatus = 'under';
     const underRatio = Math.min(1, (rod.minTestG - totalWeightG) / rod.minTestG);
     rodCastEfficiency = Math.max(0.24, 1 - 0.68 * Math.pow(underRatio, 0.8));
-    jigEfficiency = Math.max(0.45, 1 - 0.45 * underRatio);
-    rodStatusMessage = `Under-test (${totalWeightG}g < ${rod.minTestG}g): weak blank load, shorter casts.`;
+    jigEfficiency = Math.max(0.42, 1 - 0.48 * underRatio);
+    // Under-test: blank doesn't load — tip is very sharp, stiff & snappy!
+    rodTipResponsiveness = Number((1.35 + underRatio * 0.65).toFixed(2));
+    rodTipStaticSag = 0.006;
+    rodStatusMessage = `Under-test (${totalWeightG}g < ${rod.minTestG}g): sharp/rigid tip, weak blank load.`;
     warnings.push(
-      `Rig (${totalWeightG}g) is below ${rod.name} minimum (${rod.minTestG}g) — reduced casting distance.`
+      `Rig (${totalWeightG}g) is below ${rod.name} minimum (${rod.minTestG}g) — sharp un-loaded tip & shorter casts.`
     );
   } else if (totalWeightG > rod.maxTestG) {
     rodStatus = 'over';
     const overRatio = (totalWeightG - rod.maxTestG) / rod.maxTestG;
     rodCastEfficiency = 1 / (1 + 0.85 * Math.pow(overRatio, 1.15));
-    jigEfficiency = Math.max(0.18, 1 / (1 + 0.95 * overRatio));
+    jigEfficiency = Math.max(0.18, 1 / (1 + 1.05 * overRatio));
+    // Over-test: heavy blank smoothing, sluggish lag & visible tip sag!
+    rodTipResponsiveness = Number(Math.max(0.18, 1 / (1 + overRatio * 1.85)).toFixed(2));
+    rodTipStaticSag = Number(Math.min(0.48, 0.13 + overRatio * 0.24).toFixed(3));
     rodBreakChanceOnCast = Math.min(0.95, 0.05 * overRatio + 0.11 * Math.pow(overRatio, 1.45));
-    rodStatusMessage = `OVERLOAD (${totalWeightG}g > ${rod.maxTestG}g): ${(rodBreakChanceOnCast * 100).toFixed(0)}% snap risk!`;
+    rodStatusMessage = `OVERLOAD (${totalWeightG}g > ${rod.maxTestG}g): sluggish tip & ${(rodBreakChanceOnCast * 100).toFixed(0)}% snap risk!`;
     warnings.push(
-      `Overloading ${rod.name} (${totalWeightG}g vs ${rod.maxTestG}g max): distance reduced & ${(rodBreakChanceOnCast * 100).toFixed(0)}% cast break risk!`
+      `Overloading ${rod.name} (${totalWeightG}g vs ${rod.maxTestG}g max): heavy tip lag, reduced distance & ${(rodBreakChanceOnCast * 100).toFixed(0)}% cast break risk!`
     );
   } else {
     const span = Math.max(0.1, rod.maxTestG - rod.minTestG);
     const pos = (totalWeightG - rod.minTestG) / span;
-    const sweetSpot = 1 - Math.abs(pos - 0.65) * 0.14;
+    const sweetSpot = 1 - Math.abs(pos - 0.58) * 0.14;
     rodCastEfficiency = Math.max(0.92, Math.min(1.06, sweetSpot));
+    // Perfect in-range jigging!
+    jigEfficiency = Number((1.0 + (1 - Math.abs(pos - 0.5) * 2) * 0.12).toFixed(2));
+    rodTipResponsiveness = Number((1.12 - pos * 0.24).toFixed(2));
+    rodTipStaticSag = Number((0.025 + pos * 0.085).toFixed(3));
   }
 
   // 2. Reel & gear ratio physics
@@ -185,16 +206,23 @@ export function evaluateSetup(
 
   const maxCastDistanceM = Number(Math.max(2.5, Math.min(115, rawDistance)).toFixed(1));
 
-  // 5. Lure sink / float physics (hydrodynamic water drag — realistic slow gliding fall!)
+  // 5. Realistic weight-differentiated sink / float physics:
+  //    Light nano sinkers (0.3-1g) hover/glide gently (0.18-0.36 m/s);
+  //    Medium jigs (3.5-10g) fall crisply (0.7-1.3 m/s);
+  //    Heavy jigs (20-80g) punch down rapidly (1.8-4.0 m/s)!
   let sinkRateMs = lure.baseSinkRateMs;
   if (lure.supportsRig) {
-    const weightSink = sinkerG > 0 ? 0.145 * Math.pow(sinkerG, 0.44) : 0;
-    const rawSink = (lure.baseSinkRateMs * 0.52 + weightSink) * rig.sinkRateMultiplier;
-    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.22);
-    sinkRateMs = Number((rawSink * lineWaterDrag).toFixed(2));
+    const weightSink = sinkerG > 0 ? 0.34 * Math.pow(sinkerG, 0.56) : 0;
+    // Bulky softbaits create more hydrodynamic drag than slim nano worms
+    const softbaitWaterDrag = 1 / (1 + Math.max(0, lure.lengthMm - 28) * 0.0045);
+    // Thick PE line slows down ultra-light sinkers much more than heavy sinkers
+    const lineWaterDrag = 1 / (1 + braid.castDrag * (0.26 / (1 + sinkerG * 0.14)));
+    const rawSink = (lure.baseSinkRateMs * 0.7 + weightSink) * rig.sinkRateMultiplier;
+    sinkRateMs = Number((rawSink * softbaitWaterDrag * lineWaterDrag).toFixed(2));
   } else {
-    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.16);
-    sinkRateMs = Number((lure.baseSinkRateMs * 0.72 * lineWaterDrag).toFixed(2));
+    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.12);
+    const nonRigScale = lure.baseSinkRateMs > 0 ? 1.18 : 1.0;
+    sinkRateMs = Number((lure.baseSinkRateMs * nonRigScale * lineWaterDrag).toFixed(2));
   }
 
   const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
@@ -262,6 +290,8 @@ export function evaluateSetup(
     reelWearPerCast,
     effectiveRetrieveCmPerTurn,
     jigEfficiency,
+    rodTipResponsiveness,
+    rodTipStaticSag,
     sinkRateMs,
     effectiveBreakKg,
     shockCushionMultiplier,

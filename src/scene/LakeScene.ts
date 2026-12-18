@@ -56,6 +56,8 @@ export interface SceneVisualState {
   tipBiteDip: number;
   rodPitchImpulse: number;
   rodRollImpulse: number;
+  /** 0.18 (heavy overloaded smoothing) .. 1.0 (optimal) .. 2.0 (sharp under-test) */
+  rodTipResponsiveness: number;
   lineSlack: number;
   rodBroken: boolean;
   splashPulse: number;
@@ -1838,7 +1840,11 @@ export class LakeScene {
 
       const idleBreath = Math.sin(elapsed * 2.1) * 0.015;
       const targetRodPitchX = 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
-      const rodPitchSpeed = st.phase === 'fight' ? 3.8 : 11.0;
+      // Under-test = very sharp snappy tip; optimal = crisp; over-test = heavy sluggish smoothing
+      const rodPitchSpeed =
+        st.phase === 'fight'
+          ? 3.8
+          : Math.max(2.2, Math.min(26.0, 11.0 * st.rodTipResponsiveness));
       this.smoothRodPitchX += (targetRodPitchX - this.smoothRodPitchX) * (1 - Math.exp(-rodPitchSpeed * dt));
       this.rodPivot.rotation.x = this.smoothRodPitchX;
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
