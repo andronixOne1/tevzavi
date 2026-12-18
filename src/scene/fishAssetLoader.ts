@@ -19,66 +19,73 @@ interface CachedFishAsset {
 }
 
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
-const textureLoader = new THREE.TextureLoader();
-const materialCache: Partial<Record<BaseSpeciesId, THREE.MeshStandardMaterial>> = {};
 
-function getFishPbrMaterial(species: BaseSpeciesId): THREE.MeshStandardMaterial {
-  if (materialCache[species]) return materialCache[species]!;
+/**
+ * Creates a fresh PBR material + Texture instances for the calling WebGLRenderer context
+ * (never shares GPU texture handles across separate WebGL contexts!).
+ */
+function createFishPbrMaterial(species: BaseSpeciesId): {
+  material: THREE.MeshStandardMaterial;
+  textures: THREE.Texture[];
+} {
+  const texLoader = new THREE.TextureLoader();
 
-  const baseColor = textureLoader.load(`/models/textures/${species}_basecolor.png`);
+  const baseColor = texLoader.load(`/models/textures/${species}_basecolor.jpg`);
   baseColor.colorSpace = THREE.SRGBColorSpace;
   baseColor.anisotropy = 8;
 
-  const normalMap = textureLoader.load(`/models/textures/${species}_normal.png`);
+  const normalMap = texLoader.load(`/models/textures/${species}_normal.jpg`);
   normalMap.anisotropy = 4;
 
-  const roughnessMap = textureLoader.load(`/models/textures/${species}_roughness.png`);
+  const roughnessMap = texLoader.load(`/models/textures/${species}_roughness.jpg`);
   roughnessMap.anisotropy = 4;
 
-  const mat = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     map: baseColor,
     normalMap,
     normalScale: new THREE.Vector2(1.0, 1.0),
     roughnessMap,
-    roughness: 0.78,
+    roughness: 0.72,
     metalness: 0.14,
     side: THREE.DoubleSide,
   });
 
-  materialCache[species] = mat;
-  return mat;
+  return {
+    material,
+    textures: [baseColor, normalMap, roughnessMap],
+  };
 }
 
 function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
   if (assetCache[species]) return assetCache[species]!;
 
-  const promise = new Promise<CachedFishAsset>((resolve, reject) => {
+  const promise = (async () => {
+    const resp = await fetch(`/models/${species}.fbx`, { cache: 'force-cache' });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} loading /models/${species}.fbx`);
+    }
+    const ab = await resp.arrayBuffer();
     const loader = new FBXLoader();
-    loader.load(
-      `/models/${species}.fbx`,
-      (fbx) => {
-        fbx.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(fbx);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
+    const fbx = loader.parse(ab, '');
+    fbx.updateMatrixWorld(true);
 
-        const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+    const box = new THREE.Box3().setFromObject(fbx);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
 
-        resolve({
-          template: fbx,
-          animations: fbx.animations ?? [],
-          centerOffset: center,
-          maxDim,
-        });
-      },
-      undefined,
-      (err) => {
-        delete assetCache[species];
-        reject(err);
-      }
-    );
+    const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+
+    return {
+      template: fbx,
+      animations: fbx.animations ?? [],
+      centerOffset: center,
+      maxDim,
+    };
+  })().catch((err) => {
+    delete assetCache[species];
+    throw err;
   });
 
   assetCache[species] = promise;
@@ -86,20 +93,15 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 }
 
 /**
- * Preloads both Perch and Pike FBX + PBR textures in the background so fights & catch showcase open instantaneously.
+ * Preloads both Perch and Pike FBX binaries into memory in the background.
  */
 export function preloadFishModels(): void {
   loadFishAsset('perch').catch(() => {});
   loadFishAsset('pike').catch(() => {});
-  getFishPbrMaterial('perch');
-  getFishPbrMaterial('pike');
 }
 
 /**
  * Creates a centered, normalized, PBR-textured, skeletally animated instance of the real Perch or Pike FBX model.
- * @param species 'perch' | 'pike'
- * @param targetLengthWorld Desired nose-to-tail length in Three.js world units
- * @param sideProfileOrientation If true, rotates 90° Y so the fish displays broadside (for Catch Showcase)
  */
 export async function createAnimatedFishInstance(
   species: BaseSpeciesId,
@@ -108,7 +110,7 @@ export async function createAnimatedFishInstance(
 ): Promise<AnimatedFishInstance> {
   const asset = await loadFishAsset(species);
   const cloned = SkeletonUtils.clone(asset.template) as THREE.Group;
-  const pbrMat = getFishPbrMaterial(species);
+  const { material: pbrMat, textures } = createFishPbrMaterial(species);
 
   cloned.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
@@ -116,11 +118,10 @@ export async function createAnimatedFishInstance(
       mesh.material = pbrMat;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
-      mesh.frustumCulled = false; // Prevent SkinnedMesh bounding-box pop-out during animation
+      mesh.frustumCulled = false;
     }
   });
 
-  // Normalize scale and center the offset mesh at (0, 0, 0)
   const scale = targetLengthWorld / asset.maxDim;
   const innerPivot = new THREE.Group();
   cloned.scale.setScalar(scale);
@@ -131,7 +132,7 @@ export async function createAnimatedFishInstance(
   );
   innerPivot.add(cloned);
 
-  // FBX fish are oriented along Z; rotate 90° Y for broadside showcase view
+  // FBX fish length runs along Z; rotate 90° Y for broadside showcase view
   if (sideProfileOrientation) {
     innerPivot.rotation.y = Math.PI * 0.5;
   }
@@ -177,6 +178,8 @@ export async function createAnimatedFishInstance(
     dispose: () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(cloned);
+      pbrMat.dispose();
+      textures.forEach((t) => t.dispose());
     },
   };
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
 import type { BaseSpeciesId } from '../data/tackle';
@@ -6,7 +6,6 @@ import {
   createAnimatedFishInstance,
   type AnimatedFishInstance,
 } from '../scene/fishAssetLoader';
-import { buildShowcaseFishModel } from '../scene/fishModelBuilder';
 
 export interface CaughtFishDetails {
   speciesId: 'small_perch' | 'big_perch' | 'small_pike' | 'large_pike';
@@ -50,6 +49,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   const dragYawRef = useRef(0);
   const pointerDownRef = useRef<number | null>(null);
   const lastXRef = useRef(0);
+  const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
     const container = mountRef.current;
@@ -89,32 +89,25 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     const showcaseGroup = new THREE.Group();
     scene.add(showcaseGroup);
 
-    // Show procedural fallback instantly while the real FBX + PBR textures finish loading
-    let fallbackObj: { root: THREE.Group; tailPivot: THREE.Group } | null =
-      buildShowcaseFishModel(fish.baseSpecies);
-    fallbackObj.root.scale.setScalar(fish.baseSpecies === 'pike' ? 0.92 : 1.06);
-    showcaseGroup.add(fallbackObj.root);
-
     let realFish: AnimatedFishInstance | null = null;
     let disposed = false;
+    setModelStatus('loading');
 
-    const targetShowcaseLen = fish.baseSpecies === 'pike' ? 3.15 : 2.55;
+    const targetShowcaseLen = fish.baseSpecies === 'pike' ? 3.1 : 2.5;
     createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
       .then((inst) => {
         if (disposed) {
           inst.dispose();
           return;
         }
-        if (fallbackObj) {
-          showcaseGroup.remove(fallbackObj.root);
-          fallbackObj = null;
-        }
         realFish = inst;
         inst.playMode('idle', 1.0);
         showcaseGroup.add(inst.root);
+        setModelStatus('ready');
       })
-      .catch(() => {
-        // Keep procedural fallback if FBX fails
+      .catch((err) => {
+        console.error('[Tevzavi] Failed to load FBX fish model:', err);
+        if (!disposed) setModelStatus('error');
       });
 
     let rafId = 0;
@@ -129,8 +122,6 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
       showcaseGroup.position.y = Math.sin(t * 2.0) * 0.05;
       if (realFish) {
         realFish.update(dt);
-      } else if (fallbackObj) {
-        fallbackObj.tailPivot.rotation.y = Math.sin(t * 5.0) * 0.19;
       }
       renderer.render(scene, camera);
     };
@@ -185,7 +176,13 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             pointerDownRef.current = null;
           }}
         >
-          <span className="catch-3d-hint">Drag to inspect 3D model</span>
+          <span className="catch-3d-hint">
+            {modelStatus === 'loading'
+              ? 'Loading 3D model...'
+              : modelStatus === 'error'
+              ? '3D model load failed'
+              : 'Drag to inspect 3D model'}
+          </span>
         </div>
 
         {/* Key Measurements */}
