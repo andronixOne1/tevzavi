@@ -108,9 +108,11 @@ interface ScannerWindow extends Window {
     ) => {
       cloudField: Float32Array;
       activity?: {
+        activityScore?: number;
         score?: number;
-        label?: string;
-        summary?: string;
+        activityLabel?: string;
+        weatherRationale?: string;
+        cadenceAdvice?: string;
         [k: string]: unknown;
       };
       light?: { phase?: string; label?: string };
@@ -450,6 +452,7 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
         const cloudFields: Partial<Record<FishSpeciesId, Float32Array>> = {};
         const speciesActivity = {} as Record<FishSpeciesId, number>;
         let primaryDriverNote = '';
+        let primaryCadenceAdvice = '';
         let scannerLightPhase: LightPhase = 'bright';
 
         for (const spId of speciesIds) {
@@ -458,9 +461,17 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
             fieldLogs: [],
           });
           cloudFields[spId] = res.cloudField;
-          speciesActivity[spId] = clampActivity(res.activity?.score ?? 25);
+          const rawScore =
+            typeof res.activity?.activityScore === 'number'
+              ? res.activity.activityScore
+              : typeof res.activity?.score === 'number'
+              ? res.activity.score
+              : 25;
+          speciesActivity[spId] = clampActivity(rawScore);
           if (spId === 'big_perch') {
-            primaryDriverNote = res.keyDriverNote || res.activity?.summary || '';
+            primaryDriverNote =
+              res.activity?.weatherRationale || res.keyDriverNote || '';
+            primaryCadenceAdvice = res.activity?.cadenceAdvice || '';
             const lp = res.light?.phase;
             if (lp === 'night') scannerLightPhase = 'night';
             else if (lp === 'lowlight') {
@@ -472,10 +483,11 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
         }
 
         // Exact Lisi Lake headline activity matching tbilisi-sea-scanner (Big Perch is Lisi's primary species!)
-        const overallActivityScore = clampActivity(
-          Math.round(speciesActivity.big_perch * 0.6 + speciesActivity.small_perch * 0.4)
-        );
+        const overallActivityScore = speciesActivity.big_perch;
         const tactics = deriveTacticsFromScore(overallActivityScore);
+        if (primaryCadenceAdvice) {
+          tactics.tacticsSummary = primaryCadenceAdvice;
+        }
 
         const precipMmH = Number((limno.rain24h / 24).toFixed(2));
         const { condition: weatherCondition, label: weatherLabel } = classifyWeather(

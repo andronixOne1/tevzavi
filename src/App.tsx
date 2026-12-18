@@ -290,6 +290,19 @@ export default function App() {
 
   useEffect(() => {
     refreshLiveScanner();
+    const intervalId = window.setInterval(() => {
+      refreshLiveScanner();
+    }, 5 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshLiveScanner();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refreshLiveScanner]);
 
   const showToast = useCallback(
