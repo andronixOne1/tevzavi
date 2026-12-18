@@ -361,8 +361,9 @@ export function snapToLisiShore(x: number, z: number, label?: string): FishingSp
 }
 
 /**
- * Hidden spatial fish activity multiplier from the scanner website's real Lisi Lake zones.
- * Never shown visually in the game — players find hotspots by reading structure & weather.
+ * Hidden spatial fish concentration multiplier from https://tbilisi-sea-scanner.onrender.com/
+ * Uses the LIVE continuous concentration cloudField when synced with the scanner engine,
+ * falling back to landmark zones if offline. Never rendered visually in the game!
  */
 export function getHiddenLisiHabitatMultiplier(
   lureX: number,
@@ -370,6 +371,15 @@ export function getHiddenLisiHabitatMultiplier(
   speciesId: FishSpeciesId,
   scanner: LisiScannerSnapshot | null
 ): number {
+  if (scanner?.sampleLiveConcentration) {
+    const liveDensity = scanner.sampleLiveConcentration(lureX, lureZ, speciesId);
+    if (liveDensity !== null && Number.isFinite(liveDensity)) {
+      // Map live scanner concentration cloud (0.0 = dead water .. 1.0 = red hotspot core)
+      // to a strong, realistic bite-zone multiplier (0.35x .. 2.15x) — never 0!
+      return Number(Math.max(0.35, Math.min(2.15, 0.35 + Math.pow(liveDensity, 0.85) * 1.8)).toFixed(2));
+    }
+  }
+
   let maxInfluence = 0;
   let weightedMult = 1.0;
   let weightTotal = 0.35; // baseline open-water presence

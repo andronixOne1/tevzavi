@@ -9,7 +9,7 @@ export interface LisiScannerSnapshot {
   lat: number;
   lon: number;
   elevationM: number;
-  source: 'live' | 'fallback';
+  source: 'scanner_live' | 'live' | 'fallback';
   fetchedAt: string;
   airTempC: number;
   waterTempC: number;
@@ -34,6 +34,16 @@ export interface LisiScannerSnapshot {
   recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'>;
   tacticsSummary: string;
   rationale: string;
+  /**
+   * Samples the LIVE hidden fish concentration cloud (0..1) computed directly
+   * by tbilisi-sea-scanner.onrender.com at Tevzavi world (lureX, lureZ).
+   * Returns null if running on offline fallback.
+   */
+  sampleLiveConcentration?: (
+    lureX: number,
+    lureZ: number,
+    speciesId: FishSpeciesId
+  ) => number | null;
 }
 
 export const LISI_LAKE_COORDS = {
@@ -42,6 +52,130 @@ export const LISI_LAKE_COORDS = {
   lon: 44.73454,
   elevationM: 624,
 };
+
+const SCANNER_BASE_URL = 'https://tbilisi-sea-scanner.onrender.com/js';
+const SCANNER_SCRIPTS = [
+  'lakes_data.js?v=20',
+  'bathymetry.js?v=20',
+  'weather.js?v=20',
+  'ecology.js?v=20',
+];
+
+interface ScannerBathGrid {
+  cols: number;
+  rows: number;
+  inside: Uint8Array;
+  toMeters: (lon: number, lat: number) => [number, number];
+  metersToGrid: (mx: number, my: number) => [number, number];
+}
+
+interface ScannerWindow extends Window {
+  LAKE_REGISTRY?: Record<string, Record<string, unknown>>;
+  TbilisiBathymetry?: {
+    createBathymetryGrid: (lakeCfg: Record<string, unknown>) => ScannerBathGrid;
+  };
+  TbilisiWeather?: {
+    fetchLiveWeather: (lakeCfg: Record<string, unknown>) => Promise<{
+      hourly?: { time?: string[] };
+      [k: string]: unknown;
+    }>;
+    computeLimnologyModel: (
+      weatherData: Record<string, unknown>,
+      targetIdx: number,
+      overrides: Record<string, unknown>,
+      lakeCfg: Record<string, unknown>
+    ) => {
+      curAirTemp: number;
+      estSurfTemp: number;
+      livePressure: number;
+      pressureDelta12h: number;
+      liveWindSpeed: number;
+      liveWindDir: number;
+      liveCloud: number;
+      rain24h: number;
+      weatherVolatilityScore: number;
+      frontalState: string;
+      targetDate: Date;
+      [k: string]: unknown;
+    };
+  };
+  TbilisiEcology?: {
+    evaluateSpeciesCloudField: (
+      bath: ScannerBathGrid,
+      limno: Record<string, unknown>,
+      speciesId: string,
+      options?: Record<string, unknown>
+    ) => {
+      cloudField: Float32Array;
+      activity?: {
+        score?: number;
+        label?: string;
+        summary?: string;
+        [k: string]: unknown;
+      };
+      light?: { phase?: string; label?: string };
+      keyDriverNote?: string;
+    };
+  };
+}
+
+let scannerScriptsPromise: Promise<boolean> | null = null;
+let cachedLisiBath: ScannerBathGrid | null = null;
+
+function loadExternalScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[data-scanner-src="${src}"]`);
+    if (existing) {
+      resolve();
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = false;
+    s.dataset.scannerSrc = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureScannerEngineLoaded(): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const sw = window as ScannerWindow;
+  if (sw.LAKE_REGISTRY?.lisi_lake && sw.TbilisiBathymetry && sw.TbilisiWeather && sw.TbilisiEcology) {
+    return true;
+  }
+  if (!scannerScriptsPromise) {
+    scannerScriptsPromise = (async () => {
+      try {
+        for (const file of SCANNER_SCRIPTS) {
+          await loadExternalScript(`${SCANNER_BASE_URL}/${file}`);
+        }
+        return Boolean(
+          sw.LAKE_REGISTRY?.lisi_lake &&
+            sw.TbilisiBathymetry &&
+            sw.TbilisiWeather &&
+            sw.TbilisiEcology
+        );
+      } catch (err) {
+        console.warn('[Tevzavi Scanner] Could not load live scanner scripts, using fallback:', err);
+        scannerScriptsPromise = null;
+        return false;
+      }
+    })();
+  }
+  return scannerScriptsPromise;
+}
+
+/**
+ * Projects Tevzavi world coordinates (x ∈ [-106, +107], z ∈ [-70, +66])
+ * directly onto real Lisi Lake (lon, lat) coordinates used by tbilisi-sea-scanner.
+ */
+function worldToLisiLonLat(lureX: number, lureZ: number): [number, number] {
+  const lon = 44.734655 + (lureX / 106.5) * 0.005453;
+  const lat = 41.743766 - (lureZ / 68.0) * 0.003266;
+  return [lon, lat];
+}
 
 function clampActivity(score: number): number {
   // Crucial rule: NEVER allow activity to drop to 0 — minimum floor is 12%
@@ -74,6 +208,39 @@ function computeLightPhase(hour: number, cloudPct: number): LightPhase {
   if (hour >= 6 && hour < 8) return 'dawn';
   if (hour >= 18 && hour < 20) return 'dusk';
   return cloudPct >= 65 ? 'overcast' : 'bright';
+}
+
+function deriveTacticsFromScore(overallActivityScore: number): {
+  overallLevel: FishActivityLevel;
+  activityLabel: string;
+  recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'>;
+  tacticsSummary: string;
+} {
+  if (overallActivityScore <= 40) {
+    return {
+      overallLevel: 'passive',
+      activityLabel: 'Passive / Finesse Lock',
+      recommendedCategories: ['softbait', 'hardbait'],
+      tacticsSummary:
+        'Finesse required: slow jigging with tiny hops & 3–5s bottom pauses, or dead-slow hardbait walking with long suspending hangs.',
+    };
+  }
+  if (overallActivityScore >= 68) {
+    return {
+      overallLevel: 'active',
+      activityLabel: 'High / Active Feeding Window',
+      recommendedCategories: ['hardbait', 'spoon', 'softbait'],
+      tacticsSummary:
+        'Active predators: cover water with flashing spoons, diving crankbaits, or briskly stepped paddle-tails along drop-offs.',
+    };
+  }
+  return {
+    overallLevel: 'neutral',
+    activityLabel: 'Moderate / Opportunistic',
+    recommendedCategories: ['softbait', 'hardbait'],
+    tacticsSummary:
+      'Moderate cadence: stepped softbait jigs along weed edges or medium-paced suspending jerkbaits with brief pauses.',
+  };
 }
 
 function buildSnapshotFromMetrics(params: {
@@ -123,8 +290,6 @@ function buildSnapshotFromMetrics(params: {
   const isNight = lightPhase === 'night';
   const isWinter = waterTempC < 9.5;
   const isTurnover = waterTempC >= 10 && waterTempC <= 16.5;
-
-  // Altitude Boyle's Law amplification for closed-swim-bladder Percids at Lisi Lake (624m)
   const altBoyleScale = 1.09;
 
   const computeSpeciesScore = (sp: FishSpeciesId): number => {
@@ -133,9 +298,7 @@ function buildSnapshotFromMetrics(params: {
     else if (isTurnover) score += 9;
 
     const isPerch = sp === 'small_perch' || sp === 'big_perch';
-    const isPhysoclist = isPerch;
 
-    // Diurnal & optical light window (matching tbilisi-sea-scanner ecology.js)
     if (sp === 'big_perch') {
       if (isTwilight) score += 16;
       else if (isNight) score -= 18;
@@ -146,29 +309,24 @@ function buildSnapshotFromMetrics(params: {
       else if (lightPhase === 'overcast') score += 6;
       else score += 3;
     } else {
-      // Pike
       if (isTwilight) score += 13;
       else if (isNight) score -= 14;
       else if (lightPhase === 'overcast') score += 5;
     }
 
-    // Multi-day weather volatility penalty
     if (volatilityScore >= 62) score -= 22;
     else if (volatilityScore >= 42) score -= 12;
     else if (volatilityScore <= 24) score += 10;
 
-    // Barometric frontal state
     if (frontalState === 'pre_frontal') {
-      score += Math.round((isPhysoclist ? 12 : 15) * (isPhysoclist ? altBoyleScale : 1));
+      score += Math.round((isPerch ? 12 : 15) * (isPerch ? altBoyleScale : 1));
     } else if (frontalState === 'post_frontal') {
-      score -= Math.round((isPhysoclist ? 20 : 14) * (isPhysoclist ? altBoyleScale : 1));
+      score -= Math.round((isPerch ? 20 : 14) * (isPerch ? altBoyleScale : 1));
     }
 
-    // Wind chop oxygenation & glare diffusion
     if (windSpeedKmh >= 7 && windSpeedKmh <= 24) score += 6;
     else if (windSpeedKmh > 32) score -= 8;
 
-    // Rain / mild stain bonus for Pike
     if (precipMmH >= 0.3 && precipMmH <= 2.5) {
       score += sp === 'small_pike' || sp === 'large_pike' ? 3 : 1;
     }
@@ -190,26 +348,7 @@ function buildSnapshotFromMetrics(params: {
       speciesActivity.large_pike * 0.16
   );
 
-  let overallLevel: FishActivityLevel = 'neutral';
-  let activityLabel = 'Moderate / Opportunistic';
-  let recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'> = ['softbait', 'hardbait'];
-  let tacticsSummary =
-    'Moderate cadence: stepped softbait jigs along weed edges or medium-paced suspending jerkbaits with brief pauses.';
-
-  if (overallActivityScore <= 40) {
-    overallLevel = 'passive';
-    activityLabel = 'Passive / Finesse Lock';
-    recommendedCategories = ['softbait', 'hardbait'];
-    tacticsSummary =
-      'Finesse required: slow jigging with tiny hops & 3–5s bottom pauses, or dead-slow hardbait walking with long suspending hangs.';
-  } else if (overallActivityScore >= 68) {
-    overallLevel = 'active';
-    activityLabel = 'High / Active Feeding Window';
-    recommendedCategories = ['hardbait', 'spoon', 'softbait'];
-    tacticsSummary =
-      'Active predators: cover water with flashing spoons, diving crankbaits, or briskly stepped paddle-tails along drop-offs.';
-  }
-
+  const tactics = deriveTacticsFromScore(overallActivityScore);
   const pSign = pressureDelta12h >= 0 ? `+${pressureDelta12h.toFixed(1)}` : pressureDelta12h.toFixed(1);
   const rationale =
     frontalState === 'pre_frontal'
@@ -240,10 +379,7 @@ function buildSnapshotFromMetrics(params: {
     lightPhase,
     speciesActivity,
     overallActivityScore,
-    overallLevel,
-    activityLabel,
-    recommendedCategories,
-    tacticsSummary,
+    ...tactics,
     rationale,
   };
 }
@@ -267,10 +403,163 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
 }
 
 /**
- * Fetches live Lisi Lake weather & 48h barometric history via Open-Meteo
- * (the same live weather source powering https://tbilisi-sea-scanner.onrender.com/).
+ * Fetches live Lisi Lake activity scores AND live spatial fish concentration clouds
+ * directly from https://tbilisi-sea-scanner.onrender.com/ (exact 3-model ECMWF/ICON-EU/UKMO
+ * consensus + 30-day limnology + continuous ecology cloud fields).
+ * Falls back cleanly to direct Open-Meteo if the scanner scripts cannot be reached.
  */
 export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
+  try {
+    const loaded = await ensureScannerEngineLoaded();
+    const sw = window as ScannerWindow;
+
+    if (
+      loaded &&
+      sw.LAKE_REGISTRY?.lisi_lake &&
+      sw.TbilisiBathymetry &&
+      sw.TbilisiWeather &&
+      sw.TbilisiEcology
+    ) {
+      const lakeCfg = sw.LAKE_REGISTRY.lisi_lake;
+      if (!cachedLisiBath) {
+        cachedLisiBath = sw.TbilisiBathymetry.createBathymetryGrid(lakeCfg);
+      }
+      const bath = cachedLisiBath;
+      const weatherData = await sw.TbilisiWeather.fetchLiveWeather(lakeCfg);
+      const times = weatherData.hourly?.time ?? [];
+      if (times.length > 0) {
+        const nowMs = Date.now();
+        let targetIdx = times.length - 1;
+        let bestDiff = Infinity;
+        for (let i = 0; i < times.length; i++) {
+          const diff = Math.abs(new Date(times[i]).getTime() - nowMs);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            targetIdx = i;
+          }
+        }
+
+        const limno = sw.TbilisiWeather.computeLimnologyModel(weatherData, targetIdx, {}, lakeCfg);
+        const speciesIds: FishSpeciesId[] = [
+          'small_perch',
+          'big_perch',
+          'small_pike',
+          'large_pike',
+        ];
+
+        const cloudFields: Partial<Record<FishSpeciesId, Float32Array>> = {};
+        const speciesActivity = {} as Record<FishSpeciesId, number>;
+        let primaryDriverNote = '';
+        let scannerLightPhase: LightPhase = 'bright';
+
+        for (const spId of speciesIds) {
+          const res = sw.TbilisiEcology.evaluateSpeciesCloudField(bath, limno, spId, {
+            lightOverride: 'auto',
+            fieldLogs: [],
+          });
+          cloudFields[spId] = res.cloudField;
+          speciesActivity[spId] = clampActivity(res.activity?.score ?? 25);
+          if (spId === 'big_perch') {
+            primaryDriverNote = res.keyDriverNote || res.activity?.summary || '';
+            const lp = res.light?.phase;
+            if (lp === 'night') scannerLightPhase = 'night';
+            else if (lp === 'lowlight') {
+              const hr = limno.targetDate ? limno.targetDate.getHours() : new Date().getHours();
+              scannerLightPhase = hr < 12 ? 'dawn' : 'dusk';
+            } else if (lp === 'overcast') scannerLightPhase = 'overcast';
+            else scannerLightPhase = 'bright';
+          }
+        }
+
+        // Exact Lisi Lake headline activity matching tbilisi-sea-scanner (Big Perch is Lisi's primary species!)
+        const overallActivityScore = clampActivity(
+          Math.round(speciesActivity.big_perch * 0.6 + speciesActivity.small_perch * 0.4)
+        );
+        const tactics = deriveTacticsFromScore(overallActivityScore);
+
+        const precipMmH = Number((limno.rain24h / 24).toFixed(2));
+        const { condition: weatherCondition, label: weatherLabel } = classifyWeather(
+          limno.liveCloud,
+          precipMmH,
+          limno.liveWindSpeed,
+          precipMmH >= 0.25 ? 61 : limno.liveCloud >= 75 ? 3 : limno.liveCloud >= 30 ? 2 : 0
+        );
+
+        const frontalState: FrontalState =
+          limno.frontalState === 'pre_frontal' || limno.pressureDelta12h <= -1.4
+            ? 'pre_frontal'
+            : limno.frontalState === 'post_frontal' || limno.pressureDelta12h >= 1.4
+            ? 'post_frontal'
+            : 'steady';
+
+        // Hidden live concentration sampler backed directly by scanner's Float32Array cloudField!
+        const sampleLiveConcentration = (
+          lureX: number,
+          lureZ: number,
+          speciesId: FishSpeciesId
+        ): number | null => {
+          const field = cloudFields[speciesId];
+          if (!field) return null;
+          const [lon, lat] = worldToLisiLonLat(lureX, lureZ);
+          const [mx, my] = bath.toMeters(lon, lat);
+          const [c0, r0] = bath.metersToGrid(mx, my);
+          let sum = 0;
+          let count = 0;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const c = c0 + dc;
+              const r = r0 + dr;
+              if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+              const idx = r * bath.cols + c;
+              if (!bath.inside[idx]) continue;
+              sum += field[idx];
+              count++;
+            }
+          }
+          if (count === 0) return null;
+          return sum / count;
+        };
+
+        const pSign =
+          limno.pressureDelta12h >= 0
+            ? `+${limno.pressureDelta12h.toFixed(1)}`
+            : limno.pressureDelta12h.toFixed(1);
+
+        return {
+          lakeName: LISI_LAKE_COORDS.name,
+          lat: LISI_LAKE_COORDS.lat,
+          lon: LISI_LAKE_COORDS.lon,
+          elevationM: LISI_LAKE_COORDS.elevationM,
+          source: 'scanner_live',
+          fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          airTempC: Number(limno.curAirTemp.toFixed(1)),
+          waterTempC: Number(limno.estSurfTemp.toFixed(1)),
+          pressureHpa: Math.round(limno.livePressure),
+          pressureDelta12h: Number(limno.pressureDelta12h.toFixed(1)),
+          windSpeedKmh: Math.round(limno.liveWindSpeed),
+          windDirDeg: Math.round(limno.liveWindDir),
+          cloudCoverPct: Math.round(limno.liveCloud),
+          precipMmH,
+          volatilityScore: Math.round(limno.weatherVolatilityScore),
+          frontalState,
+          weatherCondition,
+          weatherLabel,
+          lightPhase: scannerLightPhase,
+          speciesActivity,
+          overallActivityScore,
+          ...tactics,
+          rationale:
+            primaryDriverNote ||
+            `Live Tbilisi Sea Scanner sync (${pSign} hPa/12h, ${limno.estSurfTemp.toFixed(1)}°C water, ${weatherLabel}).`,
+          sampleLiveConcentration,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[Tevzavi Scanner] Live scanner engine failed, falling back to Open-Meteo:', err);
+  }
+
+  // Fallback: direct Open-Meteo forecast if scanner site is unavailable
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${LISI_LAKE_COORDS.lat}&longitude=${LISI_LAKE_COORDS.lon}` +
@@ -296,7 +585,6 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
     const h = data.hourly;
     if (!h?.time?.length) throw new Error('Empty hourly data');
 
-    // Find the hour index closest to current Tbilisi time
     const nowMs = Date.now();
     let curIdx = h.time.length - 1;
     let bestDiff = Infinity;
@@ -310,7 +598,6 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
     }
 
     const airTempC = h.temperature_2m?.[curIdx] ?? 12;
-    // Estimate shallow Lisi Lake water temp from 48h mean air temp (thermal inertia)
     const startIdx = Math.max(0, curIdx - 48);
     let tempSum = 0;
     let tempCount = 0;
@@ -336,7 +623,10 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
     const pressureDelta12h = pressureHpa - (h.surface_pressure?.[prev12Idx] ?? pressureHpa);
 
     const pressureSwing = isFinite(maxP - minP) ? maxP - minP : 2;
-    const volatilityScore = Math.max(10, Math.min(90, pressureSwing * 7.5 + Math.abs(pressureDelta12h) * 4));
+    const volatilityScore = Math.max(
+      10,
+      Math.min(90, pressureSwing * 7.5 + Math.abs(pressureDelta12h) * 4)
+    );
 
     const windSpeedKmh = h.wind_speed_10m?.[curIdx] ?? 10;
     const windDirDeg = h.wind_direction_10m?.[curIdx] ?? 315;
