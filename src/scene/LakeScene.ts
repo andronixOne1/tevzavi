@@ -61,6 +61,8 @@ export interface SceneVisualState {
   tipBiteDip: number;
   rodPitchImpulse: number;
   rodRollImpulse: number;
+  /** Relative horizontal gyro swing (rad) so rod moves left/right while camera is locked during reeling */
+  rodYawGyro: number;
   /** 0.18 (heavy overloaded smoothing) .. 1.0 (optimal) .. 2.0 (sharp under-test) */
   rodTipResponsiveness: number;
   lineSlack: number;
@@ -329,7 +331,12 @@ export class LakeScene {
   // Lazy camera easing & loaded-rod taper smoothing state
   private smoothCamYaw: number | null = null;
   private smoothCamPitchY = -0.18;
+  private lockedCamYaw: number | null = null;
+  private lockedCamPitchY: number | null = null;
+  private wasReeling = false;
+  private camEaseBlend = 1.0;
   private smoothRodPitchX = 0.22;
+  private smoothRodYawY = 0;
   private lastAnimTime = 0;
 
   constructor(container: HTMLElement) {
@@ -1791,21 +1798,41 @@ export class LakeScene {
       }
 
       const castYaw = st.spot.facingYaw + st.aimYawOffsetRad;
-      const targetCamYaw = castYaw + st.lookYawOffsetRad;
-      const targetPitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
+      const freeCamYaw = castYaw + st.lookYawOffsetRad;
+      const freePitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
+
+      // When pressing REEL: lock camera smoothly at its current angle (zero snap!)
+      // When releasing REEL: gently ease the camera back to follow your gyro/rod angle
+      if (st.isReeling && !this.wasReeling) {
+        this.lockedCamYaw = this.smoothCamYaw ?? freeCamYaw;
+        this.lockedCamPitchY = this.smoothCamPitchY;
+        this.camEaseBlend = 0.0;
+      } else if (!st.isReeling && this.wasReeling) {
+        this.lockedCamYaw = null;
+        this.lockedCamPitchY = null;
+        this.camEaseBlend = 0.0; // Ramp smoothly back into following the rod/gyro
+      }
+      this.wasReeling = st.isReeling;
+      this.camEaseBlend = Math.min(1.0, this.camEaseBlend + dt * 1.45);
+
+      const targetCamYaw = st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw;
+      const targetPitchY =
+        st.isReeling && this.lockedCamPitchY !== null ? this.lockedCamPitchY : freePitchY;
 
       if (this.smoothCamYaw === null) {
         this.smoothCamYaw = targetCamYaw;
         this.smoothCamPitchY = targetPitchY;
       } else {
+        // Smooth S-curve ease during press/release transitions so it never feels snappy
+        const easeScale = 0.35 + 0.65 * (this.camEaseBlend * this.camEaseBlend * (3 - 2 * this.camEaseBlend));
         let yawErr = targetCamYaw - this.smoothCamYaw;
         while (yawErr > Math.PI) yawErr -= Math.PI * 2;
         while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-        const yawRate = Math.abs(yawErr) < 0.018 ? 1.4 : 4.2;
+        const yawRate = (Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
         this.smoothCamYaw += yawErr * (1 - Math.exp(-yawRate * dt));
 
         const pitchErr = targetPitchY - this.smoothCamPitchY;
-        const pitchRate = Math.abs(pitchErr) < 0.015 ? 1.4 : 4.2;
+        const pitchRate = (Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
@@ -1869,7 +1896,11 @@ export class LakeScene {
       this.smoothRodPitchX += (targetRodPitchX - this.smoothRodPitchX) * (1 - Math.exp(-rodPitchSpeed * dt));
       this.rodPivot.rotation.x = this.smoothRodPitchX;
       this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
-      this.rodPivot.rotation.y = -st.rodRollImpulse * 0.25;
+      // While reeling (camera locked), gyroscope yaw directly swings the rod smoothly inside the view!
+      const targetRodYawY =
+        -st.rodRollImpulse * 0.25 + (st.isReeling ? Math.max(-0.65, Math.min(0.65, st.rodYawGyro * 0.72)) : 0);
+      this.smoothRodYawY += (targetRodYawY - this.smoothRodYawY) * (1 - Math.exp(-9.0 * dt));
+      this.rodPivot.rotation.y = this.smoothRodYawY;
 
       this.anglerGroup.updateMatrixWorld(true);
       let pullDirLocal: THREE.Vector3 | null = null;

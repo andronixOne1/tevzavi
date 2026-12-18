@@ -1462,6 +1462,7 @@ export default function App() {
           tipBiteDip: s.tipBiteDip,
           rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.65,
           rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,
+          rodYawGyro: s.gyroYaw - s.castGyroYaw,
           rodTipResponsiveness: ph.rodTipResponsiveness,
           lineSlack,
           rodBroken: broken,
