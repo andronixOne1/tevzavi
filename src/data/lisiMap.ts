@@ -271,9 +271,60 @@ export function signedDistanceToLisiShore(x: number, z: number): number {
   return isPointInLisiPolygon(x, z) ? dist : -dist;
 }
 
+export const LISI_WALK_MIN_LAND_M = 0.6;
+export const LISI_WALK_MAX_LAND_M = 14.0;
+
 export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
   if (isInUnfishableReedZone(x, z)) return false;
   return signedDistanceToLisiShore(x, z) >= marginM;
+}
+
+/**
+ * Valid walkable shore zone outside the water border:
+ * - At least 0.6m outside the water (dry bank)
+ * - No farther than 14.0m away from the water's edge (outer land boundary)
+ * - Outside the impassable NW heavy reed marsh
+ */
+export function isValidWalkPosition(x: number, z: number): boolean {
+  if (isInUnfishableReedZone(x, z)) return false;
+  const sd = signedDistanceToLisiShore(x, z);
+  return sd <= -LISI_WALK_MIN_LAND_M && sd >= -LISI_WALK_MAX_LAND_M;
+}
+
+/**
+ * Moves the angler smoothly within the walkable Lisi shore corridor with wall-sliding
+ * along both the water's edge and the outer 14m land boundary.
+ */
+export function moveAlongLisiShore(
+  curX: number,
+  curZ: number,
+  dx: number,
+  dz: number
+): { x: number; z: number; moved: boolean } {
+  const nx = curX + dx;
+  const nz = curZ + dz;
+  if (isValidWalkPosition(nx, nz)) {
+    return { x: nx, z: nz, moved: true };
+  }
+  // Smooth wall-sliding along curved shoreline / outer border
+  if (Math.abs(dx) > 1e-4 && isValidWalkPosition(nx, curZ)) {
+    return { x: nx, z: curZ, moved: true };
+  }
+  if (Math.abs(dz) > 1e-4 && isValidWalkPosition(curX, nz)) {
+    return { x: curX, z: nz, moved: true };
+  }
+  // If somehow slightly outside corridor (e.g. a dock), allow stepping back toward valid range
+  const curSd = signedDistanceToLisiShore(curX, curZ);
+  const nextSd = signedDistanceToLisiShore(nx, nz);
+  if (!isInUnfishableReedZone(nx, nz)) {
+    if (curSd > -LISI_WALK_MIN_LAND_M && nextSd < curSd) {
+      return { x: nx, z: nz, moved: true };
+    }
+    if (curSd < -LISI_WALK_MAX_LAND_M && nextSd > curSd) {
+      return { x: nx, z: nz, moved: true };
+    }
+  }
+  return { x: curX, z: curZ, moved: false };
 }
 
 /**

@@ -333,7 +333,7 @@ export class LakeScene {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(58, width / height, 0.08, 720);
+    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.08, 720);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,

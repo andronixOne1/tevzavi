@@ -2,8 +2,10 @@ import React from 'react';
 import {
   Activity,
   Anchor,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Coins,
   Fish,
   Map,
@@ -69,7 +71,7 @@ export interface FishingHudProps {
   onToggleSound: () => void;
   onDragChange: (pct: number) => void;
   onRetrieveSpeedChange: (speed: 1 | 2 | 3) => void;
-  onAimStep: (deltaRad: number) => void;
+  onMoveInput: (forward: number, strafe: number) => void;
   onPrimaryDown: () => void;
   onPrimaryUp: () => void;
   onRepairGear: () => void;
@@ -112,7 +114,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onToggleSound,
   onDragChange,
   onRetrieveSpeedChange,
-  onAimStep,
+  onMoveInput,
   onPrimaryDown,
   onPrimaryUp,
   onRepairGear,
@@ -463,25 +465,67 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
       {/* BOTTOM CONTROLS */}
       <div className="hud-bottom">
-        {/* Left: Aim & Retrieve Speed */}
+        {/* Left: Shore Walk Arrows & Retrieve Speed */}
         <div className="hud-left-controls">
-          <div className="aim-group">
+          <div className="move-dpad" aria-label="Walk along Lisi Lake shore">
             <button
-              className="ctrl-btn"
-              onClick={() => onAimStep(0.14)}
-              aria-label="Aim Left"
-              disabled={phase !== 'idle' && phase !== 'aiming'}
+              className="ctrl-btn dpad-up"
+              disabled={phase !== 'idle'}
+              aria-label="Walk Forward"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onMoveInput(1, 0);
+              }}
+              onPointerUp={() => onMoveInput(0, 0)}
+              onPointerLeave={() => onMoveInput(0, 0)}
+              onPointerCancel={() => onMoveInput(0, 0)}
             >
-              <ChevronLeft size={18} />
+              <ChevronUp size={18} />
             </button>
-            <span className="aim-label">AIM</span>
+            <div className="dpad-mid">
+              <button
+                className="ctrl-btn"
+                disabled={phase !== 'idle'}
+                aria-label="Walk Left"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onMoveInput(0, -1);
+                }}
+                onPointerUp={() => onMoveInput(0, 0)}
+                onPointerLeave={() => onMoveInput(0, 0)}
+                onPointerCancel={() => onMoveInput(0, 0)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <span className="aim-label">WALK</span>
+              <button
+                className="ctrl-btn"
+                disabled={phase !== 'idle'}
+                aria-label="Walk Right"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onMoveInput(0, 1);
+                }}
+                onPointerUp={() => onMoveInput(0, 0)}
+                onPointerLeave={() => onMoveInput(0, 0)}
+                onPointerCancel={() => onMoveInput(0, 0)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
             <button
-              className="ctrl-btn"
-              onClick={() => onAimStep(-0.14)}
-              aria-label="Aim Right"
-              disabled={phase !== 'idle' && phase !== 'aiming'}
+              className="ctrl-btn dpad-down"
+              disabled={phase !== 'idle'}
+              aria-label="Walk Backward"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onMoveInput(-1, 0);
+              }}
+              onPointerUp={() => onMoveInput(0, 0)}
+              onPointerLeave={() => onMoveInput(0, 0)}
+              onPointerCancel={() => onMoveInput(0, 0)}
             >
-              <ChevronRight size={18} />
+              <ChevronDown size={18} />
             </button>
           </div>
 

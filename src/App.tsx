@@ -26,6 +26,7 @@ import {
   getLakeDepth,
   isInsideLake,
 } from './engine/physics';
+import { moveAlongLisiShore } from './data/lisiMap';
 import type { HookedFish } from './engine/physics';
 import {
   fetchLiveLisiScanner,
@@ -216,6 +217,9 @@ export default function App() {
     headShakeActiveTimer: 0,
     gyroPitch: 0,
     prevGyroPitch: 0,
+    moveForward: 0,
+    moveStrafe: 0,
+    walkSyncAccum: 0,
     gyroRoll: 0,
     gyroYaw: 0,
     gyroPitchRateDegS: 0,
@@ -659,6 +663,11 @@ export default function App() {
     showToast('Gear repaired and ready!', 'success', 2000);
   }, [loadout.reel.id, showToast]);
 
+  const handleMoveInput = useCallback((forward: number, strafe: number) => {
+    simRef.current.moveForward = forward;
+    simRef.current.moveStrafe = strafe;
+  }, []);
+
   const handleTeleportSpot = useCallback(
     (nextSpot: FishingSpot) => {
       resetToIdle();
@@ -729,6 +738,32 @@ export default function App() {
       const totalYaw = sp.facingYaw + activeCastYawOffset;
       const fx = -Math.sin(totalYaw);
       const fz = -Math.cos(totalYaw);
+
+      // Walk smoothly along the dry shore corridor (outside water, inside 14m outer border, outside NW reeds)
+      if (s.phase === 'idle' && (s.moveForward !== 0 || s.moveStrafe !== 0)) {
+        const rx = Math.cos(totalYaw);
+        const rz = -Math.sin(totalYaw);
+        const walkSpeed = 5.4;
+        const dx = (fx * s.moveForward + rx * s.moveStrafe) * walkSpeed * dt;
+        const dz = (fz * s.moveForward + rz * s.moveStrafe) * walkSpeed * dt;
+        const moved = moveAlongLisiShore(sp.x, sp.z, dx, dz);
+        if (moved.moved) {
+          sp.x = Number(moved.x.toFixed(2));
+          sp.z = Number(moved.z.toFixed(2));
+          s.walkSyncAccum += dt;
+          if (s.walkSyncAccum >= 0.12) {
+            s.walkSyncAccum = 0;
+            setSpot((prev) => ({
+              ...prev,
+              id: 'lisi_walk',
+              label: `Lisi Shore (${Math.round(sp.x)}m, ${Math.round(sp.z)}m)`,
+              x: sp.x,
+              z: sp.z,
+            }));
+          }
+        }
+      }
+
       const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
@@ -1696,7 +1731,7 @@ export default function App() {
         onToggleSound={handleToggleSound}
         onDragChange={setDragPercent}
         onRetrieveSpeedChange={setRetrieveSpeed}
-        onAimStep={handleAimStep}
+        onMoveInput={handleMoveInput}
         onPrimaryDown={handlePrimaryDown}
         onPrimaryUp={handlePrimaryUp}
         onRepairGear={handleRepairGear}

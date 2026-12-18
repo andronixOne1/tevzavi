@@ -52,6 +52,17 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
     );
   }, []);
 
+  const walkOuterD = React.useMemo(() => {
+    return (
+      LISI_SHORELINE_PTS.map(([x, z], idx) => {
+        const len = Math.hypot(x, z) || 1;
+        const px = x + (x / len) * 14.0;
+        const pz = z + (z / len) * 14.0;
+        return `${idx === 0 ? 'M' : 'L'} ${worldToSvgX(px).toFixed(1)} ${worldToSvgY(pz).toFixed(1)}`;
+      }).join(' ') + ' Z'
+    );
+  }, []);
+
   const lampDots = React.useMemo(() => {
     const out: Array<{ cx: number; cy: number }> = [];
     for (let i = 0; i < LISI_SHORELINE_PTS.length; i += 2) {
@@ -156,6 +167,17 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                 fill="none"
                 stroke="#4a5e42"
                 strokeWidth="1"
+              />
+
+              {/* Outer walkable land boundary (14m from shoreline) */}
+              <path
+                d={walkOuterD}
+                fill="none"
+                stroke="#f59e0b"
+                strokeWidth="1.3"
+                strokeDasharray="4 3"
+                strokeLinejoin="round"
+                opacity="0.55"
               />
 
               {/* Lakeside promenade ring */}
