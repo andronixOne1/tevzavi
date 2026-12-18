@@ -28,6 +28,11 @@ import {
   createStoneTexture,
   createWoodPlankTexture,
 } from './valheimTextures';
+import {
+  createAnimatedFishInstance,
+  preloadFishModels,
+  type AnimatedFishInstance,
+} from './fishAssetLoader';
 
 export interface SceneVisualState {
   spot: FishingSpot;
@@ -291,6 +296,8 @@ export class LakeScene {
   private reelGroup: THREE.Group;
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
+  private animatedFish: AnimatedFishInstance | null = null;
+  private fishLoadSeq = 0;
 
   // Fishing line
   private fishingLine: THREE.Line;
@@ -334,6 +341,7 @@ export class LakeScene {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     this.camera = new THREE.PerspectiveCamera(82, width / height, 0.08, 720);
+    preloadFishModels();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -1444,38 +1452,51 @@ export class LakeScene {
   }
 
   private buildHookedFishMesh(speciesId: BaseSpeciesId, weightKg: number): void {
+    const seq = ++this.fishLoadSeq;
+    if (this.animatedFish) {
+      this.animatedFish.dispose();
+      this.animatedFish = null;
+    }
     while (this.fishGroup.children.length > 0) {
       this.fishGroup.remove(this.fishGroup.children[0]);
     }
-    const sc = Math.max(0.45, Math.min(2.1, 0.55 + Math.cbrt(weightKg) * 0.58));
-    const bodyColor = speciesId === 'perch' ? '#5c8a28' : '#2e5c34';
-    const finColor = speciesId === 'perch' ? '#dc2626' : '#6b705c';
+    this.fishTailPivot = null;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.2, flatShading: true });
-    const bellyMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4, flatShading: true });
-    const finMat = new THREE.MeshStandardMaterial({ color: finColor, roughness: 0.5, flatShading: true });
+    // Realistic visual length scaled by weight
+    const targetLen =
+      speciesId === 'pike'
+        ? Math.max(0.55, Math.min(2.2, 0.65 + Math.cbrt(weightKg) * 0.58))
+        : Math.max(0.32, Math.min(1.1, 0.36 + Math.cbrt(weightKg) * 0.42));
 
-    const stretchZ = speciesId === 'pike' ? 2.1 : 1.35;
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * sc, 10, 8), bodyMat);
-    body.scale.set(0.58, 0.88, stretchZ);
-
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.15 * sc, 8, 7), bellyMat);
-    belly.scale.set(0.5, 0.65, stretchZ * 0.88);
-    belly.position.y = -0.05 * sc;
-
-    const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.025 * sc, 0.14 * sc, 0.28 * sc), finMat);
-    dorsal.position.set(0, 0.16 * sc, 0.04 * sc);
-
-    const tailPivot = new THREE.Group();
-    tailPivot.position.set(0, 0, 0.18 * sc * stretchZ);
-    const tailFin = new THREE.Mesh(new THREE.ConeGeometry(0.16 * sc, 0.24 * sc, 4), finMat);
-    tailFin.scale.set(0.25, 1.0, 1.0);
-    tailFin.rotation.x = -Math.PI / 2;
-    tailFin.position.set(0, 0, 0.1 * sc);
-    tailPivot.add(tailFin);
-    this.fishTailPivot = tailPivot;
-
-    this.fishGroup.add(body, belly, dorsal, tailPivot);
+    // Load the real PBR-textured, skeletally animated FBX fish model!
+    createAnimatedFishInstance(speciesId, targetLen, false)
+      .then((inst) => {
+        if (seq !== this.fishLoadSeq) {
+          inst.dispose();
+          return;
+        }
+        while (this.fishGroup.children.length > 0) {
+          this.fishGroup.remove(this.fishGroup.children[0]);
+        }
+        this.animatedFish = inst;
+        inst.playMode('swim', 1.25);
+        this.fishGroup.add(inst.root);
+      })
+      .catch(() => {
+        // Fallback procedural mesh if FBX fails to load
+        if (seq !== this.fishLoadSeq) return;
+        const sc = Math.max(0.45, Math.min(2.1, 0.55 + Math.cbrt(weightKg) * 0.58));
+        const bodyColor = speciesId === 'perch' ? '#5c8a28' : '#2e5c34';
+        const finColor = speciesId === 'perch' ? '#dc2626' : '#6b705c';
+        const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.2, flatShading: true });
+        const finMat = new THREE.MeshStandardMaterial({ color: finColor, roughness: 0.5, flatShading: true });
+        const stretchZ = speciesId === 'pike' ? 2.1 : 1.35;
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * sc, 10, 8), bodyMat);
+        body.scale.set(0.58, 0.88, stretchZ);
+        const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.025 * sc, 0.14 * sc, 0.28 * sc), finMat);
+        dorsal.position.set(0, 0.16 * sc, 0.04 * sc);
+        this.fishGroup.add(body, dorsal);
+      });
   }
 
   private applyWeatherAtmosphere(weather: SceneVisualState['weather']): void {
@@ -1905,7 +1926,10 @@ export class LakeScene {
         this.fishGroup.visible = true;
         this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
         this.fishGroup.rotation.y = st.fishVisual.headingYaw;
-        if (this.fishTailPivot) {
+        if (this.animatedFish) {
+          this.animatedFish.playMode('swim', st.fishVisual.isBursting ? 1.85 : 0.95);
+          this.animatedFish.update(dt);
+        } else if (this.fishTailPivot) {
           const tailFreq = st.fishVisual.isBursting ? 26 : 12;
           const tailAmp = st.fishVisual.isBursting ? 0.48 : 0.22;
           this.fishTailPivot.rotation.y = Math.sin(elapsed * tailFreq) * tailAmp;

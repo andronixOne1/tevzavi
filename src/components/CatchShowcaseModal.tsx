@@ -2,6 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
 import type { BaseSpeciesId } from '../data/tackle';
+import {
+  createAnimatedFishInstance,
+  type AnimatedFishInstance,
+} from '../scene/fishAssetLoader';
 import { buildShowcaseFishModel } from '../scene/fishModelBuilder';
 
 export interface CaughtFishDetails {
@@ -82,27 +86,60 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     fillLight.position.set(-2.5, -2.0, 2.8);
     scene.add(fillLight);
 
-    const { root: fishModel, tailPivot } = buildShowcaseFishModel(fish.baseSpecies);
-    const displayScale = fish.baseSpecies === 'pike' ? 0.92 : 1.06;
-    fishModel.scale.setScalar(displayScale);
-    scene.add(fishModel);
+    const showcaseGroup = new THREE.Group();
+    scene.add(showcaseGroup);
+
+    // Show procedural fallback instantly while the real FBX + PBR textures finish loading
+    let fallbackObj: { root: THREE.Group; tailPivot: THREE.Group } | null =
+      buildShowcaseFishModel(fish.baseSpecies);
+    fallbackObj.root.scale.setScalar(fish.baseSpecies === 'pike' ? 0.92 : 1.06);
+    showcaseGroup.add(fallbackObj.root);
+
+    let realFish: AnimatedFishInstance | null = null;
+    let disposed = false;
+
+    const targetShowcaseLen = fish.baseSpecies === 'pike' ? 3.15 : 2.55;
+    createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
+      .then((inst) => {
+        if (disposed) {
+          inst.dispose();
+          return;
+        }
+        if (fallbackObj) {
+          showcaseGroup.remove(fallbackObj.root);
+          fallbackObj = null;
+        }
+        realFish = inst;
+        inst.playMode('idle', 1.0);
+        showcaseGroup.add(inst.root);
+      })
+      .catch(() => {
+        // Keep procedural fallback if FBX fails
+      });
 
     let rafId = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
-      fishModel.rotation.y = t * 0.6 + dragYawRef.current;
-      fishModel.rotation.z = Math.sin(t * 1.4) * 0.045;
-      fishModel.position.y = Math.sin(t * 2.1) * 0.055;
-      tailPivot.rotation.y = Math.sin(t * 5.0) * 0.19;
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+      showcaseGroup.rotation.y = t * 0.55 + dragYawRef.current;
+      showcaseGroup.rotation.z = Math.sin(t * 1.4) * 0.04;
+      showcaseGroup.position.y = Math.sin(t * 2.0) * 0.05;
+      if (realFish) {
+        realFish.update(dt);
+      } else if (fallbackObj) {
+        fallbackObj.tailPivot.rotation.y = Math.sin(t * 5.0) * 0.19;
+      }
       renderer.render(scene, camera);
     };
     animate();
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
+      realFish?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
