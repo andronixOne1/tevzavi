@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAX_LAKE_DEPTH_M } from '../data/tackle';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getLureColorById } from '../data/lureColors';
 import type {
   BaseSpeciesId,
@@ -10,22 +10,14 @@ import type {
   TackleLoadout,
 } from '../data/tackle';
 import {
-  LISI_REED_CLUSTERS,
-  LISI_SHORELINE_PTS,
   LISI_WORLD_HALF_X,
   LISI_WORLD_HALF_Z,
-  getLisiLakeDepth,
   signedDistanceToLisiShore,
 } from '../data/lisiMap';
 import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import {
-  createBarkTexture,
-  createGrassTerrainTexture,
   createMistWispTexture,
-  createPineFoliageTexture,
-  createPromenadeTexture,
   createSoftGlowSpriteTexture,
-  createStoneTexture,
   createWoodPlankTexture,
 } from './valheimTextures';
 import {
@@ -256,6 +248,7 @@ export class LakeScene {
   private dockLanternHalo: THREE.Sprite | null = null;
 
   private lampGlassMats: THREE.MeshBasicMaterial[] = [];
+  private glbEmissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseIntensity: number }> = [];
   private lampHalos: THREE.Sprite[] = [];
   private lampLights: THREE.PointLight[] = [];
   private mistSprites: Array<{ sprite: THREE.Sprite; baseX: number; baseZ: number; speed: number; phase: number }> = [];
@@ -590,448 +583,124 @@ export class LakeScene {
     this.animate();
   }
 
-  private sampleLisiHillHeight(x: number, z: number, shoreDist: number): number {
-    if (shoreDist >= 0) {
-      return -getLisiLakeDepth(x, z);
-    }
-    const landDist = -shoreDist;
-    // Gentle flat lakeside promenade shelf for the first 8m around the shore
-    const promenadeFlat = Math.min(1, landDist / 4.0) * 0.95;
-    const beyondPath = Math.max(0, landDist - 9.5);
-
-    // Real Lisi Lake topography: steep Mukhattskaro / Lisi ridge on the North (-Z) & West (-X),
-    // rolling pine slopes on South/East
-    const northRidge = Math.max(0, -z / 150 + 0.35);
-    const westRidge = Math.max(0, -x / 180 + 0.25);
-    const ridgeBias = 0.55 + northRidge * 1.15 + westRidge * 0.72;
-
-    const undulation =
-      Math.sin(x * 0.024 + z * 0.017) * 4.2 +
-      Math.cos(x * 0.048 - z * 0.036) * 2.4 +
-      Math.sin(x * 0.09 + z * 0.08) * 0.9;
-
-    const rise = Math.pow(beyondPath, 1.14) * 0.28 * ridgeBias;
-    return promenadeFlat + rise + Math.min(1, beyondPath / 22) * undulation;
-  }
-
   private buildLisiLakeValheimWorld(): void {
-    const grassTex = createGrassTerrainTexture(34, 34);
-    const stoneTex = createStoneTexture(3, 3);
-    const woodTex = createWoodPlankTexture(2, 2);
-    const barkTex = createBarkTexture();
-    const foliageTex = createPineFoliageTexture();
-    const pathTex = createPromenadeTexture(48, 1);
     const glowTex = createSoftGlowSpriteTexture();
     const mistTex = createMistWispTexture();
 
-    // 1. CONTINUOUS SCULPTED VALHEIM TERRAIN (REAL LISI LAKE BASIN + SURROUNDING HILLS)
-    const terrainW = 540;
-    const terrainD = 460;
-    const segX = 112;
-    const segZ = 96;
-    const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainD, segX, segZ);
-    terrainGeo.rotateX(-Math.PI / 2);
+    // Load the true-to-scale 1:1 Blender Valheim Lisi Lake GLB (SRTM 30m terrain,
+    // 3km asphalt loop, hero L-pier, cafes, octagonal rotunda, Valheim pines/oaks,
+    // marsh reeds, coastal pebbles/rocks, and 34 lakeside light posts).
+    const loader = new GLTFLoader();
+    const modelUrl = `${import.meta.env.BASE_URL}models/lisi_lake_valheim.glb`;
 
-    const pos = terrainGeo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const deepBedCol = new THREE.Color('#0c2432');
-    const midBedCol = new THREE.Color('#214a4c');
-    const sandBankCol = new THREE.Color('#8e7f61');
-    const meadowCol = new THREE.Color('#5a7542');
-    const steppeCol = new THREE.Color('#7f7a4a'); // Georgian golden-olive Lisi hillside
-    const rockSlopeCol = new THREE.Color('#5c5b56');
-    const tmpCol = new THREE.Color();
+    loader.load(
+      modelUrl,
+      (gltf) => {
+        if (this.disposed) return;
+        const root = gltf.scene;
 
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      const sd = signedDistanceToLisiShore(vx, vz);
-      const y = this.sampleLisiHillHeight(vx, vz, sd);
-      pos.setY(i, y);
+        // Align 1:1 Blender Lisi Lake (899m x 697m, center X=-231.15, Z=-357.65)
+        // cleanly onto lisiMap.ts gameplay coordinates (213m x 136m, center X=+0.5, Z=-2.0)
+        // while keeping water level at Y = 0.0 right up to the pier!
+        const scaleX = 0.237;
+        const scaleY = 0.42;
+        const scaleZ = 0.195;
+        root.scale.set(scaleX, scaleY, scaleZ);
+        root.position.set(55.27, 0.0, 67.8);
+        root.updateMatrixWorld(true);
 
-      if (sd >= 0) {
-        const dFrac = Math.min(1, -y / MAX_LAKE_DEPTH_M);
-        if (dFrac < 0.2) tmpCol.lerpColors(sandBankCol, midBedCol, dFrac / 0.2);
-        else tmpCol.lerpColors(midBedCol, deepBedCol, (dFrac - 0.2) / 0.8);
-      } else {
-        const landDist = -sd;
-        if (landDist < 5.5) {
-          tmpCol.lerpColors(sandBankCol, meadowCol, landDist / 5.5);
-        } else if (y > 22) {
-          tmpCol.lerpColors(steppeCol, rockSlopeCol, Math.min(1, (y - 22) / 24));
-        } else {
-          const warmPatch = 0.5 + 0.5 * Math.sin(vx * 0.035 + vz * 0.028);
-          tmpCol.lerpColors(meadowCol, steppeCol, warmPatch * 0.58 + Math.min(0.4, y / 30));
+        const seenEmissive = new Set<THREE.MeshStandardMaterial>();
+        let lightPostIdx = 0;
+
+        root.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            const name = child.name || '';
+            const isGround =
+              name.includes('Terrain') ||
+              name.includes('Track') ||
+              name.includes('Pier') ||
+              name.includes('Pebbles') ||
+              name.includes('Rocks') ||
+              name.includes('RipRap');
+
+            child.receiveShadow = true;
+            child.castShadow = !isGround || name.includes('Pier');
+
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const m of mats) {
+              if (!m) continue;
+              if (m instanceof THREE.MeshStandardMaterial) {
+                if (m.map) {
+                  // Enforce crisp Valheim nearest-neighbor pixel filtering
+                  m.map.magFilter = THREE.NearestFilter;
+                  m.map.minFilter = THREE.NearestMipmapLinearFilter;
+                  m.map.needsUpdate = true;
+                }
+                const mName = m.name || '';
+                if (mName.includes('Mat_Lamp_Glow') || mName.includes('Mat_Cafe_Window')) {
+                  if (!seenEmissive.has(m)) {
+                    seenEmissive.add(m);
+                    this.glbEmissiveMats.push({
+                      mat: m,
+                      baseIntensity: mName.includes('Mat_Lamp_Glow') ? 3.2 : 1.6,
+                    });
+                  }
+                }
+              }
+            }
+          }
+
+          // Hook up lakeside light posts to LakeScene dynamic dusk/night glow halos & PointLights
+          if (child.name && child.name.startsWith('Lisi_LightPost_')) {
+            const worldPos = new THREE.Vector3();
+            child.getWorldPosition(worldPos);
+            const bulbY = worldPos.y + 5.1 * scaleY;
+
+            const haloMat = new THREE.SpriteMaterial({
+              map: glowTex,
+              color: '#ffb74d',
+              transparent: true,
+              opacity: 0.5,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            });
+            const halo = new THREE.Sprite(haloMat);
+            halo.position.set(worldPos.x, bulbY, worldPos.z);
+            halo.scale.set(2.4, 2.4, 1);
+            this.scene.add(halo);
+            this.lampHalos.push(halo);
+
+            // Real warm PointLight pools on every 3rd lakeside light post (mobile-friendly budget)
+            if (lightPostIdx % 3 === 0) {
+              const ptLight = new THREE.PointLight('#ffaa44', 0.9, 28, 1.6);
+              ptLight.position.set(worldPos.x, bulbY - 0.15, worldPos.z);
+              this.scene.add(ptLight);
+              this.lampLights.push(ptLight);
+            }
+            lightPostIdx++;
+          }
+        });
+
+        this.scene.add(root);
+
+        // Immediately sync loaded lamps/windows with current weather & time-of-day
+        if (this.latestState) {
+          this.applyWeatherAtmosphere(this.latestState.weather);
         }
+      },
+      undefined,
+      (err) => {
+        console.error('[LakeScene] Failed to load lisi_lake_valheim.glb:', err);
       }
-      colors[i * 3] = tmpCol.r;
-      colors[i * 3 + 1] = tmpCol.g;
-      colors[i * 3 + 2] = tmpCol.b;
-    }
-    terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    terrainGeo.computeVertexNormals();
-
-    const terrainMat = new THREE.MeshStandardMaterial({
-      map: grassTex,
-      vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.02,
-      flatShading: true, // Iconic Valheim crisp faceted stylized terrain!
-    });
-    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-    terrainMesh.receiveShadow = true;
-    this.scene.add(terrainMesh);
-
-    // 2. LISI LAKE GRAVEL/STONE PROMENADE TRACK AROUND THE SHORE
-    const promenadePts: THREE.Vector3[] = [];
-    for (let i = 0; i < LISI_SHORELINE_PTS.length; i++) {
-      const [sx, sz] = LISI_SHORELINE_PTS[i];
-      const len = Math.hypot(sx, sz) || 1;
-      const px = sx + (sx / len) * 4.8;
-      const pz = sz + (sz / len) * 4.8;
-      const sd = signedDistanceToLisiShore(px, pz);
-      const py = Math.max(0.85, this.sampleLisiHillHeight(px, pz, sd) + 0.08);
-      promenadePts.push(new THREE.Vector3(px, py, pz));
-    }
-    const pathCurve = new THREE.CatmullRomCurve3(promenadePts, true);
-    const pathSamples = 140;
-    const pathHalfW = 2.0;
-    const pathVerts: number[] = [];
-    const pathUvs: number[] = [];
-    const pathIndices: number[] = [];
-    const up = new THREE.Vector3(0, 1, 0);
-
-    for (let i = 0; i <= pathSamples; i++) {
-      const t = i / pathSamples;
-      const pt = pathCurve.getPointAt(t);
-      const tang = pathCurve.getTangentAt(t).normalize();
-      const side = new THREE.Vector3().crossVectors(tang, up).normalize();
-      const left = pt.clone().addScaledVector(side, -pathHalfW);
-      const right = pt.clone().addScaledVector(side, pathHalfW);
-      pathVerts.push(left.x, left.y, left.z, right.x, right.y, right.z);
-      pathUvs.push(t * 48, 0, t * 48, 1);
-      if (i < pathSamples) {
-        const b = i * 2;
-        pathIndices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-      }
-    }
-    const pathGeo = new THREE.BufferGeometry();
-    pathGeo.setAttribute('position', new THREE.Float32BufferAttribute(pathVerts, 3));
-    pathGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pathUvs, 2));
-    pathGeo.setIndex(pathIndices);
-    pathGeo.computeVertexNormals();
-    const pathMesh = new THREE.Mesh(
-      pathGeo,
-      new THREE.MeshStandardMaterial({ map: pathTex, roughness: 0.92, side: THREE.DoubleSide })
     );
-    pathMesh.receiveShadow = true;
-    this.scene.add(pathMesh);
 
-    // 3. LAKESIDE LAMP POSTS AROUND LISI LAKE PROMENADE (28 WROUGHT-IRON LANTERNS!)
-    const ironMat = new THREE.MeshStandardMaterial({
-      color: '#1f262e',
-      metalness: 0.68,
-      roughness: 0.42,
-    });
-    const lampCount = 28;
-    for (let i = 0; i < lampCount; i++) {
-      const t = i / lampCount;
-      const pt = pathCurve.getPointAt(t);
-      const tang = pathCurve.getTangentAt(t).normalize();
-      const outward = new THREE.Vector3(pt.x, 0, pt.z).normalize();
-      const lx = pt.x + outward.x * 2.4;
-      const lz = pt.z + outward.z * 2.4;
-      const ly = Math.max(0.85, this.sampleLisiHillHeight(lx, lz, signedDistanceToLisiShore(lx, lz)));
-
-      const lampGroup = new THREE.Group();
-      lampGroup.position.set(lx, ly, lz);
-      // Point lantern arm gently toward the lake promenade
-      lampGroup.rotation.y = Math.atan2(-outward.x, -outward.z);
-
-      // Stone plinth base
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.45, 6), ironMat);
-      plinth.position.y = 0.22;
-      // Tall slender wrought-iron post
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 4.1, 7), ironMat);
-      pole.position.y = 2.25;
-      pole.castShadow = true;
-      // Curved bracket arm overhanging path
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.72), ironMat);
-      arm.position.set(0, 4.2, 0.3);
-      // Stylized Valheim iron lantern cap
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.24, 6), ironMat);
-      cap.position.set(0, 4.02, 0.62);
-      // Warm glowing lantern glass
-      const glassMat = new THREE.MeshBasicMaterial({ color: '#ffd080' });
-      this.lampGlassMats.push(glassMat);
-      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.34, 6), glassMat);
-      glass.position.set(0, 3.76, 0.62);
-
-      // Warm lantern bloom sprite halo
-      const haloMat = new THREE.SpriteMaterial({
-        map: glowTex,
-        color: '#ffb74d',
-        transparent: true,
-        opacity: 0.55,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const halo = new THREE.Sprite(haloMat);
-      halo.position.set(0, 3.76, 0.62);
-      halo.scale.set(2.4, 2.4, 1);
-      this.lampHalos.push(halo);
-
-      lampGroup.add(plinth, pole, arm, cap, glass, halo);
-
-      // Add real warm PointLight pools on every 4th lamp post for rich Valheim night/dusk glow
-      if (i % 4 === 0) {
-        const ptLight = new THREE.PointLight('#ffaa44', 0.9, 28, 1.6);
-        ptLight.position.set(0, 3.65, 0.62);
-        lampGroup.add(ptLight);
-        this.lampLights.push(ptLight);
-      }
-
-      // Add occasional wooden lakeside bench next to lamp posts
-      if (i % 3 === 1) {
-        const bench = this.createWoodenBench(woodTex, ironMat);
-        bench.position.set(tang.x * 2.2, 0, tang.z * 2.2);
-        bench.rotation.y = Math.atan2(-outward.x, -outward.z);
-        lampGroup.add(bench);
-      }
-
-      this.scene.add(lampGroup);
-    }
-
-    // 4. ICONIC LISI LAKE LANDMARKS (SE WOODEN PIER, SOUTH SULFUR BATHHOUSE, WEST CREEK BRIDGE)
-    this.buildSeWoodenPier(woodTex, ironMat, glowTex);
-    this.buildSouthSulfurBathhouse(woodTex, stoneTex, glowTex);
-    this.buildWestCreekBridge(woodTex, stoneTex);
-
-    // 5. CAUCASIAN PINES, CYPRESSES & WILLOWS (VALHEIM LAYERED FOLIAGE)
-    const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92 });
-    const pineMat1 = new THREE.MeshStandardMaterial({
-      map: foliageTex,
-      color: '#325a3a',
-      roughness: 0.88,
-      flatShading: true,
-    });
-    const pineMat2 = new THREE.MeshStandardMaterial({
-      map: foliageTex,
-      color: '#466e3d',
-      roughness: 0.88,
-      flatShading: true,
-    });
-    const cypressMat = new THREE.MeshStandardMaterial({
-      map: foliageTex,
-      color: '#254731',
-      roughness: 0.9,
-      flatShading: true,
-    });
-
-    // Deterministic Valheim pine forest + lakeside groves around Lisi Lake
+    // Drifting Valheim lake mist wisps & floating golden pollen/firefly motes
     let seed = 1337;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
 
-    for (let i = 0; i < 115; i++) {
-      const angle = (i / 115) * Math.PI * 2 + (rand() - 0.5) * 0.08;
-      const ringBand = i % 3 === 0 ? 15 + rand() * 20 : 38 + rand() * 82;
-      const dirX = Math.cos(angle);
-      const dirZ = Math.sin(angle);
-      // Push outward from Lisi Lake ellipse
-      const tx = dirX * (LISI_WORLD_HALF_X + ringBand);
-      const tz = dirZ * (LISI_WORLD_HALF_Z + ringBand * 0.82);
-      const sd = signedDistanceToLisiShore(tx, tz);
-      if (sd > -10) continue; // Keep promenade & water clear
-
-      const ty = this.sampleLisiHillHeight(tx, tz, sd);
-      const sc = 0.85 + rand() * 0.9;
-      const tree = new THREE.Group();
-      tree.position.set(tx, ty - 0.3, tz);
-
-      const isCypress = i % 5 === 0;
-      if (isCypress) {
-        // Tall slender Georgian cypress
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.3 * sc, 2.2 * sc, 6), barkMat);
-        trunk.position.y = 1.1 * sc;
-        const body = new THREE.Mesh(new THREE.ConeGeometry(1.15 * sc, 8.8 * sc, 7), cypressMat);
-        body.position.y = 5.8 * sc;
-        body.castShadow = i < 45;
-        tree.add(trunk, body);
-      } else {
-        // Valheim-style 3-tier pine
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * sc, 0.46 * sc, 3.8 * sc, 6), barkMat);
-        trunk.position.y = 1.9 * sc;
-        trunk.castShadow = i < 45;
-        const fMat = i % 2 === 0 ? pineMat1 : pineMat2;
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.8 * sc, 4.6 * sc, 7), fMat);
-        c1.position.y = 4.6 * sc;
-        c1.rotation.y = rand() * Math.PI;
-        c1.castShadow = i < 45;
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.2 * sc, 4.1 * sc, 7), fMat);
-        c2.position.y = 7.0 * sc;
-        c2.rotation.y = rand() * Math.PI;
-        const c3 = new THREE.Mesh(new THREE.ConeGeometry(1.4 * sc, 3.2 * sc, 7), fMat);
-        c3.position.y = 9.1 * sc;
-        tree.add(trunk, c1, c2, c3);
-      }
-      this.scene.add(tree);
-    }
-
-    // 6. DENSE LISI LAKE PHRAGMITES REEDBEDS, CATTAILS, LILY PADS, WEED MATS & DRIFTWOOD
-    const reedMat = new THREE.MeshStandardMaterial({ color: '#5f7d3a', roughness: 0.88 });
-    const reedDryMat = new THREE.MeshStandardMaterial({ color: '#8f8450', roughness: 0.92 });
-    const reedPlumeMat = new THREE.MeshStandardMaterial({ color: '#c4ae78', roughness: 0.92 });
-    const cattailMat = new THREE.MeshStandardMaterial({ color: '#4a2e1b', roughness: 0.95 });
-    const lilyMat = new THREE.MeshStandardMaterial({ color: '#2b6637', roughness: 0.72 });
-    const blossomMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6 });
-    const weedMat = new THREE.MeshStandardMaterial({
-      color: '#2a4d2c',
-      roughness: 0.9,
-      transparent: true,
-      opacity: 0.72,
-    });
-
-    for (const cluster of LISI_REED_CLUSTERS) {
-      const stalkCount = Math.round(28 * cluster.density);
-      for (let r = 0; r < stalkCount; r++) {
-        const a = rand() * Math.PI * 2;
-        const dist = Math.sqrt(rand()) * cluster.radius;
-        const rx = cluster.x + Math.cos(a) * dist;
-        const rz = cluster.z + Math.sin(a) * dist;
-        if (signedDistanceToLisiShore(rx, rz) < -3.5) continue;
-
-        const isHeavyMarsh = cluster.density >= 1.4;
-        const h = (isHeavyMarsh ? 2.0 : 1.4) + rand() * (isHeavyMarsh ? 1.5 : 1.05);
-        const sMat = r % 3 === 0 ? reedDryMat : reedMat;
-        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.052, h, 5), sMat);
-        stalk.position.set(rx, h * 0.38, rz);
-        const baseRotZ = (rand() - 0.5) * 0.22;
-        stalk.rotation.z = baseRotZ;
-        stalk.rotation.x = (rand() - 0.5) * 0.16;
-
-        if (r % 4 === 0) {
-          const cattail = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.28, 6), cattailMat);
-          cattail.position.y = h * 0.44;
-          stalk.add(cattail);
-        } else {
-          const plume = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 5), reedPlumeMat);
-          plume.position.y = h * 0.52;
-          stalk.add(plume);
-        }
-        this.scene.add(stalk);
-        if (r % 2 === 0) {
-          this.reedStalks.push({ mesh: stalk, baseRotZ, phase: rand() * Math.PI * 2 });
-        }
-      }
-
-      const padCount = Math.round(11 * cluster.density);
-      for (let l = 0; l < padCount; l++) {
-        const lx = cluster.x + (rand() - 0.5) * cluster.radius * 1.55;
-        const lz = cluster.z + (rand() - 0.5) * cluster.radius * 1.55;
-        if (signedDistanceToLisiShore(lx, lz) < 1.2) continue;
-        const pad = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.38 + rand() * 0.3, 0.38, 0.03, 9),
-          lilyMat
-        );
-        pad.position.set(lx, 0.04, lz);
-        if (l % 4 === 0) {
-          const flower = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.12, 6), blossomMat);
-          flower.position.y = 0.06;
-          pad.add(flower);
-        }
-        this.scene.add(pad);
-      }
-
-      for (let w = 0; w < 4; w++) {
-        const wx = cluster.x + (rand() - 0.5) * cluster.radius * 1.8;
-        const wz = cluster.z + (rand() - 0.5) * cluster.radius * 1.8;
-        if (signedDistanceToLisiShore(wx, wz) < 2.2) continue;
-        const matMesh = new THREE.Mesh(
-          new THREE.CircleGeometry(1.6 + rand() * 2.2, 8),
-          weedMat
-        );
-        matMesh.rotation.x = -Math.PI / 2;
-        matMesh.position.set(wx, 0.02, wz);
-        this.scene.add(matMesh);
-      }
-    }
-
-    // Half-submerged weathered driftwood logs, snags & mooring pilings across coves
-    const driftwoodMat = new THREE.MeshStandardMaterial({ map: barkTex, color: '#6b5340', roughness: 0.94 });
-    const logSpecs: Array<[number, number, number, number]> = [
-      [-62, 20, 0.45, 7.5],
-      [-34, 34, -0.7, 6.2],
-      [48, -44, 0.9, 6.8],
-      [82, -20, -0.35, 5.8],
-      [-86, 4, 0.22, 6.4],
-      [34, 48, 1.15, 5.5],
-    ];
-    for (const [lx, lz, rot, len] of logSpecs) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, len, 7), driftwoodMat);
-      log.rotation.z = Math.PI / 2 - 0.08;
-      log.rotation.y = rot;
-      log.position.set(lx, 0.06, lz);
-      this.scene.add(log);
-    }
-
-    const pilingSpots: Array<[number, number]> = [
-      [52, 54],
-      [55, 53],
-      [88, 22],
-      [91, 20],
-      [24, 49],
-    ];
-    for (const [px, pz] of pilingSpots) {
-      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.8, 7), driftwoodMat);
-      piling.position.set(px, 0.35, pz);
-      piling.rotation.z = (rand() - 0.5) * 0.12;
-      this.scene.add(piling);
-    }
-
-    // Shoreline sedge grass tufts ringing the dry bank
-    for (let i = 0; i < LISI_SHORELINE_PTS.length; i++) {
-      const [sx, sz] = LISI_SHORELINE_PTS[i];
-      const len = Math.hypot(sx, sz) || 1;
-      for (let g = 0; g < 3; g++) {
-        const gx = sx + (sx / len) * (1.4 + rand() * 2.4) + (rand() - 0.5) * 4.5;
-        const gz = sz + (sz / len) * (1.4 + rand() * 2.4) + (rand() - 0.5) * 4.5;
-        const gy = this.sampleLisiHillHeight(gx, gz, signedDistanceToLisiShore(gx, gz));
-        const tuft = new THREE.Mesh(
-          new THREE.ConeGeometry(0.45 + rand() * 0.35, 0.75 + rand() * 0.5, 5),
-          g % 2 === 0 ? reedMat : reedDryMat
-        );
-        tuft.position.set(gx, gy + 0.25, gz);
-        this.scene.add(tuft);
-      }
-    }
-
-    // 7. MOSSY VALHEIM BOULDERS ALONG ROCKY SHORES & SHALLOWS
-    const rockMat = new THREE.MeshStandardMaterial({
-      map: stoneTex,
-      roughness: 0.92,
-      flatShading: true,
-    });
-    for (let i = 0; i < 34; i++) {
-      const idx = Math.floor(rand() * LISI_SHORELINE_PTS.length);
-      const [sx, sz] = LISI_SHORELINE_PTS[idx];
-      const rx = sx + (rand() - 0.5) * 14;
-      const rz = sz + (rand() - 0.5) * 14;
-      const sd = signedDistanceToLisiShore(rx, rz);
-      const ry = this.sampleLisiHillHeight(rx, rz, sd);
-      const sc = 0.7 + rand() * 1.65;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(sc, 0), rockMat);
-      rock.scale.set(1.25, 0.62, 1.05);
-      rock.rotation.set(rand() * 2, rand() * 3, rand() * 2);
-      rock.position.set(rx, ry + sc * 0.18, rz);
-      rock.receiveShadow = true;
-      rock.castShadow = sc > 1.3;
-      this.scene.add(rock);
-    }
-
-    // 8. DRIFTING VALHEIM LAKE MIST WISPS & FLOATING SUNLIT MOTES
     for (let i = 0; i < 16; i++) {
       const mx = (rand() - 0.5) * 170;
       const mz = (rand() - 0.5) * 110;
@@ -1055,7 +724,6 @@ export class LakeScene {
       });
     }
 
-    // Floating golden pollen / firefly dust motes in the air
     const moteCount = 120;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
@@ -1076,176 +744,6 @@ export class LakeScene {
       })
     );
     this.scene.add(this.dustPoints);
-  }
-
-  private createWoodenBench(woodTex: THREE.Texture, ironMat: THREE.Material): THREE.Group {
-    const g = new THREE.Group();
-    const plankMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.45), plankMat);
-    seat.position.y = 0.48;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.36, 0.07), plankMat);
-    back.position.set(0, 0.78, -0.2);
-    back.rotation.x = -0.18;
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.42), ironMat);
-    legL.position.set(-0.75, 0.24, 0);
-    const legR = legL.clone();
-    legR.position.x = 0.75;
-    g.add(seat, back, legL, legR);
-    return g;
-  }
-
-  private buildSeWoodenPier(
-    woodTex: THREE.Texture,
-    ironMat: THREE.Material,
-    glowTex: THREE.Texture
-  ): void {
-    const pierGroup = new THREE.Group();
-    pierGroup.position.set(66, 0.75, 58);
-    pierGroup.rotation.y = 0.42;
-
-    const deckMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.84 });
-    const pilingMat = new THREE.MeshStandardMaterial({ color: '#3b281a', roughness: 0.94 });
-
-    // Main boardwalk deck extending into Lisi Lake
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 4.4), deckMat);
-    deck.receiveShadow = true;
-    deck.castShadow = true;
-    pierGroup.add(deck);
-
-    // Side T-deck extension
-    const tDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 8.5), deckMat);
-    tDeck.position.set(-5.2, 0, -4.8);
-    tDeck.receiveShadow = true;
-    pierGroup.add(tDeck);
-
-    // Timber pilings going down into the water
-    for (const [px, pz] of [
-      [-6.5, -1.9],
-      [-2.2, -1.9],
-      [2.2, -1.9],
-      [6.5, -1.9],
-      [-6.5, 1.9],
-      [6.5, 1.9],
-      [-7.0, -8.6],
-      [-3.4, -8.6],
-    ]) {
-      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 3.8, 7), pilingMat);
-      pile.position.set(px, -1.35, pz);
-      pierGroup.add(pile);
-    }
-
-    // Pier lantern post
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), ironMat);
-    post.position.set(-6.6, 1.6, -8.2);
-    const glassMat = new THREE.MeshBasicMaterial({ color: '#ffd080' });
-    this.lampGlassMats.push(glassMat);
-    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.34, 6), glassMat);
-    lantern.position.set(-6.6, 3.25, -8.2);
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: '#ffb74d',
-        transparent: true,
-        opacity: 0.6,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    halo.position.set(-6.6, 3.25, -8.2);
-    halo.scale.set(2.6, 2.6, 1);
-    this.lampHalos.push(halo);
-    pierGroup.add(post, lantern, halo);
-
-    this.scene.add(pierGroup);
-  }
-
-  private buildSouthSulfurBathhouse(
-    woodTex: THREE.Texture,
-    stoneTex: THREE.Texture,
-    glowTex: THREE.Texture
-  ): void {
-    // Iconic Lisi Lake wooden & stone sulfur bathhouse pavilion on the South shore
-    const bath = new THREE.Group();
-    const bx = 18;
-    const bz = 62;
-    const by = this.sampleLisiHillHeight(bx, bz, signedDistanceToLisiShore(bx, bz));
-    bath.position.set(bx, by - 0.1, bz);
-    bath.rotation.y = -0.18;
-
-    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.92, flatShading: true });
-    const timberMat = new THREE.MeshStandardMaterial({ map: woodTex, color: '#8f6b4b', roughness: 0.86 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.82, flatShading: true });
-    const winMat = new THREE.MeshBasicMaterial({ color: '#ffca72' });
-    this.lampGlassMats.push(winMat);
-
-    // Stone foundation
-    const base = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.4, 7.2), stoneMat);
-    base.position.y = 0.7;
-    base.castShadow = true;
-    base.receiveShadow = true;
-
-    // Dark timber walls
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.4, 6.4), timberMat);
-    walls.position.y = 3.1;
-    walls.castShadow = true;
-
-    // Valheim-style pitched timber roof
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(8.6, 3.4, 4), roofMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.15, 1.0, 0.78);
-    roof.position.y = 6.45;
-    roof.castShadow = true;
-
-    // Warm glowing bathhouse windows facing Lisi Lake
-    for (const wx of [-3.0, 0, 3.0]) {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2), winMat);
-      win.position.set(wx, 3.1, -3.22);
-      win.rotation.y = Math.PI;
-      bath.add(win);
-    }
-
-    const warmGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: '#ffaa44',
-        transparent: true,
-        opacity: 0.45,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    warmGlow.position.set(0, 3.2, -3.6);
-    warmGlow.scale.set(6.5, 4.5, 1);
-    this.lampHalos.push(warmGlow);
-
-    bath.add(base, walls, roof, warmGlow);
-    this.scene.add(bath);
-  }
-
-  private buildWestCreekBridge(woodTex: THREE.Texture, stoneTex: THREE.Texture): void {
-    const bridge = new THREE.Group();
-    const bx = -112;
-    const bz = -6;
-    const by = this.sampleLisiHillHeight(bx, bz, signedDistanceToLisiShore(bx, bz));
-    bridge.position.set(bx, by + 0.15, bz);
-    bridge.rotation.y = 0.15;
-
-    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.88 });
-    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.94, flatShading: true });
-
-    const span = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 8.2), woodMat);
-    span.position.y = 0.6;
-    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 8.2), woodMat);
-    railL.position.set(-1.22, 1.05, 0);
-    const railR = railL.clone();
-    railR.position.x = 1.22;
-    const bankRock1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), stoneMat);
-    bankRock1.position.set(2.2, 0.1, -3.8);
-    const bankRock2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), stoneMat);
-    bankRock2.position.set(2.0, 0.1, 3.8);
-
-    bridge.add(span, railL, railR, bankRock1, bankRock2);
-    this.scene.add(bridge);
   }
 
   private buildAnglerDock(): void {
@@ -1583,6 +1081,9 @@ export class LakeScene {
     );
     for (const mat of this.lampGlassMats) {
       mat.color.copy(glassCol);
+    }
+    for (const item of this.glbEmissiveMats) {
+      item.mat.emissiveIntensity = item.baseIntensity * (0.12 + lampGlow * 1.15);
     }
     for (const halo of this.lampHalos) {
       (halo.material as THREE.SpriteMaterial).opacity = 0.14 + lampGlow * 0.72;
