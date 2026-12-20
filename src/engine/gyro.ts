@@ -83,11 +83,11 @@ export class GyroController {
         this.baseGammaDeg = gamma;
       }
 
-      // Signed shortest angular deltas (wrap-safe across ±180° for any posture!)
+      // Signed shortest angular deltas (wrap-safe across ±180° for full 360° look-around & any posture!)
       let targetYawRad = this.smoothYawRad;
       if (alpha !== null && this.baseAlphaDeg !== null) {
         const dAlpha = ((alpha - this.baseAlphaDeg + 540) % 360) - 180;
-        targetYawRad = Math.max(-1.15, Math.min(1.15, (dAlpha * Math.PI) / 180));
+        targetYawRad = (dAlpha * Math.PI) / 180;
       }
 
       const dBeta = ((beta - this.baseBetaDeg + 540) % 360) - 180;

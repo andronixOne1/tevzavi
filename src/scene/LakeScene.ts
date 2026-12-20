@@ -18,7 +18,6 @@ import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import {
   createMistWispTexture,
   createSoftGlowSpriteTexture,
-  createWoodPlankTexture,
 } from './valheimTextures';
 import {
   createAnimatedFishInstance,
@@ -244,8 +243,6 @@ export class LakeScene {
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private dockLanternLight: THREE.PointLight;
-  private dockLanternGlassMat: THREE.MeshBasicMaterial | null = null;
-  private dockLanternHalo: THREE.Sprite | null = null;
 
   private lampGlassMats: THREE.MeshBasicMaterial[] = [];
   private glbEmissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseIntensity: number }> = [];
@@ -340,7 +337,7 @@ export class LakeScene {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.08, 720);
+    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.02, 720);
     preloadFishModels();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -459,12 +456,12 @@ export class LakeScene {
     this.rainLines.frustumCulled = false;
     this.scene.add(this.rainLines);
 
-    // ==================== ANGLER GROUP (VALHEIM DOCK + DETAILED ROD + REEL) ====================
+    // ==================== ANGLER GROUP (4x SCALED TO REAL LISI LAKE · NO ATTACHED PIER/LAMP) ====================
     this.anglerGroup = new THREE.Group();
+    this.anglerGroup.scale.setScalar(0.25);
     this.scene.add(this.anglerGroup);
 
-    this.dockLanternLight = new THREE.PointLight('#ffaa44', 1.4, 16, 1.7);
-    this.buildAnglerDock();
+    this.dockLanternLight = new THREE.PointLight('#ffaa44', 0, 1, 2);
 
     this.rodPivot = new THREE.Group();
     this.rodPivot.position.set(0.32, 1.38, -0.35);
@@ -744,61 +741,6 @@ export class LakeScene {
       })
     );
     this.scene.add(this.dustPoints);
-  }
-
-  private buildAnglerDock(): void {
-    const woodTex = createWoodPlankTexture(2, 1);
-    const glowTex = createSoftGlowSpriteTexture();
-    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.85 });
-    const postMat = new THREE.MeshStandardMaterial({ color: '#463120', roughness: 0.92 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: '#1e262e', metalness: 0.7, roughness: 0.4 });
-    const dockGroup = new THREE.Group();
-
-    for (let i = 0; i < 6; i++) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.09, 0.34), woodMat);
-      plank.position.set(0, 0.0, 0.85 - i * 0.37);
-      plank.receiveShadow = true;
-      dockGroup.add(plank);
-    }
-    for (const [px, pz] of [
-      [-1.18, -0.95],
-      [1.18, -0.95],
-      [-1.18, 0.72],
-      [1.18, 0.72],
-    ]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 2.4, 7), postMat);
-      post.position.set(px, -0.92, pz);
-      dockGroup.add(post);
-    }
-
-    // Small warm Valheim dockside lantern on the left piling
-    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.35, 6), ironMat);
-    lPost.position.set(-1.18, 0.72, -0.95);
-    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.14, 6), ironMat);
-    lCap.position.set(-1.18, 1.48, -0.95);
-    this.dockLanternGlassMat = new THREE.MeshBasicMaterial({ color: '#ffd080' });
-    const lGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.065, 0.2, 6),
-      this.dockLanternGlassMat
-    );
-    lGlass.position.set(-1.18, 1.34, -0.95);
-    this.dockLanternHalo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: '#ffb74d',
-        transparent: true,
-        opacity: 0.5,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    this.dockLanternHalo.position.set(-1.18, 1.34, -0.95);
-    this.dockLanternHalo.scale.set(1.3, 1.3, 1);
-
-    this.dockLanternLight.position.set(-1.18, 1.4, -0.95);
-    dockGroup.add(lPost, lCap, lGlass, this.dockLanternHalo, this.dockLanternLight);
-
-    this.anglerGroup.add(dockGroup);
   }
 
   private buildDetailedReel(size: number, ratioId: string): void {
@@ -1091,11 +1033,8 @@ export class LakeScene {
     for (const light of this.lampLights) {
       light.intensity = 0.1 + lampGlow * 2.2;
     }
-    this.dockLanternLight.intensity = 0.15 + lampGlow * 1.9;
-    if (this.dockLanternGlassMat) this.dockLanternGlassMat.color.copy(glassCol);
-    if (this.dockLanternHalo) {
-      (this.dockLanternHalo.material as THREE.SpriteMaterial).opacity = 0.15 + lampGlow * 0.7;
-    }
+    // Keep shore lantern light disabled (pier & attached lamppost removed from player camera)
+    this.dockLanternLight.intensity = 0;
   }
 
   public updateState(state: SceneVisualState): void {
@@ -1337,14 +1276,16 @@ export class LakeScene {
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
-      this.anglerGroup.position.set(st.spot.x, 1.0, st.spot.z);
+      const playerScale = 0.25;
+      const bankBaseY = 0.25;
+      this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
       this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
 
-      const camOffset = new THREE.Vector3(0, 1.85, 0.45);
+      const camOffset = new THREE.Vector3(0, 1.85 * playerScale, 0.45 * playerScale);
       camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.smoothCamYaw);
       this.camera.position.set(
         st.spot.x + camOffset.x,
-        1.0 + camOffset.y,
+        bankBaseY + camOffset.y,
         st.spot.z + camOffset.z
       );
       const lookDir = new THREE.Vector3(0, this.smoothCamPitchY, -1).applyAxisAngle(

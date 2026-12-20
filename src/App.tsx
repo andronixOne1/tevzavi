@@ -97,18 +97,21 @@ const INITIAL_LOADOUT: TackleLoadout = {
 function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
-  let maxWater = 6;
+  let maxWater = 0;
   let enteredWater = false;
-  for (let d = 2; d <= 165; d += 2) {
-    const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 2.0);
+  for (let d = 1; d <= 165; d += 1.5) {
+    const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6);
     if (inside) {
       enteredWater = true;
       maxWater = d;
     } else if (enteredWater) {
       break;
+    } else if (d > 22) {
+      // Never hit water within 22m ahead — facing away from lake!
+      return 0;
     }
   }
-  return Math.max(4, maxWater);
+  return enteredWater ? maxWater : 0;
 }
 
 export default function App() {
@@ -569,25 +572,46 @@ export default function App() {
 
   const handlePrimaryDown = useCallback(() => {
     const s = simRef.current;
-    const { rodBroken: broken, reelDurability: rDur, loadout: ld } = latestPropsRef.current;
+    const {
+      rodBroken: broken,
+      reelDurability: rDur,
+      loadout: ld,
+      spot: sp,
+    } = latestPropsRef.current;
     if (broken || (rDur[ld.reel.id] ?? 100) <= 0) return;
 
-    s.primaryHeld = true;
     if (s.phase === 'idle') {
+      const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
+      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      if (waterAhead < 3.5) {
+        showToast('Turn toward Lisi Lake water to cast!', 'warn', 2000);
+        return;
+      }
+      s.primaryHeld = true;
       s.phase = 'aiming';
-      s.crosshairDistanceM = 4;
+      s.crosshairDistanceM = Math.min(4, waterAhead);
       s.crosshairDir = 1;
     } else if (s.phase === 'bite') {
+      s.primaryHeld = true;
       hookFishFromBite();
+    } else {
+      s.primaryHeld = true;
     }
-  }, [hookFishFromBite]);
+  }, [hookFishFromBite, showToast]);
 
   const handlePrimaryUp = useCallback(() => {
     const s = simRef.current;
     s.primaryHeld = false;
 
     if (s.phase === 'aiming') {
-      const { loadout: ld, physics: ph } = latestPropsRef.current;
+      const { loadout: ld, physics: ph, spot: sp } = latestPropsRef.current;
+      const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
+      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      if (waterAhead < 3.5) {
+        resetToIdle();
+        showToast('Cannot cast onto land — face the water!', 'warn', 2200);
+        return;
+      }
 
       // 1. Apply reel wear per cast
       setReelDurability((prev) => {
@@ -641,10 +665,10 @@ export default function App() {
 
   const handleAimStep = useCallback((deltaRad: number) => {
     const s = simRef.current;
-    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad + deltaRad));
+    s.aimYawOffsetRad += deltaRad;
   }, []);
 
-  // Swipe left/right anywhere on the 3D lake canvas to smoothly aim
+  // Swipe left/right anywhere on the 3D lake canvas to rotate camera 360°
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const s = simRef.current;
     if (s.phase !== 'idle' && s.phase !== 'aiming') return;
@@ -658,9 +682,9 @@ export default function App() {
     if (s.phase !== 'idle' && s.phase !== 'aiming') return;
     const dx = e.clientX - s.swipeLastX;
     s.swipeLastX = e.clientX;
-    // Inverted horizontal swipe view control
-    const sensitivity = 0.0048;
-    s.aimYawOffsetRad = Math.max(-1.05, Math.min(1.05, s.aimYawOffsetRad + dx * sensitivity));
+    // Inverted horizontal swipe view control — full 360° rotation!
+    const sensitivity = 0.0052;
+    s.aimYawOffsetRad += dx * sensitivity;
   }, []);
 
   const handleCanvasPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -743,10 +767,10 @@ export default function App() {
       } = latestPropsRef.current;
 
       const isPreCast = s.phase === 'idle' || s.phase === 'aiming';
-      // Before casting, gyro look-around also aims the cast; once cast, the line stays anchored while gyro freely looks around!
+      // Full 360° camera rotation; once cast, line stays anchored while gyro looks around
       const activeCastYawOffset = isPreCast
-        ? Math.max(-1.2, Math.min(1.2, s.aimYawOffsetRad + s.gyroYaw))
-        : Math.max(-1.2, Math.min(1.2, s.aimYawOffsetRad + s.castGyroYaw));
+        ? s.aimYawOffsetRad + s.gyroYaw
+        : s.aimYawOffsetRad + s.castGyroYaw;
       const lookYawOffsetRad = isPreCast ? 0 : s.gyroYaw - s.castGyroYaw;
       const totalYaw = sp.facingYaw + activeCastYawOffset;
       const fx = -Math.sin(totalYaw);
