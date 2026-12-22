@@ -12,9 +12,12 @@ import {
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import {
+  SINKER_PACK_SIZE,
   STARTER_BUNDLES,
   addLureToInventory,
+  addWeightToInventory,
   computeBundleRemainingCost,
+  getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
   type PlayerProfile,
@@ -176,18 +179,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const buyWeight = (id: string, priceFc: number, label: string) => {
-    if (profile.ownedWeights.includes(id)) return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedWeights: [...profile.ownedWeights, id],
-      updatedAt: Date.now(),
-    });
-    showNotice(`Unlocked ${label} sinkers!`);
+    const next = addWeightToInventory(
+      { ...profile, coins: profile.coins - priceFc },
+      id,
+      SINKER_PACK_SIZE
+    );
+    onUpdateProfile(next);
+    const total = getWeightStockQty(next, id);
+    showNotice(`Bought ${SINKER_PACK_SIZE}× ${label} sinkers! (In bag: ×${total})`);
   };
 
   const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
@@ -602,47 +605,47 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </div>
 
               <h4 className="shop-subhead" style={{ marginTop: '1rem' }}>
-                Jig Weights &amp; Sinkers (Choose a weight to buy)
+                Jig Weights &amp; Sinkers ({SINKER_PACK_SIZE}-pack · Replenishable)
               </h4>
               <div className="shop-weights-grid">
                 {WEIGHTS.filter((w) => w.priceFc > 0).map((w) => {
-                  const owned = profile.ownedWeights.includes(w.id);
+                  const qty = getWeightStockQty(profile, w.id);
                   const selected = selectedWeightId === w.id;
                   return (
                     <button
                       key={w.id}
                       type="button"
-                      className={`weight-shop-btn ${owned ? 'owned' : ''} ${
+                      className={`weight-shop-btn ${qty > 0 ? 'has-stock' : ''} ${
                         selected ? 'active' : ''
                       }`}
-                      disabled={owned}
                       onClick={() => setSelectedWeightId(w.id)}
                     >
                       <strong>{w.label}</strong>
-                      <span>{owned ? 'Owned' : `${w.priceFc} FC`}</span>
+                      <span>{qty > 0 ? `×${qty} · ${w.priceFc} FC` : `${w.priceFc} FC`}</span>
                     </button>
                   );
                 })}
               </div>
               {(() => {
                 const chosen = WEIGHTS.find((w) => w.id === selectedWeightId);
-                const alreadyOwned = chosen ? profile.ownedWeights.includes(chosen.id) : false;
-                const canBuy = Boolean(chosen && !alreadyOwned && profile.coins >= chosen.priceFc);
+                const qty = chosen ? getWeightStockQty(profile, chosen.id) : 0;
+                const canBuy = Boolean(chosen && profile.coins >= chosen.priceFc);
                 return (
                   <div style={{ marginTop: '0.75rem' }}>
                     <button
                       className={`btn-buy full ${canBuy ? '' : 'disabled'}`}
-                      disabled={!chosen || alreadyOwned}
+                      disabled={!chosen || !canBuy}
                       onClick={() => {
-                        if (!chosen || alreadyOwned) return;
+                        if (!chosen) return;
                         buyWeight(chosen.id, chosen.priceFc, chosen.label);
-                        setSelectedWeightId(null);
                       }}
                     >
                       <Coins size={14} />
-                      {!chosen || alreadyOwned
+                      {!chosen
                         ? 'Choose a Sinker Weight Above'
-                        : `Buy ${chosen.label} Sinker · ${chosen.priceFc} FC`}
+                        : `Buy ${SINKER_PACK_SIZE}× ${chosen.label} Sinkers · ${chosen.priceFc} FC${
+                            qty > 0 ? ` (Have ×${qty})` : ''
+                          }`}
                     </button>
                   </div>
                 );

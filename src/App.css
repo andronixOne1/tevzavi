@@ -2459,3 +2459,220 @@
   color: #fef3c7;
   border-color: rgba(254, 243, 199, 0.5);
 }
+
+/* ==================== MODERN SLEEK GLASS UI REVAMP ==================== */
+.hud-btn.glass,
+.speed-group.glass {
+  background: rgba(9, 15, 28, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.hud-btn.active-sky {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  background: rgba(14, 165, 233, 0.22);
+}
+
+.hud-more-popover {
+  position: absolute;
+  top: calc(54px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  width: 244px;
+  background: rgba(9, 15, 28, 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+  z-index: 35;
+  pointer-events: auto;
+}
+
+.hud-more-rig {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.hud-more-rig strong {
+  color: #f8fafc;
+  font-size: 0.8rem;
+}
+
+.hud-more-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hud-more-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(19, 34, 56, 0.75);
+  color: #e2e8f0;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.sonar-card.sleek {
+  width: 170px;
+  background: rgba(9, 15, 28, 0.74);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  padding: 6px 8px;
+}
+
+.sonar-card.sleek.collapsed {
+  width: auto;
+  min-width: 138px;
+}
+
+.sonar-head-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.sonar-depth-val {
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.sonar-svg.compact {
+  height: 44px;
+  margin: 4px 0 2px;
+}
+
+.tension-card.sleek {
+  width: 196px;
+  background: rgba(9, 15, 28, 0.8);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.drag-pill-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.drag-pill-btn {
+  font-size: 0.72rem;
+  padding: 5px 10px;
+}
+
+.drag-popover {
+  width: 170px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(9, 15, 28, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.drag-popover input[type='range'] {
+  width: 100%;
+  accent-color: #38bdf8;
+}
+
+.primary-action-btn {
+  width: 88px;
+  height: 88px;
+}
+
+/* Setup screen sleek horizontal folder tabs & collapsible scanner */
+.folder-bar.sleek {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 7px;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+
+.folder-bar.sleek::-webkit-scrollbar {
+  display: none;
+}
+
+.folder-bar.sleek .folder-tab {
+  flex: 0 0 auto;
+  min-width: 108px;
+  padding: 8px 11px;
+  background: rgba(15, 27, 45, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.folder-bar.sleek .folder-tab.active {
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.2), rgba(14, 165, 233, 0.08));
+  border-color: #38bdf8;
+}
+
+.scanner-collapse-row {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.scanner-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(11, 21, 37, 0.85);
+  color: #94a3b8;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.warn-count-pill {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fcd34d;
+  font-size: 0.66rem;
+}
+
+/* Replenishable sinker weight buttons */
+.weight-shop-btn.has-stock {
+  border-color: rgba(52, 211, 153, 0.48);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.weight-shop-btn.has-stock.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+}

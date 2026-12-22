@@ -9,8 +9,9 @@ import {
   Coins,
   Fish,
   Map,
+  MoreHorizontal,
   Settings2,
-  ShoppingBag,
+  Sliders,
   Smartphone,
   Trophy,
   Volume2,
@@ -44,6 +45,7 @@ export interface FishingHudProps {
   coins: number;
   lureQty: number;
   lureDurabilityPct: number;
+  sinkerQty?: number;
   crosshairDistanceM: number;
   lureDistanceM: number;
   lureDepthM: number;
@@ -89,6 +91,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   coins,
   lureQty,
   lureDurabilityPct,
+  sinkerQty = 0,
   crosshairDistanceM,
   lureDistanceM,
   lureDepthM,
@@ -125,6 +128,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 }) => {
   const [showLog, setShowLog] = React.useState(false);
   const [showMap, setShowMap] = React.useState(false);
+  const [showMoreMenu, setShowMoreMenu] = React.useState(false);
+  const [showSonarChart, setShowSonarChart] = React.useState(true);
+  const [showDragDrawer, setShowDragDrawer] = React.useState(false);
 
   const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
@@ -157,14 +163,14 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   return (
     <div className="hud-layer">
-      {/* TOP BAR */}
+      {/* SLEEK SINGLE-ROW TOP BAR */}
       <div className="hud-top">
         <div className="hud-top-left">
-          <button className="hud-btn" onClick={onOpenSetup}>
-            <Settings2 size={16} /> Tackle
+          <button className="hud-btn glass" onClick={onOpenSetup}>
+            <Settings2 size={15} /> Tackle
           </button>
           <button
-            className="hud-btn"
+            className="hud-btn glass"
             onClick={() => setShowMap(true)}
             title="Open Lisi Lake Map & Teleport"
           >
@@ -172,64 +178,89 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </button>
         </div>
 
-        <div className="hud-rig-pill">
-          <span>{loadout.rod.name}</span>
-          <span className="dot">·</span>
-          <span>
-            {loadout.reel.size} {loadout.gearRatio.code} ({Math.round(reelDurabilityPct)}%)
-          </span>
-          <span className="dot">·</span>
-          <span>{loadout.braid.label}</span>
-          <span className="dot">·</span>
-          <span>{physics.totalWeightG}g</span>
-          <span className="dot">·</span>
-          <span>
-            ×{lureQty}
-            {loadout.lure.category === 'softbait' ? ` (${lureDurabilityPct}%)` : ''}
-          </span>
-        </div>
-
         <div className="hud-top-right">
           <button
-            className="hud-btn fc-hud-btn"
+            className="hud-btn glass fc-hud-btn"
             onClick={onOpenShop}
             title="Open Tackle Shop"
           >
-            <Coins size={13} /> {coins.toLocaleString()} <ShoppingBag size={13} />
+            <Coins size={13} /> {coins.toLocaleString()}
           </button>
           <button
-            className="hud-btn icon-only"
-            onClick={onOpenLeaderboard}
-            title="Lisi Lake Leaderboard"
-          >
-            <Trophy size={15} />
-          </button>
-          <button
-            className="hud-btn"
+            className="hud-btn glass"
             onClick={onShowScannerTip}
             title="Live Lisi Lake Scanner — Tap for weather & finesse tactics"
           >
-            <Activity size={14} /> {scanner.overallActivityScore}%
+            <Activity size={13} className="text-sky-400" /> {scanner.overallActivityScore}%
           </button>
           <button
-            className="hud-btn active-green"
-            onClick={onRecenterGyro}
-            title="Gyroscope Active — Tap to recenter look-around view"
+            className={`hud-btn glass icon-only ${showMoreMenu ? 'active-sky' : ''}`}
+            onClick={() => setShowMoreMenu((v) => !v)}
+            aria-label="More options"
+            title="More options (Rig, Board, Gyro, Audio, Log)"
           >
-            <Smartphone size={15} /> GYRO
-          </button>
-          <button
-            className="hud-btn icon-only"
-            onClick={onToggleSound}
-            title={soundEnabled ? 'Mute Audio' : 'Unmute Audio'}
-          >
-            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
-          <button className="hud-btn" onClick={() => setShowLog((v) => !v)}>
-            <Fish size={15} /> {catches.length}
+            <MoreHorizontal size={16} />
           </button>
         </div>
       </div>
+
+      {/* COMPACT POPOVER MENU */}
+      {showMoreMenu && (
+        <div className="hud-more-popover" onClick={(e) => e.stopPropagation()}>
+          <div className="hud-more-rig">
+            <strong>{loadout.rod.name}</strong>
+            <span>
+              {loadout.reel.size} {loadout.gearRatio.code} ({Math.round(reelDurabilityPct)}%) ·{' '}
+              {loadout.braid.label} · {physics.totalWeightG}g
+            </span>
+            <span>
+              {loadout.lure.name} ×{lureQty}
+              {loadout.lure.category === 'softbait' ? ` (${lureDurabilityPct}%)` : ''}
+              {loadout.lure.supportsRig && loadout.weight.grams > 0
+                ? ` · ${loadout.weight.label} ×${sinkerQty}`
+                : ''}
+            </span>
+          </div>
+          <div className="hud-more-grid">
+            <button
+              className="hud-more-item"
+              onClick={() => {
+                setShowMoreMenu(false);
+                onOpenLeaderboard();
+              }}
+            >
+              <Trophy size={15} className="text-amber-400" /> Board
+            </button>
+            <button
+              className="hud-more-item"
+              onClick={() => {
+                setShowMoreMenu(false);
+                onRecenterGyro();
+              }}
+            >
+              <Smartphone size={15} className="text-emerald-400" /> Gyro
+            </button>
+            <button
+              className="hud-more-item"
+              onClick={() => {
+                onToggleSound();
+              }}
+            >
+              {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              {soundEnabled ? 'Sound On' : 'Muted'}
+            </button>
+            <button
+              className="hud-more-item"
+              onClick={() => {
+                setShowMoreMenu(false);
+                setShowLog((v) => !v);
+              }}
+            >
+              <Fish size={15} className="text-sky-400" /> Log ({catches.length})
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ENLARGEABLE LISI LAKE TELEPORT MAP MODAL */}
       {showMap && (
@@ -336,90 +367,92 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
-      {/* SIDE TELEMETRY: WATER COLUMN & FIGHT TENSION */}
+      {/* STREAMLINED SIDE TELEMETRY RAIL */}
       <div className="hud-mid-row">
-        {/* Water-column profile */}
-        <div className="sonar-card">
-          <div className="sonar-head">
-            <span>
-              <Waves size={13} />{' '}
+        {/* Compact collapsible depth/sonar pill */}
+        <div className={`sonar-card sleek ${showSonarChart ? '' : 'collapsed'}`}>
+          <button
+            type="button"
+            className="sonar-head-btn"
+            onClick={() => setShowSonarChart((v) => !v)}
+          >
+            <span className="inline-icon">
+              <Waves size={12} className="text-sky-400" />
               {phase === 'aiming'
-                ? `Target: ${crosshairDistanceM.toFixed(1)}m`
+                ? `${crosshairDistanceM.toFixed(1)}m`
                 : phase === 'idle'
-                ? `Max Cast: ${physics.maxCastDistanceM}m`
-                : `Dist: ${lureDistanceM.toFixed(1)}m`}
+                ? `Max ${physics.maxCastDistanceM}m`
+                : `${lureDistanceM.toFixed(1)}m`}
             </span>
-            <span>
-              Depth: {lureDepthM.toFixed(1)}m / {bottomDepthM.toFixed(1)}m
+            <span className="sonar-depth-val">
+              {lureDepthM.toFixed(1)}/{bottomDepthM.toFixed(1)}m
             </span>
-          </div>
-          <svg viewBox="0 0 200 68" className="sonar-svg">
-            {/* Water surface */}
-            <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.6" />
-            {/* Real lake bed bathymetry profile along the cast ray */}
-            <path
-              d={lakeBedPathD}
-              fill="#1e293b"
-              stroke="#475569"
-              strokeWidth="1"
-            />
-            {phase !== 'idle' && (
-              <>
-                <line
-                  x1="12"
-                  y1="6"
-                  x2={lureX}
-                  y2={phase === 'aiming' ? 12 : lureY}
-                  stroke="#e0f2fe"
-                  strokeWidth="1"
-                  strokeDasharray={onBottom ? '3 2' : undefined}
-                  strokeOpacity="0.7"
-                />
-                {phase === 'aiming' ? (
-                  <circle cx={lureX} cy={12} r="4" fill="none" stroke="#facc15" strokeWidth="1.5" />
-                ) : (
+          </button>
+
+          {showSonarChart && (
+            <>
+              <svg viewBox="0 0 200 68" className="sonar-svg compact">
+                <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.55" />
+                <path d={lakeBedPathD} fill="#142033" stroke="#475569" strokeWidth="1" />
+                {phase !== 'idle' && (
                   <>
                     <line
-                      x1={lureX}
-                      y1={lureY}
+                      x1="12"
+                      y1="6"
                       x2={lureX}
-                      y2={bedYAtLure}
-                      stroke="#38bdf8"
-                      strokeWidth="0.8"
-                      strokeDasharray="2 2"
-                      strokeOpacity="0.5"
+                      y2={phase === 'aiming' ? 12 : lureY}
+                      stroke="#e0f2fe"
+                      strokeWidth="1"
+                      strokeDasharray={onBottom ? '3 2' : undefined}
+                      strokeOpacity="0.65"
                     />
-                    <circle
-                      cx={lureX}
-                      cy={lureY}
-                      r="3.5"
-                      fill={hookedFish ? '#ef4444' : onBottom ? '#facc15' : '#38bdf8'}
-                    />
+                    {phase === 'aiming' ? (
+                      <circle cx={lureX} cy={12} r="4" fill="none" stroke="#facc15" strokeWidth="1.5" />
+                    ) : (
+                      <>
+                        <line
+                          x1={lureX}
+                          y1={lureY}
+                          x2={lureX}
+                          y2={bedYAtLure}
+                          stroke="#38bdf8"
+                          strokeWidth="0.8"
+                          strokeDasharray="2 2"
+                          strokeOpacity="0.45"
+                        />
+                        <circle
+                          cx={lureX}
+                          cy={lureY}
+                          r="3.5"
+                          fill={hookedFish ? '#ef4444' : onBottom ? '#facc15' : '#38bdf8'}
+                        />
+                      </>
+                    )}
                   </>
                 )}
-              </>
-            )}
-          </svg>
-          <div className="sonar-foot">
-            <span>
-              {phase === 'fight' && hookedFish
-                ? `FIGHT: ${hookedFish.species.name} (${hookedFish.distanceM.toFixed(1)}m)`
-                : onBottom
-                ? '● ON BOTTOM (Slack)'
-                : phase === 'in_water'
-                ? physics.sinkRateMs > 0.01
-                  ? `↓ Sinking ${physics.sinkRateMs}m/s`
-                  : physics.sinkRateMs < -0.01
-                  ? `↑ Floating ${Math.abs(physics.sinkRateMs)}m/s`
-                  : '— Suspending'
-                : 'Flick phone to Jig / Twitch'}
-            </span>
-          </div>
+              </svg>
+              <div className="sonar-foot">
+                <span>
+                  {phase === 'fight' && hookedFish
+                    ? `${hookedFish.species.name} · ${hookedFish.distanceM.toFixed(1)}m`
+                    : onBottom
+                    ? '● On Bottom'
+                    : phase === 'in_water'
+                    ? physics.sinkRateMs > 0.01
+                      ? `↓ ${physics.sinkRateMs}m/s`
+                      : physics.sinkRateMs < -0.01
+                      ? `↑ ${Math.abs(physics.sinkRateMs)}m/s`
+                      : '— Suspending'
+                    : 'Flick to Jig'}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Tension & Drag Card (visible when line in water or fighting) */}
-        {(phase === 'in_water' || phase === 'bite' || phase === 'fight') && (
-          <div className={`tension-card ${isPumpAndReelDanger ? 'pump-danger' : ''}`}>
+        {/* Full Tension & Drag card ONLY during active fight/snag */}
+        {(phase === 'fight' || phase === 'snagged') && (
+          <div className={`tension-card sleek ${isPumpAndReelDanger ? 'pump-danger' : ''}`}>
             <div className="tension-row">
               <span>
                 Tension
@@ -430,7 +463,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 )}
               </span>
               <span className={tensionRatio > 0.8 ? 'text-rose-400 font-bold' : ''}>
-                {tensionKg.toFixed(1)} / {physics.effectiveFightBreakKg} kg
+                {tensionKg.toFixed(1)}/{physics.effectiveFightBreakKg}kg
               </span>
             </div>
             <div className="bar-track">
@@ -445,7 +478,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             {phase === 'fight' && hookedFish && (
               <div className="fight-status-block">
                 <div className="tension-row">
-                  <span>Fish Energy</span>
+                  <span>Fish</span>
                   <span
                     className={
                       hookedFish.isFatigued
@@ -456,10 +489,10 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                     }
                   >
                     {hookedFish.isFatigued
-                      ? 'FATIGUED — PUMP!'
+                      ? 'FATIGUED · PUMP'
                       : hookedFish.isBursting
-                      ? 'BURSTING'
-                      : 'PULLING'}
+                      ? 'BURST'
+                      : 'PULL'}
                   </span>
                 </div>
                 <div className="bar-track thin">
@@ -472,11 +505,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 </div>
                 {isPumpAndReelDanger ? (
                   <div className="pump-alert danger">
-                    ⚠ STOP REELING WHILE LIFTING ROD!
+                    ⚠ STOP REELING WHILE LIFTING!
                   </div>
                 ) : isPumpingRod ? (
                   <div className="pump-alert good">
-                    ↑ PUMPING ROD — Lower &amp; Reel!
+                    ↑ PUMPING — Lower &amp; Reel
                   </div>
                 ) : null}
               </div>
@@ -484,7 +517,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
             <div className="drag-control">
               <label>
-                Drag: <strong>{dragPercent}%</strong> ({dragKg}kg)
+                Drag <strong>{dragPercent}%</strong> ({dragKg}kg)
               </label>
               <input
                 type="range"
@@ -497,85 +530,108 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </div>
           </div>
         )}
+
+        {/* Compact Drag Pill while retrieving / waiting for bite */}
+        {(phase === 'in_water' || phase === 'bite') && (
+          <div className="drag-pill-wrap">
+            <button
+              type="button"
+              className={`hud-btn glass drag-pill-btn ${showDragDrawer ? 'active-sky' : ''}`}
+              onClick={() => setShowDragDrawer((v) => !v)}
+            >
+              <Sliders size={12} /> Drag {dragPercent}% ({dragKg}kg)
+            </button>
+            {showDragDrawer && (
+              <div className="drag-popover">
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={dragPercent}
+                  onChange={(e) => onDragChange(Number(e.target.value))}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* BOTTOM CONTROLS */}
+      {/* BOTTOM CONTEXTUAL CONTROLS */}
       <div className="hud-bottom">
-        {/* Left: Shore Walk Arrows & Retrieve Speed */}
+        {/* Left: Walk D-pad ONLY when idle; Speed 1x/2x/3x ONLY when line is active */}
         <div className="hud-left-controls">
-          <div className="move-dpad" aria-label="Walk along Lisi Lake shore">
-            <button
-              className="ctrl-btn dpad-up"
-              disabled={phase !== 'idle'}
-              aria-label="Walk Forward"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onMoveInput(1, 0);
-              }}
-              onPointerUp={() => onMoveInput(0, 0)}
-              onPointerLeave={() => onMoveInput(0, 0)}
-              onPointerCancel={() => onMoveInput(0, 0)}
-            >
-              <ChevronUp size={18} />
-            </button>
-            <div className="dpad-mid">
+          {phase === 'idle' ? (
+            <div className="move-dpad" aria-label="Walk along Lisi Lake shore">
               <button
-                className="ctrl-btn"
-                disabled={phase !== 'idle'}
-                aria-label="Walk Left"
+                className="ctrl-btn dpad-up"
+                aria-label="Walk Forward"
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onMoveInput(0, -1);
+                  onMoveInput(1, 0);
                 }}
                 onPointerUp={() => onMoveInput(0, 0)}
                 onPointerLeave={() => onMoveInput(0, 0)}
                 onPointerCancel={() => onMoveInput(0, 0)}
               >
-                <ChevronLeft size={18} />
+                <ChevronUp size={18} />
               </button>
-              <span className="aim-label">WALK</span>
+              <div className="dpad-mid">
+                <button
+                  className="ctrl-btn"
+                  aria-label="Walk Left"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onMoveInput(0, -1);
+                  }}
+                  onPointerUp={() => onMoveInput(0, 0)}
+                  onPointerLeave={() => onMoveInput(0, 0)}
+                  onPointerCancel={() => onMoveInput(0, 0)}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <span className="aim-label">WALK</span>
+                <button
+                  className="ctrl-btn"
+                  aria-label="Walk Right"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onMoveInput(0, 1);
+                  }}
+                  onPointerUp={() => onMoveInput(0, 0)}
+                  onPointerLeave={() => onMoveInput(0, 0)}
+                  onPointerCancel={() => onMoveInput(0, 0)}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
               <button
-                className="ctrl-btn"
-                disabled={phase !== 'idle'}
-                aria-label="Walk Right"
+                className="ctrl-btn dpad-down"
+                aria-label="Walk Backward"
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onMoveInput(0, 1);
+                  onMoveInput(-1, 0);
                 }}
                 onPointerUp={() => onMoveInput(0, 0)}
                 onPointerLeave={() => onMoveInput(0, 0)}
                 onPointerCancel={() => onMoveInput(0, 0)}
               >
-                <ChevronRight size={18} />
+                <ChevronDown size={18} />
               </button>
             </div>
-            <button
-              className="ctrl-btn dpad-down"
-              disabled={phase !== 'idle'}
-              aria-label="Walk Backward"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onMoveInput(-1, 0);
-              }}
-              onPointerUp={() => onMoveInput(0, 0)}
-              onPointerLeave={() => onMoveInput(0, 0)}
-              onPointerCancel={() => onMoveInput(0, 0)}
-            >
-              <ChevronDown size={18} />
-            </button>
-          </div>
-
-          <div className="speed-group">
-            {([1, 2, 3] as const).map((spd) => (
-              <button
-                key={spd}
-                className={`spd-btn ${retrieveSpeed === spd ? 'active' : ''}`}
-                onClick={() => onRetrieveSpeedChange(spd)}
-              >
-                {spd}x
-              </button>
-            ))}
-          </div>
+          ) : (
+            <div className="speed-group glass">
+              {([1, 2, 3] as const).map((spd) => (
+                <button
+                  key={spd}
+                  className={`spd-btn ${retrieveSpeed === spd ? 'active' : ''}`}
+                  onClick={() => onRetrieveSpeedChange(spd)}
+                >
+                  {spd}x
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right: Main Press-and-Hold Cast/Reel Button (Gyroscope is the only way to jig/twitch!) */}

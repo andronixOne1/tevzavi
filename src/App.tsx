@@ -64,10 +64,13 @@ import {
   applySoftbaitHitWear,
   calculateFishSellPrice,
   consumeOneLureUnit,
+  consumeOneWeightUnit,
   createStarterProfile,
+  ensureWeightStockMigrated,
   evaluateSnagEvent,
   extractLoadoutIds,
   getRecordSellBonusPct,
+  getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
   purchaseStarterBundle,
@@ -124,7 +127,10 @@ function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
 }
 
 export default function App() {
-  const [profile, setProfile] = useState<PlayerProfile | null>(() => loadLocalProfile());
+  const [profile, setProfile] = useState<PlayerProfile | null>(() => {
+    const local = loadLocalProfile();
+    return local ? ensureWeightStockMigrated(local).profile : null;
+  });
   const [showNameModal, setShowNameModal] = useState<boolean>(() => !loadLocalProfile());
   const [showShop, setShowShop] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -134,9 +140,9 @@ export default function App() {
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
   const [loadout, setLoadout] = useState<TackleLoadout>(() => {
     const saved = loadLocalProfile();
-    return saved
-      ? applySavedLoadoutIds(saved, INITIAL_LOADOUT, saved.lastLoadout)
-      : INITIAL_LOADOUT;
+    if (!saved) return INITIAL_LOADOUT;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return applySavedLoadoutIds(migrated, INITIAL_LOADOUT, migrated.lastLoadout);
   });
   const [recordRank, setRecordRank] = useState<1 | 2 | 3 | null>(null);
   const recordRankRef = useRef<1 | 2 | 3 | null>(null);
@@ -300,10 +306,21 @@ export default function App() {
     fetchPlayerBestRecordRank(local.playerId, DEFAULT_LAKE_ID).then((rank) => {
       setRecordRank(rank);
     });
+    const localMig = ensureWeightStockMigrated(local);
+    if (localMig.migrated) {
+      setProfile(localMig.profile);
+      setLoadout((cur) => applySavedLoadoutIds(localMig.profile, cur, localMig.profile.lastLoadout));
+      syncProfileToCloud(localMig.profile);
+    }
     loadProfileFromCloud(local.playerId).then((cloud) => {
-      if (cloud && cloud.updatedAt > local.updatedAt) {
-        setProfile(cloud);
-        setLoadout((cur) => applySavedLoadoutIds(cloud, cur, cloud.lastLoadout));
+      if (!cloud) return;
+      const cloudMig = ensureWeightStockMigrated(cloud);
+      if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
+        setProfile(cloudMig.profile);
+        setLoadout((cur) => applySavedLoadoutIds(cloudMig.profile, cur, cloudMig.profile.lastLoadout));
+        if (cloudMig.migrated) {
+          syncProfileToCloud(cloudMig.profile);
+        }
       }
     });
   }, []);
@@ -456,13 +473,20 @@ export default function App() {
     resetToIdle();
     if (curProf) {
       const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
-      updateProfile(lost.profile);
+      let nextProf = lost.profile;
+      let sinkerNote = '';
+      if (ld.lure.supportsRig && ld.weight.grams > 0) {
+        const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
+        nextProf = lostW.profile;
+        sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
+      }
+      updateProfile(nextProf);
       showToast(
-        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} remaining in tackle box).`,
+        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}.`,
         'danger',
-        3800
+        4200
       );
-      if (!hasPlayableLoadout(lost.profile).ready) {
+      if (!hasPlayableLoadout(nextProf).ready) {
         setScreen('setup');
         setShowShop(true);
       }
@@ -1115,13 +1139,20 @@ export default function App() {
           const curProf = latestPropsRef.current.profile;
           if (curProf) {
             const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
-            updateProfile(lost.profile);
+            let nextProf = lost.profile;
+            let sinkerNote = '';
+            if (ld.lure.supportsRig && ld.weight.grams > 0) {
+              const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
+              nextProf = lostW.profile;
+              sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
+            }
+            updateProfile(nextProf);
             showToast(
-              `SNAG SNAPPED! Over-tensioned too long — lost your ${ld.lure.name} (${lost.remainingQty} left).`,
+              `SNAG SNAPPED! Over-tensioned too long — lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}.`,
               'danger',
-              4200
+              4500
             );
-            if (!hasPlayableLoadout(lost.profile).ready) {
+            if (!hasPlayableLoadout(nextProf).ready) {
               setScreen('setup');
               setShowShop(true);
             }
@@ -1469,18 +1500,25 @@ export default function App() {
             triggerSnapHaptic();
             resetToIdle();
             const curProf = latestPropsRef.current.profile;
+            let sinkerNote = '';
             if (curProf) {
               const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
-              updateProfile(lost.profile);
-              if (!hasPlayableLoadout(lost.profile).ready) {
+              let nextProf = lost.profile;
+              if (ld.lure.supportsRig && ld.weight.grams > 0) {
+                const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
+                nextProf = lostW.profile;
+                sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
+              }
+              updateProfile(nextProf);
+              if (!hasPlayableLoadout(nextProf).ready) {
                 setScreen('setup');
                 setShowShop(true);
               }
             }
             showToast(
-              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took your ${ld.lure.name} — use a String (Steel) leader!`,
+              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${sinkerNote} — use a String (Steel) leader!`,
               'danger',
-              5200
+              5400
             );
             return;
           }
@@ -1910,6 +1948,11 @@ export default function App() {
         coins={profile.coins}
         lureQty={activeLureStack?.qty ?? 0}
         lureDurabilityPct={activeLureStack?.durability ?? 100}
+        sinkerQty={
+          loadout.lure.supportsRig && loadout.weight.grams > 0
+            ? getWeightStockQty(profile, loadout.weight.id)
+            : 0
+        }
         crosshairDistanceM={hudState.crosshairDistanceM}
         lureDistanceM={hudState.lureDistanceM}
         lureDepthM={hudState.lureDepthM}

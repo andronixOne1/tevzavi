@@ -15,6 +15,9 @@ import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import { LISI_REED_CLUSTERS } from '../data/lisiMap';
 
 export const STARTING_FISHCOINS = 2200;
+export const SINKER_PACK_SIZE = 5;
+export const SINKER_SUPPLY_VERSION = 1;
+export const FINESSE_WEIGHT_IDS = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2'] as const;
 
 export interface OwnedLureStack {
   lureId: string;
@@ -66,6 +69,8 @@ export interface PlayerProfile {
   ownedLeaders: string[];
   ownedRigs: string[];
   ownedWeights: string[];
+  weightStock?: Record<string, number>;
+  sinkerSupplyVersion?: number;
   ownedLures: Record<string, OwnedLureStack>;
   bestPerchKg: number;
   bestPerchCm: number;
@@ -124,6 +129,107 @@ export const STARTER_BUNDLES: StarterBundleSpec[] = [
   },
 ];
 
+export function getWeightStockQty(profile: PlayerProfile, weightId: string): number {
+  if (weightId === 'w_0') return Infinity;
+  if (profile.weightStock && typeof profile.weightStock[weightId] === 'number') {
+    return Math.max(0, profile.weightStock[weightId]);
+  }
+  return profile.ownedWeights.includes(weightId) ? SINKER_PACK_SIZE : 0;
+}
+
+export function ensureWeightStockMigrated(profile: PlayerProfile): {
+  profile: PlayerProfile;
+  migrated: boolean;
+} {
+  if ((profile.sinkerSupplyVersion ?? 0) >= SINKER_SUPPLY_VERSION && profile.weightStock) {
+    return { profile, migrated: false };
+  }
+  const nextStock: Record<string, number> = { ...(profile.weightStock ?? {}) };
+  for (const wid of profile.ownedWeights) {
+    if (wid === 'w_0') continue;
+    nextStock[wid] = Math.max(nextStock[wid] ?? 0, 10);
+  }
+  for (const wid of FINESSE_WEIGHT_IDS) {
+    const alreadyOwned = profile.ownedWeights.includes(wid);
+    nextStock[wid] = Math.max(nextStock[wid] ?? 0, alreadyOwned ? 10 : SINKER_PACK_SIZE);
+  }
+  const positiveIds = Object.entries(nextStock)
+    .filter(([, qty]) => qty > 0)
+    .map(([id]) => id);
+  return {
+    profile: {
+      ...profile,
+      weightStock: nextStock,
+      ownedWeights: ['w_0', ...positiveIds],
+      sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    migrated: true,
+  };
+}
+
+export function addWeightToInventory(
+  profile: PlayerProfile,
+  weightId: string,
+  qtyToAdd: number = SINKER_PACK_SIZE
+): PlayerProfile {
+  if (weightId === 'w_0') return profile;
+  const baseStock: Record<string, number> = profile.weightStock
+    ? { ...profile.weightStock }
+    : Object.fromEntries(
+        profile.ownedWeights.filter((w) => w !== 'w_0').map((w) => [w, SINKER_PACK_SIZE])
+      );
+  baseStock[weightId] = (baseStock[weightId] ?? 0) + Math.max(1, qtyToAdd);
+  const ownedWeights = profile.ownedWeights.includes(weightId)
+    ? profile.ownedWeights
+    : [...profile.ownedWeights, weightId];
+  return {
+    ...profile,
+    ownedWeights,
+    weightStock: baseStock,
+    sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+    updatedAt: Date.now(),
+  };
+}
+
+export function consumeOneWeightUnit(
+  profile: PlayerProfile,
+  weightId: string
+): { profile: PlayerProfile; remainingQty: number } {
+  if (weightId === 'w_0') return { profile, remainingQty: Infinity };
+  const baseStock: Record<string, number> = profile.weightStock
+    ? { ...profile.weightStock }
+    : Object.fromEntries(
+        profile.ownedWeights.filter((w) => w !== 'w_0').map((w) => [w, SINKER_PACK_SIZE])
+      );
+  const curQty = Math.max(0, baseStock[weightId] ?? 0);
+  if (curQty <= 0) {
+    return { profile, remainingQty: 0 };
+  }
+  const remainingQty = Math.max(0, curQty - 1);
+  if (remainingQty === 0) {
+    delete baseStock[weightId];
+  } else {
+    baseStock[weightId] = remainingQty;
+  }
+  const ownedWeights =
+    remainingQty === 0
+      ? profile.ownedWeights.filter((w) => w !== weightId)
+      : profile.ownedWeights.includes(weightId)
+      ? profile.ownedWeights
+      : [...profile.ownedWeights, weightId];
+  return {
+    profile: {
+      ...profile,
+      ownedWeights,
+      weightStock: baseStock,
+      sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    remainingQty,
+  };
+}
+
 export function computeBundleRemainingCost(
   profile: PlayerProfile,
   bundle: StarterBundleSpec
@@ -145,7 +251,7 @@ export function computeBundleRemainingCost(
     cost += RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
   }
   for (const wid of bundle.weightIds) {
-    if (!profile.ownedWeights.includes(wid)) {
+    if (getWeightStockQty(profile, wid) <= 0) {
       cost += WEIGHTS.find((w) => w.id === wid)?.priceFc ?? 0;
     }
   }
@@ -219,9 +325,14 @@ export function purchaseStarterBundle(
     ownedRigs: profile.ownedRigs.includes(bundle.rigId)
       ? profile.ownedRigs
       : [...profile.ownedRigs, bundle.rigId],
-    ownedWeights: Array.from(new Set([...profile.ownedWeights, ...bundle.weightIds])),
     updatedAt: Date.now(),
   };
+
+  for (const wid of bundle.weightIds) {
+    if (getWeightStockQty(next, wid) <= 0) {
+      next = addWeightToInventory(next, wid, SINKER_PACK_SIZE);
+    }
+  }
 
   for (const l of bundle.lures) {
     const key = makeLureStackKey(l.lureId, l.colorId);
@@ -255,7 +366,10 @@ export function getSellRefundFc(kind: SellableGearKind, id: string): number {
   if (kind === 'braid') return Math.floor((BRAIDS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
   if (kind === 'leader') return Math.floor((LEADERS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
   if (kind === 'rig') return Math.floor((RIGS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
-  if (kind === 'weight') return Math.floor((WEIGHTS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'weight') {
+    const price = WEIGHTS.find((x) => x.id === id)?.priceFc ?? 0;
+    return price > 0 ? Math.max(1, Math.floor((price * 0.5) / SINKER_PACK_SIZE)) : 0;
+  }
   const lure = LURES.find((x) => x.id === id);
   // Softbaits are STRICTLY non-sellable!
   if (!lure || lure.category === 'softbait') return 0;
@@ -364,15 +478,15 @@ export function sellOwnedItem(
       refundFc,
     };
   }
-  // weight
-  if (id === 'w_0' || !profile.ownedWeights.includes(id)) {
-    return { profile, refundFc: 0, error: 'Cannot sell this weight.' };
+  // weight (sell 1 sinker from stock)
+  if (id === 'w_0' || getWeightStockQty(profile, id) <= 0) {
+    return { profile, refundFc: 0, error: 'No sinkers of this weight to sell.' };
   }
+  const res = consumeOneWeightUnit(profile, id);
   return {
     profile: {
-      ...profile,
-      coins: profile.coins + refundFc,
-      ownedWeights: profile.ownedWeights.filter((x) => x !== id),
+      ...res.profile,
+      coins: res.profile.coins + refundFc,
       updatedAt: Date.now(),
     },
     refundFc,
@@ -418,6 +532,8 @@ export function createStarterProfile(name: string): PlayerProfile {
     ownedLeaders: ['none'],
     ownedRigs: ['direct'],
     ownedWeights: ['w_0'],
+    weightStock: {},
+    sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
     ownedLures: {},
     bestPerchKg: 0,
     bestPerchCm: 0,
@@ -449,10 +565,9 @@ export function hasPlayableLoadout(profile: PlayerProfile): {
       const l = LURES.find((x) => x.id === st.lureId);
       return l && !l.supportsRig;
     });
-    const hasSinker = profile.ownedWeights.some((wid) => {
-      const w = WEIGHTS.find((x) => x.id === wid);
-      return Boolean(w && w.grams > 0);
-    });
+    const hasSinker = WEIGHTS.some(
+      (w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0
+    );
     if (!hasNonSoftLure && !hasSinker) {
       missing.push('Sinker Weight');
     }
@@ -812,11 +927,11 @@ export function resolveOwnedLoadout(
   }
 
   const ownedNonZeroWeights = WEIGHTS.filter(
-    (w) => w.grams > 0 && profile.ownedWeights.includes(w.id)
+    (w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0
   );
   const weight = lure.supportsRig
     ? (current.weight.grams > 0 &&
-        profile.ownedWeights.includes(current.weight.id) &&
+        getWeightStockQty(profile, current.weight.id) > 0 &&
         WEIGHTS.find((w) => w.id === current.weight.id)) ||
       ownedNonZeroWeights[0] ||
       WEIGHTS[0]

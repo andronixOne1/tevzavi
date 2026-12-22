@@ -57,6 +57,7 @@ import {
   computeBundleRemainingCost,
   getOwnedLureStacks,
   getSellRefundFc,
+  getWeightStockQty,
   hasPlayableLoadout,
   isLoadoutRiggedToFish,
   makeLureStackKey,
@@ -65,7 +66,7 @@ import {
   type StarterBundleId,
 } from '../engine/economy';
 
-type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'lake';
+type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
 
 interface TackleSetupProps {
   profile: PlayerProfile;
@@ -125,6 +126,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 }) => {
   const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
+  const [showScannerDetails, setShowScannerDetails] = useState(false);
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
@@ -155,8 +157,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     [profile.ownedRigs]
   );
   const ownedWeights = useMemo(
-    () => WEIGHTS.filter((w) => profile.ownedWeights.includes(w.id)),
-    [profile.ownedWeights]
+    () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
+    [profile]
   );
 
   const filteredOwnedStacks = useMemo(
@@ -395,41 +397,58 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
             </div>
 
-            <p className="card-desc" style={{ marginTop: 8 }}>
-              <strong>Scanner Tactic:</strong> {scanner.tacticsSummary}
-            </p>
+            <div className="scanner-collapse-row">
+              <button
+                type="button"
+                className="scanner-details-toggle"
+                onClick={() => setShowScannerDetails((v) => !v)}
+              >
+                {showScannerDetails ? 'Hide tactics & warnings ▲' : 'Show tactics & warnings ▼'}
+                {playable.ready && report.warnings.length > 0 && (
+                  <span className="warn-count-pill">{report.warnings.length}</span>
+                )}
+              </button>
+            </div>
 
-            {playable.ready && report.warnings.length > 0 && (
-              <ul className="warning-list">
-                {report.warnings.map((w, idx) => (
-                  <li key={idx}>
-                    <AlertTriangle size={13} /> {w}
-                  </li>
-                ))}
-              </ul>
+            {showScannerDetails && (
+              <>
+                <p className="card-desc" style={{ marginTop: 8 }}>
+                  <strong>Scanner Tactic:</strong> {scanner.tacticsSummary}
+                </p>
+
+                {playable.ready && report.warnings.length > 0 && (
+                  <ul className="warning-list">
+                    {report.warnings.map((w, idx) => (
+                      <li key={idx}>
+                        <AlertTriangle size={13} /> {w}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </section>
 
-          {/* INVENTORY FOLDER TABS */}
-          <div className="folder-bar" role="tablist" aria-label="Fishing Inventory Folders">
+          {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
+          <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">
             {(
               [
                 {
                   id: 'rods',
                   label: `Rods (${ownedRods.length})`,
-                  sub: ownedRods.length ? loadout.rod.name : 'Buy in Shop',
+                  sub: ownedRods.length ? loadout.rod.name : 'Shop',
                 },
                 {
                   id: 'reels',
                   label: `Reels (${ownedReels.length})`,
                   sub: ownedReels.length
                     ? `${loadout.reel.name} ${loadout.gearRatio.code}`
-                    : 'Buy in Shop',
+                    : 'Shop',
                 },
                 {
                   id: 'lines',
                   label: `Lines (${ownedBraids.length})`,
-                  sub: ownedBraids.length ? loadout.braid.label : 'Buy in Shop',
+                  sub: ownedBraids.length ? loadout.braid.label : 'Shop',
                 },
                 {
                   id: 'leaders',
@@ -441,7 +460,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   label: `Lures (${ownedStacks.length})`,
                   sub: ownedStacks.length
                     ? `${loadout.lure.name} (${activeColor.shortName})`
-                    : 'Buy in Shop',
+                    : 'Shop',
+                },
+                {
+                  id: 'sinkers',
+                  label: `Sinkers (${ownedWeights.length})`,
+                  sub: ownedWeights.length
+                    ? `${loadout.weight.grams > 0 ? loadout.weight.label : 'Pick weight'}`
+                    : 'Shop',
                 },
                 { id: 'lake', label: 'Lisi Lake', sub: spot.label },
               ] as Array<{ id: InventoryFolder; label: string; sub: string }>
@@ -896,39 +922,40 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </div>
                   )}
 
-                  <div className="sub-label">Fishing Weight (Owned Sinkers — Required for Jigs)</div>
-                  {ownedWeights.filter((w) => w.grams > 0).length === 0 ? (
+                  <div className="sub-label">Fishing Weight (Owned Sinkers — Lost on Snags)</div>
+                  {ownedWeights.length === 0 ? (
                     <div className="direct-rig-note">
-                      No sinker weights owned! Open the <strong>Tackle Shop → Rigs &amp; Sinkers</strong>{' '}
-                      to choose &amp; buy a sinker weight before jigging.
+                      No sinker weights in stock! Open the <strong>Tackle Shop → Rigs &amp; Sinkers</strong>{' '}
+                      to replenish your sinkers before jigging.
                     </div>
                   ) : (
                     <div className="chip-grid-5">
-                      {ownedWeights
-                        .filter((w) => w.grams > 0)
-                        .map((w) => {
-                          const active = w.id === loadout.weight.id;
-                          const refund = getSellRefundFc('weight', w.id);
-                          return (
-                            <div key={w.id} className="gear-chip-wrap">
+                      {ownedWeights.map((w) => {
+                        const active = w.id === loadout.weight.id;
+                        const qty = getWeightStockQty(profile, w.id);
+                        const refund = getSellRefundFc('weight', w.id);
+                        return (
+                          <div key={w.id} className="gear-chip-wrap">
+                            <button
+                              className={`select-chip compact ${active ? 'active' : ''}`}
+                              onClick={() => onChangeLoadout({ ...loadout, weight: w })}
+                            >
+                              <div className="chip-title">{w.label}</div>
+                              <div className="chip-sub">×{qty}</div>
+                            </button>
+                            {refund > 0 && (
                               <button
-                                className={`select-chip compact ${active ? 'active' : ''}`}
-                                onClick={() => onChangeLoadout({ ...loadout, weight: w })}
+                                type="button"
+                                className="btn-sell-chip"
+                                onClick={() => onSellItem('weight', w.id)}
+                                title={`Sell 1× ${w.label} sinker`}
                               >
-                                <div className="chip-title">{w.label}</div>
+                                +{refund}
                               </button>
-                              {refund > 0 && (
-                                <button
-                                  type="button"
-                                  className="btn-sell-chip"
-                                  onClick={() => onSellItem('weight', w.id)}
-                                >
-                                  +{refund}
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -938,6 +965,63 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <strong>{loadout.lure.weightG}g</strong>).
                 </div>
               )}
+            </section>
+          )}
+
+          {/* DEDICATED SINKER INVENTORY TAB */}
+          {activeFolder === 'sinkers' && (
+            <section className="card">
+              <div className="card-head">
+                <h2>📁 My Sinkers &amp; Jig Weights</h2>
+                <button className="btn-shop" onClick={onOpenShop}>
+                  <ShoppingBag size={13} /> Refill in Shop
+                </button>
+              </div>
+              {ownedWeights.length === 0 ? (
+                <div className="empty-folder-box">
+                  <p>You are out of sinker weights. Buy a 5-pack in the shop!</p>
+                  <button className="btn-shop" onClick={onOpenShop}>
+                    <ShoppingBag size={14} /> Buy Sinkers
+                  </button>
+                </div>
+              ) : (
+                <div className="chip-grid-4">
+                  {ownedWeights.map((w) => {
+                    const qty = getWeightStockQty(profile, w.id);
+                    const active = loadout.lure.supportsRig && w.id === loadout.weight.id;
+                    const refund = getSellRefundFc('weight', w.id);
+                    return (
+                      <div key={w.id} className="gear-chip-wrap">
+                        <button
+                          className={`select-chip compact ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            if (loadout.lure.supportsRig) {
+                              onChangeLoadout({ ...loadout, weight: w });
+                            }
+                          }}
+                        >
+                          <div className="chip-title">{w.label}</div>
+                          <div className="chip-sub">Stock ×{qty}</div>
+                        </button>
+                        {refund > 0 && (
+                          <button
+                            type="button"
+                            className="btn-sell-chip"
+                            onClick={() => onSellItem('weight', w.id)}
+                            title={`Sell 1× ${w.label} sinker`}
+                          >
+                            Sell 1 (+{refund} FC)
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="card-desc">
+                Sinkers are consumed when snapped on snags, cut lines, or pike bite-offs. Buy
+                replenishable 5-packs anytime under <strong>Shop → Rigs &amp; Sinkers</strong>.
+              </p>
             </section>
           )}
 

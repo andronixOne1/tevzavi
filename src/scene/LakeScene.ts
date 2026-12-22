@@ -507,7 +507,8 @@ export class LakeScene {
     this.anglerGroup.scale.setScalar(1.0);
     this.scene.add(this.anglerGroup);
 
-    this.dockLanternLight = new THREE.PointLight('#ffaa44', 0, 1, 2);
+    this.dockLanternLight = new THREE.PointLight('#ffdca8', 0, 18, 1.5);
+    this.scene.add(this.dockLanternLight);
 
     this.rodPivot = new THREE.Group();
     this.rodPivot.position.set(0.32, 1.32, -0.32);
@@ -708,13 +709,13 @@ export class LakeScene {
             });
             const halo = new THREE.Sprite(haloMat);
             halo.position.set(worldPos.x, bulbY, worldPos.z);
-            halo.scale.set(2.2, 2.2, 1);
+            halo.scale.set(3.2, 3.2, 1);
             this.scene.add(halo);
             this.lampHalos.push(halo);
 
-            // Real warm PointLight pools on every 4th lakeside light post (mobile-friendly budget)
-            if (lightPostIdx % 4 === 0) {
-              const ptLight = new THREE.PointLight('#ffaa44', 0.9, 26, 1.6);
+            // Real warm PointLight pools on every 2nd lakeside light post (bright night atmosphere!)
+            if (lightPostIdx % 2 === 0) {
+              const ptLight = new THREE.PointLight('#ffb347', 1.4, 36, 1.45);
               ptLight.position.set(worldPos.x, bulbY - 0.15, worldPos.z);
               this.scene.add(ptLight);
               this.lampLights.push(ptLight);
@@ -1008,22 +1009,22 @@ export class LakeScene {
 
     if (weather.lightPhase === 'night') {
       nightFactor = 1.0;
-      this.skyUniforms.uTopColor.value.set('#050e1c');
-      this.skyUniforms.uHorizonColor.value.set('#14243b');
-      this.skyUniforms.uSunColor.value.set('#c7dcf5');
-      this.skyUniforms.uSunDir.value.set(-0.45, 0.36, -0.82).normalize();
-      fogHex = '#101d2e';
-      fogDensity = 0.0058;
-      this.sunLight.color.set('#a8c7ee');
-      this.sunLight.intensity = 0.48;
-      this.hemiLight.color.set('#385378');
-      this.hemiLight.groundColor.set('#0e1712');
-      this.hemiLight.intensity = 0.38;
-      this.waterUniforms.uSkyColor.value.set('#172c46');
-      this.waterUniforms.uSunColor.value.set('#d2e4f8');
-      this.waterUniforms.uDeepColor.value.set('#071b24');
-      this.waterUniforms.uShallowColor.value.set('#153636');
-      this.renderer.toneMappingExposure = 0.96;
+      this.skyUniforms.uTopColor.value.set('#0b1930');
+      this.skyUniforms.uHorizonColor.value.set('#213a5c');
+      this.skyUniforms.uSunColor.value.set('#d4e8ff');
+      this.skyUniforms.uSunDir.value.set(-0.42, 0.38, -0.82).normalize();
+      fogHex = '#1b304a';
+      fogDensity = 0.0042;
+      this.sunLight.color.set('#bdd8ff');
+      this.sunLight.intensity = 1.18;
+      this.hemiLight.color.set('#6e94c8');
+      this.hemiLight.groundColor.set('#203128');
+      this.hemiLight.intensity = 0.85;
+      this.waterUniforms.uSkyColor.value.set('#2b4f78');
+      this.waterUniforms.uSunColor.value.set('#e2f0ff');
+      this.waterUniforms.uDeepColor.value.set('#0f2f3d');
+      this.waterUniforms.uShallowColor.value.set('#215454');
+      this.renderer.toneMappingExposure = 1.24;
       lampGlow = 1.0;
     } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
       nightFactor = 0.22;
@@ -1122,12 +1123,17 @@ export class LakeScene {
       item.mat.emissiveIntensity = item.baseIntensity * (0.1 + lampGlow * 1.35);
     }
     for (const halo of this.lampHalos) {
-      (halo.material as THREE.SpriteMaterial).opacity = 0.1 + lampGlow * 0.78;
+      (halo.material as THREE.SpriteMaterial).opacity = 0.14 + lampGlow * 0.84;
     }
     for (const light of this.lampLights) {
-      light.intensity = 0.08 + lampGlow * 2.5;
+      light.intensity = 0.08 + lampGlow * 4.2;
     }
-    this.dockLanternLight.intensity = 0;
+    this.dockLanternLight.intensity =
+      weather.lightPhase === 'night'
+        ? 1.35
+        : weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk'
+        ? 0.65
+        : 0;
   }
 
   /** Fast downward raycast against the rebuilt Lisi_Terrain and Lisi_Pier meshes. */
@@ -1401,6 +1407,7 @@ export class LakeScene {
       const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
       this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
+      this.dockLanternLight.position.set(st.spot.x, bankBaseY + 2.4, st.spot.z);
 
       const camOffset = new THREE.Vector3(0, 1.65, 0.35);
       camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.smoothCamYaw);
@@ -1465,14 +1472,39 @@ export class LakeScene {
       this.smoothRodYawY += (targetRodYawY - this.smoothRodYawY) * (1 - Math.exp(-9.0 * dt));
       this.rodPivot.rotation.y = this.smoothRodYawY;
 
+      // Update fish mesh & sample mouth bone BEFORE rod bending so rod aims directly at the jaw!
+      let hasMouthAnchor = false;
+      if (st.fishVisual) {
+        const fKey = `${st.fishVisual.speciesId}_${st.fishVisual.lengthCm.toFixed(1)}`;
+        if (this.currentFishKey !== fKey) {
+          this.buildHookedFishMesh(st.fishVisual.speciesId, st.fishVisual.lengthCm, st.fishVisual.weightKg);
+          this.currentFishKey = fKey;
+        }
+        this.fishGroup.visible = true;
+        this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        this.fishGroup.rotation.y = st.fishVisual.headingYaw;
+        this.fishGroup.updateMatrixWorld(true);
+        if (this.animatedFish) {
+          this.animatedFish.playMode('swim', st.fishVisual.isBursting ? 1.85 : 0.95);
+          this.animatedFish.update(dt);
+          hasMouthAnchor = this.animatedFish.getMouthWorldPosition(this.mouthWorldPos);
+        } else if (this.fishTailPivot) {
+          const tailFreq = st.fishVisual.isBursting ? 26 : 12;
+          const tailAmp = st.fishVisual.isBursting ? 0.48 : 0.22;
+          this.fishTailPivot.rotation.y = Math.sin(elapsed * tailFreq) * tailAmp;
+        }
+      } else {
+        this.fishGroup.visible = false;
+      }
+
+      const lineTargetWorld = hasMouthAnchor
+        ? this.mouthWorldPos
+        : new THREE.Vector3(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+
       this.anglerGroup.updateMatrixWorld(true);
       let pullDirLocal: THREE.Vector3 | null = null;
       if (st.lureVisible && (st.phase === 'fight' || st.phase === 'bite' || st.rodBendLoad > 0.08)) {
-        const targetLocal = new THREE.Vector3(
-          st.lureWorldPos.x,
-          st.lureWorldPos.y,
-          st.lureWorldPos.z
-        );
+        const targetLocal = lineTargetWorld.clone();
         this.rodPivot.worldToLocal(targetLocal);
         const visualLen = Math.max(1.3, Math.min(2.75, st.loadout.rod.lengthM)) * 0.92;
         const midBlank = new THREE.Vector3(0, 0.04, -visualLen * 0.55);
@@ -1511,34 +1543,7 @@ export class LakeScene {
         this.crosshairGroup.visible = false;
       }
 
-      if (st.fishVisual) {
-        const fKey = `${st.fishVisual.speciesId}_${st.fishVisual.lengthCm.toFixed(1)}`;
-        if (this.currentFishKey !== fKey) {
-          this.buildHookedFishMesh(st.fishVisual.speciesId, st.fishVisual.lengthCm, st.fishVisual.weightKg);
-          this.currentFishKey = fKey;
-        }
-        this.fishGroup.visible = true;
-        this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
-        this.fishGroup.rotation.y = st.fishVisual.headingYaw;
-        this.fishGroup.updateMatrixWorld(true);
-        if (this.animatedFish) {
-          this.animatedFish.playMode('swim', st.fishVisual.isBursting ? 1.85 : 0.95);
-          this.animatedFish.update(dt);
-        } else if (this.fishTailPivot) {
-          const tailFreq = st.fishVisual.isBursting ? 26 : 12;
-          const tailAmp = st.fishVisual.isBursting ? 0.48 : 0.22;
-          this.fishTailPivot.rotation.y = Math.sin(elapsed * tailFreq) * tailAmp;
-        }
-      } else {
-        this.fishGroup.visible = false;
-      }
-
       if (st.lureVisible) {
-        // Determine exact line end anchor: mouth bone (`jaw_end`) when fighting a hooked fish!
-        let hasMouthAnchor = false;
-        if (st.fishVisual && this.animatedFish) {
-          hasMouthAnchor = this.animatedFish.getMouthWorldPosition(this.mouthWorldPos);
-        }
         const lineEndVec = hasMouthAnchor
           ? this.mouthWorldPos
           : this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
@@ -1552,13 +1557,10 @@ export class LakeScene {
         this.lureGroup.rotation.y = castYaw + (st.isReeling ? Math.sin(elapsed * 22) * 0.28 : 0);
 
         this.fishingLine.visible = true;
-        const straightDist = tipWorld.distanceTo(lineEndVec);
-        const totalSlack = Math.max(0, Math.min(1.5, st.lineSlack));
-        // Natural extra length for slack catenary (taut when reeling/fighting)
-        const targetArcLen = straightDist * (1 + totalSlack * Math.min(0.18, 0.03 + 0.0028 * straightDist));
-        const restSegLen = Math.max(0.01, targetArcLen / this.lineSegments);
+        const isTautLine = st.phase === 'fight' || st.phase === 'snagged';
 
-        if (!this.lineInitialized || this.lineNodes[0].distanceTo(tipWorld) > 12) {
+        if (isTautLine) {
+          // Perfectly straight, tensioned line during fish fights & snags (no sag!)
           for (let i = 0; i <= this.lineSegments; i++) {
             const t = i / this.lineSegments;
             this.lineNodes[i].lerpVectors(tipWorld, lineEndVec, t);
@@ -1566,45 +1568,57 @@ export class LakeScene {
           }
           this.lineInitialized = true;
         } else {
-          // Verlet integration with gravity & air/water damping
-          const gravityStep = -9.8 * (0.28 + totalSlack * 0.9) * dt * dt;
-          const airDamp = 0.88;
-          const waterDamp = 0.62;
-          for (let i = 1; i < this.lineSegments; i++) {
-            const node = this.lineNodes[i];
-            const prev = this.linePrevNodes[i];
-            const damp = node.y < 0 ? waterDamp : airDamp;
-            const vx = (node.x - prev.x) * damp;
-            const vy = (node.y - prev.y) * damp;
-            const vz = (node.z - prev.z) * damp;
-            prev.copy(node);
-            node.x += vx;
-            node.y += vy + (node.y < 0 ? gravityStep * 0.15 : gravityStep);
-            node.z += vz;
-            // Prevent line from dipping underground beneath shoreline/lakebed
-            const floorMin = -Math.max(0.1, getLisiLakeDepth(node.x, node.z)) + 0.03;
-            if (node.y < floorMin) node.y = floorMin;
-          }
+          const straightDist = tipWorld.distanceTo(lineEndVec);
+          const totalSlack = Math.max(0, Math.min(1.5, st.lineSlack));
+          const targetArcLen = straightDist * (1 + totalSlack * Math.min(0.18, 0.03 + 0.0028 * straightDist));
+          const restSegLen = Math.max(0.01, targetArcLen / this.lineSegments);
 
-          // Pin ends & run 4 distance-constraint relaxation passes
-          const delta = new THREE.Vector3();
-          for (let iter = 0; iter < 4; iter++) {
-            this.lineNodes[0].copy(tipWorld);
-            this.lineNodes[this.lineSegments].copy(lineEndVec);
-            for (let i = 0; i < this.lineSegments; i++) {
-              const a = this.lineNodes[i];
-              const b = this.lineNodes[i + 1];
-              delta.subVectors(b, a);
-              const d = delta.length();
-              if (d < 0.0001) continue;
-              const diff = (d - restSegLen) / d;
-              if (i === 0) {
-                b.addScaledVector(delta, -diff);
-              } else if (i + 1 === this.lineSegments) {
-                a.addScaledVector(delta, diff);
-              } else {
-                a.addScaledVector(delta, diff * 0.5);
-                b.addScaledVector(delta, -diff * 0.5);
+          if (!this.lineInitialized || this.lineNodes[0].distanceTo(tipWorld) > 12) {
+            for (let i = 0; i <= this.lineSegments; i++) {
+              const t = i / this.lineSegments;
+              this.lineNodes[i].lerpVectors(tipWorld, lineEndVec, t);
+              this.linePrevNodes[i].copy(this.lineNodes[i]);
+            }
+            this.lineInitialized = true;
+          } else {
+            const gravityStep = -9.8 * (0.28 + totalSlack * 0.9) * dt * dt;
+            const airDamp = 0.88;
+            const waterDamp = 0.62;
+            for (let i = 1; i < this.lineSegments; i++) {
+              const node = this.lineNodes[i];
+              const prev = this.linePrevNodes[i];
+              const damp = node.y < 0 ? waterDamp : airDamp;
+              const vx = (node.x - prev.x) * damp;
+              const vy = (node.y - prev.y) * damp;
+              const vz = (node.z - prev.z) * damp;
+              prev.copy(node);
+              node.x += vx;
+              node.y += vy + (node.y < 0 ? gravityStep * 0.15 : gravityStep);
+              node.z += vz;
+              const floorMin = -Math.max(0.1, getLisiLakeDepth(node.x, node.z)) + 0.03;
+              if (node.y < floorMin) node.y = floorMin;
+            }
+
+            const constraintPasses = totalSlack < 0.1 ? 6 : 4;
+            const delta = new THREE.Vector3();
+            for (let iter = 0; iter < constraintPasses; iter++) {
+              this.lineNodes[0].copy(tipWorld);
+              this.lineNodes[this.lineSegments].copy(lineEndVec);
+              for (let i = 0; i < this.lineSegments; i++) {
+                const a = this.lineNodes[i];
+                const b = this.lineNodes[i + 1];
+                delta.subVectors(b, a);
+                const d = delta.length();
+                if (d < 0.0001) continue;
+                const diff = (d - restSegLen) / d;
+                if (i === 0) {
+                  b.addScaledVector(delta, -diff);
+                } else if (i + 1 === this.lineSegments) {
+                  a.addScaledVector(delta, diff);
+                } else {
+                  a.addScaledVector(delta, diff * 0.5);
+                  b.addScaledVector(delta, -diff * 0.5);
+                }
               }
             }
           }
