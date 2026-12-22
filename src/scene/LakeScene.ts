@@ -502,9 +502,11 @@ export class LakeScene {
   private lockedCamYaw: number | null = null;
   private lockedCamPitchY: number | null = null;
   private wasReeling = false;
+  private wasFighting = false;
   private camEaseBlend = 1.0;
   private smoothRodPitchX = 0.22;
   private smoothRodYawY = 0;
+  private smoothRodRollZ = 0;
   private lastAnimTime = 0;
 
   private currentQuality: GraphicsQuality;
@@ -1520,49 +1522,76 @@ export class LakeScene {
       const castYaw = st.spot.facingYaw + st.aimYawOffsetRad;
       const freeCamYaw = castYaw + st.lookYawOffsetRad;
       const freePitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
+      const groundH = this.getGroundHeight(st.spot.x, st.spot.z);
+      const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
+      const isFighting = st.phase === 'fight' && Boolean(st.fishVisual);
 
-      // When pressing REEL: lock camera smoothly at its current angle (zero snap!)
-      // When releasing REEL: gently ease the camera back to follow your gyro/rod angle
-      if (st.isReeling && !this.wasReeling) {
-        this.lockedCamYaw = this.smoothCamYaw ?? freeCamYaw;
-        this.lockedCamPitchY = this.smoothCamPitchY;
-        this.camEaseBlend = 0.0;
-      } else if (!st.isReeling && this.wasReeling) {
+      // Smoothly transition into/out of fish-locked fight camera (zero snap!)
+      if (isFighting !== this.wasFighting) {
+        this.wasFighting = isFighting;
         this.lockedCamYaw = null;
         this.lockedCamPitchY = null;
-        this.camEaseBlend = 0.0; // Ramp smoothly back into following the rod/gyro
+        this.camEaseBlend = 0.0;
+      }
+
+      if (!isFighting) {
+        // When pressing REEL: lock camera smoothly at its current angle (zero snap!)
+        // When releasing REEL: gently ease the camera back to follow your gyro/rod angle
+        if (st.isReeling && !this.wasReeling) {
+          this.lockedCamYaw = this.smoothCamYaw ?? freeCamYaw;
+          this.lockedCamPitchY = this.smoothCamPitchY;
+          this.camEaseBlend = 0.0;
+        } else if (!st.isReeling && this.wasReeling) {
+          this.lockedCamYaw = null;
+          this.lockedCamPitchY = null;
+          this.camEaseBlend = 0.0; // Ramp smoothly back into following the rod/gyro
+        }
       }
       this.wasReeling = st.isReeling;
       this.camEaseBlend = Math.min(1.0, this.camEaseBlend + dt * 1.45);
 
-      const targetCamYaw = st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw;
-      // Subtle vertical camera sway while reeling so the rod & water feel alive to the gyroscope
-      const targetPitchY =
-        st.isReeling && this.lockedCamPitchY !== null
-          ? this.lockedCamPitchY + Math.max(-0.14, Math.min(0.14, (freePitchY - this.lockedCamPitchY) * 0.28))
-          : freePitchY;
+      let targetCamYaw: number;
+      let targetPitchY: number;
+      if (isFighting) {
+        const dx = st.lureWorldPos.x - st.spot.x;
+        const dz = st.lureWorldPos.z - st.spot.z;
+        const horizDist = Math.max(1.2, Math.hypot(dx, dz));
+        const fishCamYaw = Math.atan2(-dx, -dz);
+        const eyeY = bankBaseY + 1.65;
+        const aimFishY = Math.max(-0.55, st.lureWorldPos.y * 0.45);
+        const rawFishPitchY = (aimFishY - eyeY) / Math.max(2.6, horizDist);
+        targetCamYaw = fishCamYaw;
+        targetPitchY = Math.max(-0.56, Math.min(-0.08, rawFishPitchY + 0.04));
+      } else {
+        targetCamYaw = st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw;
+        // Subtle vertical camera sway while reeling so the rod & water feel alive to the gyroscope
+        targetPitchY =
+          st.isReeling && this.lockedCamPitchY !== null
+            ? this.lockedCamPitchY + Math.max(-0.14, Math.min(0.14, (freePitchY - this.lockedCamPitchY) * 0.28))
+            : freePitchY;
+      }
 
       if (this.smoothCamYaw === null) {
         this.smoothCamYaw = targetCamYaw;
         this.smoothCamPitchY = targetPitchY;
       } else {
-        // Smooth S-curve ease during press/release transitions so it never feels snappy
+        // Smooth S-curve ease during press/release & fight transitions so it never feels snappy
         const easeScale = 0.35 + 0.65 * (this.camEaseBlend * this.camEaseBlend * (3 - 2 * this.camEaseBlend));
         let yawErr = targetCamYaw - this.smoothCamYaw;
         while (yawErr > Math.PI) yawErr -= Math.PI * 2;
         while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-        const yawRate = (Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
+        const yawRate = (isFighting ? 5.8 : Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
         this.smoothCamYaw += yawErr * (1 - Math.exp(-yawRate * dt));
 
         const pitchErr = targetPitchY - this.smoothCamPitchY;
-        const pitchRate = (Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
+        const pitchRate = (isFighting ? 5.8 : Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
-      const groundH = this.getGroundHeight(st.spot.x, st.spot.z);
-      const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
-      this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
+      this.anglerGroup.rotation.y = isFighting
+        ? this.smoothCamYaw
+        : castYaw + (this.smoothCamYaw - castYaw) * 0.25;
       this.dockLanternLight.position.set(st.spot.x, bankBaseY + 2.4, st.spot.z);
 
       const camOffset = new THREE.Vector3(0, 1.65, 0.35);
@@ -1613,7 +1642,10 @@ export class LakeScene {
       }
 
       const idleBreath = Math.sin(elapsed * 2.1) * 0.015;
-      const targetRodPitchX = 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
+      const fightPitchGyro = Math.max(-0.22, Math.min(0.32, st.lookPitchOffsetRad * 0.34));
+      const targetRodPitchX = isFighting
+        ? 0.24 + idleBreath + fightPitchGyro
+        : 0.22 + idleBreath + st.rodPitchImpulse * 0.55;
       // Under-test = very sharp snappy tip; optimal = crisp; over-test = heavy sluggish smoothing
       const rodPitchSpeed =
         st.phase === 'fight'
@@ -1621,10 +1653,18 @@ export class LakeScene {
           : Math.max(2.2, Math.min(26.0, 11.0 * st.rodTipResponsiveness));
       this.smoothRodPitchX += (targetRodPitchX - this.smoothRodPitchX) * (1 - Math.exp(-rodPitchSpeed * dt));
       this.rodPivot.rotation.x = this.smoothRodPitchX;
-      this.rodPivot.rotation.z = -st.rodRollImpulse * 0.35;
+      // During fight (camera locked onto fish), allow subtle constrained gyro rod movement inside view
+      const targetRodRollZ = isFighting
+        ? Math.max(-0.18, Math.min(0.18, -st.rodRollImpulse * 0.18))
+        : -st.rodRollImpulse * 0.35;
+      this.smoothRodRollZ += (targetRodRollZ - this.smoothRodRollZ) * (1 - Math.exp(-9.0 * dt));
+      this.rodPivot.rotation.z = this.smoothRodRollZ;
       // While reeling (camera locked), gyroscope yaw directly swings the rod smoothly inside the view!
-      const targetRodYawY =
-        -st.rodRollImpulse * 0.25 + (st.isReeling ? Math.max(-0.65, Math.min(0.65, st.rodYawGyro * 0.72)) : 0);
+      const targetRodYawY = isFighting
+        ? Math.max(-0.26, Math.min(0.26, st.rodYawGyro * 0.32)) -
+          Math.max(-0.12, Math.min(0.12, st.rodRollImpulse * 0.14))
+        : -st.rodRollImpulse * 0.25 +
+          (st.isReeling ? Math.max(-0.65, Math.min(0.65, st.rodYawGyro * 0.72)) : 0);
       this.smoothRodYawY += (targetRodYawY - this.smoothRodYawY) * (1 - Math.exp(-9.0 * dt));
       this.rodPivot.rotation.y = this.smoothRodYawY;
 
