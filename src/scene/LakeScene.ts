@@ -170,26 +170,58 @@ const SKY_FRAGMENT_SHADER = `
   }
 `;
 
+const MAX_WATER_RIPPLES = 8;
+
 const WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uWind;
+  uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
+  uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   attribute float aShoreDist;
   attribute float aWaterDepth;
   varying vec3 vWorldPos;
   varying float vWaveH;
+  varying float vRippleH;
   varying float vShoreDist;
   varying float vWaterDepth;
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float chop = 0.38 + uWind * 1.15;
-    float shoreCalm = clamp(aShoreDist / 9.0, 0.16, 1.0);
-    float w1 = sin(wp.x * 0.25 + uTime * (1.45 + uWind * 1.1)) * 0.032;
-    float w2 = cos(wp.z * 0.31 + uTime * (1.2 + uWind * 0.85)) * 0.026;
-    float w3 = sin((wp.x * 0.17 + wp.z * 0.22) - uTime * (1.65 + uWind)) * 0.02;
-    float wave = (w1 + w2 + w3) * chop * shoreCalm;
-    wp.y += wave;
-    vWaveH = wave;
+    float chop = 0.36 + uWind * 1.18;
+    float shoreCalm = smoothstep(0.0, 5.2, aShoreDist);
+
+    // 4-wave Gerstner-inspired ambient swell & cross-chop
+    float w1 = sin(wp.x * 0.21 + wp.z * 0.09 + uTime * (1.32 + uWind * 0.95)) * 0.036;
+    float w2 = cos(wp.z * 0.29 - wp.x * 0.11 + uTime * (1.14 + uWind * 0.85)) * 0.028;
+    float w3 = sin((wp.x * 0.42 + wp.z * 0.34) - uTime * (1.85 + uWind * 1.1)) * 0.017;
+    float w4 = cos((wp.x * 0.62 - wp.z * 0.54) + uTime * (2.25 + uWind * 1.25)) * 0.011;
+    float ambientWave = (w1 + w2 + w3 + w4) * chop * (0.14 + 0.86 * shoreCalm);
+
+    // Interactive expanding displacement waves from lure hits & fighting fish
+    float rippleDisp = 0.0;
+    if (aShoreDist > -0.15) {
+      for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
+        vec4 r = uRipples[i];
+        float age = uTime - r.z;
+        if (r.w > 0.001 && age > 0.0 && age < 4.6) {
+          float dist = length(wp.xz - r.xy);
+          float speed = uRippleMeta[i].x;
+          float freq = uRippleMeta[i].y;
+          float front = age * speed;
+          float delta = dist - front;
+          float bandWidth = 0.85 + age * 0.55;
+          float ringEnv = exp(-(delta * delta) / (bandWidth * bandWidth));
+          float decay = exp(-age * 0.72) * (1.0 - smoothstep(3.3, 4.6, age));
+          rippleDisp += cos(delta * freq) * ringEnv * decay * r.w * 0.085;
+        }
+      }
+      rippleDisp *= smoothstep(-0.15, 0.55, aShoreDist);
+    }
+
+    float totalWave = ambientWave + rippleDisp;
+    wp.y += totalWave;
+    vWaveH = ambientWave;
+    vRippleH = rippleDisp;
     vShoreDist = aShoreDist;
     vWaterDepth = aWaterDepth;
     vWorldPos = wp.xyz;
@@ -200,66 +232,135 @@ const WATER_VERTEX_SHADER = `
 const WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uWind;
+  uniform float uNightFactor;
   uniform sampler2D uNormalMap;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uSkyColor;
+  uniform vec3 uHorizonColor;
   uniform vec3 uDeepColor;
   uniform vec3 uShallowColor;
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   uniform float uCloudCover;
+  uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
+  uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   varying vec3 vWorldPos;
   varying float vWaveH;
+  varying float vRippleH;
   varying float vShoreDist;
   varying float vWaterDepth;
 
   void main() {
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    float chop = 0.52 + uWind * 0.95;
-    float flow = 0.022 + uWind * 0.032;
+    if (vShoreDist < -0.10) discard;
 
-    // Mobile-friendly dual-layer scrolling tangent-space normal maps
-    vec2 uv1 = vWorldPos.xz * 0.075 + vec2(uTime * flow * 0.9, uTime * flow * 0.45);
-    vec2 uv2 = vWorldPos.xz * 0.135 - vec2(uTime * flow * 0.65, -uTime * flow * 0.78);
-    vec3 n1 = texture2D(uNormalMap, uv1).rgb * 2.0 - 1.0;
-    vec3 n2 = texture2D(uNormalMap, uv2).rgb * 2.0 - 1.0;
-    vec3 nBlend = normalize(vec3((n1.xy + n2.xy) * 0.58 * chop, 1.0));
-    vec3 N = normalize(vec3(nBlend.x, nBlend.z, nBlend.y));
+    vec3 toCam = cameraPosition - vWorldPos;
+    float camDist = length(toCam);
+    vec3 V = toCam / max(camDist, 0.001);
 
-    // Physical Schlick Fresnel (F0 = 0.04 for water)
+    float chop = 0.56 + uWind * 0.92;
+    float flow = 0.018 + uWind * 0.028;
+
+    // 3-layer high-resolution normal blending (macro swell + mid chop + distance-faded capillary ripples)
+    vec2 uvMacro = vWorldPos.xz * 0.042 + vec2(uTime * flow * 0.55, uTime * flow * 0.31);
+    vec2 uvMid   = vWorldPos.xz * 0.115 - vec2(uTime * flow * 0.85, -uTime * flow * 0.62);
+    vec2 uvFine  = vWorldPos.xz * 0.270 + vec2(-uTime * flow * 1.12, uTime * flow * 0.94);
+
+    vec3 n1 = texture2D(uNormalMap, uvMacro).rgb * 2.0 - 1.0;
+    vec3 n2 = texture2D(uNormalMap, uvMid).rgb * 2.0 - 1.0;
+    vec3 n3 = texture2D(uNormalMap, uvFine).rgb * 2.0 - 1.0;
+
+    float fineFade = 1.0 - smoothstep(14.0, 52.0, camDist);
+    vec2 baseSlope = (n1.xy * 0.42 + n2.xy * 0.48 + n3.xy * 0.34 * fineFade) * chop;
+
+    // Per-pixel analytical ripple gradients & aerated impact/fish-thrash crest foam
+    vec2 rippleSlope = vec2(0.0);
+    float rippleFoam = 0.0;
+    for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
+      vec4 r = uRipples[i];
+      float age = uTime - r.z;
+      if (r.w > 0.001 && age > 0.0 && age < 4.6) {
+        vec2 dVec = vWorldPos.xz - r.xy;
+        float dist = length(dVec);
+        if (dist > 0.02 && dist < 24.0) {
+          vec2 dir = dVec / dist;
+          float speed = uRippleMeta[i].x;
+          float freq = uRippleMeta[i].y;
+          float front = age * speed;
+          float delta = dist - front;
+          float bandWidth = 0.85 + age * 0.55;
+          float ringEnv = exp(-(delta * delta) / (bandWidth * bandWidth));
+          float decay = exp(-age * 0.72) * (1.0 - smoothstep(3.3, 4.6, age));
+          float amp = r.w * decay * ringEnv;
+          // Exact analytical radial derivative dH/dDist
+          float dWave = (-freq * sin(delta * freq) - (2.0 * delta / (bandWidth * bandWidth)) * cos(delta * freq)) * amp;
+          rippleSlope += dir * (-dWave * 0.24);
+          // Crisp aerated white foam rings on energetic splashes & surface fights
+          float crestMask = smoothstep(0.45, 0.96, cos(delta * freq));
+          float splashCore = exp(-dist * dist * 1.6) * exp(-age * 2.8) * r.w;
+          rippleFoam += (crestMask * amp * 0.72 + splashCore * 0.85) * smoothstep(0.0, 0.35, vShoreDist);
+        }
+      }
+    }
+
+    vec3 N = normalize(vec3(baseSlope.x + rippleSlope.x, 1.0, baseSlope.y + rippleSlope.y));
+
+    // Physical Schlick Fresnel (F0 = 0.02 for clear freshwater)
     float NdotV = max(dot(N, V), 0.0);
-    float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 4.2);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
 
-    // Beer-Lambert depth-based color absorption (clear gravel shallows -> teal-olive deep basin)
-    float depthAbsorb = 1.0 - exp(-max(0.0, vWaterDepth) * 0.72);
+    // Beer-Lambert progressive depth color absorption (clear gravel shallows -> jade -> deep slate)
+    float depthAbsorb = 1.0 - exp(-max(0.0, vWaterDepth) * 0.78);
     vec3 waterBody = mix(uShallowColor, uDeepColor, clamp(depthAbsorb, 0.0, 1.0));
 
-    // Subtle animated shoreline foam
-    float foamWave = sin(vShoreDist * 3.1 - uTime * 2.1 + vWorldPos.x * 0.45 + vWorldPos.z * 0.42);
-    float foamRipple = n1.x * 0.35 + n2.y * 0.35;
-    float shoreFoam = (1.0 - smoothstep(0.0, 2.2, vShoreDist)) * smoothstep(0.05, 0.72, foamWave + foamRipple * 0.45) * 0.58;
+    // Subtle animated sunlight caustics visible in clear shallow water (< 2.2m)
+    float sunVis = 1.0 - clamp(uCloudCover * 0.76, 0.0, 0.86);
+    float shallowCausticMask = (1.0 - smoothstep(0.3, 2.2, vWaterDepth)) * smoothstep(0.02, 0.28, vShoreDist);
+    float causticRaw = max(0.0, (n2.x * n3.y - n2.y * n3.x) * 3.8);
+    float caustic = pow(clamp(causticRaw, 0.0, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
+    waterBody += uSunColor * caustic * 0.26;
 
-    // Crisp sun specular highlight modulated by cloud cover
+    // Sky reflection using real horizon-to-zenith gradient
+    vec3 R = reflect(-V, N);
+    float refElev = clamp(R.y, 0.0, 1.0);
+    vec3 skyRef = mix(uHorizonColor, uSkyColor, pow(refElev, 0.55));
+
+    // Dual-lobe sun/moon specular (razor-sharp sparkle + softer wind-broadened glitter path)
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
-    float shininess = mix(190.0, 56.0, clamp(uWind, 0.0, 1.0));
-    float spec = pow(max(dot(N, H), 0.0), shininess);
-    float sunVis = 1.0 - clamp(uCloudCover * 0.75, 0.0, 0.85);
-    vec3 specular = uSunColor * spec * 1.65 * sunVis;
+    float NdotH = max(dot(N, H), 0.0);
+    float crispSpec = pow(NdotH, mix(360.0, 120.0, clamp(uWind, 0.0, 1.0))) * 2.15;
+    float broadGlitter = pow(NdotH, mix(46.0, 18.0, clamp(uWind, 0.0, 1.0))) * 0.34;
+    vec3 specular = uSunColor * (crispSpec + broadGlitter) * sunVis;
 
-    float crest = smoothstep(0.042, 0.095, vWaveH) * clamp(uWind - 0.18, 0.0, 1.0) * 0.28;
-    vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.84, 0.0, 0.86)) + specular + vec3(crest + shoreFoam * 0.78);
+    // Subtle organic animated shoreline lapping foam
+    float shoreEdge = smoothstep(-0.08, 0.38, vShoreDist);
+    float lapWave = sin(vShoreDist * 3.8 - uTime * 2.25 + n1.x * 2.6 + n2.y * 1.9);
+    float shoreFoam = (1.0 - smoothstep(0.0, 1.45, vShoreDist))
+      * smoothstep(0.18, 0.82, lapWave)
+      * shoreEdge
+      * (0.42 + uWind * 0.24);
 
-    // Exponential distance fog matching scene atmosphere
-    float camDist = length(cameraPosition - vWorldPos);
+    // Subtle wind-chop crest highlights + subsurface sunlit wave glow
+    float windCrest = smoothstep(0.048, 0.095, vWaveH) * clamp(uWind - 0.14, 0.0, 1.0) * 0.24;
+    float sss = pow(max(dot(V, -L), 0.0), 3.0) * max(0.0, vWaveH + vRippleH) * 2.2 * sunVis;
+    vec3 foamCol = mix(vec3(0.86, 0.91, 0.93), uSunColor, 0.25 * (1.0 - uNightFactor));
+
+    vec3 col = mix(waterBody, skyRef, clamp(fresnel * 0.88, 0.0, 0.90))
+      + specular
+      + uShallowColor * sss * 0.65
+      + foamCol * clamp(shoreFoam + rippleFoam * 0.85 + windCrest, 0.0, 0.92);
+
+    // Exponential atmospheric distance fog matching sky horizon
     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
-    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.94));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.95));
 
-    // Transparent in shallow banks so the sculpted gravel lakebed reads naturally!
-    float baseAlpha = mix(0.28, 0.86, clamp(depthAbsorb * 0.88, 0.0, 1.0));
-    float alpha = clamp(mix(baseAlpha, 0.92, max(fresnel * 0.75, shoreFoam)), 0.24, 0.94);
-    gl_FragColor = vec4(col, alpha);
+    // Progressive depth-fading transparency + feathered shore contact (zero hard seam!)
+    float depthAlpha = mix(0.16, 0.92, pow(clamp(depthAbsorb, 0.0, 1.0), 0.85));
+    float finalAlpha = max(depthAlpha, max(fresnel * 0.82, clamp(shoreFoam + rippleFoam * 0.9, 0.0, 0.92)));
+    finalAlpha = clamp(finalAlpha * shoreEdge, 0.0, 0.96);
+
+    gl_FragColor = vec4(col, finalAlpha);
   }
 `;
 
@@ -292,16 +393,24 @@ export class LakeScene {
   private waterUniforms: {
     uTime: { value: number };
     uWind: { value: number };
+    uNightFactor: { value: number };
     uNormalMap: { value: THREE.Texture };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
     uSkyColor: { value: THREE.Color };
+    uHorizonColor: { value: THREE.Color };
     uDeepColor: { value: THREE.Color };
     uShallowColor: { value: THREE.Color };
     uFogColor: { value: THREE.Color };
     uFogDensity: { value: number };
     uCloudCover: { value: number };
+    uRipples: { value: THREE.Vector4[] };
+    uRippleMeta: { value: THREE.Vector2[] };
   };
+  private rippleCursor = 0;
+  private prevSplashPulse = 0;
+  private nextFishRippleTime = 0;
+  private nextLureWakeTime = 0;
   private rainLines: THREE.LineSegments;
   private rainPositions: Float32Array;
   private readonly rainCount = 300;
@@ -436,10 +545,10 @@ export class LakeScene {
     // Build real Lisi Lake Valheim-style sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
     this.buildLisiLakeValheimWorld();
 
-    // ==================== VALHEIM STYLIZED GLSL WATER ====================
+    // ==================== HIGH-RESOLUTION INTERACTIVE GLSL WATER ====================
     const waterW = LISI_WORLD_HALF_X * 2 + 24;
     const waterD = LISI_WORLD_HALF_Z * 2 + 24;
-    const waterGeo = new THREE.PlaneGeometry(waterW, waterD, 92, 72);
+    const waterGeo = new THREE.PlaneGeometry(waterW, waterD, 220, 165);
     waterGeo.rotateX(-Math.PI / 2);
     const wPos = waterGeo.attributes.position;
     const shoreDists = new Float32Array(wPos.count);
@@ -448,25 +557,37 @@ export class LakeScene {
       const wx = wPos.getX(i);
       const wz = wPos.getZ(i);
       const sd = signedDistanceToLisiShore(wx, wz);
-      shoreDists[i] = Math.max(0, sd);
-      waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz));
+      shoreDists[i] = sd;
+      if (sd <= 0) {
+        waterDepths[i] = 0;
+      } else {
+        const t = Math.min(1, sd / 2.2);
+        const edgeSmooth = t * t * (3 - 2 * t);
+        waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz) * edgeSmooth);
+      }
     }
     waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
     waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
 
     const waterNormalTex = createWaterNormalTexture();
+    const initialRipples = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
+    const initialRippleMeta = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector2(2.8, 7.5));
     this.waterUniforms = {
       uTime: { value: 0 },
       uWind: { value: 0.3 },
+      uNightFactor: { value: 0.0 },
       uNormalMap: { value: waterNormalTex },
       uSunDir: { value: sunDirection.clone() },
       uSunColor: { value: new THREE.Color('#ffebb8') },
-      uSkyColor: { value: new THREE.Color('#9ec4dc') },
+      uSkyColor: { value: new THREE.Color('#245582') },
+      uHorizonColor: { value: new THREE.Color('#d9c4a3') },
       uDeepColor: { value: new THREE.Color('#0c3844') },
       uShallowColor: { value: new THREE.Color('#2b6f63') },
       uFogColor: { value: new THREE.Color('#96b5c4') },
       uFogDensity: { value: 0.0038 },
       uCloudCover: { value: 0.35 },
+      uRipples: { value: initialRipples },
+      uRippleMeta: { value: initialRippleMeta },
     };
     const waterMat = new THREE.ShaderMaterial({
       vertexShader: WATER_VERTEX_SHADER,
@@ -1105,6 +1226,8 @@ export class LakeScene {
     }
 
     this.skyUniforms.uNightFactor.value = nightFactor;
+    this.waterUniforms.uNightFactor.value = nightFactor;
+    this.waterUniforms.uHorizonColor.value.copy(this.skyUniforms.uHorizonColor.value);
     this.waterUniforms.uSunDir.value.copy(this.skyUniforms.uSunDir.value);
     this.scene.fog = new THREE.FogExp2(fogHex, fogDensity);
     this.waterUniforms.uFogColor.value.set(fogHex);
@@ -1296,6 +1419,22 @@ export class LakeScene {
     const tipLocal = this.rodPoints[this.rodSegments];
     this.rodTipAnchor.position.copy(tipLocal);
     return tipLocal;
+  }
+
+  private emitWaterRipple(x: number, z: number, intensity: number, isFishThrash = false): void {
+    const idx = this.rippleCursor % MAX_WATER_RIPPLES;
+    this.rippleCursor = (this.rippleCursor + 1) % MAX_WATER_RIPPLES;
+    this.waterUniforms.uRipples.value[idx].set(
+      x,
+      z,
+      this.waterUniforms.uTime.value,
+      Math.max(0.12, Math.min(1.45, intensity))
+    );
+    if (isFishThrash) {
+      this.waterUniforms.uRippleMeta.value[idx].set(2.45, 5.8);
+    } else {
+      this.waterUniforms.uRippleMeta.value[idx].set(3.05, 8.6);
+    }
   }
 
   private animate = (): void => {
@@ -1637,11 +1776,61 @@ export class LakeScene {
         this.lineInitialized = false;
       }
 
+      // Emit expanding 3D surface displacement waves on lure splash, wake & surface fish fights
+      if (st.splashPulse > this.prevSplashPulse + 0.12) {
+        const weightG = st.loadout.lure.weightG + (st.loadout.lure.supportsRig ? st.loadout.weight.grams : 0);
+        const splashStrength =
+          st.phase === 'fight'
+            ? 1.05
+            : Math.max(0.38, Math.min(1.18, 0.34 + Math.sqrt(Math.max(0.2, weightG)) * 0.16));
+        this.emitWaterRipple(st.lureWorldPos.x, st.lureWorldPos.z, splashStrength, st.phase === 'fight');
+      }
+      this.prevSplashPulse = st.splashPulse;
+
+      if (
+        st.lureVisible &&
+        st.phase === 'in_water' &&
+        st.lureWorldPos.y > -0.35 &&
+        (st.isReeling || st.rodPitchImpulse > 0.18) &&
+        elapsed >= this.nextLureWakeTime
+      ) {
+        const surfFactor = Math.max(0.2, 1.0 - Math.max(0, -st.lureWorldPos.y) / 0.35);
+        this.emitWaterRipple(
+          st.lureWorldPos.x,
+          st.lureWorldPos.z,
+          (0.22 + (st.isReeling ? 0.12 : 0.18)) * surfFactor,
+          false
+        );
+        this.nextLureWakeTime = elapsed + 0.28;
+      }
+
+      if (
+        st.fishVisual &&
+        st.phase === 'fight' &&
+        st.lureWorldPos.y > -0.95 &&
+        elapsed >= this.nextFishRippleTime
+      ) {
+        const prox = Math.max(0.18, 1.0 - Math.max(0, -st.lureWorldPos.y) / 0.95);
+        const massBoost = Math.min(1.35, 0.65 + Math.sqrt(Math.max(0.05, st.fishVisual.weightKg)) * 0.35);
+        const thrashPower = (st.fishVisual.isBursting ? 1.05 : 0.56) * prox * massBoost;
+        this.emitWaterRipple(st.lureWorldPos.x, st.lureWorldPos.z, thrashPower, true);
+        if (st.fishVisual.isBursting) {
+          this.emitWaterRipple(
+            st.lureWorldPos.x + (Math.random() - 0.5) * 0.65,
+            st.lureWorldPos.z + (Math.random() - 0.5) * 0.65,
+            thrashPower * 0.72,
+            false
+          );
+        }
+        this.nextFishRippleTime = elapsed + (st.fishVisual.isBursting ? 0.19 : 0.36);
+      }
+
       if (st.splashPulse > 0.01) {
         this.splashRing.position.set(st.lureWorldPos.x, 0.08, st.lureWorldPos.z);
-        const s = 0.6 + (1 - st.splashPulse) * 4.5;
+        const s = 0.55 + (1 - st.splashPulse) * 3.8;
         this.splashRing.scale.setScalar(s);
-        (this.splashRing.material as THREE.MeshBasicMaterial).opacity = st.splashPulse * 0.78;
+        // Subtle foam accent so the real 3D shader displacement waves lead the visual!
+        (this.splashRing.material as THREE.MeshBasicMaterial).opacity = st.splashPulse * 0.34;
       } else {
         (this.splashRing.material as THREE.MeshBasicMaterial).opacity = 0;
       }

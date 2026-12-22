@@ -235,30 +235,53 @@ export function createMistWispTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates a lightweight, seamlessly tileable 128x128 tangent-space normal map
- * for mobile-friendly dual-layer scrolling water ripples.
+ * Generates a high-resolution (512x512), seamlessly tileable tangent-space normal map
+ * with multi-octave periodic swells, crossing ripples, capillary wavelets, and subtle
+ * organic domain warping so there is zero visible tiling grid.
  */
 export function createWaterNormalTexture(): THREE.DataTexture {
-  const size = 128;
+  const size = 512;
   const heights = new Float32Array(size * size);
+  const tau = Math.PI * 2;
+
+  // Periodic wave harmonics (integer cycles in X/Y guarantee mathematically seamless wrapping!)
+  const waves: Array<[number, number, number, number]> = [
+    [2, 1, 0.24, 0.3],
+    [1, -3, 0.19, 1.1],
+    [3, 2, 0.14, 2.4],
+    [4, -3, 0.12, 0.7],
+    [5, 4, 0.095, 1.8],
+    [-6, 3, 0.08, 2.9],
+    [7, -5, 0.068, 0.4],
+    [8, 6, 0.056, 2.1],
+    [-9, -7, 0.046, 1.3],
+    [11, 5, 0.038, 0.9],
+    [-12, 8, 0.032, 2.6],
+    [14, -9, 0.026, 1.7],
+    [17, 11, 0.02, 0.2],
+    [-19, -13, 0.016, 2.2],
+    [23, 15, 0.012, 1.4],
+  ];
 
   for (let y = 0; y < size; y++) {
-    const v = (y / size) * Math.PI * 2;
+    const v = (y / size) * tau;
     for (let x = 0; x < size; x++) {
-      const u = (x / size) * Math.PI * 2;
-      const h =
-        Math.sin(u * 2 + v * 1) * 0.34 +
-        Math.cos(u * 1 - v * 3) * 0.24 +
-        Math.sin(u * 4 + v * 3) * 0.18 +
-        Math.cos(u * 5 - v * 4) * 0.13 +
-        Math.sin(u * 7 + v * 6) * 0.07 +
-        Math.cos(u * 9 - v * 5) * 0.05;
+      const u = (x / size) * tau;
+      // Subtle seamless domain warp breaks up straight harmonic alignment
+      const wu = u + 0.18 * Math.sin(v * 2.0 + u * 1.0) + 0.09 * Math.cos(u * 3.0 - v * 2.0);
+      const wv = v + 0.18 * Math.cos(u * 2.0 - v * 1.0) + 0.09 * Math.sin(v * 3.0 + u * 2.0);
+      let h = 0;
+      for (let k = 0; k < waves.length; k++) {
+        const [kx, ky, amp, phase] = waves[k];
+        h += Math.sin(wu * kx + wv * ky + phase) * amp;
+      }
       heights[y * size + x] = h;
     }
   }
 
   const data = new Uint8Array(size * size * 4);
-  const strength = 2.6;
+  // Central difference gradient scaled to crisp natural water normal relief
+  const strength = 5.4;
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
     const yp = (y + 1) % size;
@@ -284,6 +307,7 @@ export function createWaterNormalTexture(): THREE.DataTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 8;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
   return tex;
