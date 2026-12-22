@@ -22,14 +22,11 @@ interface CachedFishAsset {
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
 
 /**
- * Creates fresh dedicated PBR materials + Texture instances for the calling WebGLRenderer context
+ * Creates a fresh wet-scale PBR material + Texture instances for the calling WebGLRenderer context
  * (never shares GPU texture handles across separate WebGL contexts!).
  */
-function createFishPbrMaterials(species: BaseSpeciesId): {
-  bodyMat: THREE.MeshPhysicalMaterial;
-  eyeMat: THREE.MeshPhysicalMaterial;
-  mouthMat: THREE.MeshPhysicalMaterial;
-  teethMat: THREE.MeshPhysicalMaterial;
+function createFishPbrMaterial(species: BaseSpeciesId): {
+  material: THREE.MeshPhysicalMaterial;
   textures: THREE.Texture[];
 } {
   const texLoader = new THREE.TextureLoader();
@@ -48,50 +45,20 @@ function createFishPbrMaterials(species: BaseSpeciesId): {
   roughnessMap.flipY = false;
   roughnessMap.anisotropy = 4;
 
-  const bodyMat = new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     map: baseColor,
     normalMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap,
-    roughness: 0.62,
+    roughness: 0.64,
     metalness: 0.12,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.14,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.16,
     side: THREE.DoubleSide,
-  });
-
-  const eyeMat = new THREE.MeshPhysicalMaterial({
-    map: baseColor,
-    roughness: 0.05,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    side: THREE.FrontSide,
-  });
-
-  const mouthMat = new THREE.MeshPhysicalMaterial({
-    color: '#c87268',
-    roughness: 0.28,
-    metalness: 0.02,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.1,
-    side: THREE.DoubleSide,
-  });
-
-  const teethMat = new THREE.MeshPhysicalMaterial({
-    color: '#f6f2e8',
-    roughness: 0.18,
-    metalness: 0.05,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.08,
-    side: THREE.FrontSide,
   });
 
   return {
-    bodyMat,
-    eyeMat,
-    mouthMat,
-    teethMat,
+    material,
     textures: [baseColor, normalMap, roughnessMap],
   };
 }
@@ -161,21 +128,12 @@ export async function createAnimatedFishInstance(
 ): Promise<AnimatedFishInstance> {
   const asset = await loadFishAsset(species);
   const cloned = SkeletonUtils.clone(asset.template) as THREE.Group;
-  const { bodyMat, eyeMat, mouthMat, teethMat, textures } = createFishPbrMaterials(species);
+  const { material: pbrMat, textures } = createFishPbrMaterial(species);
 
   cloned.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
       const mesh = child as THREE.Mesh;
-      const lower = (mesh.name || '').toLowerCase();
-      if (lower.includes('teeth')) {
-        mesh.material = teethMat;
-      } else if (lower.includes('mouth')) {
-        mesh.material = mouthMat;
-      } else if (lower.includes('eye')) {
-        mesh.material = eyeMat;
-      } else {
-        mesh.material = bodyMat;
-      }
+      mesh.material = pbrMat;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
@@ -264,10 +222,7 @@ export async function createAnimatedFishInstance(
     dispose: () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(cloned);
-      bodyMat.dispose();
-      eyeMat.dispose();
-      mouthMat.dispose();
-      teethMat.dispose();
+      pbrMat.dispose();
       textures.forEach((t) => t.dispose());
     },
   };
