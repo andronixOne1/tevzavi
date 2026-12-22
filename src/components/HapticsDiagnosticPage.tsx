@@ -22,50 +22,50 @@ interface TestSpec {
 const TEST_SPECS: TestSpec[] = [
   {
     id: 'web_vibrate_long',
-    title: '1. Browser Vibrate (250 ms)',
-    desc: 'Standard Web Vibration API solid pulse.',
+    title: '1. ბრაუზერის ვიბრაცია (250 მწმ)',
+    desc: 'სტანდარტული ძლიერი ვიბრაცია ბრაუზერში.',
     nativeOnly: false,
   },
   {
     id: 'web_vibrate_pattern',
-    title: '2. Browser Pattern',
-    desc: '3-pulse pattern [80, 50, 80, 50, 120 ms].',
+    title: '2. ბრაუზერის რიტმული ვიბრაცია',
+    desc: '3-ჯერადი იმპულსი [80, 50, 80, 50, 120 მწმ].',
     nativeOnly: false,
   },
   {
     id: 'cap_vibrate_250',
-    title: '3. Native Capacitor Vibrate (250 ms)',
-    desc: '@capacitor/haptics fallback motor buzz.',
+    title: '3. აპის ვიბრაცია (250 მწმ)',
+    desc: 'Capacitor-ის სტანდარტული ვიბრაციის არხი.',
     nativeOnly: true,
   },
   {
     id: 'cap_impact_heavy',
-    title: '4. Native Capacitor Impact (Heavy)',
-    desc: 'OS haptic feedback channel (ImpactStyle.Heavy).',
+    title: '4. სისტემური დარტყმა (Heavy)',
+    desc: 'Android-ის სისტემური შეხების ვიბრაცია.',
     nativeOnly: true,
   },
   {
     id: 'core_continuous_max',
-    title: '5. Tevzavi Max Continuous (250 ms, amp 255)',
-    desc: 'Full power 250 ms — checks OS suppression vs motor spin-up.',
+    title: '5. მაქსიმალური უწყვეტი (250 მწმ, ძალა 255)',
+    desc: 'სრული სიმძლავრე — ამოწმებს ბლოკავს თუ არა სისტემა.',
     nativeOnly: true,
   },
   {
     id: 'core_transient_strong',
-    title: '6. Tevzavi Strong Tap (28 ms, amp 255)',
-    desc: 'Full power short tap (sharpness 0.0).',
+    title: '6. ძლიერი მოკლე დარტყმა (28 მწმ, ძალა 255)',
+    desc: 'სრული სიმძლავრის მოკლე ბიძგი.',
     nativeOnly: true,
   },
   {
     id: 'core_transient_nibble',
-    title: '7. Tevzavi Soft Nibble (14 ms, amp 64)',
-    desc: 'Simulates an actual perch nibble on light tackle.',
+    title: '7. მსუბუქი ჩაკვრა (14 მწმ, ძალა 64)',
+    desc: 'თამაშში ქორჭილას მსუბუქი ჩაკვრის იმიტაცია.',
     nativeOnly: true,
   },
   {
     id: 'core_pattern_bite',
-    title: '8. Tevzavi Bite Waveform (3-pulse)',
-    desc: 'Tests VibrationEffect.createWaveform / amplitude control.',
+    title: '8. ჩაკვრის 3-იანი ტალღა (Pattern)',
+    desc: 'ამოწმებს ამპლიტუდის კონტროლს და ტალღის ეფექტს.',
     nativeOnly: true,
   },
 ];
@@ -133,26 +133,32 @@ export const HapticsDiagnosticPage: React.FC = () => {
   const summaryHints = useMemo(() => {
     const hints: string[] = [];
     if (caps && !caps.isNative && inAppBrowser && inAppBrowser !== 'Android WebView') {
-      hints.push(`Opened inside ${inAppBrowser} in-app browser — these often block vibration.`);
+      hints.push(
+        `გახსნილია ${inAppBrowser}-ის შიდა ბრაუზერში — ასეთი ბრაუზერები ხშირად ბლოკავენ ვიბრაციას.`
+      );
     }
     if (caps && !caps.hasNavigatorVibrate && !caps.isNative) {
-      hints.push('Browser does not support navigator.vibrate (e.g. iOS Safari or blocked WebView).');
+      hints.push(
+        'ბრაუზერს არ აქვს ვიბრაციის (navigator.vibrate) მხარდაჭერა (მაგ. iOS Safari ან დაბლოკილი WebView).'
+      );
     }
     if (caps && caps.isNative && caps.coreSupported === false) {
-      hints.push('Native CoreHaptics reported hasVibrator() = false or plugin unavailable.');
+      hints.push('აპის ვიბრაციის მოდულმა (CoreHaptics) დააბრუნა hasVibrator() = false ან მიუწვდომელია.');
     }
     if (batterySaver === 'yes') {
-      hints.push('Battery Saver is ON — Android suppresses app vibrations while Battery Saver is active.');
+      hints.push('ბატარეის დაზოგვის რეჟიმი (Battery Saver) ჩართულია — Android თიშავს აპების ვიბრაციას.');
     }
     if (silentOrDnd === 'yes') {
-      hints.push('Silent / Do Not Disturb is ON — many Android phones block game vibrations.');
+      hints.push('ჩართულია უხმო ან Do Not Disturb რეჟიმი — ბევრ Android ტელეფონზე ეს ბლოკავს თამაშის ვიბრაციას.');
     }
     if (keyboardVibrates === 'no') {
-      hints.push('System keyboard/notification vibration is OFF — enable Vibration & Haptics in Android Settings.');
+      hints.push(
+        'კლავიატურის/შეტყობინებების ვიბრაცია გამორთულია — ჩართე Vibration & Haptics ტელეფონის პარამეტრებში.'
+      );
     }
     const tWeb = tests['web_vibrate_long'];
     if (tWeb?.ran && !tWeb.ok && caps && !caps.isNative) {
-      hints.push(`Web Vibration API returned false (${tWeb.result}).`);
+      hints.push(`ბრაუზერის ვიბრაციამ (navigator.vibrate) დააბრუნა false (${tWeb.result}).`);
     }
     const tMax = tests['core_continuous_max'];
     const tNib = tests['core_transient_nibble'];
@@ -162,10 +168,14 @@ export const HapticsDiagnosticPage: React.FC = () => {
       tNib?.ran &&
       tNib.feedback === 'nothing'
     ) {
-      hints.push('Motor works on 250ms max power but misses 14ms/amp-64 nibble — needs longer duration & higher amplitude floor.');
+      hints.push(
+        'მოტორი მუშაობს 250 მწმ მაქსიმალურ სიმძლავრეზე, მაგრამ ვერ აღიქვამს 14 მწმ / ძალა 64 ჩაკვრას — საჭიროა მეტი ხანგრძლივობა და მინიმალური ძალის გაზრდა.'
+      );
     }
     if (tMax?.ran && tMax.ok && tMax.feedback === 'nothing' && keyboardVibrates === 'yes') {
-      hints.push('App plugin succeeded but phone did not vibrate even at max power — likely missing VibrationAttributes (USAGE_MEDIA) on Android 13+.');
+      hints.push(
+        'აპის მოდული უშეცდომოდ მუშაობს, მაგრამ მაქსიმალურ სიმძლავრეზეც არ ვიბრირებს — სავარაუდოდ აკლია VibrationAttributes (USAGE_MEDIA) Android 13+-ზე.'
+      );
     }
     return hints;
   }, [caps, inAppBrowser, batterySaver, silentOrDnd, keyboardVibrates, tests]);
@@ -237,7 +247,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt('Copy report JSON:', json);
+      window.prompt('დააკოპირე რეპორტის JSON:', json);
     }
   };
 
@@ -291,10 +301,10 @@ export const HapticsDiagnosticPage: React.FC = () => {
         >
           <div>
             <h1 style={{ margin: 0, fontSize: 19, color: '#f5d061' }}>
-              Tevzavi Haptics Diagnostics
+              Tevzavi — ვიბრაციის დიაგნოსტიკა
             </h1>
             <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
-              Tap each test, mark what you feel, then send the report.
+              დააჭირე თითოეულ ტესტს, მონიშნე რა იგრძენი და გამოგზავნე რეპორტი.
             </div>
           </div>
           <a
@@ -310,52 +320,54 @@ export const HapticsDiagnosticPage: React.FC = () => {
               whiteSpace: 'nowrap',
             }}
           >
-            ← Back
+            ← უკან
           </a>
         </div>
 
         {/* Auto-detected environment */}
         <div style={cardStyle}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8 }}>
-            DETECTED ENVIRONMENT
+            მოწყობილობის ინფორმაცია
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.55, color: '#e2e8f0' }}>
             <div>
-              <b>Mode:</b>{' '}
+              <b>რეჟიმი:</b>{' '}
               {caps
                 ? caps.isNative
-                  ? `Native App (${caps.platform})`
-                  : `Web Browser (${caps.platform})`
-                : 'Checking...'}
+                  ? caps.platform === 'android'
+                    ? 'აპლიკაცია (Android)'
+                    : `აპლიკაცია (${caps.platform})`
+                  : `ბრაუზერი (${caps.platform})`
+                : 'მოწმდება...'}
               {inAppBrowser ? (
-                <span style={{ color: '#fbbf24' }}> • Inside {inAppBrowser}</span>
+                <span style={{ color: '#fbbf24' }}> • გახსნილია {inAppBrowser}-ში</span>
               ) : null}
             </div>
             <div>
-              <b>navigator.vibrate:</b> {caps ? (caps.hasNavigatorVibrate ? 'Yes' : 'No') : '...'}
+              <b>ბრაუზერის ვიბრაცია:</b> {caps ? (caps.hasNavigatorVibrate ? 'კი' : 'არა') : '...'}
               {'  •  '}
-              <b>CoreHaptics:</b>{' '}
+              <b>აპის ვიბრაცია (CoreHaptics):</b>{' '}
               {caps
                 ? caps.isNative
                   ? caps.coreSupported
                     ? caps.corePrepared
-                      ? 'Ready'
-                      : 'Supported (not ready)'
-                    : 'Not supported'
-                  : 'App only'
+                      ? 'მზადაა'
+                      : 'მხარდაჭერილია (არ არის მზად)'
+                    : 'არ არის მხარდაჭერილი'
+                  : 'მხოლოდ აპში'
                 : '...'}
             </div>
             {battery && (
               <div>
-                <b>Battery:</b> {String(battery.levelPct)}%
-                {battery.charging ? ' (Charging)' : ''}
+                <b>ბატარეა:</b> {String(battery.levelPct)}%
+                {battery.charging ? ' (იტენება)' : ''}
               </div>
             )}
             {localProfile && (
               <div>
-                <b>Player:</b> {localProfile.name}{' '}
+                <b>მოთამაშე:</b> {localProfile.name}{' '}
                 <span style={{ color: '#94a3b8', fontSize: 11 }}>
-                  (rod: {localProfile.lastLoadout?.rodId ?? 'none'})
+                  (ანკესი: {localProfile.lastLoadout?.rodId ?? 'არ არის'})
                 </span>
               </div>
             )}
@@ -368,16 +380,16 @@ export const HapticsDiagnosticPage: React.FC = () => {
         {/* Quick Questions */}
         <div style={cardStyle}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8 }}>
-            QUICK CHECKS
+            სწრაფი კითხვები
           </div>
           <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
-            Your Name / Phone Model
+            შენი სახელი და ტელეფონის მოდელი
           </label>
           <input
             type="text"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            placeholder="e.g. Gio - Samsung A54"
+            placeholder="მაგ: გიო — Samsung A54 / Redmi Note 12"
             style={{
               width: '100%',
               boxSizing: 'border-box',
@@ -392,7 +404,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
           />
 
           <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
-            Silent Mode or Do Not Disturb ON?
+            ტელეფონი უხმო (Silent) ან Do Not Disturb რეჟიმზეა?
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
             {(['no', 'yes', 'unsure'] as const).map((v) => (
@@ -402,13 +414,13 @@ export const HapticsDiagnosticPage: React.FC = () => {
                 style={pillBtn(silentOrDnd === v, v === 'yes' ? '#f59e0b' : '#22c55e')}
                 onClick={() => setSilentOrDnd(v)}
               >
-                {v === 'no' ? 'No' : v === 'yes' ? 'Yes' : 'Unsure'}
+                {v === 'no' ? 'არა' : v === 'yes' ? 'კი' : 'არ ვიცი'}
               </button>
             ))}
           </div>
 
           <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
-            Battery Saver / Power Saving ON?
+            ბატარეის დაზოგვის რეჟიმი (Battery Saver) ჩართულია?
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
             {(['no', 'yes', 'unsure'] as const).map((v) => (
@@ -418,13 +430,13 @@ export const HapticsDiagnosticPage: React.FC = () => {
                 style={pillBtn(batterySaver === v, v === 'yes' ? '#f59e0b' : '#22c55e')}
                 onClick={() => setBatterySaver(v)}
               >
-                {v === 'no' ? 'No' : v === 'yes' ? 'Yes' : 'Unsure'}
+                {v === 'no' ? 'არა' : v === 'yes' ? 'კი' : 'არ ვიცი'}
               </button>
             ))}
           </div>
 
           <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
-            Do keyboard taps / notifications vibrate right now?
+            კლავიატურაზე აკრეფისას ან შეტყობინებებზე ტელეფონი ვიბრირებს?
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             {(['yes', 'no', 'unsure'] as const).map((v) => (
@@ -434,7 +446,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
                 style={pillBtn(keyboardVibrates === v, v === 'no' ? '#ef4444' : '#22c55e')}
                 onClick={() => setKeyboardVibrates(v)}
               >
-                {v === 'yes' ? 'Yes' : v === 'no' ? 'No' : 'Unsure'}
+                {v === 'yes' ? 'კი' : v === 'no' ? 'არა' : 'არ ვიცი'}
               </button>
             ))}
           </div>
@@ -442,7 +454,8 @@ export const HapticsDiagnosticPage: React.FC = () => {
 
         {/* Vibration tests */}
         <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', margin: '14px 2px 8px' }}>
-          VIBRATION TESTS ({isNative ? 'Native App — all 8 active' : 'Browser — run tests 1 & 2'})
+          ვიბრაციის ტესტები (
+          {isNative ? 'აპლიკაცია — ჩაატარე ყველა 8 ტესტი' : 'ბრაუზერი — ჩაატარე ტესტი 1 და 2'})
         </div>
 
         {TEST_SPECS.map((spec) => {
@@ -476,7 +489,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
                     {disabled && (
                       <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>
                         {' '}
-                        (App only)
+                        (მხოლოდ აპში)
                       </span>
                     )}
                   </div>
@@ -500,7 +513,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
                     cursor: disabled ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {runningId === spec.id ? '...' : 'Tap to Test'}
+                  {runningId === spec.id ? '...' : 'გატესტე'}
                 </button>
               </div>
 
@@ -526,21 +539,21 @@ export const HapticsDiagnosticPage: React.FC = () => {
                       style={pillBtn(rec.feedback === 'felt', '#22c55e')}
                       onClick={() => handleFeedback(spec.id, 'felt')}
                     >
-                      Felt it
+                      ვიგრძენი
                     </button>
                     <button
                       type="button"
                       style={pillBtn(rec.feedback === 'weak', '#f59e0b')}
                       onClick={() => handleFeedback(spec.id, 'weak')}
                     >
-                      Very Weak
+                      ძალიან სუსტად
                     </button>
                     <button
                       type="button"
                       style={pillBtn(rec.feedback === 'nothing', '#ef4444')}
                       onClick={() => handleFeedback(spec.id, 'nothing')}
                     >
-                      Nothing
+                      საერთოდ არა
                     </button>
                   </div>
                 </div>
@@ -559,7 +572,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
             }}
           >
             <div style={{ fontSize: 12, fontWeight: 700, color: '#fbbf24', marginBottom: 6 }}>
-              LIKELY CAUSES DETECTED
+              შესაძლო მიზეზები
             </div>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.5 }}>
               {summaryHints.map((h, i) => (
@@ -583,11 +596,11 @@ export const HapticsDiagnosticPage: React.FC = () => {
                 marginBottom: 10,
               }}
             >
-              <b>Report Sent!</b>
+              <b>რეპორტი გაიგზავნა!</b>
               <div style={{ fontSize: 12, marginTop: 4 }}>
-                Report ID: <code>{submittedId}</code>
+                კოდი: <code>{submittedId}</code>
                 <br />
-                You can tell the developer you sent it.
+                შეგიძლია უთხრა დეველოპერს, რომ გაგზავნე.
               </div>
             </div>
           ) : (
@@ -608,12 +621,12 @@ export const HapticsDiagnosticPage: React.FC = () => {
                 marginBottom: 8,
               }}
             >
-              {submitting ? 'Sending Report...' : 'Send Diagnostic Report'}
+              {submitting ? 'იგზავნება...' : 'რეპორტის გაგზავნა'}
             </button>
           )}
           {submitErr && (
             <div style={{ fontSize: 12, color: '#fca5a5', marginBottom: 8 }}>
-              Send failed: {submitErr}
+              გაგზავნა ვერ მოხერხდა: {submitErr}
             </div>
           )}
           <button
@@ -631,7 +644,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
               cursor: 'pointer',
             }}
           >
-            {copied ? 'Copied JSON!' : 'Copy Report JSON'}
+            {copied ? 'დაკოპირდა!' : 'რეპორტის კოპირება (JSON)'}
           </button>
         </div>
       </div>
