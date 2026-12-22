@@ -13,6 +13,7 @@ interface CoreHapticsPluginInterface {
   isSupported(): Promise<{ supported: boolean }>;
   prepare(): Promise<{ ready: boolean }>;
   transient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean }>;
+  playTransient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean }>;
   continuous(opts: {
     intensity: number;
     sharpness: number;
@@ -71,12 +72,19 @@ function nativeVibrate(durationMs: number): void {
   Haptics.vibrate({ duration: durationMs }).catch(() => {});
 }
 
+function invokeCoreTransient(intensity: number, sharpness: number): Promise<{ played: boolean }> {
+  const opts = { intensity, sharpness };
+  return Capacitor.getPlatform() === 'android'
+    ? CoreHaptics.playTransient(opts)
+    : CoreHaptics.transient(opts);
+}
+
 function coreTransient(intensity: number, sharpness: number, fallbackStyle = ImpactStyle.Light): void {
   const i = clamp01(intensity);
   const s = clamp01(sharpness);
   if (i < 0.04) return;
   if (canUseCoreHaptics()) {
-    CoreHaptics.transient({ intensity: i, sharpness: s }).catch(() => nativeImpact(fallbackStyle));
+    invokeCoreTransient(i, s).catch(() => nativeImpact(fallbackStyle));
   } else if (isNative()) {
     nativeImpact(fallbackStyle);
   }
@@ -115,7 +123,7 @@ export function unlockAudioAndHaptics(): void {
       .then((res) => {
         coreHapticsAvailable = Boolean(res?.ready);
         if (coreHapticsAvailable) {
-          CoreHaptics.transient({ intensity: 0.22, sharpness: 0.6 }).catch(() => {});
+          invokeCoreTransient(0.22, 0.6).catch(() => {});
         } else {
           nativeImpact(ImpactStyle.Light);
         }

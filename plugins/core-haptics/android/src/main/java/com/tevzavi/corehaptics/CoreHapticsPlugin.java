@@ -78,7 +78,7 @@ public class CoreHapticsPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void transient(PluginCall call) {
+    public void playTransient(PluginCall call) {
         float intensity = clamp01(call.getDouble("intensity", 0.5));
         float sharpness = clamp01(call.getDouble("sharpness", 0.5));
         int amp = toAmplitude(intensity);

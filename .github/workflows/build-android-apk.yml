@@ -51,16 +51,15 @@ jobs:
           if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
           fi
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"
             if [ "$dir" = "mipmap-xxhdpi" ] || [ "$dir" = "mipmap-xxxhdpi" ]; then
               cp public/icon-512.png "android/app/src/main/res/$dir/ic_launcher.png"
               cp public/icon-512.png "android/app/src/main/res/$dir/ic_launcher_round.png"
-              cp public/icon-512.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
             else
               cp public/icon-192.png "android/app/src/main/res/$dir/ic_launcher.png"
               cp public/icon-192.png "android/app/src/main/res/$dir/ic_launcher_round.png"
-              cp public/icon-192.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
             fi
           done
 
@@ -68,7 +67,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../Tevzavi-Android.apk
 
       - name: Upload Tevzavi-Android.apk artifact
@@ -86,6 +85,7 @@ jobs:
             gh release upload android-latest Tevzavi-Android.apk --clobber
           else
             gh release create android-latest Tevzavi-Android.apk \
+              --target main \
               --title "Tevzavi Android App (Latest)" \
               --notes "Direct Android APK with native 255-level amplitude haptics, full-screen play, and automatic live updates from Render."
           fi
