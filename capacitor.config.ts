@@ -16,6 +16,11 @@ const config: CapacitorConfig = {
     allowsLinkPreview: false,
     scrollEnabled: false,
   },
+  android: {
+    allowMixedContent: false,
+    captureInput: true,
+    webContentsDebuggingEnabled: false,
+  },
 };
 
 export default config;

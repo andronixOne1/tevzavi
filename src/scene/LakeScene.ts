@@ -27,6 +27,37 @@ import {
   type AnimatedFishInstance,
 } from './fishAssetLoader';
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+const GFX_STORAGE_KEY = 'tevzavi_gfx_quality';
+
+const GFX_WATER_SEGS: Record<GraphicsQuality, [number, number]> = {
+  low: [96, 72],
+  medium: [150, 112],
+  high: [220, 165],
+};
+
+export function getSavedGraphicsQuality(): GraphicsQuality {
+  if (typeof window === 'undefined') return 'high';
+  try {
+    const raw = window.localStorage.getItem(GFX_STORAGE_KEY);
+    if (raw === 'low' || raw === 'medium' || raw === 'high') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  return isMobile ? 'medium' : 'high';
+}
+
+export function saveGraphicsQuality(q: GraphicsQuality): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GFX_STORAGE_KEY, q);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
@@ -476,8 +507,11 @@ export class LakeScene {
   private smoothRodYawY = 0;
   private lastAnimTime = 0;
 
-  constructor(container: HTMLElement) {
+  private currentQuality: GraphicsQuality;
+
+  constructor(container: HTMLElement, quality: GraphicsQuality = getSavedGraphicsQuality()) {
     this.container = container;
+    this.currentQuality = quality;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2('#96b5c4', 0.0034);
@@ -491,11 +525,13 @@ export class LakeScene {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, quality === 'low' ? 1.0 : quality === 'medium' ? 1.5 : 2.0)
+    );
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = quality !== 'low';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
@@ -528,9 +564,10 @@ export class LakeScene {
 
     this.sunLight = new THREE.DirectionalLight('#ffebb8', 2.35);
     this.sunLight.position.copy(sunDirection).multiplyScalar(190);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
+    const initShadowSize = quality === 'high' ? 1024 : 512;
+    this.sunLight.castShadow = quality !== 'low';
+    this.sunLight.shadow.mapSize.width = initShadowSize;
+    this.sunLight.shadow.mapSize.height = initShadowSize;
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 360;
     const sBound = 95;
@@ -546,28 +583,8 @@ export class LakeScene {
     this.buildLisiLakeValheimWorld();
 
     // ==================== HIGH-RESOLUTION INTERACTIVE GLSL WATER ====================
-    const waterW = LISI_WORLD_HALF_X * 2 + 24;
-    const waterD = LISI_WORLD_HALF_Z * 2 + 24;
-    const waterGeo = new THREE.PlaneGeometry(waterW, waterD, 220, 165);
-    waterGeo.rotateX(-Math.PI / 2);
-    const wPos = waterGeo.attributes.position;
-    const shoreDists = new Float32Array(wPos.count);
-    const waterDepths = new Float32Array(wPos.count);
-    for (let i = 0; i < wPos.count; i++) {
-      const wx = wPos.getX(i);
-      const wz = wPos.getZ(i);
-      const sd = signedDistanceToLisiShore(wx, wz);
-      shoreDists[i] = sd;
-      if (sd <= 0) {
-        waterDepths[i] = 0;
-      } else {
-        const t = Math.min(1, sd / 2.2);
-        const edgeSmooth = t * t * (3 - 2 * t);
-        waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz) * edgeSmooth);
-      }
-    }
-    waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
-    waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
+    const [wSegX, wSegZ] = GFX_WATER_SEGS[quality];
+    const waterGeo = this.buildWaterGeometry(wSegX, wSegZ);
 
     const waterNormalTex = createWaterNormalTexture();
     const initialRipples = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
@@ -1838,6 +1855,62 @@ export class LakeScene {
 
     this.renderer.render(this.scene, this.camera);
   };
+
+  private buildWaterGeometry(segX: number, segZ: number): THREE.PlaneGeometry {
+    const waterW = LISI_WORLD_HALF_X * 2 + 24;
+    const waterD = LISI_WORLD_HALF_Z * 2 + 24;
+    const waterGeo = new THREE.PlaneGeometry(waterW, waterD, segX, segZ);
+    waterGeo.rotateX(-Math.PI / 2);
+    const wPos = waterGeo.attributes.position;
+    const shoreDists = new Float32Array(wPos.count);
+    const waterDepths = new Float32Array(wPos.count);
+    for (let i = 0; i < wPos.count; i++) {
+      const wx = wPos.getX(i);
+      const wz = wPos.getZ(i);
+      const sd = signedDistanceToLisiShore(wx, wz);
+      shoreDists[i] = sd;
+      if (sd <= 0) {
+        waterDepths[i] = 0;
+      } else {
+        const t = Math.min(1, sd / 2.2);
+        const edgeSmooth = t * t * (3 - 2 * t);
+        waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz) * edgeSmooth);
+      }
+    }
+    waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
+    waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
+    return waterGeo;
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    if (this.currentQuality === quality) return;
+    this.currentQuality = quality;
+
+    const maxDpr = quality === 'low' ? 1.0 : quality === 'medium' ? 1.5 : 2.0;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
+    this.renderer.setSize(
+      Math.max(1, this.container.clientWidth),
+      Math.max(1, this.container.clientHeight)
+    );
+
+    const shadowsOn = quality !== 'low';
+    this.renderer.shadowMap.enabled = shadowsOn;
+    this.sunLight.castShadow = shadowsOn;
+    if (shadowsOn) {
+      const targetSize = quality === 'high' ? 1024 : 512;
+      if (this.sunLight.shadow.mapSize.width !== targetSize) {
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+        this.sunLight.shadow.mapSize.set(targetSize, targetSize);
+      }
+    }
+
+    const [segX, segZ] = GFX_WATER_SEGS[quality];
+    const nextWaterGeo = this.buildWaterGeometry(segX, segZ);
+    const oldWaterGeo = this.waterMesh.geometry;
+    this.waterMesh.geometry = nextWaterGeo;
+    oldWaterGeo.dispose();
+  }
 
   public dispose(): void {
     this.disposed = true;

@@ -25,6 +25,7 @@ import type { FishingSpot, TackleLoadout } from '../data/tackle';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
+import type { GraphicsQuality } from '../scene/LakeScene';
 
 export interface CatchRecord {
   id: string;
@@ -66,6 +67,8 @@ export interface FishingHudProps {
   onOpenSetup: () => void;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
+  graphicsQuality: GraphicsQuality;
+  onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   snagProgress: number;
   snagOverloadPct: number;
   onCutSnag: () => void;
@@ -112,6 +115,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onOpenSetup,
   onOpenShop,
   onOpenLeaderboard,
+  graphicsQuality,
+  onChangeGraphicsQuality,
   snagProgress,
   snagOverloadPct,
   onCutSnag,
@@ -258,6 +263,21 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             >
               <Fish size={15} className="text-sky-400" /> Log ({catches.length})
             </button>
+          </div>
+          <div className="gfx-toggle-row">
+            <span className="gfx-toggle-label">Graphics</span>
+            <div className="gfx-toggle-pills">
+              {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
+                  onClick={() => onChangeGraphicsQuality(q)}
+                >
+                  {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

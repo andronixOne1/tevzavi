@@ -3642,3 +3642,129 @@
 .text-amber-400 {
   color: var(--gold);
 }
+
+/* ==================== ANDROID APP DOWNLOAD, PWA & GRAPHICS QUALITY ==================== */
+.app-install-block {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.btn-download-app {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 168, 83, 0.48);
+  background: rgba(212, 168, 83, 0.08);
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.btn-download-app:hover,
+.btn-download-app:active {
+  background: rgba(212, 168, 83, 0.18);
+  border-color: var(--gold-bright);
+}
+
+.app-install-meta {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
+.btn-pwa-install {
+  background: none;
+  border: none;
+  color: var(--gold);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.app-dl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 168, 83, 0.45);
+  background: rgba(212, 168, 83, 0.1);
+  color: var(--gold-bright);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app-dl-pill:hover,
+.app-dl-pill:active {
+  background: rgba(212, 168, 83, 0.22);
+  border-color: var(--gold-bright);
+}
+
+.gfx-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hair);
+}
+
+.gfx-toggle-row.setup-gfx-bar {
+  margin-top: 0;
+  margin-bottom: 10px;
+  padding-top: 0;
+  border-top: none;
+}
+
+.gfx-toggle-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gfx-toggle-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-hair);
+}
+
+.gfx-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.gfx-pill-btn.active {
+  background: rgba(212, 168, 83, 0.22);
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(212, 168, 83, 0.45);
+}

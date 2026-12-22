@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
+import { Download, ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
   LEADERS,
@@ -47,8 +47,18 @@ import {
   unlockAudioAndHaptics,
 } from './engine/haptics';
 import { GyroController } from './engine/gyro';
-import { LakeScene } from './scene/LakeScene';
-import type { SceneVisualState } from './scene/LakeScene';
+import {
+  LakeScene,
+  getSavedGraphicsQuality,
+  saveGraphicsQuality,
+  type GraphicsQuality,
+  type SceneVisualState,
+} from './scene/LakeScene';
+import {
+  ANDROID_APK_DOWNLOAD_URL,
+  getAppInstallPlatform,
+  usePwaInstallPrompt,
+} from './engine/appInstall';
 import { TackleSetup } from './components/TackleSetup';
 import { FishingHUD } from './components/FishingHUD';
 import type { CatchRecord } from './components/FishingHUD';
@@ -140,6 +150,17 @@ export default function App() {
   const [gyroGate, setGyroGate] = useState<'prompt' | 'checking' | 'granted' | 'denied'>('prompt');
   const [gyroError, setGyroError] = useState<string | null>(null);
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() =>
+    getSavedGraphicsQuality()
+  );
+  const installPlatform = useMemo(() => getAppInstallPlatform(), []);
+  const { canPromptPwa, promptPwaInstall } = usePwaInstallPrompt();
+
+  const handleChangeGraphicsQuality = useCallback((q: GraphicsQuality) => {
+    setGraphicsQuality(q);
+    saveGraphicsQuality(q);
+    sceneRef.current?.setGraphicsQuality(q);
+  }, []);
   const [loadout, setLoadout] = useState<TackleLoadout>(() => {
     const saved = loadLocalProfile();
     if (!saved) return INITIAL_LOADOUT;
@@ -569,7 +590,7 @@ export default function App() {
   // Mount / Unmount Three.js scene when entering/leaving fishing view
   useEffect(() => {
     if (screen !== 'fishing' || !sceneContainerRef.current) return;
-    const lakeScene = new LakeScene(sceneContainerRef.current);
+    const lakeScene = new LakeScene(sceneContainerRef.current, getSavedGraphicsQuality());
     sceneRef.current = lakeScene;
     gyroRef.current?.recenter();
     resetToIdle();
@@ -1880,6 +1901,33 @@ export default function App() {
               : 'ALLOW GYROSCOPE & ENTER'}
           </button>
 
+          {!installPlatform.isNativeApp && !installPlatform.isIos && (
+            <div className="app-install-block">
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                download="Tevzavi-Android.apk"
+                className="btn-download-app"
+              >
+                <Download size={15} strokeWidth={1.7} />
+                Download Android App (.apk)
+              </a>
+              <span className="app-install-meta">
+                Full-screen · 255-level native haptics · Auto-updates
+              </span>
+              {canPromptPwa && !installPlatform.isStandalonePwa && (
+                <button
+                  type="button"
+                  className="btn-pwa-install"
+                  onClick={() => {
+                    promptPwaInstall().catch(() => {});
+                  }}
+                >
+                  Or Add Web App to Home Screen
+                </button>
+              )}
+            </div>
+          )}
+
           <p className="gyro-gate-foot">
             Motion sensor access is required to play Tevzavi.
           </p>
@@ -1976,6 +2024,8 @@ export default function App() {
           onEditName={() => setShowNameModal(true)}
           onBuyStarterBundle={handleBuyStarterBundle}
           onSellItem={handleSellItem}
+          graphicsQuality={graphicsQuality}
+          onChangeGraphicsQuality={handleChangeGraphicsQuality}
           onStartFishing={() => {
             gyroRef.current?.recenter();
             simRef.current.gyroPitch = 0;
@@ -2058,6 +2108,8 @@ export default function App() {
           setShowShop(true);
         }}
         onOpenLeaderboard={() => setShowLeaderboard(true)}
+        graphicsQuality={graphicsQuality}
+        onChangeGraphicsQuality={handleChangeGraphicsQuality}
         snagProgress={hudState.snagProgress}
         snagOverloadPct={hudState.snagOverloadPct}
         onCutSnag={handleCutSnag}

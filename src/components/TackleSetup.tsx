@@ -8,6 +8,7 @@ import {
   CloudRain,
   Coins,
   Compass,
+  Download,
   Folder,
   Gauge,
   Play,
@@ -51,6 +52,8 @@ import type {
 } from '../data/tackle';
 import { evaluateSetup } from '../engine/physics';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
+import type { GraphicsQuality } from '../scene/LakeScene';
+import { ANDROID_APK_DOWNLOAD_URL, getAppInstallPlatform } from '../engine/appInstall';
 import {
   STARTER_BUNDLES,
   computeBundleRemainingCost,
@@ -85,6 +88,8 @@ interface TackleSetupProps {
   onEditName: () => void;
   onBuyStarterBundle: (bundleId: StarterBundleId) => void;
   onSellItem: (kind: SellableGearKind, id: string, colorId?: string) => void;
+  graphicsQuality: GraphicsQuality;
+  onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   onStartFishing: () => void;
 }
 
@@ -121,8 +126,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onEditName,
   onBuyStarterBundle,
   onSellItem,
+  graphicsQuality,
+  onChangeGraphicsQuality,
   onStartFishing,
 }) => {
+  const installPlatform = useMemo(() => getAppInstallPlatform(), []);
   const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
   const [showScannerDetails, setShowScannerDetails] = useState(false);
@@ -240,6 +248,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </button>
             </div>
             <div className="header-actions">
+              {!installPlatform.isNativeApp && !installPlatform.isIos && (
+                <a
+                  href={ANDROID_APK_DOWNLOAD_URL}
+                  download="Tevzavi-Android.apk"
+                  className="app-dl-pill"
+                  title="Download Android App (.apk) for native amplitude haptics & full-screen play"
+                >
+                  <Download size={12} strokeWidth={1.8} /> App
+                </a>
+              )}
               <span className="fc-balance-pill">
                 <Coins size={13} strokeWidth={1.6} className="text-gold" />{' '}
                 {profile.coins.toLocaleString()} FC
@@ -337,6 +355,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 >
                   <RefreshCw size={12} strokeWidth={1.6} className={scannerLoading ? 'spin' : ''} />
                 </button>
+              </div>
+            </div>
+            <div className="gfx-toggle-row setup-gfx-bar">
+              <span className="gfx-toggle-label">Graphics Quality</span>
+              <div className="gfx-toggle-pills">
+                {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
+                    onClick={() => onChangeGraphicsQuality(q)}
+                  >
+                    {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
+                  </button>
+                ))}
               </div>
             </div>
 
