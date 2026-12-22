@@ -29,23 +29,27 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
     <div className="modal-backdrop">
       <div className="modal-card name-modal-card">
         <div className="name-modal-hero">
-          <div className="name-modal-icon">
-            <Fish size={28} />
+          <div className="eclipse-emblem sm">
+            <div className="eclipse-ring" />
+            <div className="eclipse-core">
+              <Fish size={24} strokeWidth={1.6} className="text-gold" />
+            </div>
           </div>
-          <h2>{isFirstTime ? 'Welcome to Tevzavi' : 'Change Angler Name'}</h2>
-          <p className="muted-sm">
-            Lisi Lake Spinning Simulator · Tbilisi, Georgia
+          <h2 className="display-brand sm">
+            {isFirstTime ? 'TEVZAVI' : 'ANGLER PROFILE'}
+          </h2>
+          <p className="brand-motto">
+            {isFirstTime ? 'LISI LAKE · TBILISI, GEORGIA' : 'UPDATE YOUR DISPLAY NAME'}
           </p>
         </div>
 
         {isFirstTime && (
           <div className="starter-budget-banner">
-            <Coins size={18} />
+            <Coins size={16} strokeWidth={1.6} className="text-gold" />
             <div>
-              <strong>Starting Budget: {STARTING_FISHCOINS.toLocaleString()} FC</strong>
+              <strong>Starting Balance · {STARTING_FISHCOINS.toLocaleString()} FC</strong>
               <span>
-                Visit the Tackle Shop to buy your first rod, reel, PE line &amp; lures from
-                Meteori.ge, Ebisu.ge &amp; Digitaka!
+                Equip your rod, reel, PE line &amp; lures from Meteori.ge, Ebisu.ge &amp; Digitaka.
               </span>
             </div>
           </div>
@@ -53,7 +57,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
 
         <form onSubmit={handleSubmit} className="name-modal-form">
           <label className="field-label">
-            <User size={13} /> Your Angler Name (for Leaderboard)
+            <User size={12} strokeWidth={1.6} /> ANGLER NAME
           </label>
           <input
             type="text"
@@ -65,8 +69,8 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             autoFocus
           />
           <div className="name-modal-actions">
-            <button type="submit" className="btn-primary full" disabled={!valid}>
-              {isFirstTime ? 'Enter Lisi Lake & Open Shop' : 'Save Name'}
+            <button type="submit" className="btn-gold-pill full" disabled={!valid}>
+              {isFirstTime ? 'ENTER LISI LAKE & SHOP' : 'SAVE NAME'}
             </button>
             {!isFirstTime && onClose && (
               <button type="button" className="btn-ghost full" onClick={onClose}>

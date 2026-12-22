@@ -191,7 +191,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             onClick={onShowScannerTip}
             title="Live Lisi Lake Scanner — Tap for weather & finesse tactics"
           >
-            <Activity size={13} className="text-sky-400" /> {scanner.overallActivityScore}%
+            <Activity size={13} strokeWidth={1.6} className="text-gold" /> {scanner.overallActivityScore}%
           </button>
           <button
             className={`hud-btn glass icon-only ${showMoreMenu ? 'active-sky' : ''}`}
@@ -377,7 +377,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             onClick={() => setShowSonarChart((v) => !v)}
           >
             <span className="inline-icon">
-              <Waves size={12} className="text-sky-400" />
+              <Waves size={12} strokeWidth={1.6} className="text-gold" />
               {phase === 'aiming'
                 ? `${crosshairDistanceM.toFixed(1)}m`
                 : phase === 'idle'
@@ -391,46 +391,46 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
           {showSonarChart && (
             <>
-              <svg viewBox="0 0 200 68" className="sonar-svg compact">
-                <line x1="8" y1="12" x2="192" y2="12" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.55" />
-                <path d={lakeBedPathD} fill="#142033" stroke="#475569" strokeWidth="1" />
-                {phase !== 'idle' && (
-                  <>
-                    <line
-                      x1="12"
-                      y1="6"
-                      x2={lureX}
-                      y2={phase === 'aiming' ? 12 : lureY}
-                      stroke="#e0f2fe"
-                      strokeWidth="1"
-                      strokeDasharray={onBottom ? '3 2' : undefined}
-                      strokeOpacity="0.65"
-                    />
-                    {phase === 'aiming' ? (
-                      <circle cx={lureX} cy={12} r="4" fill="none" stroke="#facc15" strokeWidth="1.5" />
-                    ) : (
-                      <>
-                        <line
-                          x1={lureX}
-                          y1={lureY}
-                          x2={lureX}
-                          y2={bedYAtLure}
-                          stroke="#38bdf8"
-                          strokeWidth="0.8"
-                          strokeDasharray="2 2"
-                          strokeOpacity="0.45"
-                        />
-                        <circle
-                          cx={lureX}
-                          cy={lureY}
-                          r="3.5"
-                          fill={hookedFish ? '#ef4444' : onBottom ? '#facc15' : '#38bdf8'}
-                        />
-                      </>
-                    )}
-                  </>
-                )}
-              </svg>
+            <svg viewBox="0 0 200 68" className="sonar-svg compact">
+              <line x1="8" y1="12" x2="192" y2="12" stroke="#d4a853" strokeWidth="1" strokeOpacity="0.55" />
+              <path d={lakeBedPathD} fill="#14161b" stroke="rgba(212,168,83,0.35)" strokeWidth="1" />
+              {phase !== 'idle' && (
+                <>
+                  <line
+                    x1="12"
+                    y1="6"
+                    x2={lureX}
+                    y2={phase === 'aiming' ? 12 : lureY}
+                    stroke="#f3f1eb"
+                    strokeWidth="1"
+                    strokeDasharray={onBottom ? '3 2' : undefined}
+                    strokeOpacity="0.7"
+                  />
+                  {phase === 'aiming' ? (
+                    <circle cx={lureX} cy={12} r="4" fill="none" stroke="#f2c97d" strokeWidth="1.5" />
+                  ) : (
+                    <>
+                      <line
+                        x1={lureX}
+                        y1={lureY}
+                        x2={lureX}
+                        y2={bedYAtLure}
+                        stroke="#d4a853"
+                        strokeWidth="0.8"
+                        strokeDasharray="2 2"
+                        strokeOpacity="0.45"
+                      />
+                      <circle
+                        cx={lureX}
+                        cy={lureY}
+                        r="3.5"
+                        fill={hookedFish ? '#d95c5c' : onBottom ? '#f2c97d' : '#d4a853'}
+                      />
+                    </>
+                  )}
+                </>
+              )}
+            </svg>
               <div className="sonar-foot">
                 <span>
                   {phase === 'fight' && hookedFish

@@ -100,9 +100,9 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
       >
         <div className="map-modal-head">
           <div className="map-modal-title">
-            <Compass size={17} className="text-amber-400" />
+            <Compass size={17} strokeWidth={1.6} className="text-gold" />
             <div>
-              <strong>Lisi Lake Map</strong>
+              <strong className="display-modal-title">Lisi Lake Map</strong>
               <span>41.744°N 44.735°E · Tap any shore or pin to teleport</span>
             </div>
           </div>

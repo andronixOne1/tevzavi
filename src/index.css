@@ -1,8 +1,25 @@
 :root {
   color-scheme: dark;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #09111e;
-  color: #e2e8f0;
+  --bg-void: #08090b;
+  --bg-card: #101216;
+  --bg-card-elev: #15181e;
+  --border-hair: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --gold: #d4a853;
+  --gold-bright: #f2c97d;
+  --gold-dim: rgba(212, 168, 83, 0.28);
+  --gold-glow: rgba(212, 168, 83, 0.16);
+  --text-primary: #f3f1eb;
+  --text-muted: #8d9099;
+  --text-dim: #5c606b;
+  --ok: #3fb984;
+  --danger: #d95c5c;
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  font-family: var(--font-sans);
+  background-color: var(--bg-void);
+  color: var(--text-primary);
 }
 
 *,
@@ -23,7 +40,8 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #09111e;
+  background: var(--bg-void);
+  color: var(--text-primary);
   overscroll-behavior: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;

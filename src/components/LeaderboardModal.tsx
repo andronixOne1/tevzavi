@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, RefreshCw, Ruler, Trophy, X } from 'lucide-react';
+import { Award, Fish, RefreshCw, Ruler, Trophy, X } from 'lucide-react';
 import {
   DEFAULT_LAKE_ID,
   LEADERBOARD_TOP_CAP,
@@ -50,8 +50,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
       <div className="modal-card leaderboard-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title-row">
-            <Trophy size={18} className="text-amber-400" />
-            <h3>{lakeLabel} Leaderboard (Top {LEADERBOARD_TOP_CAP})</h3>
+            <Trophy size={17} strokeWidth={1.6} className="text-gold" />
+            <h3 className="display-modal-title">{lakeLabel} Records</h3>
+            <span className="meta-pill">Top {LEADERBOARD_TOP_CAP}</span>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem' }}>
             <button
@@ -59,10 +60,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               onClick={() => load(tab)}
               title="Refresh Leaderboard"
             >
-              <RefreshCw size={14} className={loading ? 'spin' : ''} />
+              <RefreshCw size={14} strokeWidth={1.6} className={loading ? 'spin' : ''} />
             </button>
             <button className="btn-icon-sm" onClick={onClose} title="Close">
-              <X size={16} />
+              <X size={15} strokeWidth={1.6} />
             </button>
           </div>
         </div>
@@ -72,26 +73,25 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             className={`lb-tab ${tab === 'total_length' ? 'active' : ''}`}
             onClick={() => setTab('total_length')}
           >
-            <Ruler size={13} style={{ display: 'inline', verticalAlign: -2, marginRight: 4 }} />
-            Total Length
+            <Ruler size={13} strokeWidth={1.6} /> Total Length
           </button>
           <button
             className={`lb-tab ${tab === 'perch' ? 'active' : ''}`}
             onClick={() => setTab('perch')}
           >
-            🐟 Perch
+            <Fish size={13} strokeWidth={1.6} /> Perch
           </button>
           <button
             className={`lb-tab ${tab === 'pike' ? 'active' : ''}`}
             onClick={() => setTab('pike')}
           >
-            🐊 Pike
+            <Award size={13} strokeWidth={1.6} /> Pike
           </button>
         </div>
 
         <div className="lb-bonus-strip">
-          Top 3 Record Holders earn automatic fish sell bonuses: <strong>#1 +20%</strong> ·{' '}
-          <strong>#2 +10%</strong> · <strong>#3 +5%</strong>
+          Top 3 Record Sell Bonus &nbsp;·&nbsp; <strong>01 +20%</strong> &nbsp;·&nbsp;{' '}
+          <strong>02 +10%</strong> &nbsp;·&nbsp; <strong>03 +5%</strong>
         </div>
 
         <div className="lb-list">
@@ -100,7 +100,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           ) : tab === 'total_length' ? (
             lakeEntries.length === 0 ? (
               <div className="lb-empty">
-                No cumulative length records for {lakeLabel} yet! Land a fish to claim #1.
+                No cumulative length records for {lakeLabel} yet. Land a fish to claim 01.
               </div>
             ) : (
               lakeEntries.map((entry, idx) => {
@@ -109,7 +109,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 return (
                   <div key={entry.id ?? `${entry.playerId}_${idx}`} className={`lb-row ${isMe ? 'me' : ''}`}>
                     <div className={`lb-rank rank-${rank <= 3 ? rank : 'other'}`}>
-                      {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`}
+                      {rank < 10 ? `0${rank}` : `${rank}`}
                     </div>
                     <div className="lb-info">
                       <div className="lb-name-line">
@@ -127,7 +127,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     </div>
                     <div className="lb-stats">
                       <strong>{Number(entry.totalLengthCm).toFixed(1)} cm</strong>
-                      <span>cumulative</span>
+                      <span>TOTAL</span>
                     </div>
                   </div>
                 );
@@ -135,7 +135,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             )
           ) : entries.length === 0 ? (
             <div className="lb-empty">
-              No {tab === 'perch' ? 'Perch' : 'Pike'} caught yet! Be the first on the board.
+              No {tab === 'perch' ? 'Perch' : 'Pike'} caught yet. Be the first on the board.
             </div>
           ) : (
             entries.map((entry, idx) => {
@@ -144,13 +144,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               return (
                 <div key={entry.id ?? `${entry.playerId}_${idx}`} className={`lb-row ${isMe ? 'me' : ''}`}>
                   <div className={`lb-rank rank-${rank <= 3 ? rank : 'other'}`}>
-                    {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`}
+                    {rank < 10 ? `0${rank}` : `${rank}`}
                   </div>
                   <div className="lb-info">
                     <div className="lb-name-line">
                       <strong>{entry.playerName}</strong>
                       {isMe && <span className="lb-you-pill">YOU</span>}
-                      {rank === 1 && <Award size={12} className="text-amber-400" />}
                       {rank <= 3 && (
                         <span className="lb-bonus-pill">
                           +{rank === 1 ? 20 : rank === 2 ? 10 : 5}% FC

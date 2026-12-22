@@ -269,15 +269,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       <div className="modal-card shop-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title-row">
-            <ShoppingBag size={18} className="text-sky-400" />
-            <h3>Tackle Shop</h3>
+            <ShoppingBag size={17} strokeWidth={1.6} className="text-gold" />
+            <h3 className="display-modal-title">Tackle Shop</h3>
             <span className="fc-balance-pill">
               <Coins size={13} /> {profile.coins.toLocaleString()} FC
             </span>
           </div>
-          <button className="btn-icon-sm" onClick={onClose} title="Close Shop">
-            <X size={16} />
-          </button>
+        <button type="button" className="btn-icon-sm" onClick={onClose} title="Close Shop">
+          <X size={15} strokeWidth={1.6} />
+        </button>
         </div>
 
         {!playable.ready && (

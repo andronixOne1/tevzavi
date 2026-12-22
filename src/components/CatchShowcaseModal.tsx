@@ -146,10 +146,10 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         <div className="catch-modal-head">
           <div>
             <div className="catch-title-row">
-              <h2>{fish.speciesName}</h2>
+              <h2 className="display-modal-title lg">{fish.speciesName}</h2>
               {fish.isTrophy && (
                 <span className="trophy-badge">
-                  <Award size={12} /> TROPHY
+                  <Award size={11} strokeWidth={1.6} /> TROPHY
                 </span>
               )}
             </div>
@@ -158,7 +158,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           <span className="catch-time-pill">{fish.timestamp}</span>
         </div>
 
-        {/* High-Quality Auto-Rotating 3D Fish Viewer */}
+        {/* High-Quality Auto-Rotating 3D Fish Viewer with Golden Eclipse Halo */}
         <div
           ref={mountRef}
           className="catch-3d-stage"
@@ -178,12 +178,13 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             pointerDownRef.current = null;
           }}
         >
+          <div className="stage-eclipse-halo" aria-hidden="true" />
           <span className="catch-3d-hint">
             {modelStatus === 'loading'
               ? 'Loading 3D model...'
               : modelStatus === 'error'
-              ? '3D model load failed'
-              : 'Drag to inspect 3D model'}
+              ? '3D model unavailable'
+              : 'Drag to inspect'}
           </span>
         </div>
 
@@ -244,16 +245,16 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         </div>
 
         <div className="catch-action-row">
-          <button className="btn-primary catch-sell-btn" onClick={onSell}>
-            <Coins size={16} /> Sell for +{fish.sellPriceFc} FC
+          <button className="btn-gold-pill catch-sell-btn" onClick={onSell}>
+            <Coins size={15} strokeWidth={1.6} /> SELL +{fish.sellPriceFc} FC
             {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
               <span className="catch-bonus-tag">
-                #{fish.recordRank} +{fish.recordBonusPct}%
+                0{fish.recordRank} +{fish.recordBonusPct}%
               </span>
             )}
           </button>
           <button className="btn-ghost catch-release-btn" onClick={onRelease}>
-            <RotateCcw size={15} /> Release
+            <RotateCcw size={14} strokeWidth={1.6} /> Release
           </button>
         </div>
       </div>

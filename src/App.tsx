@@ -1536,6 +1536,40 @@ export default function App() {
           return;
         }
 
+        // 2b. Realistic throw-hook chance (~5% mid-reel across fight, MUCH higher on slack line when not reeling!)
+        if (fish.fightElapsedS > 1.2) {
+          const baseThrowRatePerSec =
+            reeling && !isPullingRod
+              ? 0.0045
+              : !reeling && isPullingRod
+              ? 0.007
+              : 0.032;
+          const shakeMult = s.headShakeActiveTimer > 0 ? 2.2 : 1.0;
+          if (Math.random() < baseThrowRatePerSec * shakeMult * dt) {
+            triggerJigFlickHaptic(0.45, effFightSens);
+            const thrownSpecies = fish.species.name;
+            const wasSlack = !reeling && !isPullingRod;
+            s.phase = 'in_water';
+            s.lureDistanceM = fish.distanceM;
+            s.lureDepthM = fish.depthM;
+            s.hookedFish = null;
+            s.rodBendLoad = 0.05;
+            s.rodShakeAmplitude = 0;
+            s.isPumpingRod = false;
+            s.isPumpAndReelDanger = false;
+            s.tensionKg = 0.02;
+            s.biteCooldownS = 3.0;
+            showToast(
+              wasSlack
+                ? 'FISH CAME OFF! Slack line let the fish shake the hook free — keep steady tension!'
+                : `FISH CAME OFF! The ${thrownSpecies} threw the hook mid-fight.`,
+              'warn',
+              3600
+            );
+            return;
+          }
+        }
+
         // 3. Check if fish is landed!
         if (fish.distanceM <= 1.5) {
           triggerCatchHaptic();
@@ -1755,32 +1789,38 @@ export default function App() {
     return (
       <div className="gyro-gate-screen">
         <div className="gyro-gate-card">
-          <div className="gyro-gate-icon">
-            {gyroGate === 'denied' ? (
-              <ShieldAlert size={36} className="text-rose-400" />
-            ) : (
-              <Smartphone size={36} className="text-sky-400" />
-            )}
+          <div className="eclipse-emblem">
+            <div className="eclipse-ring" />
+            <div className="eclipse-core">
+              {gyroGate === 'denied' ? (
+                <ShieldAlert size={30} strokeWidth={1.6} className="text-rose-400" />
+              ) : (
+                <Smartphone size={30} strokeWidth={1.6} className="text-gold" />
+              )}
+            </div>
           </div>
-          <h1>TEVZAVI</h1>
+
+          <h1 className="display-brand">TEVZAVI</h1>
+          <p className="brand-motto">PRECISION · FINESSE · LISI LAKE</p>
+
           <p className="gyro-gate-sub">
             {gyroGate === 'denied'
-              ? 'Gyroscope Access Required'
-              : 'Motion Sensors & Haptic Feedback Required'}
+              ? 'Motion Access Required'
+              : 'Gyroscope & Haptic Telegraphing'}
           </p>
 
           <p className="gyro-gate-desc">
-            Jigging, twitching, and setting the hook in Tevzavi work exclusively through your
-            phone&apos;s <strong>gyroscope</strong>, while fish bites, head wiggles, bottom taps,
-            and drag scream are telegraphed directly via <strong>haptic feedback</strong>.
+            Jigging, twitching, and hooksets respond directly to your phone&apos;s{' '}
+            <strong>gyroscope</strong>. Bites, head shakes, and drag pulses transmit via{' '}
+            <strong>haptic feedback</strong>.
           </p>
 
           <div className="gyro-feature-pills">
             <span>
-              <Smartphone size={14} /> Flick phone to Jig &amp; Hook
+              <Smartphone size={13} strokeWidth={1.6} /> Flick to Jig &amp; Set Hook
             </span>
             <span>
-              <Vibrate size={14} /> Feel Bites, Head-Shakes &amp; Drag
+              <Vibrate size={13} strokeWidth={1.6} /> CoreHaptics Bite Feel
             </span>
           </div>
 
@@ -1789,20 +1829,20 @@ export default function App() {
           )}
 
           <button
-            className="btn-primary full"
+            className="btn-gold-pill full"
             disabled={gyroGate === 'checking'}
             onClick={handleRequestGyroAccess}
           >
-            <Smartphone size={17} />
+            <Smartphone size={16} strokeWidth={1.6} />
             {gyroGate === 'checking'
-              ? 'Checking Gyroscope Sensors...'
+              ? 'VERIFYING SENSORS...'
               : gyroGate === 'denied'
-              ? 'Retry Gyroscope Access'
-              : 'Allow Gyroscope & Start'}
+              ? 'RETRY GYROSCOPE ACCESS'
+              : 'ALLOW GYROSCOPE & ENTER'}
           </button>
 
           <p className="gyro-gate-foot">
-            Declining sensor access or opening on a device without a gyroscope locks gameplay.
+            Motion sensor access is required to play Tevzavi.
           </p>
         </div>
       </div>
