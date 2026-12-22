@@ -19,5 +19,16 @@ service cloud.firestore {
         && request.resource.data.weightKg > 0
         && request.resource.data.weightKg <= 30;
     }
+    match /lake_leaderboards/{docId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['lakeId', 'playerId', 'playerName', 'totalLengthCm', 'catchCount', 'updatedAt'])
+        && request.resource.data.lakeId is string
+        && request.resource.data.lakeId.size() >= 1
+        && request.resource.data.playerId is string
+        && request.resource.data.playerName is string
+        && request.resource.data.totalLengthCm is number
+        && request.resource.data.totalLengthCm >= 0
+        && request.resource.data.totalLengthCm <= 5000000;
+    }
   }
 }

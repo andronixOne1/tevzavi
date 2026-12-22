@@ -34,11 +34,11 @@ import {
 } from './engine/lisiScanner';
 import type { LisiScannerSnapshot } from './engine/lisiScanner';
 import {
-  playDragClickAudio,
   setSoundEnabled,
   triggerBiteHaptic,
   triggerBottomTapHaptic,
   triggerCatchHaptic,
+  triggerDragMicroFeedback,
   triggerFishHeadShakeHaptic,
   triggerFishPullDragHaptic,
   triggerJigFlickHaptic,
@@ -60,21 +60,30 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { getLureColorById } from './data/lureColors';
 import {
   addLureToInventory,
+  applySavedLoadoutIds,
   applySoftbaitHitWear,
   calculateFishSellPrice,
   consumeOneLureUnit,
   createStarterProfile,
   evaluateSnagEvent,
+  extractLoadoutIds,
+  getRecordSellBonusPct,
   hasPlayableLoadout,
   makeLureStackKey,
+  purchaseStarterBundle,
   resolveOwnedLoadout,
-  resolveSnagAttempt,
   rollRandomFoundLure,
+  sellOwnedItem,
   type PlayerProfile,
+  type SellableGearKind,
+  type StarterBundleId,
 } from './engine/economy';
 import {
+  DEFAULT_LAKE_ID,
+  fetchPlayerBestRecordRank,
   loadLocalProfile,
   loadProfileFromCloud,
+  recordLakeCatchLength,
   submitLeaderboardEntry,
   syncProfileToCloud,
 } from './services/firebaseDb';
@@ -125,8 +134,13 @@ export default function App() {
   const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
   const [loadout, setLoadout] = useState<TackleLoadout>(() => {
     const saved = loadLocalProfile();
-    return saved ? resolveOwnedLoadout(saved, INITIAL_LOADOUT) : INITIAL_LOADOUT;
+    return saved
+      ? applySavedLoadoutIds(saved, INITIAL_LOADOUT, saved.lastLoadout)
+      : INITIAL_LOADOUT;
   });
+  const [recordRank, setRecordRank] = useState<1 | 2 | 3 | null>(null);
+  const recordRankRef = useRef<1 | 2 | 3 | null>(null);
+  recordRankRef.current = recordRank;
   const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
   const [scanner, setScanner] = useState<LisiScannerSnapshot>(() => getDefaultLisiSnapshot());
   const [scannerLoading, setScannerLoading] = useState(false);
@@ -161,6 +175,8 @@ export default function App() {
     isPumpingRod: boolean;
     isPumpAndReelDanger: boolean;
     castYawRad: number;
+    snagProgress: number;
+    snagOverloadPct: number;
   }>({
     phase: 'idle',
     crosshairDistanceM: 8,
@@ -174,6 +190,8 @@ export default function App() {
     isPumpingRod: false,
     isPumpAndReelDanger: false,
     castYawRad: PRESET_SPOTS[0].facingYaw,
+    snagProgress: 0,
+    snagOverloadPct: 0,
   });
 
   const physics = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
@@ -231,6 +249,9 @@ export default function App() {
     overloadDurationS: 0,
     isPumpingRod: false,
     isPumpAndReelDanger: false,
+    snagProgress: 0,
+    snagOverloadS: 0,
+    lastSnagPullMs: 0,
     swipePointerId: null as number | null,
     swipeLastX: 0,
   });
@@ -272,14 +293,17 @@ export default function App() {
     syncProfileToCloud(next);
   }, []);
 
-  // Hydrate cloud profile on mount if player already has a local ID
+  // Hydrate cloud profile & Top-3 record bonus rank on mount
   useEffect(() => {
     const local = loadLocalProfile();
     if (!local) return;
+    fetchPlayerBestRecordRank(local.playerId, DEFAULT_LAKE_ID).then((rank) => {
+      setRecordRank(rank);
+    });
     loadProfileFromCloud(local.playerId).then((cloud) => {
       if (cloud && cloud.updatedAt > local.updatedAt) {
         setProfile(cloud);
-        setLoadout((cur) => resolveOwnedLoadout(cloud, cur));
+        setLoadout((cur) => applySavedLoadoutIds(cloud, cur, cloud.lastLoadout));
       }
     });
   }, []);
@@ -340,6 +364,8 @@ export default function App() {
     s.overloadDurationS = 0;
     s.isPumpingRod = false;
     s.isPumpAndReelDanger = false;
+    s.snagProgress = 0;
+    s.snagOverloadS = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -422,56 +448,47 @@ export default function App() {
     showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
   }, [showToast, updateProfile, resetToIdle]);
 
-  const handlePullSnag = useCallback(() => {
+  const handleCutSnag = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'snagged') return;
     const { loadout: ld, profile: curProf } = latestPropsRef.current;
-    const res = resolveSnagAttempt(ld);
-    if (res.freed) {
-      triggerJigFlickHaptic(0.95, 0.85);
-      s.phase = 'in_water';
-      s.rodBendLoad = 0.15;
-      s.biteCooldownS = 2.5;
-      if (res.foundBonusLure && curProf) {
-        const found = rollRandomFoundLure();
-        const nextProf = addLureToInventory(curProf, found.lure.id, found.colorId, 1);
-        updateProfile(nextProf);
-        triggerCatchHaptic();
-        showToast(
-          `Freed the snag AND pulled up a lost ${found.lure.brand} ${found.lure.name} (${found.colorName})! Added to tackle box!`,
-          'success',
-          4800
-        );
-      } else {
-        showToast('Pulled free from the snag! Lure saved.', 'success', 2400);
+    triggerSnapHaptic();
+    resetToIdle();
+    if (curProf) {
+      const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
+      updateProfile(lost.profile);
+      showToast(
+        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} remaining in tackle box).`,
+        'danger',
+        3800
+      );
+      if (!hasPlayableLoadout(lost.profile).ready) {
+        setScreen('setup');
+        setShowShop(true);
       }
     } else {
-      triggerSnapHaptic();
-      resetToIdle();
-      if (curProf) {
-        const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
-        updateProfile(lost.profile);
-        showToast(
-          `SNAG SNAPPED! Lost your ${ld.lure.name} (${lost.remainingQty} remaining in tackle box).`,
-          'danger',
-          4200
-        );
-        if (!hasPlayableLoadout(lost.profile).ready) {
-          setScreen('setup');
-          setShowShop(true);
-        }
-      } else {
-        showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
-      }
+      showToast(`Line cut! Lost ${ld.lure.name}.`, 'danger', 3400);
     }
   }, [resetToIdle, showToast, updateProfile]);
 
   const applyJigImpulse = useCallback(
     (strength = 0.85, lateral = 0, isHardStrike = false) => {
       const s = simRef.current;
-      const { physics: ph } = latestPropsRef.current;
+      const { physics: ph, loadout: ld } = latestPropsRef.current;
       if (s.phase === 'bite') {
         hookFishFromBite();
+        return;
+      }
+      if (s.phase === 'snagged') {
+        // Active snag struggle: gyro rod pops build freeing progress!
+        const weedlessBonus = ld.rig.id === 'texas' ? 0.08 : 0;
+        const strengthBonus = Math.min(0.08, ld.braid.breakKg * 0.008);
+        const popGain = 0.14 + strength * 0.12 + weedlessBonus + strengthBonus;
+        s.snagProgress = Math.min(1, s.snagProgress + popGain);
+        s.rodPitchImpulse = Math.min(0.95, 0.45 * strength);
+        s.rodBendLoad = Math.min(0.98, s.rodBendLoad + 0.16);
+        s.lastSnagPullMs = performance.now();
+        triggerJigFlickHaptic(Math.min(1, strength * 0.9), ph.tackleSensitivity);
         return;
       }
       if (s.phase !== 'in_water') return;
@@ -503,6 +520,23 @@ export default function App() {
     },
     [hookFishFromBite]
   );
+
+  // Suppress iOS press-and-hold magnifying glass / loupe & text callouts on the game canvas
+  useEffect(() => {
+    const el = sceneContainerRef.current;
+    if (!el || screen !== 'fishing') return;
+    const prevent = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('contextmenu', prevent);
+    el.addEventListener('gesturestart', prevent);
+    el.addEventListener('selectstart', prevent);
+    return () => {
+      el.removeEventListener('contextmenu', prevent);
+      el.removeEventListener('gesturestart', prevent);
+      el.removeEventListener('selectstart', prevent);
+    };
+  }, [screen]);
 
   // Mount / Unmount Three.js scene when entering/leaving fishing view
   useEffect(() => {
@@ -783,7 +817,13 @@ export default function App() {
         const walkSpeed = 5.4;
         const dx = (fx * s.moveForward + rx * s.moveStrafe) * walkSpeed * dt;
         const dz = (fz * s.moveForward + rz * s.moveStrafe) * walkSpeed * dt;
-        const moved = moveAlongLisiShore(sp.x, sp.z, dx, dz);
+        const moved = moveAlongLisiShore(
+          sp.x,
+          sp.z,
+          dx,
+          dz,
+          (x, z) => sceneRef.current?.getGroundHeight(x, z) ?? null
+        );
         if (moved.moved) {
           sp.x = Number(moved.x.toFixed(2));
           sp.z = Number(moved.z.toFixed(2));
@@ -830,7 +870,11 @@ export default function App() {
       const lfz = -Math.cos(lureYaw);
       const lureWorldX = sp.x + lfx * s.lureDistanceM;
       const lureWorldZ = sp.z + lfz * s.lureDistanceM;
-      s.bottomDepthM = getLakeDepth(lureWorldX, lureWorldZ);
+      const meshFloor = sceneRef.current?.getUnderwaterFloorDepth(lureWorldX, lureWorldZ);
+      s.bottomDepthM =
+        meshFloor !== null && meshFloor !== undefined
+          ? meshFloor
+          : getLakeDepth(lureWorldX, lureWorldZ);
 
       let lureWorldY = -s.lureDepthM;
       let lureVisible = false;
@@ -906,7 +950,8 @@ export default function App() {
           s.pauseDurationS += dt;
           // Paused: continuous weight-differentiated vertical acceleration
           // Heavy sinkers accelerate downward briskly; light nano jigs hang & glide smoothly!
-          const maxLureDepth = Math.max(0.1, s.bottomDepthM - ld.rig.bottomHoverM);
+          const lureClearanceM = Math.max(0.06, ld.lure.lengthMm / 2000 + ld.rig.bottomHoverM);
+          const maxLureDepth = Math.max(0.08, s.bottomDepthM - lureClearanceM);
           const targetVelY = -ph.sinkRateMs; // positive = rising, negative = sinking
           const gravityAccel = Math.max(0, ph.sinkRateMs) * 1.55;
           const velBlend = s.lureVelY > 0 ? 2.1 + gravityAccel * 0.85 : 2.5 + gravityAccel;
@@ -954,10 +999,12 @@ export default function App() {
           ) {
             s.phase = 'snagged';
             s.primaryHeld = false;
+            s.snagProgress = 0;
+            s.snagOverloadS = 0;
             s.rodBendLoad = 0.72;
             s.tensionKg = Math.min(ph.effectiveBreakKg * 0.65, 2.2);
             triggerBottomTapHaptic(18, ph.tackleSensitivity, true);
-            showToast('SNAG! Your lure caught on submerged reeds/wood — tap PULL FREE!', 'warn', 3500);
+            showToast('SNAG! Pop the rod with your phone & pulse REEL to free your lure!', 'warn', 3800);
           } else if (
             // 2) Very small chance to hook a lost lure instead of a fish!
             isReeling &&
@@ -1030,8 +1077,83 @@ export default function App() {
       } else if (s.phase === 'snagged') {
         lureVisible = true;
         lureWorldY = -s.lureDepthM;
-        s.rodBendLoad = 0.68 + Math.sin(now * 0.006) * 0.05;
-        lineSlack = 0;
+        const pullingRod = s.rodLiftPower > 0.28 || now - s.lastSnagPullMs < 420;
+        const reelingSnag = s.primaryHeld;
+
+        if (reelingSnag && pullingRod) {
+          // Over-tensioned: builds overload fast while also pushing progress slightly
+          s.snagOverloadS += dt * 1.15;
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.14);
+          s.tensionKg = Math.min(
+            ph.effectiveFightBreakKg * 1.18,
+            ph.effectiveFightBreakKg * (0.72 + (s.snagOverloadS / 1.15) * 0.45)
+          );
+          s.rodBendLoad = Math.min(1.15, 0.88 + Math.sin(now * 0.025) * 0.08);
+        } else if (reelingSnag) {
+          // Controlled reeling builds moderate freeing tension
+          s.snagOverloadS += dt * 0.28;
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.24);
+          s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, 1.4 + s.snagProgress * 2.1);
+          s.rodBendLoad = 0.78 + Math.sin(now * 0.012) * 0.05;
+        } else if (pullingRod) {
+          // Gyro rod pull alone pops free safely
+          s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.65);
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.18);
+          s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.72, 1.1 + s.rodLiftPower * 1.6);
+          s.rodBendLoad = 0.72 + Math.sin(now * 0.01) * 0.05;
+        } else {
+          // Resting cools overload risk slowly
+          s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.9);
+          s.tensionKg += (0.6 - s.tensionKg) * Math.min(1, dt * 5);
+          s.rodBendLoad = 0.56 + Math.sin(now * 0.005) * 0.03;
+        }
+        lineSlack = reelingSnag || pullingRod ? 0 : 0.18;
+
+        if (s.snagOverloadS >= 1.15) {
+          triggerSnapHaptic();
+          resetToIdle();
+          const curProf = latestPropsRef.current.profile;
+          if (curProf) {
+            const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
+            updateProfile(lost.profile);
+            showToast(
+              `SNAG SNAPPED! Over-tensioned too long — lost your ${ld.lure.name} (${lost.remainingQty} left).`,
+              'danger',
+              4200
+            );
+            if (!hasPlayableLoadout(lost.profile).ready) {
+              setScreen('setup');
+              setShowShop(true);
+            }
+          } else {
+            showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
+          }
+          return;
+        }
+
+        if (s.snagProgress >= 1.0) {
+          s.phase = 'in_water';
+          s.snagProgress = 0;
+          s.snagOverloadS = 0;
+          s.rodBendLoad = 0.15;
+          s.biteCooldownS = 2.5;
+          const curProf = latestPropsRef.current.profile;
+          const foundBonusLure = Math.random() < 0.09;
+          triggerJigFlickHaptic(0.95, ph.tackleSensitivity);
+          if (foundBonusLure && curProf) {
+            const found = rollRandomFoundLure();
+            const nextProf = addLureToInventory(curProf, found.lure.id, found.colorId, 1);
+            updateProfile(nextProf);
+            triggerCatchHaptic();
+            showToast(
+              `Freed the snag AND pulled up a lost ${found.lure.brand} ${found.lure.name} (${found.colorName})!`,
+              'success',
+              4800
+            );
+          } else {
+            showToast('Popped free from the snag! Lure saved.', 'success', 2400);
+          }
+        }
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
         const fish = s.hookedFish;
@@ -1217,10 +1339,11 @@ export default function App() {
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             fish.stamina = Math.max(0.05, fish.stamina - dt * 0.13);
             isPullingHard = true;
-            // Audio-only reel drag click (no drag haptics!)
-            if (now - s.lastDragAudioMs > Math.max(130, 240 - peelSpeed * 32)) {
+            // Subtle drag clicker/buzz micro-feedback: ONLY while reeling AND fish peels drag!
+            if (peelSpeed > 0.15 && now - s.lastDragAudioMs > Math.max(125, 235 - peelSpeed * 32)) {
               s.lastDragAudioMs = now;
-              playDragClickAudio(peelSpeed);
+              const effDragSens = ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM);
+              triggerDragMicroFeedback(peelSpeed, effDragSens);
             }
           }
         } else if (isPullingRod) {
@@ -1253,10 +1376,6 @@ export default function App() {
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
             fish.stamina = Math.max(0.05, fish.stamina - dt * 0.09);
             isPullingHard = true;
-            if (fish.pullForceKg > dragKg * 0.85 && now - s.lastDragAudioMs > 190) {
-              s.lastDragAudioMs = now;
-              playDragClickAudio(burstPeel);
-            }
           } else if (fish.isFatigued) {
             // If you don't pump or reel while it's fatigued, it slowly catches its breath
             fish.stamina = Math.min(0.65, fish.stamina + dt * 0.025);
@@ -1384,10 +1503,13 @@ export default function App() {
           triggerCatchHaptic();
           const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           const colorSpec = getLureColorById(ld.lureColorId, ld.lure.category);
+          const activeRank = recordRankRef.current;
+          const recordBonusPct = getRecordSellBonusPct(activeRank);
           const sellPriceFc = calculateFishSellPrice(
             fish.species.id,
             fish.weightKg,
-            fish.lengthCm
+            fish.lengthCm,
+            activeRank
           );
           const rec: CatchRecord = {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1427,7 +1549,7 @@ export default function App() {
             };
             updateProfile(updatedProf);
 
-            // Submit catch to Firebase Leaderboard
+            // Submit catch to Firebase species Leaderboard & per-lake cumulative length leaderboard
             submitLeaderboardEntry({
               playerId: updatedProf.playerId,
               playerName: updatedProf.name,
@@ -1440,6 +1562,16 @@ export default function App() {
               spotLabel: sp.label,
               caughtAt: Date.now(),
             });
+            recordLakeCatchLength(
+              updatedProf.playerId,
+              updatedProf.name,
+              fish.lengthCm,
+              DEFAULT_LAKE_ID
+            ).then(() => {
+              fetchPlayerBestRecordRank(updatedProf.playerId, DEFAULT_LAKE_ID).then((r) =>
+                setRecordRank(r)
+              );
+            });
           }
 
           const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
@@ -1451,6 +1583,8 @@ export default function App() {
             lengthCm: fish.lengthCm,
             weightKg: fish.weightKg,
             sellPriceFc,
+            recordBonusPct,
+            recordRank: activeRank,
             isTrophy,
             lureName: ld.lure.name,
             colorName: colorSpec.name,
@@ -1507,6 +1641,7 @@ export default function App() {
           fishVisual: s.hookedFish
             ? {
                 speciesId: s.hookedFish.species.baseSpecies,
+                lengthCm: s.hookedFish.lengthCm,
                 weightKg: s.hookedFish.weightKg,
                 headingYaw: s.fishHeadingYaw,
                 isBursting: s.hookedFish.isBursting,
@@ -1532,6 +1667,8 @@ export default function App() {
           isPumpingRod: s.isPumpingRod,
           isPumpAndReelDanger: s.isPumpAndReelDanger,
           castYawRad: totalYaw,
+          snagProgress: s.snagProgress,
+          snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
           biteSpeciesHint: s.biteSpecies
             ? s.biteSpecies.biteStyle === 'nibble'
               ? 'Light Nibble'
@@ -1648,6 +1785,36 @@ export default function App() {
     setCaughtShowcase(null);
   };
 
+  const handleBuyStarterBundle = useCallback(
+    (bundleId: StarterBundleId) => {
+      if (!profile) return;
+      const res = purchaseStarterBundle(profile, bundleId);
+      if (res.error) {
+        showToast(res.error, 'warn', 3200);
+        return;
+      }
+      updateProfile(res.profile);
+      setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
+      setShowShop(false);
+      showToast(`Equipped ${bundleId.toUpperCase()} starter setup! (${res.costFc.toLocaleString()} FC)`, 'success', 3200);
+    },
+    [profile, showToast, updateProfile]
+  );
+
+  const handleSellItem = useCallback(
+    (kind: SellableGearKind, id: string, colorId?: string) => {
+      if (!profile) return;
+      const res = sellOwnedItem(profile, kind, id, colorId);
+      if (res.error) {
+        showToast(res.error, 'warn', 2800);
+        return;
+      }
+      updateProfile(res.profile);
+      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC (50% refund)!`, 'success', 2600);
+    },
+    [profile, showToast, updateProfile]
+  );
+
   // First-time player name entry (shown right after gyro gate)
   if (!profile || showNameModal) {
     return (
@@ -1678,6 +1845,11 @@ export default function App() {
           onChangeLoadout={(next) => {
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
+            updateProfile({
+              ...profile,
+              lastLoadout: extractLoadoutIds(next),
+              updatedAt: Date.now(),
+            });
           }}
           onChangeSpot={setSpot}
           onRefreshScanner={refreshLiveScanner}
@@ -1685,6 +1857,8 @@ export default function App() {
           onOpenShop={() => setShowShop(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onEditName={() => setShowNameModal(true)}
+          onBuyStarterBundle={handleBuyStarterBundle}
+          onSellItem={handleSellItem}
           onStartFishing={() => {
             gyroRef.current?.recenter();
             simRef.current.gyroPitch = 0;
@@ -1697,6 +1871,7 @@ export default function App() {
           <ShopModal
             profile={profile}
             onUpdateProfile={updateProfile}
+            onBuyStarterBundle={handleBuyStarterBundle}
             onClose={() => setShowShop(false)}
           />
         )}
@@ -1711,10 +1886,15 @@ export default function App() {
   }
 
   return (
-    <div className="fishing-viewport">
+    <div
+      className="fishing-viewport"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       <div
         ref={sceneContainerRef}
         className="three-canvas-host"
+        style={{ touchAction: 'none' }}
+        onContextMenu={(e) => e.preventDefault()}
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
@@ -1756,7 +1936,9 @@ export default function App() {
           setShowShop(true);
         }}
         onOpenLeaderboard={() => setShowLeaderboard(true)}
-        onPullSnag={handlePullSnag}
+        snagProgress={hudState.snagProgress}
+        snagOverloadPct={hudState.snagOverloadPct}
+        onCutSnag={handleCutSnag}
         onTeleportSpot={handleTeleportSpot}
         onRecenterGyro={handleRecenterGyro}
         onShowScannerTip={() => {
@@ -1785,6 +1967,7 @@ export default function App() {
         <ShopModal
           profile={profile}
           onUpdateProfile={updateProfile}
+          onBuyStarterBundle={handleBuyStarterBundle}
           onClose={() => setShowShop(false)}
         />
       )}

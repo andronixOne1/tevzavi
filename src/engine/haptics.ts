@@ -346,6 +346,23 @@ export function playDragClickAudio(peelSpeedMs: number): void {
   playTone(pitch, 22, 'square', 0.024);
 }
 
+/**
+ * Subtle reel-drag micro-feedback triggered ONLY when the player is actively reeling
+ * and the fish pulls hard enough to slip the reel drag clutch.
+ */
+export function triggerDragMicroFeedback(peelSpeedMs: number, sensitivityFactor = 0.8): void {
+  playDragClickAudio(peelSpeedMs);
+  const intensity01 = Math.min(1, Math.max(0.15, peelSpeedMs / 3.2));
+  const sens = Math.max(0.3, Math.min(1.0, sensitivityFactor));
+  if (isNative()) {
+    // Ultra-crisp subtle clutch micro-tick (feels like a fine clicking spool!)
+    const i = (0.06 + intensity01 * 0.11) * sens;
+    coreTransient(i, 0.92, ImpactStyle.Light);
+  } else {
+    vibrate(6);
+  }
+}
+
 export function triggerJigFlickHaptic(strength: number, sensitivityFactor = 0.8): void {
   const s = Math.max(0.2, Math.min(1.5, strength));
   const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));

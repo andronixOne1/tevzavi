@@ -12,10 +12,13 @@ import {
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import {
+  STARTER_BUNDLES,
   addLureToInventory,
+  computeBundleRemainingCost,
   hasPlayableLoadout,
   makeLureStackKey,
   type PlayerProfile,
+  type StarterBundleId,
 } from '../engine/economy';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal';
@@ -23,20 +26,50 @@ type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbait
 interface ShopModalProps {
   profile: PlayerProfile;
   onUpdateProfile: (next: PlayerProfile) => void;
+  onBuyStarterBundle?: (bundleId: StarterBundleId) => void;
   onClose: () => void;
 }
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   profile,
   onUpdateProfile,
+  onBuyStarterBundle,
   onClose,
 }) => {
   const [tab, setTab] = useState<ShopTab>('rods');
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
+  const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
+  const [selectedReelByGroup, setSelectedReelByGroup] = useState<Record<string, string>>({});
   const [selectedWeightId, setSelectedWeightId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const playable = hasPlayableLoadout(profile);
+
+  const rodGroups = React.useMemo(() => {
+    const map = new Map<string, typeof RODS>();
+    for (const r of RODS) {
+      const list = map.get(r.modelGroup) ?? [];
+      list.push(r);
+      map.set(r.modelGroup, list);
+    }
+    return Array.from(map.entries()).map(([modelGroup, variants]) => ({
+      modelGroup,
+      variants,
+    }));
+  }, []);
+
+  const reelGroups = React.useMemo(() => {
+    const map = new Map<string, typeof REELS>();
+    for (const r of REELS) {
+      const list = map.get(r.modelGroup) ?? [];
+      list.push(r);
+      map.set(r.modelGroup, list);
+    }
+    return Array.from(map.entries()).map(([modelGroup, variants]) => ({
+      modelGroup,
+      variants,
+    }));
+  }, []);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -245,13 +278,38 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         </div>
 
         {!playable.ready && (
-          <div className="shop-starter-guide">
-            <Sparkles size={14} />
-            <span>
-              <strong>Starter Checklist:</strong> Still need{' '}
-              <strong>{playable.missing.join(', ')}</strong> to cast! (Tip: Favorite Laguna +
-              Shimano Sienna + Pitbull 4 + Jig Head/1g + Crazy Fish 10-pack ≈ 1,410 FC)
-            </span>
+          <div className="shop-starter-guide stacked">
+            <div className="starter-guide-head">
+              <Sparkles size={14} />
+              <span>
+                <strong>Quick-Start 1-Click Setups</strong> — Missing:{' '}
+                <strong>{playable.missing.join(', ')}</strong>
+              </span>
+            </div>
+            {onBuyStarterBundle && (
+              <div className="starter-bundle-row">
+                {STARTER_BUNDLES.map((b) => {
+                  const cost = computeBundleRemainingCost(profile, b);
+                  const canAfford = profile.coins >= cost;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`starter-bundle-btn ${canAfford ? '' : 'disabled'}`}
+                      style={{ borderColor: b.accent }}
+                      disabled={!canAfford}
+                      onClick={() => onBuyStarterBundle(b.id)}
+                    >
+                      <strong style={{ color: b.accent }}>{b.title}</strong>
+                      <span>{b.subtitle}</span>
+                      <span className="starter-bundle-price">
+                        <Coins size={12} /> {cost.toLocaleString()} FC
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -283,27 +341,52 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <div className="shop-scroll-body">
           {tab === 'rods' && (
             <div className="shop-items-grid">
-              {RODS.map((r) => {
+              {rodGroups.map(({ modelGroup, variants }) => {
+                const chosenId = selectedRodByGroup[modelGroup] ?? variants[0].id;
+                const r = variants.find((v) => v.id === chosenId) ?? variants[0];
                 const owned = profile.ownedRods.includes(r.id);
                 const canAfford = profile.coins >= r.priceFc;
                 return (
-                  <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                  <div key={modelGroup} className={`shop-item-card ${owned ? 'owned' : ''}`}>
                     <div className="shop-item-top">
                       <div>
                         <div className="shop-item-title">
-                          <strong>{r.brand} {r.name}</strong>
+                          <strong>{modelGroup}</strong>
                           <span className={`source-badge src-${r.shopSource.replace('.', '').toLowerCase()}`}>
                             {r.shopSource}
                           </span>
                         </div>
                         <div className="shop-item-meta">
-                          {r.powerLabel} · {r.minTestG}–{r.maxTestG}g · {r.lengthM}m · Sens{' '}
+                          {r.powerLabel} · {r.minTestG}–{r.maxTestG} g · {r.lengthM.toFixed(2)} m · Sens{' '}
                           {Math.round(r.sensitivity * 100)}%
                           {!r.canFeelBottomTap ? ' · No Floor Tap' : ' · Floor Tap OK'}
                         </div>
                       </div>
                       <span className={`tier-pill tier-${r.tier}`}>{r.tier}</span>
                     </div>
+
+                    {variants.length > 1 && (
+                      <div className="variant-pill-row" role="group" aria-label={`${modelGroup} variants`}>
+                        {variants.map((v) => {
+                          const vOwned = profile.ownedRods.includes(v.id);
+                          const active = v.id === r.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              className={`variant-pill ${active ? 'active' : ''} ${vOwned ? 'owned' : ''}`}
+                              onClick={() =>
+                                setSelectedRodByGroup((prev) => ({ ...prev, [modelGroup]: v.id }))
+                              }
+                            >
+                              {v.variantLabel}
+                              {vOwned ? ' ✓' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <p className="shop-item-desc">{r.description}</p>
                     <button
                       className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
@@ -312,7 +395,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     >
                       {owned ? (
                         <>
-                          <Check size={14} /> Owned
+                          <Check size={14} /> Owned ({r.variantLabel})
                         </>
                       ) : (
                         <>
@@ -328,26 +411,51 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {tab === 'reels' && (
             <div className="shop-items-grid">
-              {REELS.map((r) => {
+              {reelGroups.map(({ modelGroup, variants }) => {
+                const chosenId = selectedReelByGroup[modelGroup] ?? variants[0].id;
+                const r = variants.find((v) => v.id === chosenId) ?? variants[0];
                 const owned = profile.ownedReels.includes(r.id);
                 const canAfford = profile.coins >= r.priceFc;
                 return (
-                  <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                  <div key={modelGroup} className={`shop-item-card ${owned ? 'owned' : ''}`}>
                     <div className="shop-item-top">
                       <div>
                         <div className="shop-item-title">
-                          <strong>{r.brand} {r.name}</strong>
+                          <strong>{modelGroup}</strong>
                           <span className={`source-badge src-${r.shopSource.replace('.', '').toLowerCase()}`}>
                             {r.shopSource}
                           </span>
                         </div>
                         <div className="shop-item-meta">
-                          Size {r.size} · Max ≤{r.optimalMaxWeightG}g · Drag {r.maxDragKg}kg · Sens{' '}
+                          Size {r.size} · Max ≤{r.optimalMaxWeightG} g · Drag {r.maxDragKg} kg · Sens{' '}
                           {Math.round(r.sensitivity * 100)}%
                         </div>
                       </div>
                       <span className={`tier-pill tier-${r.tier}`}>{r.tier}</span>
                     </div>
+
+                    {variants.length > 1 && (
+                      <div className="variant-pill-row" role="group" aria-label={`${modelGroup} sizes`}>
+                        {variants.map((v) => {
+                          const vOwned = profile.ownedReels.includes(v.id);
+                          const active = v.id === r.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              className={`variant-pill ${active ? 'active' : ''} ${vOwned ? 'owned' : ''}`}
+                              onClick={() =>
+                                setSelectedReelByGroup((prev) => ({ ...prev, [modelGroup]: v.id }))
+                              }
+                            >
+                              {v.variantLabel}
+                              {vOwned ? ' ✓' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     <p className="shop-item-desc">{r.description}</p>
                     <button
                       className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
@@ -356,7 +464,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     >
                       {owned ? (
                         <>
-                          <Check size={14} /> Owned
+                          <Check size={14} /> Owned ({r.variantLabel})
                         </>
                       ) : (
                         <>

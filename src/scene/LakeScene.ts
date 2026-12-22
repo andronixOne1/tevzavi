@@ -12,12 +12,14 @@ import type {
 import {
   LISI_WORLD_HALF_X,
   LISI_WORLD_HALF_Z,
+  getLisiLakeDepth,
   signedDistanceToLisiShore,
 } from '../data/lisiMap';
 import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import {
   createMistWispTexture,
   createSoftGlowSpriteTexture,
+  createWaterNormalTexture,
 } from './valheimTextures';
 import {
   createAnimatedFishInstance,
@@ -61,6 +63,7 @@ export interface SceneVisualState {
   splashPulse: number;
   fishVisual: {
     speciesId: BaseSpeciesId;
+    lengthCm: number;
     weightKg: number;
     headingYaw: number;
     isBursting: boolean;
@@ -91,6 +94,7 @@ const SKY_FRAGMENT_SHADER = `
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uCloudCover;
+  uniform float uNightFactor;
   uniform float uTime;
   varying vec3 vWorldPosition;
 
@@ -125,27 +129,40 @@ const SKY_FRAGMENT_SHADER = `
   void main() {
     vec3 dir = normalize(vWorldPosition);
     float h = clamp(dir.y, 0.0, 1.0);
-    // Valheim-like warm atmospheric horizon band blending into deep Nordic/Caucasus zenith
+    // Atmospheric horizon band blending into deep sky zenith
     vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.48));
 
-    // Shining sun disk + painterly Valheim atmospheric bloom halo
+    // Sun / Moon disk + atmospheric bloom halo
     float sunVis = 1.0 - clamp(uCloudCover * 0.78, 0.0, 0.85);
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-    float wideScatter = pow(sunDot, 4.0) * 0.28 * sunVis;
-    float halo = pow(sunDot, 14.0) * 0.46 * sunVis;
+    float wideScatter = pow(sunDot, 4.0) * 0.28 * sunVis * (1.0 - uNightFactor * 0.65);
+    float halo = pow(sunDot, 14.0) * 0.46 * sunVis * (1.0 - uNightFactor * 0.45);
     float glow = pow(sunDot, 95.0) * 0.92 * sunVis;
-    float core = smoothstep(0.9980, 0.9993, sunDot) * 2.4 * sunVis;
+    float core = smoothstep(0.9980, 0.9993, sunDot) * mix(2.4, 1.5, uNightFactor) * sunVis;
     sky += uSunColor * (wideScatter + halo + glow + core);
 
-    // Stylized drifting Valheim clouds
+    // Subtle twinkling stars when night falls
+    if (uNightFactor > 0.3 && dir.y > 0.06) {
+      float starVis = smoothstep(0.3, 0.85, uNightFactor) * (1.0 - clamp(uCloudCover * 0.9, 0.0, 0.95)) * smoothstep(0.06, 0.32, dir.y);
+      vec2 starCell = floor(dir.xz / (dir.y + 0.35) * 95.0);
+      float sr = hash21(starCell);
+      if (sr > 0.991) {
+        float twinkle = 0.6 + 0.4 * sin(uTime * (2.0 + fract(sr * 37.0) * 3.0) + sr * 100.0);
+        sky += vec3(0.86, 0.92, 1.0) * twinkle * starVis * smoothstep(0.991, 0.999, sr) * 1.4;
+      }
+    }
+
+    // Stylized drifting clouds
     if (dir.y > 0.015 && uCloudCover > 0.04) {
       vec2 cloudUv = dir.xz / (dir.y + 0.20) * 1.35 + vec2(uTime * 0.012, uTime * 0.007);
       float n = fbm(cloudUv);
       float thresh = mix(0.74, 0.22, uCloudCover);
       float cMask = smoothstep(thresh, thresh + 0.25, n) * smoothstep(0.015, 0.22, dir.y);
-      vec3 cloudBright = mix(vec3(0.98, 0.96, 0.92), vec3(0.58, 0.62, 0.67), uCloudCover * 0.72);
-      vec3 cloudShade = mix(uHorizonColor * 0.78, vec3(0.30, 0.35, 0.42), uCloudCover * 0.78);
-      vec3 cloudCol = mix(cloudShade, cloudBright, smoothstep(0.35, 0.82, n) + pow(sunDot, 4.0) * 0.35 * sunVis);
+      vec3 dayBright = mix(vec3(0.98, 0.96, 0.92), vec3(0.58, 0.62, 0.67), uCloudCover * 0.72);
+      vec3 nightBright = mix(vec3(0.22, 0.28, 0.38), vec3(0.14, 0.18, 0.25), uCloudCover * 0.7);
+      vec3 cloudBright = mix(dayBright, nightBright, uNightFactor);
+      vec3 cloudShade = mix(uHorizonColor * 0.78, vec3(0.24, 0.28, 0.34), uCloudCover * 0.78);
+      vec3 cloudCol = mix(cloudShade, cloudBright, smoothstep(0.35, 0.82, n) + pow(sunDot, 4.0) * 0.32 * sunVis);
       sky = mix(sky, cloudCol, cMask * (0.48 + 0.48 * uCloudCover));
     }
 
@@ -157,21 +174,24 @@ const WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uWind;
   attribute float aShoreDist;
+  attribute float aWaterDepth;
   varying vec3 vWorldPos;
   varying float vWaveH;
   varying float vShoreDist;
+  varying float vWaterDepth;
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float chop = 0.42 + uWind * 1.25;
-    float shoreCalm = clamp(aShoreDist / 10.0, 0.2, 1.0);
-    float w1 = sin(wp.x * 0.24 + uTime * (1.5 + uWind * 1.15)) * 0.038;
-    float w2 = cos(wp.z * 0.29 + uTime * (1.25 + uWind * 0.85)) * 0.032;
-    float w3 = sin((wp.x * 0.16 + wp.z * 0.21) - uTime * (1.7 + uWind)) * 0.024;
+    float chop = 0.38 + uWind * 1.15;
+    float shoreCalm = clamp(aShoreDist / 9.0, 0.16, 1.0);
+    float w1 = sin(wp.x * 0.25 + uTime * (1.45 + uWind * 1.1)) * 0.032;
+    float w2 = cos(wp.z * 0.31 + uTime * (1.2 + uWind * 0.85)) * 0.026;
+    float w3 = sin((wp.x * 0.17 + wp.z * 0.22) - uTime * (1.65 + uWind)) * 0.02;
     float wave = (w1 + w2 + w3) * chop * shoreCalm;
     wp.y += wave;
     vWaveH = wave;
     vShoreDist = aShoreDist;
+    vWaterDepth = aWaterDepth;
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -180,6 +200,7 @@ const WATER_VERTEX_SHADER = `
 const WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uWind;
+  uniform sampler2D uNormalMap;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uSkyColor;
@@ -191,46 +212,53 @@ const WATER_FRAGMENT_SHADER = `
   varying vec3 vWorldPos;
   varying float vWaveH;
   varying float vShoreDist;
+  varying float vWaterDepth;
 
   void main() {
     vec3 V = normalize(cameraPosition - vWorldPos);
-    float chop = 0.48 + uWind * 1.25;
-    float t = uTime * (1.45 + uWind * 1.05);
+    float chop = 0.52 + uWind * 0.95;
+    float flow = 0.022 + uWind * 0.032;
 
-    // Rich Valheim-style layered water ripples
-    float nx = cos(vWorldPos.x * 0.52 + t) * 0.055
-             + cos(vWorldPos.x * 1.45 - t * 1.35 + vWorldPos.z * 0.72) * 0.034
-             + sin(vWorldPos.x * 2.8 + vWorldPos.z * 2.4 + t * 2.1) * 0.015;
-    float nz = -sin(vWorldPos.z * 0.58 + t * 0.92) * 0.055
-             + sin(vWorldPos.z * 1.5 + t * 1.2 - vWorldPos.x * 0.65) * 0.034
-             + cos(vWorldPos.z * 2.6 - vWorldPos.x * 2.1 - t * 1.9) * 0.015;
-    vec3 N = normalize(vec3(-nx * chop, 1.0, -nz * chop));
+    // Mobile-friendly dual-layer scrolling tangent-space normal maps
+    vec2 uv1 = vWorldPos.xz * 0.075 + vec2(uTime * flow * 0.9, uTime * flow * 0.45);
+    vec2 uv2 = vWorldPos.xz * 0.135 - vec2(uTime * flow * 0.65, -uTime * flow * 0.78);
+    vec3 n1 = texture2D(uNormalMap, uv1).rgb * 2.0 - 1.0;
+    vec3 n2 = texture2D(uNormalMap, uv2).rgb * 2.0 - 1.0;
+    vec3 nBlend = normalize(vec3((n1.xy + n2.xy) * 0.58 * chop, 1.0));
+    vec3 N = normalize(vec3(nBlend.x, nBlend.z, nBlend.y));
 
+    // Physical Schlick Fresnel (F0 = 0.04 for water)
     float NdotV = max(dot(N, V), 0.0);
-    float fresnel = 0.07 + 0.93 * pow(1.0 - NdotV, 3.4);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 4.2);
 
-    float shallowMix = 1.0 - smoothstep(1.0, 26.0, vShoreDist);
-    vec3 waterBody = mix(uDeepColor, uShallowColor, shallowMix);
+    // Beer-Lambert depth-based color absorption (clear gravel shallows -> teal-olive deep basin)
+    float depthAbsorb = 1.0 - exp(-max(0.0, vWaterDepth) * 0.72);
+    vec3 waterBody = mix(uShallowColor, uDeepColor, clamp(depthAbsorb, 0.0, 1.0));
 
-    // Stylized Valheim shoreline foam lapping gently against reeds & gravel banks
-    float foamWave = sin(vShoreDist * 2.6 - uTime * 2.2 + vWorldPos.x * 0.35 + vWorldPos.z * 0.35);
-    float shoreFoam = (1.0 - smoothstep(0.0, 3.2, vShoreDist)) * smoothstep(0.05, 0.75, foamWave) * 0.55;
+    // Subtle animated shoreline foam
+    float foamWave = sin(vShoreDist * 3.1 - uTime * 2.1 + vWorldPos.x * 0.45 + vWorldPos.z * 0.42);
+    float foamRipple = n1.x * 0.35 + n2.y * 0.35;
+    float shoreFoam = (1.0 - smoothstep(0.0, 2.2, vShoreDist)) * smoothstep(0.05, 0.72, foamWave + foamRipple * 0.45) * 0.58;
 
+    // Crisp sun specular highlight modulated by cloud cover
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), mix(150.0, 46.0, clamp(uWind, 0.0, 1.0)));
+    float shininess = mix(190.0, 56.0, clamp(uWind, 0.0, 1.0));
+    float spec = pow(max(dot(N, H), 0.0), shininess);
     float sunVis = 1.0 - clamp(uCloudCover * 0.75, 0.0, 0.85);
-    vec3 specular = uSunColor * spec * 1.55 * sunVis;
+    vec3 specular = uSunColor * spec * 1.65 * sunVis;
 
-    float crest = smoothstep(0.052, 0.105, vWaveH) * clamp(uWind - 0.22, 0.0, 1.0) * 0.32;
-    vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.78, 0.0, 0.82)) + specular + vec3(crest + shoreFoam * 0.72);
+    float crest = smoothstep(0.042, 0.095, vWaveH) * clamp(uWind - 0.18, 0.0, 1.0) * 0.28;
+    vec3 col = mix(waterBody, uSkyColor, clamp(fresnel * 0.84, 0.0, 0.86)) + specular + vec3(crest + shoreFoam * 0.78);
 
-    // Match scene exponential atmospheric mist so distant lake blends seamlessly into Valheim hills
+    // Exponential distance fog matching scene atmosphere
     float camDist = length(cameraPosition - vWorldPos);
     float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
-    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.94));
 
-    float alpha = mix(0.52, 0.84, max(fresnel, shoreFoam));
+    // Transparent in shallow banks so the sculpted gravel lakebed reads naturally!
+    float baseAlpha = mix(0.28, 0.86, clamp(depthAbsorb * 0.88, 0.0, 1.0));
+    float alpha = clamp(mix(baseAlpha, 0.92, max(fresnel * 0.75, shoreFoam)), 0.24, 0.94);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -258,11 +286,13 @@ export class LakeScene {
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
     uCloudCover: { value: number };
+    uNightFactor: { value: number };
     uTime: { value: number };
   };
   private waterUniforms: {
     uTime: { value: number };
     uWind: { value: number };
+    uNormalMap: { value: THREE.Texture };
     uSunDir: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
     uSkyColor: { value: THREE.Color };
@@ -277,6 +307,15 @@ export class LakeScene {
   private readonly rainCount = 300;
 
   private waterMesh: THREE.Mesh;
+  private terrainMeshes: THREE.Mesh[] = [];
+  private downRaycaster = new THREE.Raycaster();
+  private downOrigin = new THREE.Vector3();
+  private readonly downDir = new THREE.Vector3(0, -1, 0);
+  private mouthWorldPos = new THREE.Vector3();
+  private lineInitialized = false;
+  private readonly lineSegments = 17; // 18 Verlet nodes
+  private lineNodes: THREE.Vector3[] = [];
+  private linePrevNodes: THREE.Vector3[] = [];
 
   // Angler dock & rod rig
   private anglerGroup: THREE.Group;
@@ -294,7 +333,6 @@ export class LakeScene {
   // Fishing line
   private fishingLine: THREE.Line;
   private fishingLinePositions: Float32Array;
-  private readonly lineSegments = 26;
 
   // Detailed Lure & 3D Hooked Fish
   private lureGroup: THREE.Group;
@@ -337,7 +375,7 @@ export class LakeScene {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.02, 720);
+    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.04, 720);
     preloadFishModels();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -360,6 +398,7 @@ export class LakeScene {
       uSunDir: { value: sunDirection.clone() },
       uSunColor: { value: new THREE.Color('#ffe4a8') },
       uCloudCover: { value: 0.35 },
+      uNightFactor: { value: 0.0 },
       uTime: { value: 0 },
     };
     const skyDome = new THREE.Mesh(
@@ -404,22 +443,29 @@ export class LakeScene {
     waterGeo.rotateX(-Math.PI / 2);
     const wPos = waterGeo.attributes.position;
     const shoreDists = new Float32Array(wPos.count);
+    const waterDepths = new Float32Array(wPos.count);
     for (let i = 0; i < wPos.count; i++) {
-      const sd = signedDistanceToLisiShore(wPos.getX(i), wPos.getZ(i));
+      const wx = wPos.getX(i);
+      const wz = wPos.getZ(i);
+      const sd = signedDistanceToLisiShore(wx, wz);
       shoreDists[i] = Math.max(0, sd);
+      waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz));
     }
     waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
+    waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
 
+    const waterNormalTex = createWaterNormalTexture();
     this.waterUniforms = {
       uTime: { value: 0 },
       uWind: { value: 0.3 },
+      uNormalMap: { value: waterNormalTex },
       uSunDir: { value: sunDirection.clone() },
       uSunColor: { value: new THREE.Color('#ffebb8') },
-      uSkyColor: { value: new THREE.Color('#a4c8d8') },
-      uDeepColor: { value: new THREE.Color('#0c3b4f') },
-      uShallowColor: { value: new THREE.Color('#2c786c') },
+      uSkyColor: { value: new THREE.Color('#9ec4dc') },
+      uDeepColor: { value: new THREE.Color('#0c3844') },
+      uShallowColor: { value: new THREE.Color('#2b6f63') },
       uFogColor: { value: new THREE.Color('#96b5c4') },
-      uFogDensity: { value: 0.0034 },
+      uFogDensity: { value: 0.0038 },
       uCloudCover: { value: 0.35 },
     };
     const waterMat = new THREE.ShaderMaterial({
@@ -456,15 +502,15 @@ export class LakeScene {
     this.rainLines.frustumCulled = false;
     this.scene.add(this.rainLines);
 
-    // ==================== ANGLER GROUP (4x SCALED TO REAL LISI LAKE · NO ATTACHED PIER/LAMP) ====================
+    // ==================== ANGLER GROUP (TRUE 1:1 METRIC SCALE) ====================
     this.anglerGroup = new THREE.Group();
-    this.anglerGroup.scale.setScalar(0.25);
+    this.anglerGroup.scale.setScalar(1.0);
     this.scene.add(this.anglerGroup);
 
     this.dockLanternLight = new THREE.PointLight('#ffaa44', 0, 1, 2);
 
     this.rodPivot = new THREE.Group();
-    this.rodPivot.position.set(0.32, 1.38, -0.35);
+    this.rodPivot.position.set(0.32, 1.32, -0.32);
     this.anglerGroup.add(this.rodPivot);
 
     const corkMat = new THREE.MeshStandardMaterial({ color: '#b5895a', roughness: 0.85 });
@@ -528,6 +574,10 @@ export class LakeScene {
     this.rodTipAnchor = new THREE.Object3D();
     this.rodPivot.add(this.rodTipAnchor);
 
+    for (let i = 0; i <= this.lineSegments; i++) {
+      this.lineNodes.push(new THREE.Vector3());
+      this.linePrevNodes.push(new THREE.Vector3());
+    }
     this.fishingLinePositions = new Float32Array((this.lineSegments + 1) * 3);
     const flGeo = new THREE.BufferGeometry();
     flGeo.setAttribute('position', new THREE.BufferAttribute(this.fishingLinePositions, 3));
@@ -561,12 +611,12 @@ export class LakeScene {
 
     this.crosshairGroup = new THREE.Group();
     const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.15, 1.45, 36),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+      new THREE.RingGeometry(0.38, 0.48, 32),
+      new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     );
     outerRing.rotation.x = -Math.PI / 2;
     const innerDot = new THREE.Mesh(
-      new THREE.CircleGeometry(0.26, 18),
+      new THREE.CircleGeometry(0.09, 16),
       new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide })
     );
     innerDot.rotation.x = -Math.PI / 2;
@@ -596,17 +646,14 @@ export class LakeScene {
         if (this.disposed) return;
         const root = gltf.scene;
 
-        // Align 1:1 Blender Lisi Lake (899m x 697m, center X=-231.15, Z=-357.65)
-        // cleanly onto lisiMap.ts gameplay coordinates (213m x 136m, center X=+0.5, Z=-2.0)
-        // while keeping water level at Y = 0.0 right up to the pier!
-        const scaleX = 0.237;
-        const scaleY = 0.42;
-        const scaleZ = 0.195;
-        root.scale.set(scaleX, scaleY, scaleZ);
-        root.position.set(55.27, 0.0, 67.8);
+        // The rebuilt Blender Lisi Lake GLB is already aligned 1:1 in gameplay
+        // coordinates (X: -106..+107, Z: -70..+66, water Y = 0.0, pier Y = +0.28..+0.32m).
+        root.scale.set(1, 1, 1);
+        root.position.set(0, 0, 0);
         root.updateMatrixWorld(true);
 
         const seenEmissive = new Set<THREE.MeshStandardMaterial>();
+        this.terrainMeshes = [];
         let lightPostIdx = 0;
 
         root.traverse((child) => {
@@ -620,6 +667,10 @@ export class LakeScene {
               name.includes('Rocks') ||
               name.includes('RipRap');
 
+            if (name.includes('Lisi_Terrain') || name.includes('Lisi_Pier')) {
+              this.terrainMeshes.push(child);
+            }
+
             child.receiveShadow = true;
             child.castShadow = !isGround || name.includes('Pier');
 
@@ -627,19 +678,13 @@ export class LakeScene {
             for (const m of mats) {
               if (!m) continue;
               if (m instanceof THREE.MeshStandardMaterial) {
-                if (m.map) {
-                  // Enforce crisp Valheim nearest-neighbor pixel filtering
-                  m.map.magFilter = THREE.NearestFilter;
-                  m.map.minFilter = THREE.NearestMipmapLinearFilter;
-                  m.map.needsUpdate = true;
-                }
                 const mName = m.name || '';
-                if (mName.includes('Mat_Lamp_Glow') || mName.includes('Mat_Cafe_Window')) {
+                if (mName.includes('Mat_Lamp_Glow') || mName.includes('Mat_Cafe_Window') || name.includes('LampBulb')) {
                   if (!seenEmissive.has(m)) {
                     seenEmissive.add(m);
                     this.glbEmissiveMats.push({
                       mat: m,
-                      baseIntensity: mName.includes('Mat_Lamp_Glow') ? 3.2 : 1.6,
+                      baseIntensity: mName.includes('Mat_Lamp_Glow') || name.includes('LampBulb') ? 3.2 : 1.6,
                     });
                   }
                 }
@@ -651,7 +696,7 @@ export class LakeScene {
           if (child.name && child.name.startsWith('Lisi_LightPost_')) {
             const worldPos = new THREE.Vector3();
             child.getWorldPosition(worldPos);
-            const bulbY = worldPos.y + 5.1 * scaleY;
+            const bulbY = worldPos.y + 4.35;
 
             const haloMat = new THREE.SpriteMaterial({
               map: glowTex,
@@ -663,13 +708,13 @@ export class LakeScene {
             });
             const halo = new THREE.Sprite(haloMat);
             halo.position.set(worldPos.x, bulbY, worldPos.z);
-            halo.scale.set(2.4, 2.4, 1);
+            halo.scale.set(2.2, 2.2, 1);
             this.scene.add(halo);
             this.lampHalos.push(halo);
 
-            // Real warm PointLight pools on every 3rd lakeside light post (mobile-friendly budget)
-            if (lightPostIdx % 3 === 0) {
-              const ptLight = new THREE.PointLight('#ffaa44', 0.9, 28, 1.6);
+            // Real warm PointLight pools on every 4th lakeside light post (mobile-friendly budget)
+            if (lightPostIdx % 4 === 0) {
+              const ptLight = new THREE.PointLight('#ffaa44', 0.9, 26, 1.6);
               ptLight.position.set(worldPos.x, bulbY - 0.15, worldPos.z);
               this.scene.add(ptLight);
               this.lampLights.push(ptLight);
@@ -821,7 +866,10 @@ export class LakeScene {
     while (this.lureGroup.children.length > 0) {
       this.lureGroup.remove(this.lureGroup.children[0]);
     }
-    const lenScale = Math.max(0.75, Math.min(2.2, lure.lengthMm / 65));
+    // True 1:1 metric lure scaling relative to a 1.75m player and real rod length!
+    const metricMeters = Math.max(0.032, lure.lengthMm / 1000);
+    // Base geometry spans roughly 0.42 units at lenScale=1 -> convert cleanly to metricMeters
+    const lenScale = Math.max(0.11, metricMeters / 0.40);
     const colHex = getLureColorById(lureColorId, lure.category).primaryHex || lure.colorHex;
     const lureMat = new THREE.MeshStandardMaterial({
       color: colHex,
@@ -898,7 +946,7 @@ export class LakeScene {
     }
   }
 
-  private buildHookedFishMesh(speciesId: BaseSpeciesId, weightKg: number): void {
+  private buildHookedFishMesh(speciesId: BaseSpeciesId, lengthCm: number, weightKg: number): void {
     const seq = ++this.fishLoadSeq;
     if (this.animatedFish) {
       this.animatedFish.dispose();
@@ -909,11 +957,8 @@ export class LakeScene {
     }
     this.fishTailPivot = null;
 
-    // Realistic visual length scaled by weight
-    const targetLen =
-      speciesId === 'pike'
-        ? Math.max(0.55, Math.min(2.2, 0.65 + Math.cbrt(weightKg) * 0.58))
-        : Math.max(0.32, Math.min(1.1, 0.36 + Math.cbrt(weightKg) * 0.42));
+    // True 1:1 metric fish length (12 cm = 0.12 m, 100 cm pike = 1.00 m)
+    const targetLen = Math.max(0.12, Math.min(1.6, lengthCm / 100));
 
     // Load the real PBR-textured, skeletally animated FBX fish model!
     createAnimatedFishInstance(speciesId, targetLen, false)
@@ -932,14 +977,14 @@ export class LakeScene {
       .catch(() => {
         // Fallback procedural mesh if FBX fails to load
         if (seq !== this.fishLoadSeq) return;
-        const sc = Math.max(0.45, Math.min(2.1, 0.55 + Math.cbrt(weightKg) * 0.58));
+        const sc = Math.max(0.16, Math.min(1.6, lengthCm / 100));
         const bodyColor = speciesId === 'perch' ? '#5c8a28' : '#2e5c34';
         const finColor = speciesId === 'perch' ? '#dc2626' : '#6b705c';
         const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.2, flatShading: true });
         const finMat = new THREE.MeshStandardMaterial({ color: finColor, roughness: 0.5, flatShading: true });
-        const stretchZ = speciesId === 'pike' ? 2.1 : 1.35;
+        const stretchZ = speciesId === 'pike' ? 0.5 : 0.44;
         const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * sc, 10, 8), bodyMat);
-        body.scale.set(0.58, 0.88, stretchZ);
+        body.scale.set(0.58, 0.88, stretchZ * 2.1 + weightKg * 0.01);
         const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.025 * sc, 0.14 * sc, 0.28 * sc), finMat);
         dorsal.position.set(0, 0.16 * sc, 0.04 * sc);
         this.fishGroup.add(body, dorsal);
@@ -956,61 +1001,110 @@ export class LakeScene {
     const isRain = weather.condition === 'rain' || weather.condition === 'storm';
     this.rainLines.visible = isRain;
 
-    let fogHex = '#96b5c4';
-    let fogDensity = 0.0032;
-    let lampGlow = 0.28; // Subtle daytime warmth, dramatic Valheim amber at dusk/night!
+    let fogHex = '#9eb8c8';
+    let fogDensity = 0.0036;
+    let lampGlow = 0.2;
+    let nightFactor = 0.0;
 
     if (weather.lightPhase === 'night') {
-      this.skyUniforms.uTopColor.value.set('#071222');
-      this.skyUniforms.uHorizonColor.value.set('#182a42');
-      this.skyUniforms.uSunColor.value.set('#a8c4e0');
-      fogHex = '#142336';
-      fogDensity = 0.0052;
-      this.sunLight.color.set('#93c5fd');
-      this.sunLight.intensity = 0.52;
-      this.hemiLight.intensity = 0.42;
-      this.waterUniforms.uSkyColor.value.set('#1e3858');
-      this.waterUniforms.uSunColor.value.set('#cbd5e1');
+      nightFactor = 1.0;
+      this.skyUniforms.uTopColor.value.set('#050e1c');
+      this.skyUniforms.uHorizonColor.value.set('#14243b');
+      this.skyUniforms.uSunColor.value.set('#c7dcf5');
+      this.skyUniforms.uSunDir.value.set(-0.45, 0.36, -0.82).normalize();
+      fogHex = '#101d2e';
+      fogDensity = 0.0058;
+      this.sunLight.color.set('#a8c7ee');
+      this.sunLight.intensity = 0.48;
+      this.hemiLight.color.set('#385378');
+      this.hemiLight.groundColor.set('#0e1712');
+      this.hemiLight.intensity = 0.38;
+      this.waterUniforms.uSkyColor.value.set('#172c46');
+      this.waterUniforms.uSunColor.value.set('#d2e4f8');
+      this.waterUniforms.uDeepColor.value.set('#071b24');
+      this.waterUniforms.uShallowColor.value.set('#153636');
+      this.renderer.toneMappingExposure = 0.96;
       lampGlow = 1.0;
     } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
-      this.skyUniforms.uTopColor.value.set('#22456e');
-      this.skyUniforms.uHorizonColor.value.set('#eda86e');
-      this.skyUniforms.uSunColor.value.set('#ffd27a');
-      fogHex = '#c79b78';
-      fogDensity = 0.0038;
-      this.sunLight.color.set('#ffcf86');
-      this.sunLight.intensity = isRain ? 1.15 : 2.3;
-      this.hemiLight.intensity = 0.82;
-      this.waterUniforms.uSkyColor.value.set('#dfaa7e');
-      this.waterUniforms.uSunColor.value.set('#ffe09e');
-      lampGlow = 0.85;
+      nightFactor = 0.22;
+      this.skyUniforms.uTopColor.value.set('#1d3e68');
+      this.skyUniforms.uHorizonColor.value.set('#eb9c62');
+      this.skyUniforms.uSunColor.value.set('#ffd075');
+      this.skyUniforms.uSunDir.value.set(0.68, 0.16, -0.71).normalize();
+      fogHex = '#c9936d';
+      fogDensity = 0.0044;
+      this.sunLight.color.set('#ffc575');
+      this.sunLight.intensity = isRain ? 1.05 : 2.15;
+      this.hemiLight.color.set('#f5c99f');
+      this.hemiLight.groundColor.set('#2c3322');
+      this.hemiLight.intensity = 0.78;
+      this.waterUniforms.uSkyColor.value.set('#dda173');
+      this.waterUniforms.uSunColor.value.set('#ffdb96');
+      this.waterUniforms.uDeepColor.value.set('#0d303c');
+      this.waterUniforms.uShallowColor.value.set('#326356');
+      this.renderer.toneMappingExposure = 1.1;
+      lampGlow = 0.88;
     } else if (isRain || weather.condition === 'overcast') {
-      this.skyUniforms.uTopColor.value.set(weather.condition === 'storm' ? '#2c3947' : '#4d606f');
-      this.skyUniforms.uHorizonColor.value.set(weather.condition === 'storm' ? '#5c6b75' : '#8fa1ab');
-      this.skyUniforms.uSunColor.value.set('#d5dee6');
-      fogHex = weather.condition === 'storm' ? '#586670' : '#8598a3';
-      fogDensity = isRain ? 0.0052 : 0.0039;
-      this.sunLight.color.set('#d4dde6');
-      this.sunLight.intensity = weather.condition === 'storm' ? 0.85 : 1.3;
-      this.hemiLight.intensity = 0.84;
-      this.waterUniforms.uSkyColor.value.set('#7a8e9c');
-      this.waterUniforms.uSunColor.value.set('#e2e8f0');
-      lampGlow = 0.62;
-    } else {
-      // Crisp Valheim golden-meadow daylight
-      this.skyUniforms.uTopColor.value.set('#245a8f');
-      this.skyUniforms.uHorizonColor.value.set('#d8c8aa');
-      this.skyUniforms.uSunColor.value.set('#ffe6aa');
-      fogHex = '#a6c0cc';
-      fogDensity = 0.0029;
-      this.sunLight.color.set('#ffebb8');
-      this.sunLight.intensity = 2.35 - cloud01 * 0.55;
+      const isStorm = weather.condition === 'storm';
+      this.skyUniforms.uTopColor.value.set(isStorm ? '#25313e' : '#4a5e6e');
+      this.skyUniforms.uHorizonColor.value.set(isStorm ? '#51616b' : '#8da0ac');
+      this.skyUniforms.uSunColor.value.set('#cfd8e0');
+      this.skyUniforms.uSunDir.value.set(0.35, 0.58, -0.73).normalize();
+      fogHex = isStorm ? '#4c5a64' : '#8295a1';
+      fogDensity = isRain ? 0.0058 : 0.0045;
+      this.sunLight.color.set('#d2dce4');
+      this.sunLight.intensity = isStorm ? 0.78 : 1.25;
+      this.hemiLight.color.set('#b4c4cf');
+      this.hemiLight.groundColor.set('#2c362a');
+      this.hemiLight.intensity = isStorm ? 0.72 : 0.88;
+      this.waterUniforms.uSkyColor.value.set('#738896');
+      this.waterUniforms.uSunColor.value.set('#d8e2ea');
+      this.waterUniforms.uDeepColor.value.set('#0f2d36');
+      this.waterUniforms.uShallowColor.value.set('#2b524b');
+      this.renderer.toneMappingExposure = isStorm ? 0.98 : 1.06;
+      lampGlow = isStorm ? 0.78 : 0.58;
+    } else if (weather.condition === 'partly_cloudy' || cloud01 > 0.35) {
+      // Soft partly-cloudy Caucasus daylight
+      this.skyUniforms.uTopColor.value.set('#2b6599');
+      this.skyUniforms.uHorizonColor.value.set('#cad6de');
+      this.skyUniforms.uSunColor.value.set('#ffebc2');
+      this.skyUniforms.uSunDir.value.set(0.5, 0.42, -0.75).normalize();
+      fogHex = '#b2c7d4';
+      fogDensity = 0.0036;
+      this.sunLight.color.set('#fff0cf');
+      this.sunLight.intensity = 1.95 - cloud01 * 0.35;
+      this.hemiLight.color.set('#cde1f0');
+      this.hemiLight.groundColor.set('#384a31');
       this.hemiLight.intensity = 0.94;
-      this.waterUniforms.uSkyColor.value.set('#a2c8de');
-      this.waterUniforms.uSunColor.value.set('#ffebb8');
-      lampGlow = 0.25;
+      this.waterUniforms.uSkyColor.value.set('#96bdd4');
+      this.waterUniforms.uSunColor.value.set('#fff0cf');
+      this.waterUniforms.uDeepColor.value.set('#0c3642');
+      this.waterUniforms.uShallowColor.value.set('#2b6d61');
+      this.renderer.toneMappingExposure = 1.12;
+      lampGlow = 0.24;
+    } else {
+      // Crisp clear sunlit Lisi Lake daylight
+      this.skyUniforms.uTopColor.value.set('#1f5a96');
+      this.skyUniforms.uHorizonColor.value.set('#d7ccb8');
+      this.skyUniforms.uSunColor.value.set('#ffe7ad');
+      this.skyUniforms.uSunDir.value.set(0.55, 0.45, -0.7).normalize();
+      fogHex = '#a8c2d1';
+      fogDensity = 0.0031;
+      this.sunLight.color.set('#ffedc2');
+      this.sunLight.intensity = 2.4;
+      this.hemiLight.color.set('#d1e6f7');
+      this.hemiLight.groundColor.set('#3a4c30');
+      this.hemiLight.intensity = 0.98;
+      this.waterUniforms.uSkyColor.value.set('#9cc6e0');
+      this.waterUniforms.uSunColor.value.set('#ffedc2');
+      this.waterUniforms.uDeepColor.value.set('#0a3b47');
+      this.waterUniforms.uShallowColor.value.set('#2e7a6b');
+      this.renderer.toneMappingExposure = 1.16;
+      lampGlow = 0.14;
     }
 
+    this.skyUniforms.uNightFactor.value = nightFactor;
+    this.waterUniforms.uSunDir.value.copy(this.skyUniforms.uSunDir.value);
     this.scene.fog = new THREE.FogExp2(fogHex, fogDensity);
     this.waterUniforms.uFogColor.value.set(fogHex);
     this.waterUniforms.uFogDensity.value = fogDensity;
@@ -1025,16 +1119,40 @@ export class LakeScene {
       mat.color.copy(glassCol);
     }
     for (const item of this.glbEmissiveMats) {
-      item.mat.emissiveIntensity = item.baseIntensity * (0.12 + lampGlow * 1.15);
+      item.mat.emissiveIntensity = item.baseIntensity * (0.1 + lampGlow * 1.35);
     }
     for (const halo of this.lampHalos) {
-      (halo.material as THREE.SpriteMaterial).opacity = 0.14 + lampGlow * 0.72;
+      (halo.material as THREE.SpriteMaterial).opacity = 0.1 + lampGlow * 0.78;
     }
     for (const light of this.lampLights) {
-      light.intensity = 0.1 + lampGlow * 2.2;
+      light.intensity = 0.08 + lampGlow * 2.5;
     }
-    // Keep shore lantern light disabled (pier & attached lamppost removed from player camera)
     this.dockLanternLight.intensity = 0;
+  }
+
+  /** Fast downward raycast against the rebuilt Lisi_Terrain and Lisi_Pier meshes. */
+  public getGroundHeight(x: number, z: number): number | null {
+    if (this.terrainMeshes.length === 0) return null;
+    this.downOrigin.set(x, 28, z);
+    this.downRaycaster.set(this.downOrigin, this.downDir);
+    const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
+    if (hits.length === 0) return null;
+    return hits[0].point.y;
+  }
+
+  /** Returns positive underwater depth (m) directly to the sculpted lakebed mesh. */
+  public getUnderwaterFloorDepth(x: number, z: number): number | null {
+    if (this.terrainMeshes.length === 0) return null;
+    this.downOrigin.set(x, 12, z);
+    this.downRaycaster.set(this.downOrigin, this.downDir);
+    // Filter out pier deck when checking lakebed floor
+    const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
+    for (const hit of hits) {
+      if (hit.object.name.includes('Terrain') && hit.point.y < 0.0) {
+        return Math.max(0.15, -hit.point.y);
+      }
+    }
+    return null;
   }
 
   public updateState(state: SceneVisualState): void {
@@ -1256,8 +1374,11 @@ export class LakeScene {
       this.camEaseBlend = Math.min(1.0, this.camEaseBlend + dt * 1.45);
 
       const targetCamYaw = st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw;
+      // Subtle vertical camera sway while reeling so the rod & water feel alive to the gyroscope
       const targetPitchY =
-        st.isReeling && this.lockedCamPitchY !== null ? this.lockedCamPitchY : freePitchY;
+        st.isReeling && this.lockedCamPitchY !== null
+          ? this.lockedCamPitchY + Math.max(-0.14, Math.min(0.14, (freePitchY - this.lockedCamPitchY) * 0.28))
+          : freePitchY;
 
       if (this.smoothCamYaw === null) {
         this.smoothCamYaw = targetCamYaw;
@@ -1276,12 +1397,12 @@ export class LakeScene {
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
-      const playerScale = 0.25;
-      const bankBaseY = 0.25;
+      const groundH = this.getGroundHeight(st.spot.x, st.spot.z);
+      const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
       this.anglerGroup.rotation.y = castYaw + (this.smoothCamYaw - castYaw) * 0.25;
 
-      const camOffset = new THREE.Vector3(0, 1.85 * playerScale, 0.45 * playerScale);
+      const camOffset = new THREE.Vector3(0, 1.65, 0.35);
       camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.smoothCamYaw);
       this.camera.position.set(
         st.spot.x + camOffset.x,
@@ -1391,14 +1512,15 @@ export class LakeScene {
       }
 
       if (st.fishVisual) {
-        const fKey = `${st.fishVisual.speciesId}_${st.fishVisual.weightKg.toFixed(1)}`;
+        const fKey = `${st.fishVisual.speciesId}_${st.fishVisual.lengthCm.toFixed(1)}`;
         if (this.currentFishKey !== fKey) {
-          this.buildHookedFishMesh(st.fishVisual.speciesId, st.fishVisual.weightKg);
+          this.buildHookedFishMesh(st.fishVisual.speciesId, st.fishVisual.lengthCm, st.fishVisual.weightKg);
           this.currentFishKey = fKey;
         }
         this.fishGroup.visible = true;
         this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
         this.fishGroup.rotation.y = st.fishVisual.headingYaw;
+        this.fishGroup.updateMatrixWorld(true);
         if (this.animatedFish) {
           this.animatedFish.playMode('swim', st.fishVisual.isBursting ? 1.85 : 0.95);
           this.animatedFish.update(dt);
@@ -1412,29 +1534,93 @@ export class LakeScene {
       }
 
       if (st.lureVisible) {
+        // Determine exact line end anchor: mouth bone (`jaw_end`) when fighting a hooked fish!
+        let hasMouthAnchor = false;
+        if (st.fishVisual && this.animatedFish) {
+          hasMouthAnchor = this.animatedFish.getMouthWorldPosition(this.mouthWorldPos);
+        }
+        const lineEndVec = hasMouthAnchor
+          ? this.mouthWorldPos
+          : this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+
         this.lureGroup.visible = !st.fishVisual;
-        this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        if (hasMouthAnchor) {
+          this.lureGroup.position.copy(this.mouthWorldPos);
+        } else {
+          this.lureGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        }
         this.lureGroup.rotation.y = castYaw + (st.isReeling ? Math.sin(elapsed * 22) * 0.28 : 0);
 
         this.fishingLine.visible = true;
-        const lureVec = this.lureGroup.position;
-        const dist = tipWorld.distanceTo(lureVec);
-        const sag = st.lineSlack * Math.min(2.2, dist * 0.08);
+        const straightDist = tipWorld.distanceTo(lineEndVec);
+        const totalSlack = Math.max(0, Math.min(1.5, st.lineSlack));
+        // Natural extra length for slack catenary (taut when reeling/fighting)
+        const targetArcLen = straightDist * (1 + totalSlack * Math.min(0.18, 0.03 + 0.0028 * straightDist));
+        const restSegLen = Math.max(0.01, targetArcLen / this.lineSegments);
+
+        if (!this.lineInitialized || this.lineNodes[0].distanceTo(tipWorld) > 12) {
+          for (let i = 0; i <= this.lineSegments; i++) {
+            const t = i / this.lineSegments;
+            this.lineNodes[i].lerpVectors(tipWorld, lineEndVec, t);
+            this.linePrevNodes[i].copy(this.lineNodes[i]);
+          }
+          this.lineInitialized = true;
+        } else {
+          // Verlet integration with gravity & air/water damping
+          const gravityStep = -9.8 * (0.28 + totalSlack * 0.9) * dt * dt;
+          const airDamp = 0.88;
+          const waterDamp = 0.62;
+          for (let i = 1; i < this.lineSegments; i++) {
+            const node = this.lineNodes[i];
+            const prev = this.linePrevNodes[i];
+            const damp = node.y < 0 ? waterDamp : airDamp;
+            const vx = (node.x - prev.x) * damp;
+            const vy = (node.y - prev.y) * damp;
+            const vz = (node.z - prev.z) * damp;
+            prev.copy(node);
+            node.x += vx;
+            node.y += vy + (node.y < 0 ? gravityStep * 0.15 : gravityStep);
+            node.z += vz;
+            // Prevent line from dipping underground beneath shoreline/lakebed
+            const floorMin = -Math.max(0.1, getLisiLakeDepth(node.x, node.z)) + 0.03;
+            if (node.y < floorMin) node.y = floorMin;
+          }
+
+          // Pin ends & run 4 distance-constraint relaxation passes
+          const delta = new THREE.Vector3();
+          for (let iter = 0; iter < 4; iter++) {
+            this.lineNodes[0].copy(tipWorld);
+            this.lineNodes[this.lineSegments].copy(lineEndVec);
+            for (let i = 0; i < this.lineSegments; i++) {
+              const a = this.lineNodes[i];
+              const b = this.lineNodes[i + 1];
+              delta.subVectors(b, a);
+              const d = delta.length();
+              if (d < 0.0001) continue;
+              const diff = (d - restSegLen) / d;
+              if (i === 0) {
+                b.addScaledVector(delta, -diff);
+              } else if (i + 1 === this.lineSegments) {
+                a.addScaledVector(delta, diff);
+              } else {
+                a.addScaledVector(delta, diff * 0.5);
+                b.addScaledVector(delta, -diff * 0.5);
+              }
+            }
+          }
+        }
 
         for (let i = 0; i <= this.lineSegments; i++) {
-          const t = i / this.lineSegments;
-          const lx = THREE.MathUtils.lerp(tipWorld.x, lureVec.x, t);
-          const lz = THREE.MathUtils.lerp(tipWorld.z, lureVec.z, t);
-          const parabola = 4 * t * (1 - t);
-          const ly = THREE.MathUtils.lerp(tipWorld.y, lureVec.y, t) - parabola * sag;
-          this.fishingLinePositions[i * 3] = lx;
-          this.fishingLinePositions[i * 3 + 1] = ly;
-          this.fishingLinePositions[i * 3 + 2] = lz;
+          const n = this.lineNodes[i];
+          this.fishingLinePositions[i * 3] = n.x;
+          this.fishingLinePositions[i * 3 + 1] = n.y;
+          this.fishingLinePositions[i * 3 + 2] = n.z;
         }
         this.fishingLine.geometry.attributes.position.needsUpdate = true;
       } else {
         this.lureGroup.visible = false;
         this.fishingLine.visible = false;
+        this.lineInitialized = false;
       }
 
       if (st.splashPulse > 0.01) {

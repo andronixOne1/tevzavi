@@ -271,8 +271,8 @@ export function signedDistanceToLisiShore(x: number, z: number): number {
   return isPointInLisiPolygon(x, z) ? dist : -dist;
 }
 
-export const LISI_WALK_MIN_LAND_M = 0.6;
-export const LISI_WALK_MAX_LAND_M = 14.0;
+export const LISI_WALK_MIN_LAND_M = 0.8;
+export const LISI_WALK_MAX_LAND_M = 8.5;
 
 export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
   if (isInUnfishableReedZone(x, z)) return false;
@@ -281,46 +281,57 @@ export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
 
 /**
  * Valid walkable shore zone outside the water border:
- * - At least 0.6m outside the water (dry bank)
- * - No farther than 14.0m away from the water's edge (outer land boundary)
+ * - At least 0.8m outside the water (dry bank)
+ * - No farther than 8.5m away from the water's edge (promenade border before steep hills)
  * - Outside the impassable NW heavy reed marsh
+ * - Below max ground elevation (prevents clipping into surrounding mountains)
  */
-export function isValidWalkPosition(x: number, z: number): boolean {
+export function isValidWalkPosition(
+  x: number,
+  z: number,
+  getTerrainHeight?: (x: number, z: number) => number | null
+): boolean {
   if (isInUnfishableReedZone(x, z)) return false;
   const sd = signedDistanceToLisiShore(x, z);
-  return sd <= -LISI_WALK_MIN_LAND_M && sd >= -LISI_WALK_MAX_LAND_M;
+  if (sd > -LISI_WALK_MIN_LAND_M || sd < -LISI_WALK_MAX_LAND_M) return false;
+  if (getTerrainHeight) {
+    const h = getTerrainHeight(x, z);
+    if (h !== null && h > 1.8) return false;
+  }
+  return true;
 }
 
 /**
  * Moves the angler smoothly within the walkable Lisi shore corridor with wall-sliding
- * along both the water's edge and the outer 14m land boundary.
+ * along the water's edge, promenade outer border, and mountain elevation walls.
  */
 export function moveAlongLisiShore(
   curX: number,
   curZ: number,
   dx: number,
-  dz: number
+  dz: number,
+  getTerrainHeight?: (x: number, z: number) => number | null
 ): { x: number; z: number; moved: boolean } {
   const nx = curX + dx;
   const nz = curZ + dz;
-  if (isValidWalkPosition(nx, nz)) {
+  if (isValidWalkPosition(nx, nz, getTerrainHeight)) {
     return { x: nx, z: nz, moved: true };
   }
-  // Smooth wall-sliding along curved shoreline / outer border
-  if (Math.abs(dx) > 1e-4 && isValidWalkPosition(nx, curZ)) {
+  if (Math.abs(dx) > 1e-4 && isValidWalkPosition(nx, curZ, getTerrainHeight)) {
     return { x: nx, z: curZ, moved: true };
   }
-  if (Math.abs(dz) > 1e-4 && isValidWalkPosition(curX, nz)) {
+  if (Math.abs(dz) > 1e-4 && isValidWalkPosition(curX, nz, getTerrainHeight)) {
     return { x: curX, z: nz, moved: true };
   }
-  // If somehow slightly outside corridor (e.g. a dock), allow stepping back toward valid range
   const curSd = signedDistanceToLisiShore(curX, curZ);
   const nextSd = signedDistanceToLisiShore(nx, nz);
   if (!isInUnfishableReedZone(nx, nz)) {
-    if (curSd > -LISI_WALK_MIN_LAND_M && nextSd < curSd) {
+    const nextH = getTerrainHeight ? getTerrainHeight(nx, nz) : null;
+    const heightOk = nextH === null || nextH <= 1.8;
+    if (curSd > -LISI_WALK_MIN_LAND_M && nextSd < curSd && heightOk) {
       return { x: nx, z: nz, moved: true };
     }
-    if (curSd < -LISI_WALK_MAX_LAND_M && nextSd > curSd) {
+    if (curSd < -LISI_WALK_MAX_LAND_M && nextSd > curSd && heightOk) {
       return { x: nx, z: nz, moved: true };
     }
   }

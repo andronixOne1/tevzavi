@@ -25,9 +25,27 @@ body,
   overflow: hidden;
   background: #09111e;
   overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-button {
+button,
+canvas,
+.fishing-viewport,
+.three-canvas-host,
+.hud-layer {
   font-family: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.three-canvas-host,
+.three-canvas-host canvas,
+.primary-action-btn,
+.move-dpad .ctrl-btn {
+  touch-action: none;
 }

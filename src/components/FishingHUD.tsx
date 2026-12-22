@@ -64,7 +64,9 @@ export interface FishingHudProps {
   onOpenSetup: () => void;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
-  onPullSnag: () => void;
+  snagProgress: number;
+  snagOverloadPct: number;
+  onCutSnag: () => void;
   onTeleportSpot: (spot: FishingSpot) => void;
   onRecenterGyro: () => void;
   onShowScannerTip: () => void;
@@ -107,7 +109,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onOpenSetup,
   onOpenShop,
   onOpenLeaderboard,
-  onPullSnag,
+  snagProgress,
+  snagOverloadPct,
+  onCutSnag,
   onTeleportSpot,
   onRecenterGyro,
   onShowScannerTip,
@@ -251,7 +255,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 <li key={c.id}>
                   <span className="fish-name">{c.speciesName}</span>
                   <span className="fish-wt">
-                    {c.lengthCm}cm · {c.weightKg.toFixed(2)}kg
+                    {Number(c.lengthCm).toFixed(1)} cm · {c.weightKg.toFixed(2)} kg
                   </span>
                   <span className="fish-lure">{c.lureName}</span>
                 </li>
@@ -275,14 +279,46 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
-      {/* SNAG ALERT WITH RETRIEVE ACTION */}
+      {/* ACTIVE SNAG STRUGGLE LOOP */}
       {phase === 'snagged' && (
-        <div className="snag-alert">
-          <Anchor size={16} />
-          <span>SNAGGED on reeds/bottom! Pull free (risk of losing bait)</span>
-          <button className="btn-snag-pull" onClick={onPullSnag}>
-            PULL FREE
-          </button>
+        <div className="snag-alert snag-struggle">
+          <div className="snag-head">
+            <Anchor size={16} />
+            <span>SNAGGED! Pull phone &amp; tap/hold REEL to pop free</span>
+            <button className="btn-snag-cut" onClick={onCutSnag}>
+              Cut Line
+            </button>
+          </div>
+          <div className="snag-bars">
+            <div className="snag-bar-group">
+              <div className="tension-row">
+                <span>Freeing Progress</span>
+                <span>{Math.round(snagProgress * 100)}%</span>
+              </div>
+              <div className="bar-track thin">
+                <div
+                  className="bar-fill ok"
+                  style={{ width: `${Math.round(snagProgress * 100)}%` }}
+                />
+              </div>
+            </div>
+            <div className="snag-bar-group">
+              <div className="tension-row">
+                <span>Overload Risk</span>
+                <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
+                  {Math.round(snagOverloadPct)}%
+                </span>
+              </div>
+              <div className="bar-track thin">
+                <div
+                  className={`bar-fill ${
+                    snagOverloadPct > 70 ? 'danger' : snagOverloadPct > 35 ? 'warn' : 'ok'
+                  }`}
+                  style={{ width: `${Math.round(snagOverloadPct)}%` }}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -551,15 +587,10 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             disabled={gearDisabled || phase === 'casting'}
             onPointerDown={(e) => {
               e.preventDefault();
-              if (phase === 'snagged') {
-                onPullSnag();
-                return;
-              }
               onPrimaryDown();
             }}
             onPointerUp={(e) => {
               e.preventDefault();
-              if (phase === 'snagged') return;
               onPrimaryUp();
             }}
             onPointerCancel={() => onPrimaryUp()}

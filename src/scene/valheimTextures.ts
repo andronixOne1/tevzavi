@@ -233,3 +233,58 @@ export function createMistWispTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+/**
+ * Generates a lightweight, seamlessly tileable 128x128 tangent-space normal map
+ * for mobile-friendly dual-layer scrolling water ripples.
+ */
+export function createWaterNormalTexture(): THREE.DataTexture {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const h =
+        Math.sin(u * 2 + v * 1) * 0.34 +
+        Math.cos(u * 1 - v * 3) * 0.24 +
+        Math.sin(u * 4 + v * 3) * 0.18 +
+        Math.cos(u * 5 - v * 4) * 0.13 +
+        Math.sin(u * 7 + v * 6) * 0.07 +
+        Math.cos(u * 9 - v * 5) * 0.05;
+      heights[y * size + x] = h;
+    }
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  const strength = 2.6;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (heights[y * size + xp] - heights[y * size + xm]) * strength;
+      const dy = (heights[yp * size + x] - heights[ym * size + x]) * strength;
+      const nx = -dx;
+      const ny = -dy;
+      const nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}

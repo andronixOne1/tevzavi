@@ -40,6 +40,19 @@ export interface LeaderboardEntry {
   caughtAt: number;
 }
 
+export interface LakeLeaderboardEntry {
+  id?: string;
+  lakeId: string;
+  playerId: string;
+  playerName: string;
+  totalLengthCm: number;
+  catchCount: number;
+  updatedAt: number;
+}
+
+export const DEFAULT_LAKE_ID = 'lisi_lake';
+export const LEADERBOARD_TOP_CAP = 20;
+
 const LOCAL_PROFILE_KEY = 'tevzavi_player_profile_v2';
 
 export function loadLocalProfile(): PlayerProfile | null {
@@ -108,14 +121,15 @@ export async function submitLeaderboardEntry(
 
 export async function fetchSpeciesLeaderboard(
   species: 'perch' | 'pike',
-  maxResults = 25
+  maxResults = LEADERBOARD_TOP_CAP
 ): Promise<LeaderboardEntry[]> {
   try {
+    const capped = Math.min(LEADERBOARD_TOP_CAP, Math.max(1, maxResults));
     const q = query(
       collection(db, 'leaderboard'),
       where('species', '==', species),
       orderBy('weightKg', 'desc'),
-      limit(maxResults)
+      limit(capped)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({
@@ -125,5 +139,91 @@ export async function fetchSpeciesLeaderboard(
   } catch (err) {
     console.warn('[Tevzavi Firebase] Leaderboard fetch failed:', err);
     return [];
+  }
+}
+
+export async function recordLakeCatchLength(
+  playerId: string,
+  playerName: string,
+  lengthCm: number,
+  lakeId: string = DEFAULT_LAKE_ID
+): Promise<boolean> {
+  try {
+    const docId = `${lakeId}_${playerId}`;
+    const ref = doc(db, 'lake_leaderboards', docId);
+    const snap = await getDoc(ref);
+    const prev = snap.exists() ? (snap.data() as Partial<LakeLeaderboardEntry>) : null;
+    const nextTotal = Number(((prev?.totalLengthCm ?? 0) + lengthCm).toFixed(1));
+    const nextCount = (prev?.catchCount ?? 0) + 1;
+    await setDoc(
+      ref,
+      {
+        lakeId,
+        playerId,
+        playerName: playerName.trim().slice(0, 24),
+        totalLengthCm: nextTotal,
+        catchCount: nextCount,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (err) {
+    console.warn('[Tevzavi Firebase] Lake total length update failed:', err);
+    return false;
+  }
+}
+
+export async function fetchLakeLengthLeaderboard(
+  lakeId: string = DEFAULT_LAKE_ID,
+  maxResults = LEADERBOARD_TOP_CAP
+): Promise<LakeLeaderboardEntry[]> {
+  try {
+    const capped = Math.min(LEADERBOARD_TOP_CAP, Math.max(1, maxResults));
+    const q = query(
+      collection(db, 'lake_leaderboards'),
+      where('lakeId', '==', lakeId),
+      orderBy('totalLengthCm', 'desc'),
+      limit(capped)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<LakeLeaderboardEntry, 'id'>),
+    }));
+  } catch (err) {
+    console.warn('[Tevzavi Firebase] Lake leaderboard fetch failed:', err);
+    return [];
+  }
+}
+
+/**
+ * Checks the player's highest ranking across Perch, Pike, and per-lake Total Length
+ * Top 3 leaderboards. Returns 1, 2, 3, or null.
+ */
+export async function fetchPlayerBestRecordRank(
+  playerId: string,
+  lakeId: string = DEFAULT_LAKE_ID
+): Promise<1 | 2 | 3 | null> {
+  try {
+    const [perch, pike, lake] = await Promise.all([
+      fetchSpeciesLeaderboard('perch', 3),
+      fetchSpeciesLeaderboard('pike', 3),
+      fetchLakeLengthLeaderboard(lakeId, 3),
+    ]);
+    let bestRank: number | null = null;
+    const consider = (rows: Array<{ playerId: string }>) => {
+      const idx = rows.findIndex((r) => r.playerId === playerId);
+      if (idx >= 0 && idx < 3) {
+        const rank = idx + 1;
+        if (bestRank === null || rank < bestRank) bestRank = rank;
+      }
+    };
+    consider(perch);
+    consider(pike);
+    consider(lake);
+    return bestRank as 1 | 2 | 3 | null;
+  } catch {
+    return null;
   }
 }

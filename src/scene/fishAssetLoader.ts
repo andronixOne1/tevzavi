@@ -7,6 +7,7 @@ export interface AnimatedFishInstance {
   root: THREE.Group;
   mixer: THREE.AnimationMixer;
   playMode: (mode: 'idle' | 'swim', timeScale?: number) => void;
+  getMouthWorldPosition: (out: THREE.Vector3) => boolean;
   update: (dt: number) => void;
   dispose: () => void;
 }
@@ -140,6 +141,31 @@ export async function createAnimatedFishInstance(
   const root = new THREE.Group();
   root.add(innerPivot);
 
+  // Locate exact mouth/jaw bone socket ('jaw_end' -> 'jaw' -> 'head') for accurate line attachment!
+  let jawBone: THREE.Object3D | null = null;
+  let jawFallback: THREE.Object3D | null = null;
+  let headFallback: THREE.Object3D | null = null;
+  cloned.traverse((child) => {
+    const nm = child.name.toLowerCase();
+    if (nm === 'jaw_end' || nm.endsWith('jaw_end')) jawBone = child;
+    else if (nm === 'jaw' || nm.endsWith('jaw')) jawFallback = child;
+    else if (nm === 'head' || nm.endsWith('head')) headFallback = child;
+  });
+  const chosenSocket = jawBone ?? jawFallback ?? headFallback;
+  const mouthAnchor = new THREE.Object3D();
+  if (chosenSocket) {
+    (chosenSocket as THREE.Object3D).add(mouthAnchor);
+  } else {
+    mouthAnchor.position.set(0, 0, -targetLengthWorld * 0.48);
+    root.add(mouthAnchor);
+  }
+
+  const getMouthWorldPosition = (out: THREE.Vector3): boolean => {
+    root.updateMatrixWorld(true);
+    mouthAnchor.getWorldPosition(out);
+    return true;
+  };
+
   const mixer = new THREE.AnimationMixer(cloned);
   const idleClip =
     asset.animations.find((a) => /idle/i.test(a.name)) ?? asset.animations[0] ?? null;
@@ -172,6 +198,7 @@ export async function createAnimatedFishInstance(
     root,
     mixer,
     playMode,
+    getMouthWorldPosition,
     update: (dt: number) => {
       mixer.update(dt);
     },

@@ -7,6 +7,14 @@
         { "fieldPath": "species", "order": "ASCENDING" },
         { "fieldPath": "weightKg", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "lake_leaderboards",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "lakeId", "order": "ASCENDING" },
+        { "fieldPath": "totalLengthCm", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

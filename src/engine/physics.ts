@@ -626,8 +626,8 @@ export function createHookedFish(
   // Bigger fish are exponentially rarer within each species bracket!
   const sizeBias = Math.min(0.28, (lureLengthMm / 240) * 0.22 + (depthM / MAX_LAKE_DEPTH_M) * 0.1);
   const roll = Math.pow(Math.random(), Math.max(1.25, species.rarityExponent - sizeBias));
-  const lengthCm = Math.round(
-    species.minLengthCm + (species.maxLengthCm - species.minLengthCm) * roll
+  const lengthCm = Number(
+    (species.minLengthCm + (species.maxLengthCm - species.minLengthCm) * roll).toFixed(1)
   );
 
   // Smooth cubic allometric weight curve from lengthCm

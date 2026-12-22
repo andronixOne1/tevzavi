@@ -53,11 +53,16 @@ import type {
 import { evaluateSetup } from '../engine/physics';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import {
+  STARTER_BUNDLES,
+  computeBundleRemainingCost,
   getOwnedLureStacks,
+  getSellRefundFc,
   hasPlayableLoadout,
   isLoadoutRiggedToFish,
   makeLureStackKey,
   type PlayerProfile,
+  type SellableGearKind,
+  type StarterBundleId,
 } from '../engine/economy';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'lake';
@@ -78,6 +83,8 @@ interface TackleSetupProps {
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
   onEditName: () => void;
+  onBuyStarterBundle: (bundleId: StarterBundleId) => void;
+  onSellItem: (kind: SellableGearKind, id: string, colorId?: string) => void;
   onStartFishing: () => void;
 }
 
@@ -112,6 +119,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onOpenShop,
   onOpenLeaderboard,
   onEditName,
+  onBuyStarterBundle,
+  onSellItem,
   onStartFishing,
 }) => {
   const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
@@ -258,17 +267,41 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           </header>
 
           {!playable.ready && (
-            <div className="empty-kit-banner">
-              <div>
-                <strong>Gear up before casting!</strong>
-                <p>
-                  You have <strong>{profile.coins.toLocaleString()} FC</strong>. Missing:{' '}
-                  <strong>{playable.missing.join(', ')}</strong>.
-                </p>
+            <div className="empty-kit-banner stacked">
+              <div className="empty-kit-head-row">
+                <div>
+                  <strong>One-Click Starter Setup</strong>
+                  <p>
+                    You have <strong>{profile.coins.toLocaleString()} FC</strong>. Missing:{' '}
+                    <strong>{playable.missing.join(', ')}</strong>. Pick a starter kit or browse the shop:
+                  </p>
+                </div>
+                <button className="btn-shop" onClick={onOpenShop}>
+                  <ShoppingBag size={15} /> Open Shop
+                </button>
               </div>
-              <button className="btn-primary" onClick={onOpenShop}>
-                <ShoppingBag size={15} /> Open Tackle Shop
-              </button>
+              <div className="starter-bundle-row">
+                {STARTER_BUNDLES.map((b) => {
+                  const cost = computeBundleRemainingCost(profile, b);
+                  const canAfford = profile.coins >= cost;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`starter-bundle-btn ${canAfford ? '' : 'disabled'}`}
+                      style={{ borderColor: b.accent }}
+                      disabled={!canAfford}
+                      onClick={() => onBuyStarterBundle(b.id)}
+                    >
+                      <strong style={{ color: b.accent }}>{b.title}</strong>
+                      <span>{b.subtitle}</span>
+                      <span className="starter-bundle-price">
+                        <Coins size={12} /> {cost.toLocaleString()} FC
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -476,25 +509,36 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <div className="chip-grid-2">
                           {items.map((r) => {
                             const active = r.id === loadout.rod.id;
+                            const refund = getSellRefundFc('rod', r.id);
                             return (
-                              <button
-                                key={r.id}
-                                className={`select-chip ${active ? 'active' : ''}`}
-                                style={active ? { borderColor: r.accentColor } : undefined}
-                                onClick={() => onChangeLoadout({ ...loadout, rod: r })}
-                              >
-                                <div className="lure-chip-top">
-                                  <span className="chip-title">
-                                    {r.brand} {r.name}
-                                  </span>
-                                  <span className="price-tag">{r.priceFc.toLocaleString()} FC</span>
-                                </div>
-                                <div className="chip-sub">
-                                  {r.powerLabel} ({r.minTestG}–{r.maxTestG}g) · {r.lengthM}m · Sens{' '}
-                                  {Math.round(r.sensitivity * 100)}%
-                                  {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
-                                </div>
-                              </button>
+                              <div key={r.id} className="gear-chip-wrap">
+                                <button
+                                  className={`select-chip ${active ? 'active' : ''}`}
+                                  style={active ? { borderColor: r.accentColor } : undefined}
+                                  onClick={() => onChangeLoadout({ ...loadout, rod: r })}
+                                >
+                                  <div className="lure-chip-top">
+                                    <span className="chip-title">
+                                      {r.brand} {r.name}
+                                    </span>
+                                    <span className="price-tag">{r.priceFc.toLocaleString()} FC</span>
+                                  </div>
+                                  <div className="chip-sub">
+                                    {r.powerLabel} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · Sens{' '}
+                                    {Math.round(r.sensitivity * 100)}%
+                                    {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
+                                  </div>
+                                </button>
+                                {refund > 0 && (
+                                  <button
+                                    type="button"
+                                    className="btn-sell-chip"
+                                    onClick={() => onSellItem('rod', r.id)}
+                                  >
+                                    Sell +{refund} FC
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -567,23 +611,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           {items.map((rl) => {
                             const active = rl.id === loadout.reel.id;
                             const hp = Math.round(reelDurability[rl.id] ?? 100);
+                            const refund = getSellRefundFc('reel', rl.id);
                             return (
-                              <button
-                                key={rl.id}
-                                className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''}`}
-                                onClick={() => onChangeLoadout({ ...loadout, reel: rl })}
-                              >
-                                <div className="lure-chip-top">
-                                  <span className="chip-title">
-                                    {rl.brand} {rl.name}
-                                  </span>
-                                  <span className="price-tag">{rl.priceFc.toLocaleString()} FC</span>
-                                </div>
-                                <div className="chip-sub">
-                                  Size {rl.size} · ≤{rl.optimalMaxWeightG}g · Drag {rl.maxDragKg}kg
-                                  · {hp}%
-                                </div>
-                              </button>
+                              <div key={rl.id} className="gear-chip-wrap">
+                                <button
+                                  className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''}`}
+                                  onClick={() => onChangeLoadout({ ...loadout, reel: rl })}
+                                >
+                                  <div className="lure-chip-top">
+                                    <span className="chip-title">
+                                      {rl.brand} {rl.name}
+                                    </span>
+                                    <span className="price-tag">{rl.priceFc.toLocaleString()} FC</span>
+                                  </div>
+                                  <div className="chip-sub">
+                                    Size {rl.size} · ≤{rl.optimalMaxWeightG} g · Drag {rl.maxDragKg} kg
+                                    · {hp}%
+                                  </div>
+                                </button>
+                                {refund > 0 && (
+                                  <button
+                                    type="button"
+                                    className="btn-sell-chip"
+                                    onClick={() => onSellItem('reel', rl.id)}
+                                  >
+                                    Sell +{refund} FC
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -620,20 +675,31 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <div className="chip-grid-3">
                   {ownedBraids.map((b) => {
                     const active = b.id === loadout.braid.id;
+                    const refund = getSellRefundFc('braid', b.id);
                     return (
-                      <button
-                        key={b.id}
-                        className={`select-chip ${active ? 'active' : ''}`}
-                        onClick={() => onChangeLoadout({ ...loadout, braid: b })}
-                      >
-                        <div className="lure-chip-top">
-                          <span className="chip-title">{b.label}</span>
-                          <span className="price-tag">{b.priceFc} FC</span>
-                        </div>
-                        <div className="chip-sub">
-                          {b.brand} · {b.breakKg}kg · {b.diameterMm}mm
-                        </div>
-                      </button>
+                      <div key={b.id} className="gear-chip-wrap">
+                        <button
+                          className={`select-chip ${active ? 'active' : ''}`}
+                          onClick={() => onChangeLoadout({ ...loadout, braid: b })}
+                        >
+                          <div className="lure-chip-top">
+                            <span className="chip-title">{b.label}</span>
+                            <span className="price-tag">{b.priceFc} FC</span>
+                          </div>
+                          <div className="chip-sub">
+                            {b.brand} · {b.breakKg} kg · {b.diameterMm} mm
+                          </div>
+                        </button>
+                        {refund > 0 && (
+                          <button
+                            type="button"
+                            className="btn-sell-chip"
+                            onClick={() => onSellItem('braid', b.id)}
+                          >
+                            Sell +{refund} FC
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -653,18 +719,29 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="chip-grid-2">
                 {ownedLeaders.map((ld) => {
                   const active = ld.id === loadout.leader.id;
+                  const refund = ld.id === 'none' ? 0 : getSellRefundFc('leader', ld.id);
                   return (
-                    <button
-                      key={ld.id}
-                      className={`select-chip ${active ? 'active' : ''}`}
-                      onClick={() => onChangeLoadout({ ...loadout, leader: ld })}
-                    >
-                      <div className="chip-title">{ld.name}</div>
-                      <div className="chip-sub">
-                        Bites ×{ld.stealthFactor.toFixed(2)} · Pike cut{' '}
-                        {Math.round(ld.pikeBiteOffChance * 100)}%
-                      </div>
-                    </button>
+                    <div key={ld.id} className="gear-chip-wrap">
+                      <button
+                        className={`select-chip ${active ? 'active' : ''}`}
+                        onClick={() => onChangeLoadout({ ...loadout, leader: ld })}
+                      >
+                        <div className="chip-title">{ld.name}</div>
+                        <div className="chip-sub">
+                          Bites ×{ld.stealthFactor.toFixed(2)} · Pike cut{' '}
+                          {Math.round(ld.pikeBiteOffChance * 100)}%
+                        </div>
+                      </button>
+                      {refund > 0 && (
+                        <button
+                          type="button"
+                          className="btn-sell-chip"
+                          onClick={() => onSellItem('leader', ld.id)}
+                        >
+                          Sell +{refund} FC
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -704,47 +781,60 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
                     const col = getLureColorById(stack.colorId, lure.category);
                     const b = BUOYANCY_BADGE[lure.buoyancy];
+                    // Softbait lures must NEVER be sellable!
+                    const refund =
+                      lure.category === 'softbait' ? 0 : getSellRefundFc('lure', lure.id);
                     return (
-                      <button
-                        key={makeLureStackKey(lure.id, stack.colorId)}
-                        className={`select-chip ${active ? 'active' : ''}`}
-                        onClick={() => handleSelectOwnedLure(lure.id, stack.colorId)}
-                      >
-                        <div className="lure-chip-top">
-                          <span className="chip-title inline-icon">
-                            <span
-                              className="mini-color-dot"
-                              style={{
-                                background: `linear-gradient(135deg, ${col.primaryHex}, ${col.secondaryHex})`,
-                              }}
-                            />
-                            {lure.name}
-                          </span>
-                          <span className={`buoy-tag ${b.cls}`}>
-                            ×{stack.qty} · {b.short}
-                          </span>
-                        </div>
-                        <div className="chip-sub">
-                          {col.shortName} · {lure.weightG}g · {lure.lengthMm}mm
-                          {lure.category === 'softbait' ? ` · Dur ${stack.durability}%` : ''}
-                        </div>
-                        {lure.category === 'softbait' && (
-                          <div className="softbait-dur-track">
-                            <div
-                              className="softbait-dur-fill"
-                              style={{
-                                width: `${stack.durability}%`,
-                                background:
-                                  stack.durability > 50
-                                    ? '#22c55e'
-                                    : stack.durability > 25
-                                    ? '#f59e0b'
-                                    : '#ef4444',
-                              }}
-                            />
+                      <div key={makeLureStackKey(lure.id, stack.colorId)} className="gear-chip-wrap">
+                        <button
+                          className={`select-chip ${active ? 'active' : ''}`}
+                          onClick={() => handleSelectOwnedLure(lure.id, stack.colorId)}
+                        >
+                          <div className="lure-chip-top">
+                            <span className="chip-title inline-icon">
+                              <span
+                                className="mini-color-dot"
+                                style={{
+                                  background: `linear-gradient(135deg, ${col.primaryHex}, ${col.secondaryHex})`,
+                                }}
+                              />
+                              {lure.name}
+                            </span>
+                            <span className={`buoy-tag ${b.cls}`}>
+                              ×{stack.qty} · {b.short}
+                            </span>
                           </div>
+                          <div className="chip-sub">
+                            {col.shortName} · {lure.weightG} g · {lure.lengthMm} mm
+                            {lure.category === 'softbait' ? ` · Dur ${stack.durability}%` : ''}
+                          </div>
+                          {lure.category === 'softbait' && (
+                            <div className="softbait-dur-track">
+                              <div
+                                className="softbait-dur-fill"
+                                style={{
+                                  width: `${stack.durability}%`,
+                                  background:
+                                    stack.durability > 50
+                                      ? '#22c55e'
+                                      : stack.durability > 25
+                                      ? '#f59e0b'
+                                      : '#ef4444',
+                                }}
+                              />
+                            </div>
+                          )}
+                        </button>
+                        {refund > 0 && (
+                          <button
+                            type="button"
+                            className="btn-sell-chip"
+                            onClick={() => onSellItem('lure', lure.id, stack.colorId)}
+                          >
+                            Sell +{refund} FC
+                          </button>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -782,14 +872,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         .filter((r) => r.requiresSoftbait)
                         .map((rg) => {
                           const active = rg.id === loadout.rig.id;
+                          const refund = getSellRefundFc('rig', rg.id);
                           return (
-                            <button
-                              key={rg.id}
-                              className={`select-chip compact ${active ? 'active' : ''}`}
-                              onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
-                            >
-                              <div className="chip-title">{rg.name}</div>
-                            </button>
+                            <div key={rg.id} className="gear-chip-wrap">
+                              <button
+                                className={`select-chip compact ${active ? 'active' : ''}`}
+                                onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
+                              >
+                                <div className="chip-title">{rg.name}</div>
+                              </button>
+                              {refund > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() => onSellItem('rig', rg.id)}
+                                >
+                                  Sell +{refund} FC
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                     </div>
@@ -807,14 +908,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         .filter((w) => w.grams > 0)
                         .map((w) => {
                           const active = w.id === loadout.weight.id;
+                          const refund = getSellRefundFc('weight', w.id);
                           return (
-                            <button
-                              key={w.id}
-                              className={`select-chip compact ${active ? 'active' : ''}`}
-                              onClick={() => onChangeLoadout({ ...loadout, weight: w })}
-                            >
-                              <div className="chip-title">{w.label}</div>
-                            </button>
+                            <div key={w.id} className="gear-chip-wrap">
+                              <button
+                                className={`select-chip compact ${active ? 'active' : ''}`}
+                                onClick={() => onChangeLoadout({ ...loadout, weight: w })}
+                              >
+                                <div className="chip-title">{w.label}</div>
+                              </button>
+                              {refund > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() => onSellItem('weight', w.id)}
+                                >
+                                  +{refund}
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                     </div>

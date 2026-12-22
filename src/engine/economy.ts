@@ -2,6 +2,7 @@ import {
   BRAIDS,
   LEADERS,
   LURES,
+  REEL_GEAR_RATIOS,
   REELS,
   RIGS,
   RODS,
@@ -24,6 +25,35 @@ export interface OwnedLureStack {
   durability: number;
 }
 
+export interface SavedLoadoutIds {
+  rodId: string;
+  reelId: string;
+  gearRatioId: string;
+  braidId: string;
+  leaderId: string;
+  lureId: string;
+  lureColorId: string;
+  rigId: string;
+  weightId: string;
+}
+
+export type StarterBundleId = 'nano' | 'micro' | 'light';
+
+export interface StarterBundleSpec {
+  id: StarterBundleId;
+  title: string;
+  subtitle: string;
+  accent: string;
+  rodId: string;
+  reelId: string;
+  braidId: string;
+  leaderId: string;
+  rigId: string;
+  weightIds: string[];
+  lures: Array<{ lureId: string; colorId: string; qty: number }>;
+  totalPriceFc: number;
+}
+
 export interface PlayerProfile {
   playerId: string;
   name: string;
@@ -41,8 +71,326 @@ export interface PlayerProfile {
   bestPerchCm: number;
   bestPikeKg: number;
   bestPikeCm: number;
+  lastLoadout?: SavedLoadoutIds;
   createdAt: number;
   updatedAt: number;
+}
+
+export const STARTER_BUNDLES: StarterBundleSpec[] = [
+  {
+    id: 'nano',
+    title: 'Nano Setup',
+    subtitle: '0.1–1.2g · 1000 Reel · PE #0.2 · 1.1" Larva + 0.3–1g',
+    accent: '#38bdf8',
+    rodId: 'cf_optimus_nano',
+    reelId: 'sh_sedona_1000',
+    braidId: 'dw_gekka_02',
+    leaderId: 'fluoro_thin',
+    rigId: 'cheburashka',
+    weightIds: ['w_03', 'w_05', 'w_1'],
+    lures: [{ lureId: 'sb_mt_larva', colorId: 'violet_lox', qty: 10 }],
+    totalPriceFc: 2088,
+  },
+  {
+    id: 'micro',
+    title: 'Micro Setup',
+    subtitle: '0.5–4.5g · 2000 Reel · PE #0.4 · 1.8" Polaris + 1–3.5g',
+    accent: '#22d3ee',
+    rodId: 'fav_bluebird_micro',
+    reelId: 'sh_sienna_2000',
+    braidId: 'sh_pitbull4_04',
+    leaderId: 'fluoro_thin',
+    rigId: 'cheburashka',
+    weightIds: ['w_1', 'w_2', 'w_35'],
+    lures: [{ lureId: 'sb_cf_polaris', colorId: 'violet_lox', qty: 10 }],
+    totalPriceFc: 1711,
+  },
+  {
+    id: 'light',
+    title: 'Light Setup',
+    subtitle: '3–14g · 2500 Reel · PE #0.8 · Spoon + 2.5" Shad + 3.5–7g',
+    accent: '#a3e635',
+    rodId: 'fav_x1_light',
+    reelId: 'fav_sapphire_2500s',
+    braidId: 'sh_pitbull4_08',
+    leaderId: 'fluoro_med',
+    rigId: 'jighead',
+    weightIds: ['w_35', 'w_7'],
+    lures: [
+      { lureId: 'spoon_smith_pure', colorId: 'ayu_natural', qty: 1 },
+      { lureId: 'sb_finesse_shad', colorId: 'watermelon_gp', qty: 10 },
+    ],
+    totalPriceFc: 1945,
+  },
+];
+
+export function computeBundleRemainingCost(
+  profile: PlayerProfile,
+  bundle: StarterBundleSpec
+): number {
+  let cost = 0;
+  if (!profile.ownedRods.includes(bundle.rodId)) {
+    cost += RODS.find((r) => r.id === bundle.rodId)?.priceFc ?? 0;
+  }
+  if (!profile.ownedReels.includes(bundle.reelId)) {
+    cost += REELS.find((r) => r.id === bundle.reelId)?.priceFc ?? 0;
+  }
+  if (!profile.ownedBraids.includes(bundle.braidId)) {
+    cost += BRAIDS.find((b) => b.id === bundle.braidId)?.priceFc ?? 0;
+  }
+  if (!profile.ownedLeaders.includes(bundle.leaderId)) {
+    cost += LEADERS.find((l) => l.id === bundle.leaderId)?.priceFc ?? 0;
+  }
+  if (!profile.ownedRigs.includes(bundle.rigId)) {
+    cost += RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
+  }
+  for (const wid of bundle.weightIds) {
+    if (!profile.ownedWeights.includes(wid)) {
+      cost += WEIGHTS.find((w) => w.id === wid)?.priceFc ?? 0;
+    }
+  }
+  for (const l of bundle.lures) {
+    const key = makeLureStackKey(l.lureId, l.colorId);
+    if (!profile.ownedLures[key] || profile.ownedLures[key].qty <= 0) {
+      cost += LURES.find((x) => x.id === l.lureId)?.priceFc ?? 0;
+    }
+  }
+  return cost;
+}
+
+export function purchaseStarterBundle(
+  profile: PlayerProfile,
+  bundleId: StarterBundleId
+): { profile: PlayerProfile; costFc: number; lastLoadout: SavedLoadoutIds; error?: string } {
+  const bundle = STARTER_BUNDLES.find((b) => b.id === bundleId);
+  if (!bundle) {
+    return {
+      profile,
+      costFc: 0,
+      lastLoadout: profile.lastLoadout ?? {
+        rodId: RODS[0].id,
+        reelId: REELS[0].id,
+        gearRatioId: 'std',
+        braidId: BRAIDS[0].id,
+        leaderId: LEADERS[0].id,
+        lureId: LURES[0].id,
+        lureColorId: LURES[0].defaultColorId,
+        rigId: RIGS[0].id,
+        weightId: WEIGHTS[0].id,
+      },
+      error: 'Starter bundle not found.',
+    };
+  }
+  const cost = computeBundleRemainingCost(profile, bundle);
+  if (profile.coins < cost) {
+    return {
+      profile,
+      costFc: cost,
+      lastLoadout: profile.lastLoadout ?? {
+        rodId: bundle.rodId,
+        reelId: bundle.reelId,
+        gearRatioId: 'std',
+        braidId: bundle.braidId,
+        leaderId: bundle.leaderId,
+        lureId: bundle.lures[0].lureId,
+        lureColorId: bundle.lures[0].colorId,
+        rigId: bundle.rigId,
+        weightId: bundle.weightIds[0] ?? 'w_0',
+      },
+      error: `Need ${cost} FC (you have ${profile.coins} FC).`,
+    };
+  }
+
+  let next: PlayerProfile = {
+    ...profile,
+    coins: profile.coins - cost,
+    ownedRods: profile.ownedRods.includes(bundle.rodId)
+      ? profile.ownedRods
+      : [...profile.ownedRods, bundle.rodId],
+    ownedReels: profile.ownedReels.includes(bundle.reelId)
+      ? profile.ownedReels
+      : [...profile.ownedReels, bundle.reelId],
+    ownedBraids: profile.ownedBraids.includes(bundle.braidId)
+      ? profile.ownedBraids
+      : [...profile.ownedBraids, bundle.braidId],
+    ownedLeaders: profile.ownedLeaders.includes(bundle.leaderId)
+      ? profile.ownedLeaders
+      : [...profile.ownedLeaders, bundle.leaderId],
+    ownedRigs: profile.ownedRigs.includes(bundle.rigId)
+      ? profile.ownedRigs
+      : [...profile.ownedRigs, bundle.rigId],
+    ownedWeights: Array.from(new Set([...profile.ownedWeights, ...bundle.weightIds])),
+    updatedAt: Date.now(),
+  };
+
+  for (const l of bundle.lures) {
+    const key = makeLureStackKey(l.lureId, l.colorId);
+    if (!next.ownedLures[key] || next.ownedLures[key].qty <= 0) {
+      next = addLureToInventory(next, l.lureId, l.colorId, l.qty);
+    }
+  }
+
+  const firstLure = bundle.lures[0];
+  const lureSpec = LURES.find((x) => x.id === firstLure.lureId);
+  const lastLoadout: SavedLoadoutIds = {
+    rodId: bundle.rodId,
+    reelId: bundle.reelId,
+    gearRatioId: 'std',
+    braidId: bundle.braidId,
+    leaderId: bundle.leaderId,
+    lureId: firstLure.lureId,
+    lureColorId: firstLure.colorId,
+    rigId: lureSpec?.supportsRig ? bundle.rigId : 'direct',
+    weightId: lureSpec?.supportsRig ? (bundle.weightIds[1] ?? bundle.weightIds[0] ?? 'w_1') : 'w_0',
+  };
+  next = { ...next, lastLoadout };
+  return { profile: next, costFc: cost, lastLoadout };
+}
+
+export type SellableGearKind = 'rod' | 'reel' | 'braid' | 'leader' | 'rig' | 'weight' | 'lure';
+
+export function getSellRefundFc(kind: SellableGearKind, id: string): number {
+  if (kind === 'rod') return Math.floor((RODS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'reel') return Math.floor((REELS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'braid') return Math.floor((BRAIDS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'leader') return Math.floor((LEADERS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'rig') return Math.floor((RIGS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'weight') return Math.floor((WEIGHTS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  const lure = LURES.find((x) => x.id === id);
+  // Softbaits are STRICTLY non-sellable!
+  if (!lure || lure.category === 'softbait') return 0;
+  return Math.floor(lure.priceFc * 0.5);
+}
+
+/**
+ * Sells owned gear back for 50% of its purchase price.
+ * Softbait lures are strictly excluded and cannot be sold.
+ */
+export function sellOwnedItem(
+  profile: PlayerProfile,
+  kind: SellableGearKind,
+  id: string,
+  colorId?: string
+): { profile: PlayerProfile; refundFc: number; error?: string } {
+  if (kind === 'lure') {
+    const lure = LURES.find((l) => l.id === id);
+    if (!lure) return { profile, refundFc: 0, error: 'Lure not found.' };
+    if (lure.category === 'softbait') {
+      return { profile, refundFc: 0, error: 'Softbait lures cannot be sold.' };
+    }
+    if (lure.priceFc <= 0) return { profile, refundFc: 0, error: 'Free items cannot be sold.' };
+    const col = colorId ?? lure.defaultColorId;
+    const key = makeLureStackKey(id, col);
+    const stack = profile.ownedLures[key];
+    if (!stack || stack.qty <= 0) return { profile, refundFc: 0, error: 'Item not owned.' };
+    const refundFc = Math.floor(lure.priceFc * 0.5);
+    const res = consumeOneLureUnit(profile, id, col);
+    return {
+      profile: {
+        ...res.profile,
+        coins: res.profile.coins + refundFc,
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+
+  const refundFc = getSellRefundFc(kind, id);
+  if (refundFc <= 0) {
+    return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
+  }
+
+  if (kind === 'rod') {
+    if (!profile.ownedRods.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins + refundFc,
+        ownedRods: profile.ownedRods.filter((x) => x !== id),
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+  if (kind === 'reel') {
+    if (!profile.ownedReels.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins + refundFc,
+        ownedReels: profile.ownedReels.filter((x) => x !== id),
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+  if (kind === 'braid') {
+    if (!profile.ownedBraids.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins + refundFc,
+        ownedBraids: profile.ownedBraids.filter((x) => x !== id),
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+  if (kind === 'leader') {
+    if (id === 'none' || !profile.ownedLeaders.includes(id)) {
+      return { profile, refundFc: 0, error: 'Cannot sell this leader.' };
+    }
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins + refundFc,
+        ownedLeaders: profile.ownedLeaders.filter((x) => x !== id),
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+  if (kind === 'rig') {
+    if (id === 'direct' || !profile.ownedRigs.includes(id)) {
+      return { profile, refundFc: 0, error: 'Cannot sell this rig.' };
+    }
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins + refundFc,
+        ownedRigs: profile.ownedRigs.filter((x) => x !== id),
+        updatedAt: Date.now(),
+      },
+      refundFc,
+    };
+  }
+  // weight
+  if (id === 'w_0' || !profile.ownedWeights.includes(id)) {
+    return { profile, refundFc: 0, error: 'Cannot sell this weight.' };
+  }
+  return {
+    profile: {
+      ...profile,
+      coins: profile.coins + refundFc,
+      ownedWeights: profile.ownedWeights.filter((x) => x !== id),
+      updatedAt: Date.now(),
+    },
+    refundFc,
+  };
+}
+
+export function extractLoadoutIds(loadout: TackleLoadout): SavedLoadoutIds {
+  return {
+    rodId: loadout.rod.id,
+    reelId: loadout.reel.id,
+    gearRatioId: loadout.gearRatio.id,
+    braidId: loadout.braid.id,
+    leaderId: loadout.leader.id,
+    lureId: loadout.lure.id,
+    lureColorId: loadout.lureColorId,
+    rigId: loadout.rig.id,
+    weightId: loadout.weight.id,
+  };
 }
 
 export function makeLureStackKey(lureId: string, colorId: string): string {
@@ -126,28 +474,43 @@ export function isLoadoutRiggedToFish(loadout: TackleLoadout): {
 }
 
 /**
+ * Returns the sell-price bonus multiplier for Top 3 leaderboard record holders:
+ * 1st: +20% (1.20), 2nd: +10% (1.10), 3rd: +5% (1.05).
+ */
+export function getRecordSellBonusPct(recordRank?: 1 | 2 | 3 | null): number {
+  if (recordRank === 1) return 20;
+  if (recordRank === 2) return 10;
+  if (recordRank === 3) return 5;
+  return 0;
+}
+
+/**
  * Balanced FishCoin sell prices so players progress smoothly from starter Meteori/Ebisu gear
  * into mid-tier tackle, while flagship JDM combos (6,000–9,400 FC) remain a rewarding grind!
+ * Applies Top-3 record holder bonus multipliers automatically.
  */
 export function calculateFishSellPrice(
   speciesId: FishSpeciesId,
   weightKg: number,
-  lengthCm: number
+  lengthCm: number,
+  recordRank?: 1 | 2 | 3 | null
 ): number {
+  let base: number;
   if (speciesId === 'small_perch') {
     // 12–25cm (0.03–0.28kg) -> 14 to 52 FC
-    return Math.max(14, Math.round(12 + weightKg * 125 + Math.max(0, lengthCm - 12) * 0.45));
-  }
-  if (speciesId === 'big_perch') {
+    base = Math.max(14, Math.round(12 + weightKg * 125 + Math.max(0, lengthCm - 12) * 0.45));
+  } else if (speciesId === 'big_perch') {
     // 26–55cm (0.30–2.55kg) -> 65 to 345 FC
-    return Math.max(62, Math.round(45 + Math.pow(weightKg, 0.92) * 112 + (lengthCm - 26) * 1.1));
-  }
-  if (speciesId === 'small_pike') {
+    base = Math.max(62, Math.round(45 + Math.pow(weightKg, 0.92) * 112 + (lengthCm - 26) * 1.1));
+  } else if (speciesId === 'small_pike') {
     // 24–59cm (0.12–1.65kg) -> 48 to 235 FC
-    return Math.max(46, Math.round(38 + weightKg * 102 + (lengthCm - 24) * 0.8));
+    base = Math.max(46, Math.round(38 + weightKg * 102 + (lengthCm - 24) * 0.8));
+  } else {
+    // large_pike: 60–130cm (1.75–16.5kg) -> 270 to 1,480 FC
+    base = Math.max(265, Math.round(180 + Math.pow(weightKg, 0.78) * 145 + (lengthCm - 60) * 2.1));
   }
-  // large_pike: 60–130cm (1.75–16.5kg) -> 270 to 1,480 FC
-  return Math.max(265, Math.round(180 + Math.pow(weightKg, 0.78) * 145 + (lengthCm - 60) * 2.1));
+  const bonusPct = getRecordSellBonusPct(recordRank);
+  return bonusPct > 0 ? Math.round(base * (1 + bonusPct / 100)) : base;
 }
 
 export function addLureToInventory(
@@ -371,6 +734,34 @@ export function rollRandomFoundLure(): {
     colorId: chosenColor.id,
     colorName: chosenColor.name,
   };
+}
+
+export function applySavedLoadoutIds(
+  profile: PlayerProfile,
+  base: TackleLoadout,
+  ids?: SavedLoadoutIds | null
+): TackleLoadout {
+  if (!ids) return resolveOwnedLoadout(profile, base);
+  const rod = RODS.find((r) => r.id === ids.rodId) ?? base.rod;
+  const reel = REELS.find((r) => r.id === ids.reelId) ?? base.reel;
+  const gearRatio = REEL_GEAR_RATIOS.find((g) => g.id === ids.gearRatioId) ?? base.gearRatio;
+  const braid = BRAIDS.find((b) => b.id === ids.braidId) ?? base.braid;
+  const leader = LEADERS.find((l) => l.id === ids.leaderId) ?? base.leader;
+  const lure = LURES.find((l) => l.id === ids.lureId) ?? base.lure;
+  const rig = RIGS.find((r) => r.id === ids.rigId) ?? base.rig;
+  const weight = WEIGHTS.find((w) => w.id === ids.weightId) ?? base.weight;
+  return resolveOwnedLoadout(profile, {
+    ...base,
+    rod,
+    reel,
+    gearRatio,
+    braid,
+    leader,
+    lure,
+    lureColorId: ids.lureColorId || lure.defaultColorId,
+    rig,
+    weight,
+  });
 }
 
 /**

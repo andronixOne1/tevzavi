@@ -14,6 +14,8 @@ export interface CaughtFishDetails {
   lengthCm: number;
   weightKg: number;
   sellPriceFc: number;
+  recordBonusPct?: number;
+  recordRank?: 1 | 2 | 3 | null;
   isTrophy: boolean;
   lureName: string;
   colorName: string;
@@ -191,7 +193,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             <span className="stat-label inline-icon">
               <Ruler size={11} /> Length
             </span>
-            <strong className="catch-metric-val">{fish.lengthCm} cm</strong>
+            <strong className="catch-metric-val">{fish.lengthCm.toFixed(1)} cm</strong>
           </div>
           <div className="catch-metric-box">
             <span className="stat-label inline-icon">
@@ -244,6 +246,11 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         <div className="catch-action-row">
           <button className="btn-primary catch-sell-btn" onClick={onSell}>
             <Coins size={16} /> Sell for +{fish.sellPriceFc} FC
+            {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
+              <span className="catch-bonus-tag">
+                #{fish.recordRank} +{fish.recordBonusPct}%
+              </span>
+            )}
           </button>
           <button className="btn-ghost catch-release-btn" onClick={onRelease}>
             <RotateCcw size={15} /> Release
