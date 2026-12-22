@@ -1682,6 +1682,36 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [screen, resetToIdle, showToast, updateProfile]);
 
+  const handleBuyStarterBundle = useCallback(
+    (bundleId: StarterBundleId) => {
+      if (!profile) return;
+      const res = purchaseStarterBundle(profile, bundleId);
+      if (res.error) {
+        showToast(res.error, 'warn', 3200);
+        return;
+      }
+      updateProfile(res.profile);
+      setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
+      setShowShop(false);
+      showToast(`Equipped ${bundleId.toUpperCase()} starter setup! (${res.costFc.toLocaleString()} FC)`, 'success', 3200);
+    },
+    [profile, showToast, updateProfile]
+  );
+
+  const handleSellItem = useCallback(
+    (kind: SellableGearKind, id: string, colorId?: string) => {
+      if (!profile) return;
+      const res = sellOwnedItem(profile, kind, id, colorId);
+      if (res.error) {
+        showToast(res.error, 'warn', 2800);
+        return;
+      }
+      updateProfile(res.profile);
+      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC (50% refund)!`, 'success', 2600);
+    },
+    [profile, showToast, updateProfile]
+  );
+
   // Mandatory Gyroscope & Haptics Access Gate — game cannot be played if declined
   if (gyroGate !== 'granted') {
     return (
@@ -1784,36 +1814,6 @@ export default function App() {
     }
     setCaughtShowcase(null);
   };
-
-  const handleBuyStarterBundle = useCallback(
-    (bundleId: StarterBundleId) => {
-      if (!profile) return;
-      const res = purchaseStarterBundle(profile, bundleId);
-      if (res.error) {
-        showToast(res.error, 'warn', 3200);
-        return;
-      }
-      updateProfile(res.profile);
-      setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
-      setShowShop(false);
-      showToast(`Equipped ${bundleId.toUpperCase()} starter setup! (${res.costFc.toLocaleString()} FC)`, 'success', 3200);
-    },
-    [profile, showToast, updateProfile]
-  );
-
-  const handleSellItem = useCallback(
-    (kind: SellableGearKind, id: string, colorId?: string) => {
-      if (!profile) return;
-      const res = sellOwnedItem(profile, kind, id, colorId);
-      if (res.error) {
-        showToast(res.error, 'warn', 2800);
-        return;
-      }
-      updateProfile(res.profile);
-      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC (50% refund)!`, 'success', 2600);
-    },
-    [profile, showToast, updateProfile]
-  );
 
   // First-time player name entry (shown right after gyro gate)
   if (!profile || showNameModal) {
