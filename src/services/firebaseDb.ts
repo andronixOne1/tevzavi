@@ -263,6 +263,7 @@ export interface HapticsDiagnosticReport {
 export async function submitHapticsDiagnostic(
   report: HapticsDiagnosticReport
 ): Promise<string> {
-  const ref = await addDoc(collection(db, 'haptics_diagnostics'), report);
+  const sanitized = JSON.parse(JSON.stringify(report)) as HapticsDiagnosticReport;
+  const ref = await addDoc(collection(db, 'haptics_diagnostics'), sanitized);
   return ref.id;
 }

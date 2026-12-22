@@ -189,9 +189,9 @@ export const HapticsDiagnosticPage: React.FC = () => {
         ran: true,
         ok: res.ok,
         result: res.result,
-        error: res.error,
+        ...(res.error ? { error: res.error } : {}),
         durationMs: res.durationMs,
-        feedback: prev[id]?.feedback,
+        ...(prev[id]?.feedback ? { feedback: prev[id].feedback } : {}),
         ranAt: Date.now(),
       },
     }));
