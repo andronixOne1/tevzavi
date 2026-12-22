@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { BaseSpeciesId } from '../data/tackle';
 
@@ -22,38 +22,32 @@ interface CachedFishAsset {
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
 
 /**
- * Creates a fresh wet-scale PBR material + Texture instances for the calling WebGLRenderer context
+ * Creates a fresh PBR material + Texture instances for the calling WebGLRenderer context
  * (never shares GPU texture handles across separate WebGL contexts!).
  */
 function createFishPbrMaterial(species: BaseSpeciesId): {
-  material: THREE.MeshPhysicalMaterial;
+  material: THREE.MeshStandardMaterial;
   textures: THREE.Texture[];
 } {
   const texLoader = new THREE.TextureLoader();
 
-  // glTF flips UV V-coordinate during export, so external TextureLoader maps use flipY = false
   const baseColor = texLoader.load(`/models/textures/${species}_basecolor.jpg`);
   baseColor.colorSpace = THREE.SRGBColorSpace;
-  baseColor.flipY = false;
   baseColor.anisotropy = 8;
 
   const normalMap = texLoader.load(`/models/textures/${species}_normal.jpg`);
-  normalMap.flipY = false;
   normalMap.anisotropy = 4;
 
   const roughnessMap = texLoader.load(`/models/textures/${species}_roughness.jpg`);
-  roughnessMap.flipY = false;
   roughnessMap.anisotropy = 4;
 
-  const material = new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshStandardMaterial({
     map: baseColor,
     normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.0, 1.0),
     roughnessMap,
-    roughness: 0.64,
-    metalness: 0.12,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.16,
+    roughness: 0.72,
+    metalness: 0.14,
     side: THREE.DoubleSide,
   });
 
@@ -67,26 +61,16 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
   if (assetCache[species]) return assetCache[species]!;
 
   const promise = (async () => {
-    const resp = await fetch(`/models/${species}.glb`, { cache: 'force-cache' });
+    const resp = await fetch(`/models/${species}.fbx`, { cache: 'force-cache' });
     if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status} loading /models/${species}.glb`);
+      throw new Error(`HTTP ${resp.status} loading /models/${species}.fbx`);
     }
     const ab = await resp.arrayBuffer();
-    const loader = new GLTFLoader();
-    const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>(
-      (resolve, reject) => {
-        loader.parse(
-          ab,
-          '',
-          (parsed) => resolve(parsed),
-          (err) => reject(err)
-        );
-      }
-    );
-    const rootScene = gltf.scene;
-    rootScene.updateMatrixWorld(true);
+    const loader = new FBXLoader();
+    const fbx = loader.parse(ab, '');
+    fbx.updateMatrixWorld(true);
 
-    const box = new THREE.Box3().setFromObject(rootScene);
+    const box = new THREE.Box3().setFromObject(fbx);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
@@ -95,8 +79,8 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
     const maxDim = Math.max(size.x, size.y, size.z, 0.01);
 
     return {
-      template: rootScene,
-      animations: gltf.animations ?? [],
+      template: fbx,
+      animations: fbx.animations ?? [],
       centerOffset: center,
       maxDim,
     };
@@ -110,7 +94,7 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 }
 
 /**
- * Preloads both sculpted Perch and Pike GLB binaries into memory in the background.
+ * Preloads both Perch and Pike FBX binaries into memory in the background.
  */
 export function preloadFishModels(): void {
   loadFishAsset('perch').catch(() => {});
@@ -118,8 +102,7 @@ export function preloadFishModels(): void {
 }
 
 /**
- * Creates a centered, normalized, wet-scale PBR-textured, skeletally animated instance
- * of the sculpted Perch or Pike GLB model.
+ * Creates a centered, normalized, PBR-textured, skeletally animated instance of the real Perch or Pike FBX model.
  */
 export async function createAnimatedFishInstance(
   species: BaseSpeciesId,
