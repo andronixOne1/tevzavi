@@ -540,8 +540,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           </span>
                         </div>
                         <div className="shop-item-meta">
-                          Break {l.breakKg}kg · Stealth {Math.round(l.stealthFactor * 100)}% · Pike
-                          Cut {Math.round(l.pikeBiteOffChance * 100)}%
+                          Break {l.breakKg}kg ·{' '}
+                          {l.category === 'string_steel'
+                            ? 'Spooks passive/small'
+                            : `Stealth ${Math.round(l.stealthFactor * 100)}%`}{' '}
+                          · Pike Cut {Math.round(l.pikeBiteOffChance * 100)}%
                         </div>
                       </div>
                     </div>

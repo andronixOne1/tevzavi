@@ -1688,7 +1688,7 @@ export const LEADERS: LeaderSpec[] = [
     stealthFactor: 0.72,
     pikeBiteOffChance: 0.0,
     finessePenalty: 0.88,
-    description: '100% Pike bite-proof wire string. Reduces cautious perch bites.',
+    description: '100% Pike bite-proof wire string. Only spooks passive & smaller fish.',
   },
   {
     id: 'string_heavy',
@@ -1701,7 +1701,7 @@ export const LEADERS: LeaderSpec[] = [
     stealthFactor: 0.62,
     pikeBiteOffChance: 0.0,
     finessePenalty: 0.74,
-    description: 'Heavy bite-proof titanium leader for trophy pike and big swimbaits.',
+    description: 'Heavy bite-proof titanium leader for trophy pike. Only spooks passive & smaller fish.',
   },
 ];
 

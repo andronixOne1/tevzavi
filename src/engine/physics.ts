@@ -492,15 +492,29 @@ export function evaluateFishBite(
       sp.baseSpecies
     );
 
-    const leaderImpact =
-      leader.category === 'string_steel'
-        ? Math.max(0.35, 1 - (1 - leader.stealthFactor) * sp.leaderShyness * act.leaderScrutiny)
-        : 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
-
     // Live scanner per-species activity (12..96):
     // Realistic non-linear scaling so 13% activity is genuinely tough & slow (NEVER 0, ~1 bite per several casts),
     // while 70-95% active feeding windows deliver lively action!
     const liveSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
+    const isSmallFish = id === 'small_perch' || id === 'small_pike';
+    const isPassive = activity === 'passive' || liveSpScore < 38;
+
+    let leaderImpact: number;
+    if (leader.category === 'string_steel') {
+      // Metal wire leaders only scare away passive and smaller fish;
+      // active/moderate larger predators (Big Perch, Big Pike) ignore wire completely.
+      if (!isSmallFish && !isPassive) {
+        leaderImpact = 1.0;
+      } else {
+        const wirePenaltyBase = 1 - leader.stealthFactor;
+        const smallMult = isSmallFish ? (id === 'small_perch' ? 1.15 : 0.85) : 0;
+        const passiveMult = isPassive ? (sp.baseSpecies === 'perch' ? 1.05 : 0.65) : 0;
+        leaderImpact = Math.max(0.28, 1 - wirePenaltyBase * (smallMult + passiveMult));
+      }
+    } else {
+      leaderImpact = 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
+    }
+
     const liveActMult = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;
 
     // Hidden real Lisi Lake spatial habitat zones from scanner website (never shown visually!)
