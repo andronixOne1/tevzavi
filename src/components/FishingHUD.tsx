@@ -199,10 +199,18 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <Activity size={13} strokeWidth={1.6} className="text-gold" /> {scanner.overallActivityScore}%
           </button>
           <button
+            className="hud-btn glass icon-only"
+            onClick={onRecenterGyro}
+            aria-label="Recenter gyroscope"
+            title="Recenter gyroscope"
+          >
+            <Smartphone size={15} className="text-emerald-400" />
+          </button>
+          <button
             className={`hud-btn glass icon-only ${showMoreMenu ? 'active-sky' : ''}`}
             onClick={() => setShowMoreMenu((v) => !v)}
             aria-label="More options"
-            title="More options (Rig, Board, Gyro, Audio, Log)"
+            title="More options (Rig, Board, Audio, Log)"
           >
             <MoreHorizontal size={16} />
           </button>
@@ -235,15 +243,6 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               }}
             >
               <Trophy size={15} className="text-amber-400" /> Board
-            </button>
-            <button
-              className="hud-more-item"
-              onClick={() => {
-                setShowMoreMenu(false);
-                onRecenterGyro();
-              }}
-            >
-              <Smartphone size={15} className="text-emerald-400" /> Gyro
             </button>
             <button
               className="hud-more-item"

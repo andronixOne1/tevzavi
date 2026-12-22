@@ -1548,7 +1548,7 @@ export class LakeScene {
         }
       }
       this.wasReeling = st.isReeling;
-      this.camEaseBlend = Math.min(1.0, this.camEaseBlend + dt * 1.45);
+      this.camEaseBlend = Math.min(1.0, this.camEaseBlend + dt * (isFighting ? 1.1 : 1.45));
 
       let targetCamYaw: number;
       let targetPitchY: number;
@@ -1580,11 +1580,13 @@ export class LakeScene {
         let yawErr = targetCamYaw - this.smoothCamYaw;
         while (yawErr > Math.PI) yawErr -= Math.PI * 2;
         while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-        const yawRate = (isFighting ? 5.8 : Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
+        const pitchErr = targetPitchY - this.smoothCamPitchY;
+        const fightYawRate = Math.abs(yawErr) < 0.04 ? 1.8 : 2.9;
+        const fightPitchRate = Math.abs(pitchErr) < 0.03 ? 1.6 : 2.6;
+        const yawRate = (isFighting ? fightYawRate : Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
         this.smoothCamYaw += yawErr * (1 - Math.exp(-yawRate * dt));
 
-        const pitchErr = targetPitchY - this.smoothCamPitchY;
-        const pitchRate = (isFighting ? 5.8 : Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
+        const pitchRate = (isFighting ? fightPitchRate : Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
