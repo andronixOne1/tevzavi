@@ -227,3 +227,42 @@ export async function fetchPlayerBestRecordRank(
     return null;
   }
 }
+
+export interface HapticsDiagnosticTestRecord {
+  ran: boolean;
+  ok: boolean;
+  result: string;
+  error?: string;
+  durationMs: number;
+  feedback?: 'felt' | 'weak' | 'nothing';
+  ranAt: number;
+}
+
+export interface HapticsDiagnosticReport {
+  createdAt: number;
+  userAgent: string;
+  label?: string;
+  playerId?: string;
+  playerName?: string;
+  equippedRodId?: string;
+  platform: string;
+  isNative: boolean;
+  inAppBrowser?: string;
+  capabilities: Record<string, unknown>;
+  battery?: Record<string, unknown>;
+  prefersReducedMotion: boolean;
+  userAnswers: {
+    silentOrDnd: 'no' | 'yes' | 'unsure';
+    batterySaver: 'no' | 'yes' | 'unsure';
+    keyboardVibrates: 'yes' | 'no' | 'unsure';
+  };
+  tests: Record<string, HapticsDiagnosticTestRecord>;
+  summaryHints: string[];
+}
+
+export async function submitHapticsDiagnostic(
+  report: HapticsDiagnosticReport
+): Promise<string> {
+  const ref = await addDoc(collection(db, 'haptics_diagnostics'), report);
+  return ref.id;
+}

@@ -461,3 +461,211 @@ export function triggerCatchHaptic(): void {
   playTone(440, 100, 'triangle', 0.08);
   setTimeout(() => playTone(660, 150, 'triangle', 0.09), 110);
 }
+
+export type HapticsDiagnosticTestId =
+  | 'web_vibrate_long'
+  | 'web_vibrate_pattern'
+  | 'cap_vibrate_250'
+  | 'cap_impact_heavy'
+  | 'core_continuous_max'
+  | 'core_transient_strong'
+  | 'core_transient_nibble'
+  | 'core_pattern_bite';
+
+export interface HapticsCapabilityProbe {
+  isNative: boolean;
+  platform: string;
+  hasNavigatorVibrate: boolean;
+  hasCoreHapticsPlugin: boolean;
+  hasCapHapticsPlugin: boolean;
+  coreSupported: boolean | null;
+  coreSupportedErr?: string;
+  corePrepared: boolean | null;
+  corePreparedErr?: string;
+}
+
+export interface HapticsRawTestResult {
+  ok: boolean;
+  result: string;
+  error?: string;
+  durationMs: number;
+}
+
+function getPlatformSafe(): string {
+  try {
+    return Capacitor.getPlatform();
+  } catch {
+    return 'web';
+  }
+}
+
+function isPluginAvailableSafe(name: string): boolean {
+  try {
+    return Capacitor.isPluginAvailable(name);
+  } catch {
+    return false;
+  }
+}
+
+export async function probeHapticsCapabilities(): Promise<HapticsCapabilityProbe> {
+  const native = isNative();
+  const platform = getPlatformSafe();
+  const hasNavigatorVibrate =
+    typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  const hasCoreHapticsPlugin = isPluginAvailableSafe('CoreHaptics');
+  const hasCapHapticsPlugin = isPluginAvailableSafe('Haptics');
+
+  let coreSupported: boolean | null = null;
+  let coreSupportedErr: string | undefined;
+  let corePrepared: boolean | null = null;
+  let corePreparedErr: string | undefined;
+
+  if (native && hasCoreHapticsPlugin) {
+    try {
+      const res = await CoreHaptics.isSupported();
+      coreSupported = Boolean(res?.supported);
+    } catch (err) {
+      coreSupported = false;
+      coreSupportedErr = err instanceof Error ? err.message : String(err);
+    }
+    try {
+      const res = await CoreHaptics.prepare();
+      corePrepared = Boolean(res?.ready);
+      coreHapticsAvailable = corePrepared;
+    } catch (err) {
+      corePrepared = false;
+      corePreparedErr = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  return {
+    isNative: native,
+    platform,
+    hasNavigatorVibrate,
+    hasCoreHapticsPlugin,
+    hasCapHapticsPlugin,
+    coreSupported,
+    coreSupportedErr,
+    corePrepared,
+    corePreparedErr,
+  };
+}
+
+export async function runRawDiagnosticTest(
+  testId: HapticsDiagnosticTestId
+): Promise<HapticsRawTestResult> {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const elapsed = () =>
+    Math.round(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0) * 10) /
+    10;
+
+  try {
+    switch (testId) {
+      case 'web_vibrate_long': {
+        if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+          return { ok: false, result: 'navigator.vibrate not available', durationMs: elapsed() };
+        }
+        const ret = navigator.vibrate(250);
+        return {
+          ok: Boolean(ret),
+          result: `navigator.vibrate(250) returned ${String(ret)}`,
+          durationMs: elapsed(),
+        };
+      }
+      case 'web_vibrate_pattern': {
+        if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+          return { ok: false, result: 'navigator.vibrate not available', durationMs: elapsed() };
+        }
+        const ret = navigator.vibrate([80, 50, 80, 50, 120]);
+        return {
+          ok: Boolean(ret),
+          result: `navigator.vibrate([80,50,80,50,120]) returned ${String(ret)}`,
+          durationMs: elapsed(),
+        };
+      }
+      case 'cap_vibrate_250': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        await Haptics.vibrate({ duration: 250 });
+        return { ok: true, result: 'Haptics.vibrate(250ms) resolved', durationMs: elapsed() };
+      }
+      case 'cap_impact_heavy': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        await Haptics.impact({ style: ImpactStyle.Heavy });
+        return { ok: true, result: 'Haptics.impact(HEAVY) resolved', durationMs: elapsed() };
+      }
+      case 'core_continuous_max': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        const res = await CoreHaptics.continuous({
+          intensity: 1.0,
+          sharpness: 0.2,
+          durationMs: 250,
+        });
+        return {
+          ok: Boolean(res?.played),
+          result: `CoreHaptics.continuous(1.0, 250ms) -> played: ${String(res?.played)}`,
+          durationMs: elapsed(),
+        };
+      }
+      case 'core_transient_strong': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        const res = await invokeCoreTransient(1.0, 0.0);
+        return {
+          ok: Boolean(res?.played),
+          result: `CoreHaptics.${getPlatformSafe() === 'android' ? 'playTransient' : 'transient'}(1.0, 0.0) -> played: ${String(res?.played)}`,
+          durationMs: elapsed(),
+        };
+      }
+      case 'core_transient_nibble': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        const res = await invokeCoreTransient(0.25, 0.85);
+        return {
+          ok: Boolean(res?.played),
+          result: `CoreHaptics.${getPlatformSafe() === 'android' ? 'playTransient' : 'transient'}(0.25, 0.85) -> played: ${String(res?.played)}`,
+          durationMs: elapsed(),
+        };
+      }
+      case 'core_pattern_bite': {
+        if (!isNative()) {
+          return { ok: false, result: 'Skipped (native app only)', durationMs: elapsed() };
+        }
+        const res = await CoreHaptics.pattern({
+          events: [
+            { type: 'transient', timeMs: 0, intensity: 0.9, sharpness: 0.7 },
+            { type: 'transient', timeMs: 75, intensity: 1.0, sharpness: 0.6 },
+            {
+              type: 'continuous',
+              timeMs: 145,
+              durationMs: 140,
+              intensity: 0.85,
+              sharpness: 0.3,
+            },
+          ],
+        });
+        return {
+          ok: Boolean(res?.played),
+          result: `CoreHaptics.pattern(3-pulse bite) -> played: ${String(res?.played)}`,
+          durationMs: elapsed(),
+        };
+      }
+      default:
+        return { ok: false, result: `Unknown test: ${String(testId)}`, durationMs: elapsed() };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      result: 'Threw error',
+      error: err instanceof Error ? err.message : String(err),
+      durationMs: elapsed(),
+    };
+  }
+}

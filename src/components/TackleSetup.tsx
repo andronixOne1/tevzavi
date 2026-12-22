@@ -370,6 +370,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="gfx-pill-btn"
+                  onClick={() => {
+                    window.location.href = '/haptics-test';
+                  }}
+                  title="Run vibration & haptic diagnostics"
+                >
+                  Haptics Test
+                </button>
               </div>
             </div>
 

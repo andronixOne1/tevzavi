@@ -30,5 +30,13 @@ service cloud.firestore {
         && request.resource.data.totalLengthCm >= 0
         && request.resource.data.totalLengthCm <= 5000000;
     }
+    match /haptics_diagnostics/{reportId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['createdAt', 'userAgent', 'tests'])
+        && request.resource.data.createdAt is number
+        && request.resource.data.userAgent is string
+        && request.resource.data.userAgent.size() <= 1000
+        && request.resource.data.tests is map;
+    }
   }
 }

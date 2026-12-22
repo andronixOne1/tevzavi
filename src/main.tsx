@@ -3,17 +3,25 @@ import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
 import './index.css'
 import App from './App.tsx'
+import { HapticsDiagnosticPage } from './components/HapticsDiagnosticPage.tsx'
+
+const isHapticsDiagRoute =
+  typeof window !== 'undefined' &&
+  (window.location.pathname.replace(/\/+$/, '') === '/haptics-test' ||
+    new URLSearchParams(window.location.search).has('haptics-test'));
 
 // Prevent iOS/browser text selection & long-press copy callouts across the game UI
-document.addEventListener('selectstart', (e) => {
-  const tag = (e.target as HTMLElement | null)?.tagName;
-  if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+if (!isHapticsDiagRoute) {
+  document.addEventListener('selectstart', (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-  }
-});
-document.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-});
+  });
+}
 
 // Register PWA asset-caching service worker on web browsers (skip inside native Capacitor shell)
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -32,6 +40,6 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isHapticsDiagRoute ? <HapticsDiagnosticPage /> : <App />}
   </StrictMode>,
 )
