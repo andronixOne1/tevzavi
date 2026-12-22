@@ -26,7 +26,7 @@ import {
   getLakeDepth,
   isInsideLake,
 } from './engine/physics';
-import { moveAlongLisiShore } from './data/lisiMap';
+import { isInsideReedBed, isOnLisiPier, moveAlongLisiShore } from './data/lisiMap';
 import type { HookedFish } from './engine/physics';
 import {
   fetchLiveLisiScanner,
@@ -67,6 +67,7 @@ import {
   consumeOneWeightUnit,
   createStarterProfile,
   ensureWeightStockMigrated,
+  evaluateReedCastSnag,
   evaluateSnagEvent,
   extractLoadoutIds,
   getRecordSellBonusPct,
@@ -111,7 +112,8 @@ function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
   const fz = -Math.cos(yaw);
   let maxWater = 0;
   let enteredWater = false;
-  for (let d = 1; d <= 165; d += 1.5) {
+  const minStartD = isOnLisiPier(spot.x, spot.z) ? 1.5 : 1;
+  for (let d = minStartD; d <= 165; d += 1.5) {
     const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6);
     if (inside) {
       enteredWater = true;
@@ -257,6 +259,7 @@ export default function App() {
     isPumpAndReelDanger: false,
     snagProgress: 0,
     snagOverloadS: 0,
+    snagGraceS: 0,
     lastSnagPullMs: 0,
     swipePointerId: null as number | null,
     swipeLastX: 0,
@@ -383,6 +386,7 @@ export default function App() {
     s.isPumpAndReelDanger = false;
     s.snagProgress = 0;
     s.snagOverloadS = 0;
+    s.snagGraceS = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -928,9 +932,27 @@ export default function App() {
           s.lureDistanceM = s.castTargetDist;
           s.lureDepthM = 0.08;
           s.lureVelY = 0;
-          s.phase = 'in_water';
           s.splashPulse = 1.0;
           triggerSplashHaptic(ph.totalWeightG, computeDistanceHapticFactor(s.castTargetDist));
+          const landX = sp.x + lfx * s.castTargetDist;
+          const landZ = sp.z + lfz * s.castTargetDist;
+          const reedHit = isInsideReedBed(landX, landZ);
+          if (reedHit.inReeds && evaluateReedCastSnag(ld, reedHit.isHeavyMarsh)) {
+            s.phase = 'snagged';
+            s.primaryHeld = false;
+            s.snagProgress = 0;
+            s.snagOverloadS = 0;
+            s.rodBendLoad = 0.72;
+            s.tensionKg = Math.min(ph.effectiveBreakKg * 0.65, 2.2);
+            triggerBottomTapHaptic(18, ph.tackleSensitivity, true);
+            showToast(
+              'SNAG IN THE REEDS! Your cast landed in the reedbed — pop the rod & pulse REEL to free it!',
+              'warn',
+              4000
+            );
+          } else {
+            s.phase = 'in_water';
+          }
         } else {
           s.lureDistanceM =
             s.castStartDist + (s.castTargetDist - s.castStartDist) * s.castProgress;
@@ -1014,13 +1036,23 @@ export default function App() {
           resetToIdle();
         } else if (s.phase === 'in_water') {
           s.biteCooldownS = Math.max(0, s.biteCooldownS - dt);
+          s.snagGraceS = Math.max(0, s.snagGraceS - dt);
 
-          // 1) Small chance of snagging on bottom/reeds while retrieving
-          if (
-            s.biteCooldownS <= 0 &&
-            s.lureDistanceM > 4.0 &&
-            evaluateSnagEvent(ld, lureWorldX, lureWorldZ, s.lureDepthM, s.bottomDepthM, isReeling, dt)
-          ) {
+          // 1) Reedbed & bottom snag check when actively moving the lure (reeling or jigging)
+          const isMovingLure = isReeling || s.recentJigEnergy > 0.16;
+          const snagRes =
+            s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
+              ? evaluateSnagEvent(
+                  ld,
+                  lureWorldX,
+                  lureWorldZ,
+                  s.lureDepthM,
+                  s.bottomDepthM,
+                  isMovingLure,
+                  dt
+                )
+              : { snagged: false, reason: null as 'reeds' | 'bottom' | null };
+          if (snagRes.snagged) {
             s.phase = 'snagged';
             s.primaryHeld = false;
             s.snagProgress = 0;
@@ -1028,7 +1060,13 @@ export default function App() {
             s.rodBendLoad = 0.72;
             s.tensionKg = Math.min(ph.effectiveBreakKg * 0.65, 2.2);
             triggerBottomTapHaptic(18, ph.tackleSensitivity, true);
-            showToast('SNAG! Pop the rod with your phone & pulse REEL to free your lure!', 'warn', 3800);
+            showToast(
+              snagRes.reason === 'reeds'
+                ? 'SNAG IN THE REEDS! Pop the rod with your phone & pulse REEL to pull free!'
+                : 'SNAG! Pop the rod with your phone & pulse REEL to free your lure!',
+              'warn',
+              3800
+            );
           } else if (
             // 2) Very small chance to hook a lost lure instead of a fish!
             isReeling &&
@@ -1166,6 +1204,7 @@ export default function App() {
           s.phase = 'in_water';
           s.snagProgress = 0;
           s.snagOverloadS = 0;
+          s.snagGraceS = 2.2;
           s.rodBendLoad = 0.15;
           s.biteCooldownS = 2.5;
           const curProf = latestPropsRef.current.profile;

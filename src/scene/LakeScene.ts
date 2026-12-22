@@ -668,7 +668,7 @@ export class LakeScene {
               name.includes('Rocks') ||
               name.includes('RipRap');
 
-            if (name.includes('Lisi_Terrain') || name.includes('Lisi_Pier')) {
+            if (name === 'Lisi_Terrain' || name === 'Lisi_Pier') {
               this.terrainMeshes.push(child);
             }
 

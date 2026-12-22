@@ -12,7 +12,7 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
-import { LISI_REED_CLUSTERS } from '../data/lisiMap';
+import { isInsideReedBed } from '../data/lisiMap';
 
 export const STARTING_FISHCOINS = 2200;
 export const SINKER_PACK_SIZE = 5;
@@ -762,7 +762,23 @@ export function applySoftbaitHitWear(
 }
 
 /**
- * Evaluates small snag chance near bottom structure, reedbeds, or sunken wood.
+ * Evaluates immediate snag chance when a cast lure splashes down directly inside a reed bed.
+ */
+export function evaluateReedCastSnag(loadout: TackleLoadout, isHeavyMarsh: boolean): boolean {
+  let prob = isHeavyMarsh ? 0.78 : 0.42;
+  if (loadout.rig.id === 'texas') prob *= 0.28;
+  else if (loadout.rig.id === 'dropshot') prob *= 0.72;
+  if (loadout.lure.targetRunDepthM === 0.05) {
+    prob *= 0.35;
+  } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
+    prob *= 1.32;
+  }
+  prob = Math.max(0.06, Math.min(0.92, prob));
+  return Math.random() < prob;
+}
+
+/**
+ * Evaluates snag chance while moving a lure through reed beds or near bottom structure.
  */
 export function evaluateSnagEvent(
   loadout: TackleLoadout,
@@ -770,40 +786,44 @@ export function evaluateSnagEvent(
   lureZ: number,
   lureDepthM: number,
   bottomDepthM: number,
-  isRetrieving: boolean,
+  isMoving: boolean,
   dt: number
-): boolean {
-  if (!isRetrieving) return false;
-  const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
-  const nearBottom = distFromBottom < 0.35;
+): { snagged: boolean; reason: 'reeds' | 'bottom' | null } {
+  if (!isMoving) return { snagged: false, reason: null };
 
-  // Check proximity to Lisi reed clusters / shoreline wood
-  let nearReeds = false;
-  for (const rc of LISI_REED_CLUSTERS) {
-    if (Math.hypot(lureX - rc.x, lureZ - rc.z) < rc.radius + 4) {
-      nearReeds = true;
-      break;
+  const reedCheck = isInsideReedBed(lureX, lureZ);
+  if (reedCheck.inReeds) {
+    let reedRate = reedCheck.isHeavyMarsh ? 0.52 : 0.24;
+    if (loadout.rig.id === 'texas') reedRate *= 0.3;
+    else if (loadout.rig.id === 'dropshot') reedRate *= 0.75;
+    if (loadout.lure.targetRunDepthM === 0.05) {
+      reedRate *= 0.35;
+    } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
+      reedRate *= 1.3;
     }
+    if (Math.random() < reedRate * dt) {
+      return { snagged: true, reason: 'reeds' };
+    }
+    return { snagged: false, reason: null };
   }
 
-  if (!nearBottom && !nearReeds) return false;
+  const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
+  const nearBottom = distFromBottom < 0.35;
+  if (!nearBottom) return { snagged: false, reason: null };
 
   // Topwater poppers almost never snag on bottom
-  if (loadout.lure.targetRunDepthM === 0.05 && !nearReeds) return false;
+  if (loadout.lure.targetRunDepthM === 0.05) return { snagged: false, reason: null };
 
-  let baseRatePerSec = 0.0022; // Very small baseline chance!
-  if (nearBottom) baseRatePerSec += 0.0026;
-  if (nearReeds) baseRatePerSec += 0.0034;
-
-  // Texas weedless rig dramatically cuts snags
+  let baseRatePerSec = 0.0044;
   if (loadout.rig.id === 'texas') baseRatePerSec *= 0.32;
   else if (loadout.rig.id === 'dropshot') baseRatePerSec *= 0.65;
-  // Treble hooks on diving cranks/spoons snag slightly easier near cover
   else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
     baseRatePerSec *= 1.25;
   }
 
-  return Math.random() < baseRatePerSec * dt;
+  return Math.random() < baseRatePerSec * dt
+    ? { snagged: true, reason: 'bottom' }
+    : { snagged: false, reason: null };
 }
 
 /**

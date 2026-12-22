@@ -271,8 +271,65 @@ export function signedDistanceToLisiShore(x: number, z: number): number {
   return isPointInLisiPolygon(x, z) ? dist : -dist;
 }
 
-export const LISI_WALK_MIN_LAND_M = 0.8;
-export const LISI_WALK_MAX_LAND_M = 8.5;
+export const LISI_WALK_MIN_LAND_M = 0.18;
+export const LISI_WALK_MAX_LAND_M = 10.0;
+
+/**
+ * Exact walkable SE wooden pier footprint matching `Lisi_Pier` in `lisi_lake_valheim.glb`,
+ * inset by 0.35m from water edges so the player can walk right up close to the pier end
+ * without stepping out over open water.
+ */
+export const LISI_PIER_WALK_RECTS: Array<{
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}> = [
+  // Main walkway (Blender x:[56.5,60.5], z:[53.0,68.5] inset 0.35m on sides)
+  { minX: 56.85, maxX: 60.15, minZ: 52.6, maxZ: 68.5 },
+  // Pier head L-deck (Blender x:[54.0,65.0], z:[48.5,54.0] inset 0.35m on water edges)
+  { minX: 54.35, maxX: 64.65, minZ: 48.85, maxZ: 53.65 },
+];
+
+export function isOnLisiPier(x: number, z: number): boolean {
+  for (const r of LISI_PIER_WALK_RECTS) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Exact reedbed hit check matching the rendered `Lisi_Reeds_Stalks` placement.
+ * Used both on cast splashdown and while retrieving/jigging lures through reeds.
+ */
+export function isInsideReedBed(x: number, z: number): {
+  inReeds: boolean;
+  isHeavyMarsh: boolean;
+} {
+  if (isInUnfishableReedZone(x, z)) {
+    return { inReeds: true, isHeavyMarsh: true };
+  }
+  // SE pier clearance (no reeds grow directly on/under the pier)
+  if (x >= 52.0 && x <= 67.0 && z >= 46.5 && z <= 70.0) {
+    return { inReeds: false, isHeavyMarsh: false };
+  }
+  const sd = signedDistanceToLisiShore(x, z);
+  if (sd < -1.2 || sd > 13.0) {
+    return { inReeds: false, isHeavyMarsh: false };
+  }
+  let maxDensity = 0;
+  for (const rc of LISI_REED_CLUSTERS) {
+    if (Math.hypot(x - rc.x, z - rc.z) <= rc.radius) {
+      if (rc.density > maxDensity) maxDensity = rc.density;
+    }
+  }
+  return {
+    inReeds: maxDensity > 0,
+    isHeavyMarsh: maxDensity >= 1.45,
+  };
+}
 
 export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
   if (isInUnfishableReedZone(x, z)) return false;
@@ -280,30 +337,31 @@ export function isInsideLisiLake(x: number, z: number, marginM = 1.5): boolean {
 }
 
 /**
- * Valid walkable shore zone outside the water border:
- * - At least 0.8m outside the water (dry bank)
- * - No farther than 8.5m away from the water's edge (promenade border before steep hills)
+ * Valid walkable shore zone outside the water border, OR on top of the SE wooden pier:
+ * - On the SE wooden pier (`isOnLisiPier`) up close to the pier end
+ * - On dry bank at least 0.18m outside water and within 10.0m promenade border
  * - Outside the impassable NW heavy reed marsh
- * - Below max ground elevation (prevents clipping into surrounding mountains)
+ * - Below max ground elevation (prevents clipping into surrounding hills)
  */
 export function isValidWalkPosition(
   x: number,
   z: number,
   getTerrainHeight?: (x: number, z: number) => number | null
 ): boolean {
+  if (isOnLisiPier(x, z)) return true;
   if (isInUnfishableReedZone(x, z)) return false;
   const sd = signedDistanceToLisiShore(x, z);
   if (sd > -LISI_WALK_MIN_LAND_M || sd < -LISI_WALK_MAX_LAND_M) return false;
   if (getTerrainHeight) {
     const h = getTerrainHeight(x, z);
-    if (h !== null && h > 1.8) return false;
+    if (h !== null && h > 2.2) return false;
   }
   return true;
 }
 
 /**
- * Moves the angler smoothly within the walkable Lisi shore corridor with wall-sliding
- * along the water's edge, promenade outer border, and mountain elevation walls.
+ * Moves the angler smoothly within the walkable Lisi shore corridor & SE wooden pier
+ * with wall-sliding along the water's edge, pier edges, promenade border, and hills.
  */
 export function moveAlongLisiShore(
   curX: number,
@@ -323,11 +381,15 @@ export function moveAlongLisiShore(
   if (Math.abs(dz) > 1e-4 && isValidWalkPosition(curX, nz, getTerrainHeight)) {
     return { x: curX, z: nz, moved: true };
   }
+  // Never run shoreline escape fallback while on the pier (prevents stepping off into water!)
+  if (isOnLisiPier(curX, curZ)) {
+    return { x: curX, z: curZ, moved: false };
+  }
   const curSd = signedDistanceToLisiShore(curX, curZ);
   const nextSd = signedDistanceToLisiShore(nx, nz);
   if (!isInUnfishableReedZone(nx, nz)) {
     const nextH = getTerrainHeight ? getTerrainHeight(nx, nz) : null;
-    const heightOk = nextH === null || nextH <= 1.8;
+    const heightOk = nextH === null || nextH <= 2.2;
     if (curSd > -LISI_WALK_MIN_LAND_M && nextSd < curSd && heightOk) {
       return { x: nx, z: nz, moved: true };
     }
@@ -490,9 +552,9 @@ export const LISI_PRESET_SPOTS: LisiLandmarkPreset[] = [
     id: 'lisi_se_pier',
     label: 'SE Wooden Pier & Promenade',
     shortName: 'SE Pier',
-    x: 62,
-    z: 64,
-    facingYaw: computeFacingYawToLake(62, 64),
+    x: 58.5,
+    z: 54.0,
+    facingYaw: computeFacingYawToLake(58.5, 54.0),
     environmentNote: 'Wooden boardwalk pier & lamp-lit promenade',
   },
   {
