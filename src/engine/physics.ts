@@ -496,14 +496,42 @@ export function evaluateFishBite(
         (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
 
     let specialTackleMult = 1.0;
-    if (isCarpBig) {
+    if (id === 'common_carp') {
       if (!isSunUp) continue;
       if (lure.category !== 'softbait' || lure.lengthMm > 39) continue;
       if (sinkerG > 2.0) continue;
       specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
       if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
-      if (id === 'common_carp' && distFromBottom <= 1.2) specialTackleMult *= 1.25;
+      if (distFromBottom <= 1.2) specialTackleMult *= 1.25;
       if (isSlowMormish) specialTackleMult *= 1.55;
+    } else if (id === 'grass_carp') {
+      if (!isSunUp) continue;
+      const isSmallSurfaceLure =
+        lure.lengthMm <= 50 &&
+        isSurfaceZone &&
+        (lure.targetRunDepthM === 0.05 ||
+          lure.buoyancy === 'floating' ||
+          lure.buoyancy === 'slow_floating' ||
+          lureDepthM <= 0.28);
+      const isSuperLightSoft =
+        lure.category === 'softbait' && lure.lengthMm <= 39 && sinkerG <= 2.0;
+      if (!isSmallSurfaceLure && !isSuperLightSoft) continue;
+
+      let surfaceMult = 0;
+      if (isSmallSurfaceLure) {
+        surfaceMult = lure.lengthMm <= 42 ? 1.35 : 0.95;
+        if (lure.targetRunDepthM === 0.05) surfaceMult *= 1.15;
+        if (loadout.braid.pe <= 0.4) surfaceMult *= 1.12;
+      }
+
+      let softMult = 0;
+      if (isSuperLightSoft) {
+        softMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
+        if (loadout.braid.pe <= 0.4) softMult *= 1.15;
+        if (isSlowMormish) softMult *= 1.55;
+      }
+
+      specialTackleMult = Math.max(surfaceMult, softMult);
     } else if (isCrucian) {
       if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
       specialTackleMult = sinkerG <= 1.0 ? 1.0 : 0.75;
@@ -539,6 +567,9 @@ export function evaluateFishBite(
 
     if (lure.targetRunDepthM === 0.05 && !isCarpBig && !isCrucian) {
       depthFit = Math.max(depthFit, activity === 'active' ? 1.15 : 0.72);
+    }
+    if (id === 'grass_carp' && isSurfaceZone && lure.lengthMm <= 50) {
+      depthFit = Math.max(depthFit, lure.targetRunDepthM === 0.05 ? 1.32 : 1.18);
     }
     if (sp.baseSpecies === 'pike' && isSurfaceZone) {
       depthFit = Math.max(
