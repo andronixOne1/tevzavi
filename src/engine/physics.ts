@@ -486,6 +486,15 @@ export function evaluateFishBite(
     const isCyprinid = isCarpBig || isCrucian || isChub;
 
     // Species-specific sun-up & super-light tackle gates
+    const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
+    const isMidWater = depthFrac >= 0.24 && depthFrac <= 0.76;
+    const isSlowMormish =
+      sinkerG <= 1.0 &&
+      lure.lengthMm <= 39 &&
+      isMidWater &&
+      ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
+        (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
+
     let specialTackleMult = 1.0;
     if (isCarpBig) {
       if (!isSunUp) continue;
@@ -494,9 +503,11 @@ export function evaluateFishBite(
       specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
       if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
       if (id === 'common_carp' && distFromBottom <= 1.2) specialTackleMult *= 1.25;
+      if (isSlowMormish) specialTackleMult *= 1.55;
     } else if (isCrucian) {
       if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
       specialTackleMult = sinkerG <= 1.0 ? 1.0 : 0.75;
+      if (isSlowMormish) specialTackleMult *= 1.55;
     } else if (isChub) {
       const okSoft = lure.category === 'softbait' && lure.lengthMm <= 52 && sinkerG <= 3.5;
       const okHardOrSpoon =
@@ -509,7 +520,6 @@ export function evaluateFishBite(
     let depthFit = 1.0;
     if (isChub) {
       // Middle & upper water column preference for European Chub
-      const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
       if (depthFrac <= 0.38) depthFit = 1.4;
       else if (depthFrac <= 0.65) depthFit = 1.25;
       else if (depthFrac <= 0.85) depthFit = 0.62;
@@ -520,6 +530,10 @@ export function evaluateFishBite(
         depthFit = Math.max(0.12, 1 - (minD - lureDepthM) * 0.34);
       } else if (lureDepthM > maxD) {
         depthFit = Math.max(0.12, 1 - (lureDepthM - maxD) * 0.28);
+      }
+      // Mormishing mid-water technique works great for all carps
+      if ((isCarpBig || isCrucian) && isMidWater) {
+        depthFit = Math.max(depthFit, 1.15);
       }
     }
 

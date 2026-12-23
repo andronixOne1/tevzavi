@@ -1220,6 +1220,8 @@ export default function App() {
         s.rodBendLoad = 0.18 * (1 - s.castProgress);
       } else if (s.phase === 'in_water' || s.phase === 'bite') {
         lureVisible = true;
+        const lureClearanceM = Math.max(0.06, ld.lure.lengthMm / 2000 + ld.rig.bottomHoverM);
+        const maxLureDepth = Math.max(0.08, s.bottomDepthM - lureClearanceM);
 
         // Horizontal retrieve
         const isReeling = s.primaryHeld && s.phase === 'in_water';
@@ -1232,16 +1234,49 @@ export default function App() {
           // Vertical motion while retrieving
           if (ld.lure.targetRunDepthM !== undefined) {
             const targetD = Math.min(ld.lure.targetRunDepthM, Math.max(0.05, s.bottomDepthM - 0.12));
-            s.lureDepthM += (targetD - s.lureDepthM) * Math.min(1, dt * 2.4);
-            s.lureVelY = 0;
+            if (ph.sinkRateMs > 0.05 && s.lureDepthM > targetD) {
+              // Sinking hardbaits counted down deep climb back gradually instead of rocketing up
+              const climbBlend = Math.min(1, dt * (0.35 + speedMult * 0.42));
+              s.lureDepthM += (targetD - s.lureDepthM) * climbBlend;
+            } else {
+              s.lureDepthM += (targetD - s.lureDepthM) * Math.min(1, dt * (1.4 + speedMult * 0.8));
+            }
+            s.lureVelY += (0 - s.lureVelY) * Math.min(1, dt * 6);
+            s.onBottom = false;
+            s.wasOnBottom = false;
           } else {
-            // Spoons & softbaits lift smoothly off the bottom as you reel
-            const liftRate = Math.max(0.22, 0.42 + speedMult * 0.55 - Math.max(0, ph.sinkRateMs) * 0.42);
-            s.lureDepthM = Math.max(0.08, s.lureDepthM - liftRate * dt);
-            s.lureVelY = Math.max(s.lureVelY, liftRate * 0.65);
+            // Realistic line-angle + hydrodynamic lift vs dynamic gravity for sinking lures
+            const rodTipHeightM = Math.max(0.55, Math.min(2.7, 1.55 + s.gyroPitch * 1.1));
+            const horizDist = Math.max(1.2, s.lureDistanceM);
+            const lineSin =
+              (rodTipHeightM + s.lureDepthM) /
+              Math.hypot(horizDist, rodTipHeightM + s.lureDepthM);
+            const hydroLift =
+              ld.lure.category === 'spoon'
+                ? 0.14
+                : ld.lure.category === 'hardbait'
+                ? 0.11
+                : 0.08;
+            const upwardVel = retrieveMs * (lineSin * 0.85 + hydroLift);
+            const dynamicGravity =
+              ph.sinkRateMs > 0 ? Math.pow(ph.sinkRateMs, 0.78) * 0.34 : ph.sinkRateMs;
+            const targetVelY = Math.max(-0.65, Math.min(0.75, upwardVel - dynamicGravity));
+            s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * 5.5);
+            s.lureDepthM -= s.lureVelY * dt;
+
+            if (s.lureDepthM <= 0.08) {
+              s.lureDepthM = 0.08;
+              if (s.lureVelY > 0) s.lureVelY = 0;
+              s.onBottom = false;
+            } else if (s.lureDepthM >= maxLureDepth) {
+              s.lureDepthM = maxLureDepth;
+              if (s.lureVelY < 0) s.lureVelY = 0;
+              s.onBottom = true;
+            } else {
+              s.onBottom = false;
+            }
+            s.wasOnBottom = s.onBottom;
           }
-          s.onBottom = false;
-          s.wasOnBottom = false;
           s.tensionKg = Math.min(0.6, 0.04 + ph.totalWeightG * 0.008 * speedMult);
           const targetReelBend = Math.min(
             0.55,
@@ -1254,8 +1289,6 @@ export default function App() {
           s.pauseDurationS += dt;
           // Paused: continuous weight-differentiated vertical acceleration
           // Heavy sinkers accelerate downward briskly; light nano jigs hang & glide smoothly!
-          const lureClearanceM = Math.max(0.06, ld.lure.lengthMm / 2000 + ld.rig.bottomHoverM);
-          const maxLureDepth = Math.max(0.08, s.bottomDepthM - lureClearanceM);
           const targetVelY = -ph.sinkRateMs; // positive = rising, negative = sinking
           const gravityAccel = Math.max(0, ph.sinkRateMs) * 1.55;
           const velBlend = s.lureVelY > 0 ? 2.1 + gravityAccel * 0.85 : 2.5 + gravityAccel;
