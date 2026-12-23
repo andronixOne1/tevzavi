@@ -460,9 +460,11 @@ export class LakeScene {
   private readonly downDir = new THREE.Vector3(0, -1, 0);
   private mouthWorldPos = new THREE.Vector3();
   private lineInitialized = false;
-  private readonly lineSegments = 17; // 18 Verlet nodes
+  private readonly lineSegments = 20;
   private lineNodes: THREE.Vector3[] = [];
-  private linePrevNodes: THREE.Vector3[] = [];
+  private smoothLineSlack = 0;
+  private lineLateralBow = 0;
+  private prevTipWorld = new THREE.Vector3();
 
   // Angler dock & rod rig
   private anglerGroup: THREE.Group;
@@ -741,7 +743,6 @@ export class LakeScene {
 
     for (let i = 0; i <= this.lineSegments; i++) {
       this.lineNodes.push(new THREE.Vector3());
-      this.linePrevNodes.push(new THREE.Vector3());
     }
     this.fishingLinePositions = new Float32Array((this.lineSegments + 1) * 3);
     const flGeo = new THREE.BufferGeometry();
@@ -1859,70 +1860,78 @@ export class LakeScene {
 
         this.fishingLine.visible = true;
         const isTautLine = st.phase === 'fight' || st.phase === 'snagged';
+        const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
         if (isTautLine) {
           // Perfectly straight, tensioned line during fish fights & snags (no sag!)
           for (let i = 0; i <= this.lineSegments; i++) {
             const t = i / this.lineSegments;
             this.lineNodes[i].lerpVectors(tipWorld, lineEndVec, t);
-            this.linePrevNodes[i].copy(this.lineNodes[i]);
           }
+          this.smoothLineSlack = 0;
+          this.lineLateralBow = 0;
+          this.prevTipWorld.copy(tipWorld);
           this.lineInitialized = true;
         } else {
           const straightDist = tipWorld.distanceTo(lineEndVec);
-          const totalSlack = Math.max(0, Math.min(1.5, st.lineSlack));
-          const targetArcLen = straightDist * (1 + totalSlack * Math.min(0.18, 0.03 + 0.0028 * straightDist));
-          const restSegLen = Math.max(0.01, targetArcLen / this.lineSegments);
+          const targetSlack = Math.max(0, Math.min(1.25, st.lineSlack));
+          // Faster tightening when reeling, smooth gravity droop when slackening
+          const slackRate = targetSlack < this.smoothLineSlack ? 9.0 : 3.6;
+          this.smoothLineSlack +=
+            (targetSlack - this.smoothLineSlack) * (1 - Math.exp(-slackRate * safeDt));
 
-          if (!this.lineInitialized || this.lineNodes[0].distanceTo(tipWorld) > 12) {
-            for (let i = 0; i <= this.lineSegments; i++) {
-              const t = i / this.lineSegments;
-              this.lineNodes[i].lerpVectors(tipWorld, lineEndVec, t);
-              this.linePrevNodes[i].copy(this.lineNodes[i]);
-            }
-            this.lineInitialized = true;
-          } else {
-            const gravityStep = -9.8 * (0.28 + totalSlack * 0.9) * dt * dt;
-            const airDamp = 0.88;
-            const waterDamp = 0.62;
-            for (let i = 1; i < this.lineSegments; i++) {
-              const node = this.lineNodes[i];
-              const prev = this.linePrevNodes[i];
-              const damp = node.y < 0 ? waterDamp : airDamp;
-              const vx = (node.x - prev.x) * damp;
-              const vy = (node.y - prev.y) * damp;
-              const vz = (node.z - prev.z) * damp;
-              prev.copy(node);
-              node.x += vx;
-              node.y += vy + (node.y < 0 ? gravityStep * 0.15 : gravityStep);
-              node.z += vz;
-              const floorMin = -Math.max(0.1, getLisiLakeDepth(node.x, node.z)) + 0.03;
-              if (node.y < floorMin) node.y = floorMin;
-            }
+          // Smooth single-arch lateral curve from rod-tip movement & breeze (cannot zig-zag!)
+          const chordX = lineEndVec.x - tipWorld.x;
+          const chordZ = lineEndVec.z - tipWorld.z;
+          const horizLen = Math.hypot(chordX, chordZ);
+          const rightX = horizLen > 0.01 ? -chordZ / horizLen : 1;
+          const rightZ = horizLen > 0.01 ? chordX / horizLen : 0;
 
-            const constraintPasses = totalSlack < 0.1 ? 6 : 4;
-            const delta = new THREE.Vector3();
-            for (let iter = 0; iter < constraintPasses; iter++) {
-              this.lineNodes[0].copy(tipWorld);
-              this.lineNodes[this.lineSegments].copy(lineEndVec);
-              for (let i = 0; i < this.lineSegments; i++) {
-                const a = this.lineNodes[i];
-                const b = this.lineNodes[i + 1];
-                delta.subVectors(b, a);
-                const d = delta.length();
-                if (d < 0.0001) continue;
-                const diff = (d - restSegLen) / d;
-                if (i === 0) {
-                  b.addScaledVector(delta, -diff);
-                } else if (i + 1 === this.lineSegments) {
-                  a.addScaledVector(delta, diff);
-                } else {
-                  a.addScaledVector(delta, diff * 0.5);
-                  b.addScaledVector(delta, -diff * 0.5);
-                }
-              }
+          if (this.lineInitialized && this.prevTipWorld.distanceTo(tipWorld) < 6) {
+            const tipMoveX = tipWorld.x - this.prevTipWorld.x;
+            const tipMoveZ = tipWorld.z - this.prevTipWorld.z;
+            const latStep = Math.max(-0.25, Math.min(0.25, tipMoveX * rightX + tipMoveZ * rightZ));
+            this.lineLateralBow -= latStep * (0.4 + this.smoothLineSlack * 0.55);
+          }
+          const windBias = Math.min(0.45, st.weather.windSpeedKmh * 0.01) * this.smoothLineSlack;
+          this.lineLateralBow += (windBias - this.lineLateralBow) * (1 - Math.exp(-2.8 * safeDt));
+          const maxBow = Math.min(1.1, straightDist * 0.04 * (0.25 + this.smoothLineSlack));
+          this.lineLateralBow = Math.max(-maxBow, Math.min(maxBow, this.lineLateralBow));
+
+          const sagMax = Math.min(
+            2.3,
+            straightDist * 0.075 * this.smoothLineSlack + this.smoothLineSlack * 0.25
+          );
+          const snapReset = !this.lineInitialized || this.lineNodes[0].distanceTo(tipWorld) > 10;
+          const targetPos = new THREE.Vector3();
+
+          for (let i = 0; i <= this.lineSegments; i++) {
+            const t = i / this.lineSegments;
+            targetPos.lerpVectors(tipWorld, lineEndVec, t);
+            const sagY = 4 * t * (1 - t) * sagMax;
+            const chordY = targetPos.y;
+            if (chordY > 0.02 && chordY - sagY < 0.03) {
+              // Slack braid naturally floats/drapes onto the water surface rather than buckling
+              targetPos.y = Math.max(0.025, chordY - sagY * 0.65);
+            } else {
+              targetPos.y = chordY - sagY;
+            }
+            const bowOffset = Math.sin(Math.PI * t) * this.lineLateralBow;
+            targetPos.x += rightX * bowOffset;
+            targetPos.z += rightZ * bowOffset;
+            const floorMin = -Math.max(0.1, getLisiLakeDepth(targetPos.x, targetPos.z)) + 0.03;
+            if (targetPos.y < floorMin) targetPos.y = floorMin;
+
+            if (snapReset || i === 0 || i === this.lineSegments) {
+              this.lineNodes[i].copy(targetPos);
+            } else {
+              // Smooth traveling-wave follow: fast near endpoints, gently delayed at center
+              const rate = 10 + 18 * Math.abs(t - 0.5) * 2;
+              this.lineNodes[i].lerp(targetPos, 1 - Math.exp(-rate * safeDt));
             }
           }
+          this.prevTipWorld.copy(tipWorld);
+          this.lineInitialized = true;
         }
 
         for (let i = 0; i <= this.lineSegments; i++) {
