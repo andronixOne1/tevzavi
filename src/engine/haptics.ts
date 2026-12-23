@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import type { BaseSpeciesId } from '../data/tackle';
 
 interface CoreHapticsEventSpec {
   type: 'transient' | 'continuous';
@@ -296,7 +297,7 @@ export function triggerBiteHaptic(
  * Species-specific head-shake haptics scaled by fish weight, tackle sensitivity, and distance.
  */
 export function triggerFishHeadShakeHaptic(
-  speciesId: 'perch' | 'pike',
+  speciesId: BaseSpeciesId,
   weightKg: number,
   sensitivityFactor = 0.8
 ): void {
@@ -304,15 +305,16 @@ export function triggerFishHeadShakeHaptic(
   const sharpScale = 0.5 + sens * 0.5;
   const massFactor = Math.min(1, Math.cbrt(Math.max(0.05, weightKg)) / 2.2);
 
-  if (speciesId === 'perch') {
+  if (speciesId === 'perch' || speciesId === 'european_chub') {
+    const isChub = speciesId === 'european_chub';
     if (isNative()) {
-      const i1 = (0.28 + massFactor * 0.46) * sens;
-      const i2 = (0.22 + massFactor * 0.36) * sens;
+      const i1 = ((isChub ? 0.34 : 0.28) + massFactor * 0.46) * sens;
+      const i2 = ((isChub ? 0.26 : 0.22) + massFactor * 0.36) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.86 * sharpScale },
-          { type: 'transient', timeMs: 42, intensity: i2, sharpness: 0.9 * sharpScale },
-          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: 0.82 * sharpScale },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isChub ? 0.78 : 0.86) * sharpScale },
+          { type: 'transient', timeMs: 42, intensity: i2, sharpness: (isChub ? 0.82 : 0.9) * sharpScale },
+          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: (isChub ? 0.76 : 0.82) * sharpScale },
         ],
         () => {
           const style = weightKg >= 0.9 ? ImpactStyle.Medium : ImpactStyle.Light;
@@ -324,30 +326,31 @@ export function triggerFishHeadShakeHaptic(
     } else {
       vibrate([18, 28, 16, 26, 22]);
     }
-    playTone(260 - massFactor * 60, 40, 'triangle', 0.045);
+    playTone((isChub ? 215 : 260) - massFactor * 60, 40, 'triangle', 0.045);
   } else {
+    const isHeavyCarp = speciesId === 'common_carp' || speciesId === 'grass_carp';
     if (isNative()) {
-      const i1 = (0.56 + massFactor * 0.42) * sens;
+      const i1 = ((isHeavyCarp ? 0.62 : 0.56) + massFactor * 0.42) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.44 * sharpScale },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isHeavyCarp ? 0.36 : 0.44) * sharpScale },
           {
             type: 'continuous',
             timeMs: 45,
-            durationMs: 75,
-            intensity: i1 * 0.72,
-            sharpness: 0.28 * sharpScale,
+            durationMs: isHeavyCarp ? 105 : 75,
+            intensity: i1 * (isHeavyCarp ? 0.82 : 0.72),
+            sharpness: 0.26 * sharpScale,
           },
         ],
         () => {
           nativeImpact(ImpactStyle.Heavy);
-          setTimeout(() => nativeImpact(ImpactStyle.Medium), 75);
+          setTimeout(() => nativeImpact(ImpactStyle.Medium), isHeavyCarp ? 90 : 75);
         }
       );
     } else {
-      vibrate([45, 40, 35]);
+      vibrate(isHeavyCarp ? [60, 35, 50] : [45, 40, 35]);
     }
-    playTone(125 - massFactor * 35, 65, 'triangle', 0.055);
+    playTone((isHeavyCarp ? 102 : 125) - massFactor * 35, isHeavyCarp ? 80 : 65, 'triangle', 0.055);
   }
 }
 

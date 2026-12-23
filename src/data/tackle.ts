@@ -141,9 +141,23 @@ export type BuoyancyType =
   | 'sinking'
   | 'fast_sinking';
 
-// Lisi Lake ecology: Perch & Pike only (Zander removed!)
-export type BaseSpeciesId = 'perch' | 'pike';
-export type FishSpeciesId = 'small_perch' | 'big_perch' | 'small_pike' | 'large_pike';
+// Lisi Lake ecology: Perch, Pike, Common Carp, Crucian Carp, Grass Carp & European Chub
+export type BaseSpeciesId =
+  | 'perch'
+  | 'pike'
+  | 'common_carp'
+  | 'crucian_carp'
+  | 'grass_carp'
+  | 'european_chub';
+export type FishSpeciesId =
+  | 'small_perch'
+  | 'big_perch'
+  | 'small_pike'
+  | 'large_pike'
+  | 'common_carp'
+  | 'crucian_carp'
+  | 'grass_carp'
+  | 'european_chub';
 
 export interface LureSpec {
   id: string;
@@ -168,7 +182,7 @@ export interface LureSpec {
   supportsRig: boolean;
   defaultColorId: string;
   colorHex: string;
-  speciesAffinity: Record<BaseSpeciesId, number>;
+  speciesAffinity: { perch: number; pike: number } & Partial<Record<BaseSpeciesId, number>>;
   description: string;
 }
 
@@ -191,7 +205,7 @@ export interface RigSpec {
   bottomHoverM: number;
   requiresSoftbait: boolean;
   requiresWeight: boolean;
-  speciesBonus: Record<BaseSpeciesId, number>;
+  speciesBonus: { perch: number; pike: number } & Partial<Record<BaseSpeciesId, number>>;
   description: string;
 }
 
@@ -220,7 +234,7 @@ export interface FishSpeciesSpec {
   hasRazorTeeth: boolean;
   leaderShyness: number;
   fightPower: number;
-  biteStyle: 'nibble' | 'strike';
+  biteStyle: 'nibble' | 'thump' | 'strike';
   colorHex: string;
 }
 
@@ -3485,6 +3499,82 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     fightPower: 1.7,
     biteStyle: 'strike',
     colorHex: '#166534',
+  },
+  common_carp: {
+    id: 'common_carp',
+    baseSpecies: 'common_carp',
+    name: 'Common Carp',
+    minLengthCm: 35,
+    maxLengthCm: 105,
+    minWeightKg: 0.9,
+    maxWeightKg: 18.5,
+    abundanceWeight: 0.011,
+    rarityExponent: 2.15,
+    schoolingLabel: 'Daytime Bottom Cruiser (Very Rare)',
+    preferredDepthM: [1.0, 5.2],
+    preferredLureMm: [18, 39],
+    hasRazorTeeth: false,
+    leaderShyness: 0.95,
+    fightPower: 1.95,
+    biteStyle: 'thump',
+    colorHex: '#b4832c',
+  },
+  grass_carp: {
+    id: 'grass_carp',
+    baseSpecies: 'grass_carp',
+    name: 'Grass Carp',
+    minLengthCm: 42,
+    maxLengthCm: 115,
+    minWeightKg: 1.1,
+    maxWeightKg: 21.0,
+    abundanceWeight: 0.009,
+    rarityExponent: 2.2,
+    schoolingLabel: 'Daytime Weed Cruiser (Very Rare)',
+    preferredDepthM: [0.5, 4.2],
+    preferredLureMm: [18, 39],
+    hasRazorTeeth: false,
+    leaderShyness: 0.95,
+    fightPower: 2.05,
+    biteStyle: 'strike',
+    colorHex: '#6b8e5e',
+  },
+  crucian_carp: {
+    id: 'crucian_carp',
+    baseSpecies: 'crucian_carp',
+    name: 'Crucian Carp',
+    minLengthCm: 15,
+    maxLengthCm: 42,
+    minWeightKg: 0.08,
+    maxWeightKg: 1.95,
+    abundanceWeight: 0.014,
+    rarityExponent: 2.25,
+    schoolingLabel: 'All-Day Reed Grazer (Very Rare)',
+    preferredDepthM: [0.5, 3.6],
+    preferredLureMm: [18, 39],
+    hasRazorTeeth: false,
+    leaderShyness: 0.92,
+    fightPower: 1.42,
+    biteStyle: 'nibble',
+    colorHex: '#c8a33a',
+  },
+  european_chub: {
+    id: 'european_chub',
+    baseSpecies: 'european_chub',
+    name: 'European Chub',
+    minLengthCm: 20,
+    maxLengthCm: 58,
+    minWeightKg: 0.12,
+    maxWeightKg: 3.1,
+    abundanceWeight: 0.16,
+    rarityExponent: 2.3,
+    schoolingLabel: 'Mid/Upper Water Cruiser (Uncommon)',
+    preferredDepthM: [0.1, 2.8],
+    preferredLureMm: [18, 52],
+    hasRazorTeeth: false,
+    leaderShyness: 0.92,
+    fightPower: 1.38,
+    biteStyle: 'strike',
+    colorHex: '#94a3b8',
   },
 };
 

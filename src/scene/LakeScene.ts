@@ -1186,11 +1186,18 @@ export class LakeScene {
         // Fallback procedural mesh if FBX fails to load
         if (seq !== this.fishLoadSeq) return;
         const sc = Math.max(0.16, Math.min(1.6, lengthCm / 100));
-        const bodyColor = speciesId === 'perch' ? '#5c8a28' : '#2e5c34';
-        const finColor = speciesId === 'perch' ? '#dc2626' : '#6b705c';
-        const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.2, flatShading: true });
-        const finMat = new THREE.MeshStandardMaterial({ color: finColor, roughness: 0.5, flatShading: true });
-        const stretchZ = speciesId === 'pike' ? 0.5 : 0.44;
+        const fallbackColors: Record<BaseSpeciesId, { body: string; fin: string; stretchZ: number }> = {
+          perch: { body: '#5c8a28', fin: '#dc2626', stretchZ: 0.44 },
+          pike: { body: '#2e5c34', fin: '#6b705c', stretchZ: 0.5 },
+          common_carp: { body: '#b4832c', fin: '#c25e28', stretchZ: 0.46 },
+          crucian_carp: { body: '#c8a33a', fin: '#b45309', stretchZ: 0.4 },
+          grass_carp: { body: '#6b8e5e', fin: '#5f6858', stretchZ: 0.5 },
+          european_chub: { body: '#94a3b8', fin: '#dc4f26', stretchZ: 0.48 },
+        };
+        const fc = fallbackColors[speciesId] ?? fallbackColors.perch;
+        const bodyMat = new THREE.MeshStandardMaterial({ color: fc.body, roughness: 0.35, metalness: 0.2, flatShading: true });
+        const finMat = new THREE.MeshStandardMaterial({ color: fc.fin, roughness: 0.5, flatShading: true });
+        const stretchZ = fc.stretchZ;
         const body = new THREE.Mesh(new THREE.SphereGeometry(0.18 * sc, 10, 8), bodyMat);
         body.scale.set(0.58, 0.88, stretchZ * 2.1 + weightKg * 0.01);
         const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.025 * sc, 0.14 * sc, 0.28 * sc), finMat);

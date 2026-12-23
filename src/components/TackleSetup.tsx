@@ -1340,15 +1340,31 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
 
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
-                {(['small_perch', 'big_perch', 'small_pike', 'large_pike'] as const).map((spId) => {
+                {(
+                  [
+                    'small_perch',
+                    'big_perch',
+                    'small_pike',
+                    'large_pike',
+                    'common_carp',
+                    'crucian_carp',
+                    'grass_carp',
+                    'european_chub',
+                  ] as const
+                ).map((spId) => {
                   const sp = FISH_SPECIES[spId];
                   const actPct = scanner.speciesActivity[spId];
+                  const isNightSleep = actPct === 0;
                   return (
                     <div key={spId} className="stat-box">
                       <span className="stat-label">
                         {sp.name} ({sp.minLengthCm}–{sp.maxLengthCm}cm)
                       </span>
-                      <span className="stat-val text-sky-400">{actPct}% live</span>
+                      <span
+                        className={`stat-val ${isNightSleep ? 'text-slate-500' : 'text-sky-400'}`}
+                      >
+                        {isNightSleep ? 'Sun down (Night)' : `${actPct}% live`}
+                      </span>
                       <span className="chip-sub">{sp.schoolingLabel}</span>
                     </div>
                   );

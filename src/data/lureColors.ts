@@ -260,6 +260,26 @@ export function evaluateLureColorMultiplier(
   if (species === 'perch' && (color.id === 'motor_oil' || color.id === 'violet_lox' || color.id === 'watermelon_gp' || color.id === 'bubblegum_pink')) {
     mult += 0.08;
   }
+  if (
+    (species === 'common_carp' || species === 'crucian_carp' || species === 'grass_carp') &&
+    (color.id === 'watermelon_gp' ||
+      color.id === 'motor_oil' ||
+      color.id === 'cola_pepper' ||
+      color.id === 'pearl_white' ||
+      color.id === 'fire_orange')
+  ) {
+    mult += 0.08;
+  }
+  if (
+    species === 'european_chub' &&
+    (color.id === 'cola_pepper' ||
+      color.id === 'gold_black' ||
+      color.id === 'copper_brass' ||
+      color.id === 'ayu_natural' ||
+      color.id === 'motor_oil')
+  ) {
+    mult += 0.08;
+  }
 
   // All-Weather Edge softens unfavorable color/weather penalties (< 1.0)
   if (mult < 1.0 && opts?.allWeatherEdgePct && opts.allWeatherEdgePct > 0) {

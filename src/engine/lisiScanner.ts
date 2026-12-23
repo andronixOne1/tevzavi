@@ -184,6 +184,57 @@ function clampActivity(score: number): number {
   return Math.round(Math.max(12, Math.min(96, score)));
 }
 
+function computeAdditionalSpeciesActivity(params: {
+  waterTempC: number;
+  lightPhase: LightPhase;
+  frontalState: FrontalState;
+  volatilityScore: number;
+  windSpeedKmh: number;
+}): Pick<
+  Record<FishSpeciesId, number>,
+  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub'
+> {
+  const { waterTempC, lightPhase, frontalState, volatilityScore, windSpeedKmh } = params;
+  const isNight = lightPhase === 'night';
+  const isTwilight = lightPhase === 'dawn' || lightPhase === 'dusk';
+
+  const pressureAdj =
+    frontalState === 'pre_frontal' ? 9 : frontalState === 'post_frontal' ? -13 : 3;
+  const volAdj = volatilityScore >= 62 ? -18 : volatilityScore >= 42 ? -9 : volatilityScore <= 24 ? 8 : 0;
+  const windAdj = windSpeedKmh >= 4 && windSpeedKmh <= 18 ? 6 : windSpeedKmh > 28 ? -10 : 0;
+  const warmCarpAdj = waterTempC >= 18 ? 14 : waterTempC >= 15 ? 8 : waterTempC < 9 ? -14 : 0;
+
+  // Common Carp & Grass Carp: strictly active only when the sun is up (0 at night!)
+  const commonBase = 56 + warmCarpAdj + pressureAdj + volAdj + windAdj + (lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 4 : isTwilight ? 2 : 0);
+  const grassBase = 54 + warmCarpAdj + (waterTempC >= 19 ? 4 : 0) + pressureAdj + volAdj + (lightPhase === 'bright' ? 10 : lightPhase === 'overcast' ? 3 : isTwilight ? 1 : 0);
+
+  // Crucian Carp: active all day & night (never 0)
+  const crucianWindAdj = windSpeedKmh <= 14 ? 8 : windSpeedKmh > 24 ? -12 : 0;
+  const crucianBase =
+    54 +
+    warmCarpAdj +
+    pressureAdj +
+    volAdj +
+    crucianWindAdj +
+    (isTwilight ? 10 : isNight ? -6 : lightPhase === 'overcast' ? 5 : 4);
+
+  // European Chub: active all day (strongest bright/dawn/dusk/overcast, slightly lower at night, never 0)
+  const chubBase =
+    60 +
+    (waterTempC >= 11 && waterTempC <= 21 ? 8 : waterTempC < 7 ? -10 : 0) +
+    pressureAdj +
+    volAdj +
+    (windSpeedKmh >= 5 && windSpeedKmh <= 20 ? 5 : windSpeedKmh > 30 ? -9 : 0) +
+    (isTwilight ? 12 : lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 7 : -14);
+
+  return {
+    common_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
+    grass_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
+    crucian_carp: Math.round(Math.max(12, Math.min(92, crucianBase))),
+    european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
+  };
+}
+
 function classifyWeather(
   cloudPct: number,
   precipMmH: number,
@@ -336,11 +387,20 @@ function buildSnapshotFromMetrics(params: {
     return clampActivity(score);
   };
 
+  const additionalActivity = computeAdditionalSpeciesActivity({
+    waterTempC,
+    lightPhase,
+    frontalState,
+    volatilityScore,
+    windSpeedKmh,
+  });
+
   const speciesActivity: Record<FishSpeciesId, number> = {
     small_perch: computeSpeciesScore('small_perch'),
     big_perch: computeSpeciesScore('big_perch'),
     small_pike: computeSpeciesScore('small_pike'),
     large_pike: computeSpeciesScore('large_pike'),
+    ...additionalActivity,
   };
 
   const overallActivityScore = clampActivity(
@@ -503,6 +563,17 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
             : limno.frontalState === 'post_frontal' || limno.pressureDelta12h >= 1.4
             ? 'post_frontal'
             : 'steady';
+
+        Object.assign(
+          speciesActivity,
+          computeAdditionalSpeciesActivity({
+            waterTempC: limno.estSurfTemp,
+            lightPhase: scannerLightPhase,
+            frontalState,
+            volatilityScore: limno.weatherVolatilityScore,
+            windSpeedKmh: limno.liveWindSpeed,
+          })
+        );
 
         // Hidden live concentration sampler backed directly by scanner's Float32Array cloudField!
         const sampleLiveConcentration = (

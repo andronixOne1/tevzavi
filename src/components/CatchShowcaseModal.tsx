@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
-import type { BaseSpeciesId } from '../data/tackle';
+import type { BaseSpeciesId, FishSpeciesId } from '../data/tackle';
 import {
   createAnimatedFishInstance,
   type AnimatedFishInstance,
@@ -15,7 +15,7 @@ import {
 } from '../data/rpgItems';
 
 export interface CaughtFishDetails {
-  speciesId: 'small_perch' | 'big_perch' | 'small_pike' | 'large_pike';
+  speciesId: FishSpeciesId;
   speciesName: string;
   baseSpecies: BaseSpeciesId;
   lengthCm: number;
@@ -58,6 +58,19 @@ interface CatchShowcaseModalProps {
 const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   perch: 'Perca fluviatilis',
   pike: 'Esox lucius',
+  common_carp: 'Cyprinus carpio',
+  crucian_carp: 'Carassius carassius',
+  grass_carp: 'Ctenopharyngodon idella',
+  european_chub: 'Squalius cephalus',
+};
+
+const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
+  pike: 3.1,
+  grass_carp: 3.0,
+  common_carp: 2.8,
+  european_chub: 2.65,
+  perch: 2.5,
+  crucian_carp: 2.45,
 };
 
 export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
@@ -113,7 +126,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     let disposed = false;
     setModelStatus('loading');
 
-    const targetShowcaseLen = fish.baseSpecies === 'pike' ? 3.1 : 2.5;
+    const targetShowcaseLen = SHOWCASE_LEN_BY_SPECIES[fish.baseSpecies] ?? 2.6;
     createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
       .then((inst) => {
         if (disposed) {

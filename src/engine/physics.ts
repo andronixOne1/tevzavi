@@ -456,28 +456,74 @@ export function evaluateFishBite(
     activitySizeWeightFit = bigLureBonus * lureTypeBonus;
   }
 
-  // Evaluate all 4 Lisi Lake ecological groups (Perch & Rare Pike only — Zander removed!)
+  // Evaluate all 8 Lisi Lake ecological groups (Perch, Pike, Common Carp, Crucian Carp, Grass Carp, European Chub)
   const candidates: Array<{ species: FishSpeciesSpec; score: number }> = [];
   const speciesList: FishSpeciesId[] = [
     'small_perch',
     'big_perch',
     'small_pike',
     'large_pike',
+    'common_carp',
+    'crucian_carp',
+    'grass_carp',
+    'european_chub',
   ];
+
+  const isSunUp = scanner
+    ? scanner.lightPhase !== 'night'
+    : (() => {
+        const h = new Date().getHours();
+        return h >= 6 && h < 20;
+      })();
 
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
 
   for (const id of speciesList) {
     const sp = FISH_SPECIES[id];
-    const [minD, maxD] = sp.preferredDepthM;
-    let depthFit = 1.0;
-    if (lureDepthM < minD) {
-      depthFit = Math.max(0.12, 1 - (minD - lureDepthM) * 0.34);
-    } else if (lureDepthM > maxD) {
-      depthFit = Math.max(0.12, 1 - (lureDepthM - maxD) * 0.28);
+    const isCarpBig = id === 'common_carp' || id === 'grass_carp';
+    const isCrucian = id === 'crucian_carp';
+    const isChub = id === 'european_chub';
+    const isCyprinid = isCarpBig || isCrucian || isChub;
+
+    // Species-specific sun-up & super-light tackle gates
+    let specialTackleMult = 1.0;
+    if (isCarpBig) {
+      if (!isSunUp) continue;
+      if (lure.category !== 'softbait' || lure.lengthMm > 39) continue;
+      if (sinkerG > 2.0) continue;
+      specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
+      if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
+      if (id === 'common_carp' && distFromBottom <= 1.2) specialTackleMult *= 1.25;
+    } else if (isCrucian) {
+      if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
+      specialTackleMult = sinkerG <= 1.0 ? 1.0 : 0.75;
+    } else if (isChub) {
+      const okSoft = lure.category === 'softbait' && lure.lengthMm <= 52 && sinkerG <= 3.5;
+      const okHardOrSpoon =
+        (lure.category === 'spoon' || lure.category === 'hardbait') && lure.weightG <= 3.5;
+      if (!okSoft && !okHardOrSpoon) continue;
+      specialTackleMult = okHardOrSpoon ? 1.25 : sinkerG <= 2.0 ? 1.0 : 0.72;
     }
 
-    if (lure.targetRunDepthM === 0.05) {
+    const [minD, maxD] = sp.preferredDepthM;
+    let depthFit = 1.0;
+    if (isChub) {
+      // Middle & upper water column preference for European Chub
+      const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
+      if (depthFrac <= 0.38) depthFit = 1.4;
+      else if (depthFrac <= 0.65) depthFit = 1.25;
+      else if (depthFrac <= 0.85) depthFit = 0.62;
+      else depthFit = 0.25;
+      if (distFromBottom < 0.35) depthFit = Math.min(depthFit, 0.25);
+    } else {
+      if (lureDepthM < minD) {
+        depthFit = Math.max(0.12, 1 - (minD - lureDepthM) * 0.34);
+      } else if (lureDepthM > maxD) {
+        depthFit = Math.max(0.12, 1 - (lureDepthM - maxD) * 0.28);
+      }
+    }
+
+    if (lure.targetRunDepthM === 0.05 && !isCarpBig && !isCrucian) {
       depthFit = Math.max(depthFit, activity === 'active' ? 1.15 : 0.72);
     }
     if (sp.baseSpecies === 'pike' && isSurfaceZone) {
@@ -547,20 +593,21 @@ export function evaluateFishBite(
     // while 70-95% active feeding windows deliver lively action!
     const rawSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
     const liveSpScore = Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
-    const isSmallFish = id === 'small_perch' || id === 'small_pike';
+    const isSmallFish =
+      id === 'small_perch' || id === 'small_pike' || isCrucian || isChub;
     const isPassive = activity === 'passive' || liveSpScore < 38;
 
     let leaderImpact: number;
     const stealthSoften = Math.max(0.4, 1 - (rpg?.stealthRigPct ?? 0) / 100);
     if (leader.category === 'string_steel') {
-      // Metal wire leaders only scare away passive and smaller fish;
+      // Metal wire leaders scare away passive, smaller fish, and all leader-shy cyprinids (carp/chub);
       // active/moderate larger predators (Big Perch, Big Pike) ignore wire completely.
-      if (!isSmallFish && !isPassive) {
+      if (!isSmallFish && !isPassive && !isCyprinid) {
         leaderImpact = 1.0;
       } else {
         const wirePenaltyBase = (1 - leader.stealthFactor) * stealthSoften;
-        const smallMult = isSmallFish ? (id === 'small_perch' ? 1.15 : 0.85) : 0;
-        const passiveMult = isPassive ? (sp.baseSpecies === 'perch' ? 1.05 : 0.65) : 0;
+        const smallMult = isSmallFish ? (id === 'small_perch' ? 1.15 : 0.95) : isCyprinid ? 1.1 : 0;
+        const passiveMult = isPassive ? (sp.baseSpecies === 'perch' || isCyprinid ? 1.05 : 0.65) : 0;
         leaderImpact = Math.max(0.28, 1 - wirePenaltyBase * (smallMult + passiveMult));
       }
     } else {
@@ -574,8 +621,9 @@ export function evaluateFishBite(
     // Hidden real Lisi Lake spatial habitat zones from scanner website (never shown visually!)
     const habitatZoneMult = getHiddenLisiHabitatMultiplier(lureX, lureZ, id, scanner);
 
-    const affinity =
-      lure.speciesAffinity[sp.baseSpecies] * rig.speciesBonus[sp.baseSpecies];
+    const lureAff = lure.speciesAffinity[sp.baseSpecies] ?? 1.0;
+    const rigAff = rig.speciesBonus[sp.baseSpecies] ?? 1.0;
+    const affinity = lureAff * rigAff;
 
     const speciesRpgMult =
       (sp.baseSpecies === 'pike' ? 1 + (rpg?.pikeHunterPct ?? 0) / 100 : 1) *
@@ -586,6 +634,7 @@ export function evaluateFishBite(
     const score =
       sp.abundanceWeight *
       affinity *
+      specialTackleMult *
       depthFit *
       sizeFit *
       smallPerchFinesseMult *
@@ -601,7 +650,7 @@ export function evaluateFishBite(
       speciesRpgMult *
       act.baseBiteRate;
 
-    if (score > 0.006) {
+    if (score > 0.002) {
       candidates.push({ species: sp, score });
     }
   }

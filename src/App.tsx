@@ -123,6 +123,7 @@ import {
   recordLakeCatchLength,
   submitLeaderboardEntry,
   syncProfileToCloud,
+  type LeaderboardSpeciesBucket,
 } from './services/firebaseDb';
 import './App.css';
 
@@ -1647,13 +1648,19 @@ export default function App() {
         lureVisible = true;
         const fish = s.hookedFish;
         const spId = fish.species.baseSpecies;
+        const isBigCarp = spId === 'common_carp' || spId === 'grass_carp';
+        const isCrucian = spId === 'crucian_carp';
+        const isChub = spId === 'european_chub';
+        const staminaDrainMult = isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0;
         fish.fightElapsedS += dt;
-        fish.headShakePhase += dt * (spId === 'perch' ? 28 : 11);
+        fish.headShakePhase += dt * (spId === 'perch' ? 28 : isChub ? 20 : isCrucian ? 14 : 10);
 
         // Species-specific realistic swimming & fight behaviour with fatigue cycles:
         // - Perch: rapid erratic darting + frequent sharp head shakes
         // - Pike: long heavy dragging sweeps across the lake, rare head shakes
-        // - Zander: deep bottom-hugging pulls, very rare head shakes
+        // - Common/Grass Carp: relentless bulldozing runs, huge stamina resistance
+        // - Crucian Carp: stubborn mid-weight surges with steady pulls
+        // - European Chub: brisk darting runs & snappy head shakes
         fish.burstTimer -= dt;
         if (fish.burstTimer <= 0) {
           if (fish.energyState === 'burst') {
@@ -1679,6 +1686,12 @@ export default function App() {
             const staminaScale = 0.45 + 0.55 * fish.stamina;
             if (spId === 'perch') {
               fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale;
+            } else if (isBigCarp) {
+              fish.burstTimer = (2.0 + Math.random() * 1.6) * staminaScale;
+            } else if (isCrucian) {
+              fish.burstTimer = (1.1 + Math.random() * 1.0) * staminaScale;
+            } else if (isChub) {
+              fish.burstTimer = (0.9 + Math.random() * 0.9) * staminaScale;
             } else if (spId === 'pike') {
               fish.burstTimer = (1.5 + Math.random() * 1.3) * staminaScale;
             } else {
@@ -1698,15 +1711,24 @@ export default function App() {
               fish.isFatigued = false;
               const staminaScale = 0.5 + 0.5 * fish.stamina;
               fish.burstTimer =
-                (spId === 'pike' ? 1.6 + Math.random() * 1.3 : 0.8 + Math.random() * 0.9) *
-                staminaScale;
+                (isBigCarp
+                  ? 2.0 + Math.random() * 1.6
+                  : spId === 'pike'
+                  ? 1.6 + Math.random() * 1.3
+                  : isCrucian
+                  ? 1.1 + Math.random() * 1.0
+                  : isChub
+                  ? 0.9 + Math.random() * 0.9
+                  : 0.8 + Math.random() * 0.9) * staminaScale;
             }
           }
 
           const swingScale = fish.isFatigued ? 0.35 : 1.0;
           const swing =
             (Math.random() > 0.5 ? 1 : -1) *
-            (spId === 'pike' ? 0.25 + Math.random() * 0.35 : 0.16 + Math.random() * 0.32) *
+            (isBigCarp || spId === 'pike'
+              ? 0.25 + Math.random() * 0.35
+              : 0.16 + Math.random() * 0.32) *
             swingScale;
           fish.targetLateralAngleRad = Math.max(-0.58, Math.min(0.58, swing));
 
@@ -1724,7 +1746,16 @@ export default function App() {
 
         // Smooth lateral velocity integration (NO teleporting!)
         const angleErr = fish.targetLateralAngleRad - fish.lateralAngleRad;
-        const speciesAgility = spId === 'perch' ? 1.35 : 0.78;
+        const speciesAgility =
+          spId === 'perch'
+            ? 1.35
+            : isChub
+            ? 1.2
+            : isCrucian
+            ? 0.92
+            : isBigCarp
+            ? 0.85
+            : 0.78;
         const stateSpeed = fish.isFatigued ? 0.12 : fish.isBursting ? 0.52 : 0.24;
         const maxAngularSpeed = stateSpeed * speciesAgility * (0.35 + 0.65 * fish.stamina);
         const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.75));
@@ -1737,6 +1768,18 @@ export default function App() {
         const staminaMult = 0.28 + 0.72 * fish.stamina;
         const burstMult = fish.isFatigued
           ? 0.24
+          : isBigCarp
+          ? fish.isBursting
+            ? 1.58
+            : 0.88
+          : isCrucian
+          ? fish.isBursting
+            ? 1.38
+            : 0.72
+          : isChub
+          ? fish.isBursting
+            ? 1.36
+            : 0.65
           : spId === 'pike'
           ? fish.isBursting
             ? 1.48
@@ -1767,7 +1810,7 @@ export default function App() {
           );
           // Progressive taper ramp so a quick accidental pull bends deeply & warns before snapping
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 5.2);
-          fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14);
+          fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * staminaDrainMult);
           isPullingHard = true;
 
           // Minimal gain while risking a snap
@@ -1824,12 +1867,12 @@ export default function App() {
               fatigueGainBoost *
               Math.max(0.28, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * fatigueMult);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * fatigueMult * staminaDrainMult);
             isPullingHard = fish.isBursting;
           } else {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.13);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.13 * staminaDrainMult);
             isPullingHard = true;
             // Subtle drag clicker/buzz micro-feedback: ONLY while reeling AND fish peels drag!
             if (peelSpeed > 0.15 && now - s.lastDragAudioMs > Math.max(125, 235 - peelSpeed * 32)) {
@@ -1856,7 +1899,7 @@ export default function App() {
           );
           const pumpGainMs = s.rodLiftPower * pumpStateMult * rodLeverage * capacityFactor;
           fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
-          fish.stamina = Math.max(0.05, fish.stamina - dt * (0.16 + 0.14 * s.rodLiftPower));
+          fish.stamina = Math.max(0.05, fish.stamina - dt * (0.16 + 0.14 * s.rodLiftPower) * staminaDrainMult);
           s.pumpSlackTimer = 1.35;
           isPullingHard = !fish.isFatigued;
         } else {
@@ -1866,7 +1909,7 @@ export default function App() {
           if (fish.isBursting) {
             const burstPeel = Math.min(2.8, fish.pullForceKg * 0.32);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.09);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.09 * staminaDrainMult);
             isPullingHard = true;
           } else if (fish.isFatigued) {
             // If you don't pump or reel while it's fatigued, it slowly catches its breath
@@ -1885,17 +1928,29 @@ export default function App() {
           } else if (spId === 'perch') {
             s.nextHeadShakeTimer = 0.36 + Math.random() * 0.48;
             s.headShakeActiveTimer = 0.26;
-            triggerFishHeadShakeHaptic('perch', fish.weightKg, effFightSens);
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
+          } else if (isChub) {
+            s.nextHeadShakeTimer = 0.55 + Math.random() * 0.55;
+            s.headShakeActiveTimer = 0.24;
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
+          } else if (isCrucian) {
+            s.nextHeadShakeTimer = 1.4 + Math.random() * 1.0;
+            s.headShakeActiveTimer = 0.22;
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
+          } else if (isBigCarp) {
+            s.nextHeadShakeTimer = 2.2 + Math.random() * 1.6;
+            s.headShakeActiveTimer = 0.26;
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
           } else {
             // Pike: rare heavy head shakes
             s.nextHeadShakeTimer = 2.8 + Math.random() * 2.0;
             s.headShakeActiveTimer = 0.2;
-            triggerFishHeadShakeHaptic('pike', fish.weightKg, effFightSens);
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
           }
         }
 
-        // 2) Continuous ultra-soft dragging haptics during pulls (Pike primary feel)
-        if (!fish.isFatigued && spId === 'pike' && (isPullingHard || s.tensionKg > 0.35)) {
+        // 2) Continuous ultra-soft dragging haptics during pulls (Pike & Carp primary feel)
+        if (!fish.isFatigued && (spId === 'pike' || isBigCarp || isCrucian) && (isPullingHard || s.tensionKg > 0.35)) {
           const pullCadenceMs = 56;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
@@ -2053,7 +2108,10 @@ export default function App() {
             activeRank
           );
           const isTrophySpecies =
-            fish.species.id === 'big_perch' || fish.species.id === 'large_pike';
+            fish.species.id === 'big_perch' ||
+            fish.species.id === 'large_pike' ||
+            fish.species.id === 'common_carp' ||
+            fish.species.id === 'grass_carp';
           const trophyBonusMult =
             isTrophySpecies && rpgEnd.trophyPayoutPct > 0
               ? 1 + rpgEnd.trophyPayoutPct / 100
@@ -2151,10 +2209,16 @@ export default function App() {
             }
 
             // Submit catch to Firebase species Leaderboard & per-lake cumulative length leaderboard
+            const lbSpecies: LeaderboardSpeciesBucket =
+              fish.species.baseSpecies === 'perch'
+                ? 'perch'
+                : fish.species.baseSpecies === 'pike'
+                ? 'pike'
+                : 'other';
             submitLeaderboardEntry({
               playerId: updatedProf.playerId,
               playerName: updatedProf.name,
-              species: fish.species.baseSpecies,
+              species: lbSpecies,
               speciesLabel: fish.species.name,
               weightKg: fish.weightKg,
               lengthCm: fish.lengthCm,

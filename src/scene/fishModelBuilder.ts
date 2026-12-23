@@ -12,7 +12,7 @@ interface FishBodyProfile {
   spineCurve: (u: number) => number;
 }
 
-const PROFILES: Record<BaseSpeciesId, FishBodyProfile> = {
+const PROFILES: Partial<Record<BaseSpeciesId, FishBodyProfile>> = {
   perch: {
     // Deep-bodied European Perch (Perca fluviatilis): steep forehead, distinct dorsal hump, compressed flanks
     length: 2.32,
@@ -432,7 +432,7 @@ export function buildShowcaseFishModel(species: BaseSpeciesId): {
   tailPivot: THREE.Group;
 } {
   const root = new THREE.Group();
-  const profile = PROFILES[species];
+  const profile = PROFILES[species] ?? PROFILES.perch!;
 
   // 1. High-resolution lofted fish body with scale bump & wet roughness maps
   const bodyGeom = buildLoftedFishGeometry(profile);

@@ -26,11 +26,13 @@ const firebaseConfig = {
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+export type LeaderboardSpeciesBucket = 'perch' | 'pike' | 'other';
+
 export interface LeaderboardEntry {
   id?: string;
   playerId: string;
   playerName: string;
-  species: 'perch' | 'pike';
+  species: LeaderboardSpeciesBucket;
   speciesLabel: string;
   weightKg: number;
   lengthCm: number;
@@ -171,7 +173,7 @@ export async function submitLeaderboardEntry(
 }
 
 export async function fetchSpeciesLeaderboard(
-  species: 'perch' | 'pike',
+  species: LeaderboardSpeciesBucket,
   maxResults = LEADERBOARD_TOP_CAP
 ): Promise<LeaderboardEntry[]> {
   try {
@@ -257,9 +259,10 @@ export async function fetchPlayerBestRecordRank(
   lakeId: string = DEFAULT_LAKE_ID
 ): Promise<1 | 2 | 3 | null> {
   try {
-    const [perch, pike, lake] = await Promise.all([
+    const [perch, pike, other, lake] = await Promise.all([
       fetchSpeciesLeaderboard('perch', 3),
       fetchSpeciesLeaderboard('pike', 3),
+      fetchSpeciesLeaderboard('other', 3),
       fetchLakeLengthLeaderboard(lakeId, 3),
     ]);
     let bestRank: number | null = null;
@@ -272,6 +275,7 @@ export async function fetchPlayerBestRecordRank(
     };
     consider(perch);
     consider(pike);
+    consider(other);
     consider(lake);
     return bestRank as 1 | 2 | 3 | null;
   } catch {

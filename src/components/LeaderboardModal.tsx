@@ -15,7 +15,7 @@ interface LeaderboardModalProps {
   onClose: () => void;
 }
 
-type LeaderboardTab = 'total_length' | 'perch' | 'pike';
+type LeaderboardTab = 'total_length' | 'perch' | 'pike' | 'other';
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   currentPlayerId,
@@ -87,6 +87,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           >
             <Award size={13} strokeWidth={1.6} /> Pike
           </button>
+          <button
+            className={`lb-tab ${tab === 'other' ? 'active' : ''}`}
+            onClick={() => setTab('other')}
+          >
+            <Fish size={13} strokeWidth={1.6} /> Other Fish
+          </button>
         </div>
 
         <div className="lb-bonus-strip">
@@ -135,7 +141,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             )
           ) : entries.length === 0 ? (
             <div className="lb-empty">
-              No {tab === 'perch' ? 'Perch' : 'Pike'} caught yet. Be the first on the board.
+              {tab === 'other'
+                ? 'No Other Fish (Carp / Chub) caught yet. Be the first on the board.'
+                : `No ${tab === 'perch' ? 'Perch' : 'Pike'} caught yet. Be the first on the board.`}
             </div>
           ) : (
             entries.map((entry, idx) => {
@@ -157,7 +165,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                       )}
                     </div>
                     <span className="lb-sub">
-                      {entry.lureName} ({entry.colorName}) · {entry.spotLabel}
+                      {tab === 'other' && entry.speciesLabel
+                        ? `${entry.speciesLabel} · ${entry.lureName} (${entry.colorName}) · ${entry.spotLabel}`
+                        : `${entry.lureName} (${entry.colorName}) · ${entry.spotLabel}`}
                     </span>
                   </div>
                   <div className="lb-stats">

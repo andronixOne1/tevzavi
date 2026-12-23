@@ -681,21 +681,33 @@ export function rollCatchLootDrops(
   const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
 
   const baseKeyChance =
-    speciesId === 'large_pike'
+    speciesId === 'common_carp' || speciesId === 'grass_carp'
+      ? 0.50 + sizeFrac * 0.35
+      : speciesId === 'crucian_carp'
+      ? 0.36 + sizeFrac * 0.34
+      : speciesId === 'large_pike'
       ? 0.32 + sizeFrac * 0.36
       : speciesId === 'small_pike'
       ? 0.16 + sizeFrac * 0.20
       : speciesId === 'big_perch'
       ? 0.14 + sizeFrac * 0.24
+      : speciesId === 'european_chub'
+      ? 0.09 + sizeFrac * 0.16
       : 0.05 + sizeFrac * 0.09;
 
   const baseLureChance =
-    speciesId === 'large_pike'
+    speciesId === 'common_carp' || speciesId === 'grass_carp'
+      ? 0.24 + sizeFrac * 0.22
+      : speciesId === 'crucian_carp'
+      ? 0.16 + sizeFrac * 0.18
+      : speciesId === 'large_pike'
       ? 0.12 + sizeFrac * 0.18
       : speciesId === 'small_pike'
       ? 0.06 + sizeFrac * 0.09
       : speciesId === 'big_perch'
       ? 0.05 + sizeFrac * 0.11
+      : speciesId === 'european_chub'
+      ? 0.03 + sizeFrac * 0.07
       : 0.015 + sizeFrac * 0.04;
 
   let working = profile;
@@ -703,10 +715,20 @@ export function rollCatchLootDrops(
   let bonusLure: CatchDropOutcome['bonusLure'];
 
   if (Math.random() < Math.min(0.85, baseKeyChance * keyMult)) {
-    const trophyDouble =
-      ((speciesId === 'large_pike' && sizeFrac >= 0.72) ||
-        (speciesId === 'big_perch' && sizeFrac >= 0.85)) &&
-      Math.random() < 0.25;
+    const doubleRollChance =
+      speciesId === 'common_carp' || speciesId === 'grass_carp'
+        ? sizeFrac >= 0.55
+          ? 0.35
+          : 0
+        : speciesId === 'crucian_carp'
+        ? sizeFrac >= 0.75
+          ? 0.2
+          : 0
+        : (speciesId === 'large_pike' && sizeFrac >= 0.72) ||
+          (speciesId === 'big_perch' && sizeFrac >= 0.85)
+        ? 0.25
+        : 0;
+    const trophyDouble = doubleRollChance > 0 && Math.random() < doubleRollChance;
     keysFound = trophyDouble ? 2 : 1;
     working = addLootboxKeys(working, keysFound);
   }
@@ -717,16 +739,28 @@ export function rollCatchLootDrops(
     const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
     const r = Math.random();
     const uniqueChance =
-      speciesId === 'large_pike'
+      speciesId === 'common_carp' || speciesId === 'grass_carp'
+        ? 0.12 + sizeFrac * 0.28
+        : speciesId === 'crucian_carp'
+        ? 0.06 + sizeFrac * 0.18
+        : speciesId === 'large_pike'
         ? 0.08 + sizeFrac * 0.24
         : speciesId === 'small_pike' || speciesId === 'big_perch'
         ? 0.02 + sizeFrac * 0.14
+        : speciesId === 'european_chub'
+        ? 0.015 + sizeFrac * 0.09
         : 0.005 + sizeFrac * 0.045;
     const rareChance =
-      speciesId === 'large_pike'
+      speciesId === 'common_carp' || speciesId === 'grass_carp'
+        ? 0.38 + sizeFrac * 0.28
+        : speciesId === 'crucian_carp'
+        ? 0.30 + sizeFrac * 0.28
+        : speciesId === 'large_pike'
         ? 0.32 + sizeFrac * 0.28
         : speciesId === 'small_pike' || speciesId === 'big_perch'
         ? 0.20 + sizeFrac * 0.32
+        : speciesId === 'european_chub'
+        ? 0.16 + sizeFrac * 0.28
         : 0.10 + sizeFrac * 0.25;
     const rarity: ItemRarity =
       r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
@@ -1273,9 +1307,27 @@ export function calculateFishSellPrice(
   } else if (speciesId === 'small_pike') {
     // 24–59cm (0.12–1.65kg) -> 48 to 235 FC
     base = Math.max(46, Math.round(38 + weightKg * 102 + (lengthCm - 24) * 0.8));
-  } else {
+  } else if (speciesId === 'large_pike') {
     // large_pike: 60–130cm (1.75–16.5kg) -> 270 to 1,480 FC
     base = Math.max(265, Math.round(180 + Math.pow(weightKg, 0.78) * 145 + (lengthCm - 60) * 2.1));
+  } else if (speciesId === 'common_carp') {
+    // Very rare, super tough fight -> 2x coins!
+    base =
+      Math.max(120, Math.round(95 + Math.pow(weightKg, 0.78) * 145 + Math.max(0, lengthCm - 35) * 1.9)) *
+      2;
+  } else if (speciesId === 'grass_carp') {
+    // Very rare, super tough fight -> 2x coins!
+    base =
+      Math.max(135, Math.round(105 + Math.pow(weightKg, 0.78) * 150 + Math.max(0, lengthCm - 42) * 1.9)) *
+      2;
+  } else if (speciesId === 'crucian_carp') {
+    // Very rare super-light carp -> 2x coins!
+    base =
+      Math.max(40, Math.round(35 + Math.pow(weightKg, 0.9) * 115 + Math.max(0, lengthCm - 15) * 1.1)) *
+      2;
+  } else {
+    // european_chub: normal rewards
+    base = Math.max(24, Math.round(22 + Math.pow(weightKg, 0.9) * 95 + Math.max(0, lengthCm - 20) * 0.85));
   }
   const bonusPct = getRecordSellBonusPct(recordRank);
   return bonusPct > 0 ? Math.round(base * (1 + bonusPct / 100)) : base;
