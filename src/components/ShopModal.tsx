@@ -59,7 +59,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
-        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc),
+        variants: [...variants].sort(
+          (a, b) => a.priceFc - b.priceFc || a.maxTestG - b.maxTestG || a.lengthM - b.lengthM
+        ),
       }))
       .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
   }, []);
@@ -74,7 +76,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
-        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc),
+        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc || a.size - b.size),
       }))
       .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
   }, []);

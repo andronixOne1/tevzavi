@@ -225,7 +225,7 @@ export interface FishSpeciesSpec {
 }
 
 // ==================== SPINNING RODS (METEORI.GE · EBISU.GE · DIGITAKA) ====================
-export const RODS: RodSpec[] = [
+const BASE_RODS: RodSpec[] = [
   // BUDGET TIER (cheapest rods: weakest bite haptics, NO bottom-tap haptics)
   {
     id: 'fav_laguna_ul',
@@ -1338,8 +1338,235 @@ export const RODS: RodSpec[] = [
   },
 ];
 
+interface ExtraRodSpec {
+  baseId: string;
+  id: string;
+  suffix: string;
+  lengthM: number;
+  minTestG: number;
+  maxTestG: number;
+  powerClass: RodClassId;
+  powerLabel: string;
+  stiffness: number;
+  tipAction: number;
+  recommendedPE: [number, number];
+  priceMult: number;
+}
+
+const POWER_SHORT: Record<RodClassId, string> = {
+  nano: 'XUL',
+  micro: 'SUL',
+  ultralight: 'UL',
+  light: 'L',
+  medium_light: 'ML',
+  medium: 'M',
+  medium_heavy: 'MH',
+  heavy: 'H',
+  extra_heavy: 'XH',
+};
+
+function fmtTest(minG: number, maxG: number): string {
+  const f = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
+  return `${f(minG)}–${f(maxG)}g`;
+}
+
+function buildExtraRodVariants(baseRods: RodSpec[]): RodSpec[] {
+  const map = new Map(baseRods.map((r) => [r.id, r]));
+  const extras: ExtraRodSpec[] = [
+    // Favorite Laguna (budget, Meteori.ge) — already has UL (2.10m 0.8-7), L (1.98m 3-12)
+    { baseId: 'fav_laguna_ul', id: 'fav_laguna_702ml', suffix: '702ML', lengthM: 2.13, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.50, tipAction: 0.72, recommendedPE: [0.6, 1.2], priceMult: 1.08 },
+    { baseId: 'fav_laguna_ul', id: 'fav_laguna_802m', suffix: '802M', lengthM: 2.44, minTestG: 7, maxTestG: 28, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.62, tipAction: 0.74, recommendedPE: [0.8, 1.5], priceMult: 1.16 },
+    { baseId: 'fav_laguna_ul', id: 'fav_laguna_802mh', suffix: '802MH', lengthM: 2.44, minTestG: 10, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.72, tipAction: 0.76, recommendedPE: [1.0, 2.0], priceMult: 1.22 },
+    // Favorite X1 (budget, Meteori.ge) — already has L (2.13m 3-14), ML (2.29m 5-20)
+    { baseId: 'fav_x1_light', id: 'fav_x1_602ul', suffix: '602UL', lengthM: 1.83, minTestG: 0.8, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.30, tipAction: 0.78, recommendedPE: [0.2, 0.5], priceMult: 0.94 },
+    { baseId: 'fav_x1_light', id: 'fav_x1_702m', suffix: '702M', lengthM: 2.13, minTestG: 7, maxTestG: 24, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.64, tipAction: 0.80, recommendedPE: [0.8, 1.5], priceMult: 1.08 },
+    { baseId: 'fav_x1_light', id: 'fav_x1_762mh', suffix: '762MH', lengthM: 2.29, minTestG: 10, maxTestG: 32, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.74, tipAction: 0.82, recommendedPE: [1.0, 2.0], priceMult: 1.16 },
+    { baseId: 'fav_x1_light', id: 'fav_x1_802h', suffix: '802H', lengthM: 2.44, minTestG: 15, maxTestG: 50, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.84, tipAction: 0.82, recommendedPE: [1.5, 2.5], priceMult: 1.24 },
+    // Favorite Blue Bird (budget, Meteori.ge) — already has SUL (2.04m 0.5-4.5), UL (2.21m 1-7)
+    { baseId: 'fav_bluebird_micro', id: 'fav_bluebird_682uls', suffix: '682UL-S', lengthM: 2.04, minTestG: 1, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.30, tipAction: 0.84, recommendedPE: [0.2, 0.5], priceMult: 1.03 },
+    { baseId: 'fav_bluebird_micro', id: 'fav_bluebird_762lt', suffix: '762L-T', lengthM: 2.29, minTestG: 3, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.84, recommendedPE: [0.4, 0.8], priceMult: 1.10 },
+    { baseId: 'fav_bluebird_micro', id: 'fav_bluebird_802mlt', suffix: '802ML-T', lengthM: 2.44, minTestG: 4, maxTestG: 16, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.52, tipAction: 0.82, recommendedPE: [0.5, 1.0], priceMult: 1.16 },
+    // Crazy Fish Optimus Nano (budget, Ebisu.ge) — already has 1.83m 0.1-1.2
+    { baseId: 'cf_optimus_nano', id: 'cf_optimus_562', suffix: '562XUL', lengthM: 1.68, minTestG: 0.1, maxTestG: 0.8, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.14, tipAction: 0.72, recommendedPE: [0.1, 0.25], priceMult: 0.96 },
+    { baseId: 'cf_optimus_nano', id: 'cf_optimus_642', suffix: '642SUL', lengthM: 1.93, minTestG: 0.2, maxTestG: 2.0, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.19, tipAction: 0.76, recommendedPE: [0.15, 0.3], priceMult: 1.05 },
+    { baseId: 'cf_optimus_nano', id: 'cf_optimus_682', suffix: '682SUL', lengthM: 2.03, minTestG: 0.4, maxTestG: 3.0, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.22, tipAction: 0.78, recommendedPE: [0.2, 0.35], priceMult: 1.11 },
+    // Shimano Lurematic (budget, Digitaka) — already has UL (2.13m 0.8-7), M (2.59m 10-35)
+    { baseId: 'sh_lurematic_ul', id: 'sh_lurematic_s70ul', suffix: 'S70UL', lengthM: 2.13, minTestG: 0.6, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.28, tipAction: 0.78, recommendedPE: [0.2, 0.5], priceMult: 0.96 },
+    { baseId: 'sh_lurematic_ul', id: 'sh_lurematic_s76l', suffix: 'S76L', lengthM: 2.29, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.42, tipAction: 0.76, recommendedPE: [0.4, 0.8], priceMult: 1.04 },
+    { baseId: 'sh_lurematic_ul', id: 'sh_lurematic_s80ml', suffix: 'S80ML', lengthM: 2.44, minTestG: 5, maxTestG: 24, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.54, tipAction: 0.76, recommendedPE: [0.6, 1.2], priceMult: 1.12 },
+    { baseId: 'sh_lurematic_ul', id: 'sh_lurematic_s90mh', suffix: 'S90MH', lengthM: 2.74, minTestG: 12, maxTestG: 45, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.74, tipAction: 0.78, recommendedPE: [1.0, 2.0], priceMult: 1.24 },
+    // Major Craft Solpara (budget, Digitaka) — already has 1.93m 0.1-1
+    { baseId: 'mc_solpara_nano', id: 'mc_solpara_s682', suffix: 'SPX-S682AJI', lengthM: 2.03, minTestG: 0.6, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.26, tipAction: 0.82, recommendedPE: [0.2, 0.4], priceMult: 1.04 },
+    { baseId: 'mc_solpara_nano', id: 'mc_solpara_t732', suffix: 'SPX-T732M', lengthM: 2.21, minTestG: 0.8, maxTestG: 7, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.34, tipAction: 0.80, recommendedPE: [0.3, 0.6], priceMult: 1.08 },
+    { baseId: 'mc_solpara_nano', id: 'mc_solpara_762l', suffix: 'SPX-762L', lengthM: 2.29, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.78, recommendedPE: [0.4, 0.8], priceMult: 1.14 },
+    { baseId: 'mc_solpara_nano', id: 'mc_solpara_862ml', suffix: 'SPX-862ML', lengthM: 2.59, minTestG: 7, maxTestG: 23, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.56, tipAction: 0.78, recommendedPE: [0.6, 1.2], priceMult: 1.22 },
+    // Daiwa Bass X (budget, Digitaka) — already has 1.98m 3-15
+    { baseId: 'dw_bassx_l', id: 'dw_bassx_602ul', suffix: '602ULS', lengthM: 1.83, minTestG: 0.8, maxTestG: 7, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.34, tipAction: 0.78, recommendedPE: [0.3, 0.6], priceMult: 0.96 },
+    { baseId: 'dw_bassx_l', id: 'dw_bassx_662ml', suffix: '662MLS', lengthM: 1.98, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.54, tipAction: 0.78, recommendedPE: [0.6, 1.2], priceMult: 1.05 },
+    { baseId: 'dw_bassx_l', id: 'dw_bassx_6102m', suffix: '6102MS', lengthM: 2.08, minTestG: 7, maxTestG: 25, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.66, tipAction: 0.80, recommendedPE: [0.8, 1.5], priceMult: 1.11 },
+    { baseId: 'dw_bassx_l', id: 'dw_bassx_722mh', suffix: '722MHS', lengthM: 2.18, minTestG: 10, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.80, recommendedPE: [1.0, 2.0], priceMult: 1.18 },
+    // Daiwa Caldia Nanojig (mid, Ebisu.ge) — already has 2.13m 0.6-6
+    { baseId: 'dw_caldia_nano_ebisu', id: 'dw_caldia_642xul', suffix: '642XUL', lengthM: 1.93, minTestG: 0.2, maxTestG: 2.5, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.20, tipAction: 0.78, recommendedPE: [0.1, 0.3], priceMult: 0.96 },
+    { baseId: 'dw_caldia_nano_ebisu', id: 'dw_caldia_682sul', suffix: '682SUL', lengthM: 2.03, minTestG: 0.5, maxTestG: 4, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.26, tipAction: 0.80, recommendedPE: [0.2, 0.4], priceMult: 0.99 },
+    { baseId: 'dw_caldia_nano_ebisu', id: 'dw_caldia_742ul', suffix: '742UL', lengthM: 2.24, minTestG: 1.5, maxTestG: 9, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.36, tipAction: 0.82, recommendedPE: [0.3, 0.6], priceMult: 1.07 },
+    { baseId: 'dw_caldia_nano_ebisu', id: 'dw_caldia_782l', suffix: '782L', lengthM: 2.34, minTestG: 3, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.82, recommendedPE: [0.4, 0.8], priceMult: 1.12 },
+    // Major Craft Crostage (mid, Digitaka) — already has 2.59m 5-20
+    { baseId: 'mc_crostage_ml', id: 'mc_crostage_762l', suffix: 'CRX-762L', lengthM: 2.29, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.78, recommendedPE: [0.4, 0.8], priceMult: 0.94 },
+    { baseId: 'mc_crostage_ml', id: 'mc_crostage_862m', suffix: 'CRX-862M', lengthM: 2.59, minTestG: 10, maxTestG: 32, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.66, tipAction: 0.80, recommendedPE: [0.8, 1.5], priceMult: 1.08 },
+    { baseId: 'mc_crostage_ml', id: 'mc_crostage_902mh', suffix: 'CRX-902MH', lengthM: 2.74, minTestG: 15, maxTestG: 48, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.80, recommendedPE: [1.0, 2.0], priceMult: 1.16 },
+    { baseId: 'mc_crostage_ml', id: 'mc_crostage_962h', suffix: 'CRX-962H', lengthM: 2.90, minTestG: 25, maxTestG: 75, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.85, tipAction: 0.78, recommendedPE: [1.5, 3.0], priceMult: 1.26 },
+    // Shimano Soare BB (mid, Digitaka) — already has 1.93m 0.5-4, 2.29m 0.8-8
+    { baseId: 'sh_soare_bb_micro', id: 'sh_soare_bb_s60sul', suffix: 'S60SUL-S', lengthM: 1.83, minTestG: 0.3, maxTestG: 3, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.20, tipAction: 0.80, recommendedPE: [0.1, 0.3], priceMult: 0.96 },
+    { baseId: 'sh_soare_bb_micro', id: 'sh_soare_bb_s70ult', suffix: 'S70UL-T', lengthM: 2.13, minTestG: 0.6, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.32, tipAction: 0.84, recommendedPE: [0.2, 0.5], priceMult: 1.04 },
+    { baseId: 'sh_soare_bb_micro', id: 'sh_soare_bb_s80lt', suffix: 'S80L-T', lengthM: 2.44, minTestG: 1.5, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.84, recommendedPE: [0.3, 0.8], priceMult: 1.12 },
+    // Shimano Zodias (mid, Digitaka) — already has 2.03m 3-15, 2.13m 5-18
+    { baseId: 'sh_zodias_l', id: 'sh_zodias_264ul', suffix: '264UL-S', lengthM: 1.93, minTestG: 0.8, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.34, tipAction: 0.84, recommendedPE: [0.2, 0.5], priceMult: 0.96 },
+    { baseId: 'sh_zodias_l', id: 'sh_zodias_272m', suffix: '272M-2', lengthM: 2.18, minTestG: 7, maxTestG: 26, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.66, tipAction: 0.82, recommendedPE: [0.8, 1.5], priceMult: 1.08 },
+    { baseId: 'sh_zodias_l', id: 'sh_zodias_172mh', suffix: '172MH-2', lengthM: 2.18, minTestG: 10, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.82, recommendedPE: [1.0, 2.0], priceMult: 1.15 },
+    { baseId: 'sh_zodias_l', id: 'sh_zodias_176h', suffix: '176H-2', lengthM: 2.29, minTestG: 14, maxTestG: 48, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.84, tipAction: 0.80, recommendedPE: [1.5, 2.5], priceMult: 1.22 },
+    // Crazy Fish Arion (mid, Ebisu.ge) — already has 2.24m 0.8-5
+    { baseId: 'cf_arion_ul', id: 'cf_arion_692sul', suffix: 'ASR692SUL', lengthM: 2.06, minTestG: 0.4, maxTestG: 3.5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.28, tipAction: 0.86, recommendedPE: [0.15, 0.35], priceMult: 0.95 },
+    { baseId: 'cf_arion_ul', id: 'cf_arion_762ult', suffix: 'ASR762UL-T', lengthM: 2.29, minTestG: 1, maxTestG: 7, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.36, tipAction: 0.88, recommendedPE: [0.25, 0.5], priceMult: 1.06 },
+    { baseId: 'cf_arion_ul', id: 'cf_arion_762lt', suffix: 'ASR762L-T', lengthM: 2.29, minTestG: 3, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.46, tipAction: 0.86, recommendedPE: [0.4, 0.8], priceMult: 1.12 },
+    { baseId: 'cf_arion_ul', id: 'cf_arion_832mlt', suffix: 'ASR832ML-T', lengthM: 2.51, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.56, tipAction: 0.86, recommendedPE: [0.5, 1.0], priceMult: 1.18 },
+    // Favorite Black Swan (mid, Meteori.ge) — already has 2.08m 0.2-2
+    { baseId: 'fav_blackswan_nano', id: 'fav_blackswan_602xul', suffix: 'BSW-602XUL', lengthM: 1.83, minTestG: 0.1, maxTestG: 1.2, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.16, tipAction: 0.80, recommendedPE: [0.1, 0.25], priceMult: 0.95 },
+    { baseId: 'fav_blackswan_nano', id: 'fav_blackswan_732ul', suffix: 'BSW-732UL-S', lengthM: 2.21, minTestG: 0.8, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.32, tipAction: 0.86, recommendedPE: [0.2, 0.4], priceMult: 1.08 },
+    { baseId: 'fav_blackswan_nano', id: 'fav_blackswan_762lt', suffix: 'BSW-762L-T', lengthM: 2.29, minTestG: 2, maxTestG: 10, powerClass: 'light', powerLabel: 'Light', stiffness: 0.42, tipAction: 0.84, recommendedPE: [0.3, 0.6], priceMult: 1.14 },
+    // Daiwa Gekkabijin MX (mid, Digitaka) — already has 2.24m 0.8-7
+    { baseId: 'dw_gekkabijin_ul', id: 'dw_gekkabijin_mx_510', suffix: '510UL-S', lengthM: 1.78, minTestG: 0.3, maxTestG: 3.5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.24, tipAction: 0.84, recommendedPE: [0.1, 0.3], priceMult: 0.94 },
+    { baseId: 'dw_gekkabijin_ul', id: 'dw_gekkabijin_mx_68', suffix: '68L-S', lengthM: 2.03, minTestG: 0.5, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.30, tipAction: 0.84, recommendedPE: [0.2, 0.4], priceMult: 0.98 },
+    { baseId: 'dw_gekkabijin_ul', id: 'dw_gekkabijin_mx_78', suffix: '78ML-T', lengthM: 2.34, minTestG: 2, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.84, recommendedPE: [0.3, 0.8], priceMult: 1.10 },
+    { baseId: 'dw_gekkabijin_ul', id: 'dw_gekkabijin_mx_83', suffix: '83MH-T', lengthM: 2.51, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.56, tipAction: 0.82, recommendedPE: [0.5, 1.0], priceMult: 1.16 },
+    // Shimano Dialuna (mid, Digitaka) — already has 2.59m 10-35, 2.74m 6-28
+    { baseId: 'sh_dialuna_m', id: 'sh_dialuna_s80l', suffix: 'S80L', lengthM: 2.44, minTestG: 4, maxTestG: 18, powerClass: 'light', powerLabel: 'Light', stiffness: 0.48, tipAction: 0.78, recommendedPE: [0.5, 1.0], priceMult: 0.94 },
+    { baseId: 'sh_dialuna_m', id: 'sh_dialuna_s96mh', suffix: 'S96MH', lengthM: 2.90, minTestG: 15, maxTestG: 52, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.78, recommendedPE: [1.0, 2.2], priceMult: 1.12 },
+    { baseId: 'sh_dialuna_m', id: 'sh_dialuna_s100h', suffix: 'S100H', lengthM: 3.05, minTestG: 25, maxTestG: 75, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.85, tipAction: 0.76, recommendedPE: [1.5, 3.0], priceMult: 1.22 },
+    // Daiwa Lateo (mid, Digitaka) — already has 2.74m 20-60
+    { baseId: 'dw_lateo_mh', id: 'dw_lateo_86ml', suffix: '86ML', lengthM: 2.59, minTestG: 7, maxTestG: 30, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.58, tipAction: 0.78, recommendedPE: [0.6, 1.5], priceMult: 0.92 },
+    { baseId: 'dw_lateo_mh', id: 'dw_lateo_90m', suffix: '90M', lengthM: 2.74, minTestG: 10, maxTestG: 42, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.68, tipAction: 0.78, recommendedPE: [0.8, 1.8], priceMult: 0.97 },
+    { baseId: 'dw_lateo_mh', id: 'dw_lateo_96h', suffix: '96H', lengthM: 2.90, minTestG: 28, maxTestG: 80, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.84, tipAction: 0.78, recommendedPE: [1.5, 3.0], priceMult: 1.12 },
+    // Yamaga BlueCurrent III (flagship, Digitaka) — already has 2.07m 0.5-4
+    { baseId: 'yb_bluecurrent_micro', id: 'yb_bc3_510', suffix: '510', lengthM: 1.78, minTestG: 0.3, maxTestG: 3, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.22, tipAction: 0.82, recommendedPE: [0.1, 0.3], priceMult: 0.95 },
+    { baseId: 'yb_bluecurrent_micro', id: 'yb_bc3_74', suffix: '74', lengthM: 2.24, minTestG: 1, maxTestG: 8, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.36, tipAction: 0.82, recommendedPE: [0.25, 0.5], priceMult: 1.07 },
+    { baseId: 'yb_bluecurrent_micro', id: 'yb_bc3_711', suffix: '711', lengthM: 2.41, minTestG: 2, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.82, recommendedPE: [0.3, 0.6], priceMult: 1.14 },
+    { baseId: 'yb_bluecurrent_micro', id: 'yb_bc3_82', suffix: '82', lengthM: 2.49, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.54, tipAction: 0.80, recommendedPE: [0.4, 0.9], priceMult: 1.20 },
+    // Major Craft AJI-DO 5G (flagship, Ebisu.ge) — already has 2.03m 0.6-5
+    { baseId: 'mc_ajido5g_micro', id: 'mc_ajido5g_582', suffix: 'AD5-S582L', lengthM: 1.73, minTestG: 0.2, maxTestG: 2.5, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.20, tipAction: 0.84, recommendedPE: [0.1, 0.3], priceMult: 0.95 },
+    { baseId: 'mc_ajido5g_micro', id: 'mc_ajido5g_622', suffix: 'AD5-S622L', lengthM: 1.88, minTestG: 0.3, maxTestG: 3.5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.25, tipAction: 0.84, recommendedPE: [0.15, 0.35], priceMult: 0.98 },
+    { baseId: 'mc_ajido5g_micro', id: 'mc_ajido5g_722', suffix: 'AD5-S722H', lengthM: 2.18, minTestG: 1.5, maxTestG: 10, powerClass: 'light', powerLabel: 'Light', stiffness: 0.40, tipAction: 0.86, recommendedPE: [0.3, 0.6], priceMult: 1.09 },
+    // Shimano Soare XR (flagship, Digitaka) — already has 2.29m 0.8-7
+    { baseId: 'sh_soare_xr_ul', id: 'sh_soare_xr_54sul', suffix: 'S54SUL-S', lengthM: 1.63, minTestG: 0.3, maxTestG: 3, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.20, tipAction: 0.84, recommendedPE: [0.1, 0.3], priceMult: 0.93 },
+    { baseId: 'sh_soare_xr_ul', id: 'sh_soare_xr_64ul', suffix: 'S64UL+-S', lengthM: 1.93, minTestG: 0.5, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.28, tipAction: 0.86, recommendedPE: [0.2, 0.4], priceMult: 0.97 },
+    { baseId: 'sh_soare_xr_ul', id: 'sh_soare_xr_80l', suffix: 'S80UL+-S', lengthM: 2.44, minTestG: 1.5, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.42, tipAction: 0.86, recommendedPE: [0.3, 0.8], priceMult: 1.09 },
+    // Shimano Coltsniper XR (flagship, Digitaka) — already has 3.05m 50-150
+    { baseId: 'sh_coltsniper_xh', id: 'sh_coltsniper_s96m', suffix: 'S96M', lengthM: 2.90, minTestG: 15, maxTestG: 55, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.72, tipAction: 0.78, recommendedPE: [1.5, 2.5], priceMult: 0.90 },
+    { baseId: 'sh_coltsniper_xh', id: 'sh_coltsniper_s100mh', suffix: 'S100MH', lengthM: 3.05, minTestG: 25, maxTestG: 80, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.82, tipAction: 0.78, recommendedPE: [2.0, 3.0], priceMult: 0.95 },
+    { baseId: 'sh_coltsniper_xh', id: 'sh_coltsniper_s100h', suffix: 'S100H', lengthM: 3.05, minTestG: 35, maxTestG: 110, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.90, tipAction: 0.78, recommendedPE: [2.5, 4.0], priceMult: 0.98 },
+    // Graphiteleader Finezza Prototype (flagship, Digitaka) — already has 1.95m 0.1-1
+    { baseId: 'gl_finezza_nano', id: 'gl_finezza_722l', suffix: 'GFPS-722L-S', lengthM: 2.18, minTestG: 0.6, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.28, tipAction: 0.88, recommendedPE: [0.15, 0.4], priceMult: 1.04 },
+    { baseId: 'gl_finezza_nano', id: 'gl_finezza_782ul', suffix: 'GFPS-782LML-HS', lengthM: 2.34, minTestG: 1, maxTestG: 8, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.36, tipAction: 0.88, recommendedPE: [0.25, 0.5], priceMult: 1.09 },
+    { baseId: 'gl_finezza_nano', id: 'gl_finezza_842ml', suffix: 'GFPS-842ML-T', lengthM: 2.54, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.46, tipAction: 0.86, recommendedPE: [0.4, 0.8], priceMult: 1.15 },
+    // Shimano World Shaula (flagship, Digitaka) — already has 2.29m 10-35
+    { baseId: 'sh_worldshaula_m', id: 'sh_ws_2651f', suffix: '2651F-3', lengthM: 1.96, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.42, tipAction: 0.78, recommendedPE: [0.4, 1.0], priceMult: 0.94 },
+    { baseId: 'sh_worldshaula_m', id: 'sh_ws_2701ff', suffix: '2701FF-2', lengthM: 2.13, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.50, tipAction: 0.82, recommendedPE: [0.6, 1.2], priceMult: 0.97 },
+    { baseId: 'sh_worldshaula_m', id: 'sh_ws_2752r', suffix: '2752R-2', lengthM: 2.29, minTestG: 7, maxTestG: 28, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.62, tipAction: 0.76, recommendedPE: [0.8, 1.8], priceMult: 1.02 },
+    { baseId: 'sh_worldshaula_m', id: 'sh_ws_2832rs', suffix: '2832RS-2', lengthM: 2.51, minTestG: 14, maxTestG: 50, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.78, recommendedPE: [1.2, 2.5], priceMult: 1.08 },
+    // Daiwa Morethan Branzino EX (flagship, Digitaka) — already has 2.84m 30-90
+    { baseId: 'dw_branzino_h', id: 'dw_branzino_87ml', suffix: '87ML', lengthM: 2.62, minTestG: 7, maxTestG: 32, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.58, tipAction: 0.78, recommendedPE: [0.8, 1.5], priceMult: 0.92 },
+    { baseId: 'dw_branzino_h', id: 'dw_branzino_94m', suffix: '94M', lengthM: 2.84, minTestG: 12, maxTestG: 48, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.70, tipAction: 0.76, recommendedPE: [1.0, 2.0], priceMult: 0.96 },
+    { baseId: 'dw_branzino_h', id: 'dw_branzino_98mh', suffix: '98MH', lengthM: 2.95, minTestG: 18, maxTestG: 65, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.80, tipAction: 0.76, recommendedPE: [1.2, 2.5], priceMult: 0.99 },
+    // Favorite White Bird (budget, Pikemaster.ua) — already has 2.04m 1-7, 2.19m 3-12
+    { baseId: 'fav_whitebird_ul', id: 'fav_whitebird_602xul', suffix: 'WBR-602XUL', lengthM: 1.83, minTestG: 0.5, maxTestG: 4, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.24, tipAction: 0.78, recommendedPE: [0.15, 0.4], priceMult: 0.94 },
+    { baseId: 'fav_whitebird_ul', id: 'fav_whitebird_762ml', suffix: 'WBR-762ML', lengthM: 2.29, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.50, tipAction: 0.80, recommendedPE: [0.5, 1.0], priceMult: 1.15 },
+    { baseId: 'fav_whitebird_ul', id: 'fav_whitebird_802m', suffix: 'WBR-802M', lengthM: 2.44, minTestG: 7, maxTestG: 26, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.62, tipAction: 0.80, recommendedPE: [0.8, 1.5], priceMult: 1.22 },
+    // Favorite Blue Bird Nano (mid, Meteori.ge) — already has 1.83m 0.2-1.5, 1.90m 0.5-3
+    { baseId: 'fav_bb_nano_602', id: 'fav_bb_nano_582xul', suffix: 'BB-582N-S', lengthM: 1.73, minTestG: 0.1, maxTestG: 1.0, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.14, tipAction: 0.70, recommendedPE: [0.1, 0.25], priceMult: 0.96 },
+    { baseId: 'fav_bb_nano_602', id: 'fav_bb_nano_662ul', suffix: 'BB-662N-S', lengthM: 1.98, minTestG: 0.8, maxTestG: 5, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.28, tipAction: 0.78, recommendedPE: [0.2, 0.4], priceMult: 1.10 },
+    // Favorite Balance NEW (budget, Pikemaster.ua) — already has 1.98m 2-7, 2.13m 3-10
+    { baseId: 'fav_balance_ul', id: 'fav_balance_602xul', suffix: 'BLC-602XUL', lengthM: 1.83, minTestG: 0.8, maxTestG: 5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.28, tipAction: 0.70, recommendedPE: [0.2, 0.4], priceMult: 0.94 },
+    { baseId: 'fav_balance_ul', id: 'fav_balance_732ml', suffix: 'BLC-732ML', lengthM: 2.21, minTestG: 4, maxTestG: 16, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.52, tipAction: 0.74, recommendedPE: [0.5, 1.0], priceMult: 1.12 },
+    { baseId: 'fav_balance_ul', id: 'fav_balance_762m', suffix: 'BLC-762M', lengthM: 2.29, minTestG: 7, maxTestG: 25, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.64, tipAction: 0.76, recommendedPE: [0.8, 1.5], priceMult: 1.18 },
+    // Favorite Creed (mid, Pikemaster.ua) — already has 2.29m 5-21, 2.54m 10-35
+    { baseId: 'fav_creed_ml', id: 'fav_creed_702l', suffix: 'CRD-702L', lengthM: 2.13, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.46, tipAction: 0.82, recommendedPE: [0.4, 0.8], priceMult: 0.94 },
+    { baseId: 'fav_creed_ml', id: 'fav_creed_802m', suffix: 'CRD-802M', lengthM: 2.44, minTestG: 7, maxTestG: 28, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.64, tipAction: 0.82, recommendedPE: [0.8, 1.5], priceMult: 1.04 },
+    { baseId: 'fav_creed_ml', id: 'fav_creed_842h', suffix: 'CRD-842H', lengthM: 2.54, minTestG: 15, maxTestG: 50, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.82, tipAction: 0.82, recommendedPE: [1.2, 2.5], priceMult: 1.16 },
+    // Favorite Impulse TZ (flagship, Pikemaster.ua) — already has 2.29m 0.6-7
+    { baseId: 'fav_impulse_tz_ul', id: 'fav_impulse_tz_682sul', suffix: 'IMP-682SUL', lengthM: 2.03, minTestG: 0.3, maxTestG: 3.5, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.24, tipAction: 0.86, recommendedPE: [0.15, 0.3], priceMult: 0.94 },
+    { baseId: 'fav_impulse_tz_ul', id: 'fav_impulse_tz_792l', suffix: 'IMP-792L-T', lengthM: 2.36, minTestG: 2, maxTestG: 10, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.88, recommendedPE: [0.3, 0.6], priceMult: 1.05 },
+    { baseId: 'fav_impulse_tz_ul', id: 'fav_impulse_tz_832ml', suffix: 'IMP-832ML-T', lengthM: 2.51, minTestG: 3, maxTestG: 14, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.52, tipAction: 0.86, recommendedPE: [0.4, 0.8], priceMult: 1.10 },
+    // Favorite Skyline TZ (flagship, Pikemaster.ua) — already has 2.54m 8-24
+    { baseId: 'fav_skyline_tz_m', id: 'fav_skyline_tz_762ml', suffix: 'SKYA-762ML', lengthM: 2.29, minTestG: 4, maxTestG: 18, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.54, tipAction: 0.86, recommendedPE: [0.5, 1.0], priceMult: 0.95 },
+    { baseId: 'fav_skyline_tz_m', id: 'fav_skyline_tz_842mh', suffix: 'SKYA-842MH', lengthM: 2.54, minTestG: 12, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.74, tipAction: 0.86, recommendedPE: [0.8, 1.8], priceMult: 1.06 },
+    { baseId: 'fav_skyline_tz_m', id: 'fav_skyline_tz_842h', suffix: 'SKYA-842H', lengthM: 2.54, minTestG: 16, maxTestG: 52, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.84, tipAction: 0.86, recommendedPE: [1.2, 2.2], priceMult: 1.12 },
+    // Favorite Rapid (flagship, Pikemaster.ua) — already has 2.13m 2-10
+    { baseId: 'fav_rapid_l', id: 'fav_rapid_662ul', suffix: 'RPD-662UL', lengthM: 1.98, minTestG: 0.8, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.36, tipAction: 0.84, recommendedPE: [0.2, 0.5], priceMult: 0.95 },
+    { baseId: 'fav_rapid_l', id: 'fav_rapid_762ml', suffix: 'RPD-762ML', lengthM: 2.29, minTestG: 4, maxTestG: 16, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.56, tipAction: 0.84, recommendedPE: [0.5, 1.0], priceMult: 1.08 },
+    { baseId: 'fav_rapid_l', id: 'fav_rapid_802m', suffix: 'RPD-802M', lengthM: 2.44, minTestG: 7, maxTestG: 24, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.66, tipAction: 0.84, recommendedPE: [0.8, 1.4], priceMult: 1.15 },
+    // Daiwa Presso Trout Spin (mid, Ebisu.ge) — already has 1.80m 0.5-4
+    { baseId: 'dw_presso_xul', id: 'dw_presso_562nano', suffix: '562XXUL', lengthM: 1.68, minTestG: 0.2, maxTestG: 2.0, powerClass: 'nano', powerLabel: 'Nano', stiffness: 0.16, tipAction: 0.58, recommendedPE: [0.1, 0.25], priceMult: 0.96 },
+    { baseId: 'dw_presso_xul', id: 'dw_presso_622ul', suffix: '622UL', lengthM: 1.88, minTestG: 0.8, maxTestG: 6, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.30, tipAction: 0.66, recommendedPE: [0.2, 0.5], priceMult: 1.05 },
+    { baseId: 'dw_presso_xul', id: 'dw_presso_662l', suffix: '662L', lengthM: 1.98, minTestG: 1.5, maxTestG: 9, powerClass: 'light', powerLabel: 'Light', stiffness: 0.38, tipAction: 0.68, recommendedPE: [0.3, 0.6], priceMult: 1.10 },
+    // Daiwa Crossfire UL (budget, Ebisu.ge) — already has 2.10m 1-7
+    { baseId: 'dw_crossfire_ul', id: 'dw_crossfire_602xul', suffix: '602XUL', lengthM: 1.83, minTestG: 0.5, maxTestG: 4, powerClass: 'micro', powerLabel: 'Micro', stiffness: 0.24, tipAction: 0.66, recommendedPE: [0.2, 0.4], priceMult: 0.94 },
+    { baseId: 'dw_crossfire_ul', id: 'dw_crossfire_762l', suffix: '762L', lengthM: 2.29, minTestG: 3, maxTestG: 14, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.70, recommendedPE: [0.4, 0.8], priceMult: 1.08 },
+    { baseId: 'dw_crossfire_ul', id: 'dw_crossfire_802ml', suffix: '802ML', lengthM: 2.44, minTestG: 5, maxTestG: 21, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.54, tipAction: 0.72, recommendedPE: [0.6, 1.2], priceMult: 1.16 },
+    { baseId: 'dw_crossfire_ul', id: 'dw_crossfire_802m', suffix: '802M', lengthM: 2.44, minTestG: 7, maxTestG: 28, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.64, tipAction: 0.74, recommendedPE: [0.8, 1.5], priceMult: 1.22 },
+    // Daiwa Ninja X Spin (mid, Ebisu.ge) — already has 2.40m 5-20
+    { baseId: 'dw_ninja_x_ml', id: 'dw_ninja_x_702ul', suffix: '702UL', lengthM: 2.10, minTestG: 1, maxTestG: 8, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.34, tipAction: 0.74, recommendedPE: [0.3, 0.6], priceMult: 0.92 },
+    { baseId: 'dw_ninja_x_ml', id: 'dw_ninja_x_742l', suffix: '742L', lengthM: 2.24, minTestG: 3, maxTestG: 15, powerClass: 'light', powerLabel: 'Light', stiffness: 0.44, tipAction: 0.74, recommendedPE: [0.4, 0.8], priceMult: 0.96 },
+    { baseId: 'dw_ninja_x_ml', id: 'dw_ninja_x_802m', suffix: '802M', lengthM: 2.44, minTestG: 8, maxTestG: 32, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.64, tipAction: 0.76, recommendedPE: [0.8, 1.5], priceMult: 1.07 },
+    { baseId: 'dw_ninja_x_ml', id: 'dw_ninja_x_902mh', suffix: '902MH', lengthM: 2.74, minTestG: 15, maxTestG: 48, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.76, tipAction: 0.76, recommendedPE: [1.0, 2.0], priceMult: 1.16 },
+    // Daiwa Tatula XT (mid, Ebisu.ge) — already has 2.18m 7-21
+    { baseId: 'dw_tatula_xt_m', id: 'dw_tatula_xt_662l', suffix: '662L', lengthM: 1.98, minTestG: 3, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.46, tipAction: 0.78, recommendedPE: [0.4, 0.8], priceMult: 0.94 },
+    { baseId: 'dw_tatula_xt_m', id: 'dw_tatula_xt_6102ml', suffix: '6102ML', lengthM: 2.08, minTestG: 4, maxTestG: 16, powerClass: 'medium_light', powerLabel: 'Medium Light', stiffness: 0.56, tipAction: 0.80, recommendedPE: [0.6, 1.2], priceMult: 0.97 },
+    { baseId: 'dw_tatula_xt_m', id: 'dw_tatula_xt_722mh', suffix: '722MH', lengthM: 2.18, minTestG: 10, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.78, tipAction: 0.80, recommendedPE: [1.0, 2.0], priceMult: 1.08 },
+    { baseId: 'dw_tatula_xt_m', id: 'dw_tatula_xt_742h', suffix: '742H', lengthM: 2.24, minTestG: 14, maxTestG: 48, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.86, tipAction: 0.80, recommendedPE: [1.5, 2.5], priceMult: 1.14 },
+    // Tict Ice Cube (flagship, Pikemaster.ua) — already has 2.06m 0.1-3.5
+    { baseId: 'tict_icecube_69f', id: 'tict_icecube_69p', suffix: 'IC-69P-Sis', lengthM: 2.06, minTestG: 0.1, maxTestG: 7, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.34, tipAction: 0.90, recommendedPE: [0.15, 0.4], priceMult: 1.04 },
+    { baseId: 'tict_icecube_69f', id: 'tict_icecube_74pt', suffix: 'IC-74PT-Sis', lengthM: 2.24, minTestG: 0.8, maxTestG: 9, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.40, tipAction: 0.88, recommendedPE: [0.2, 0.5], priceMult: 1.08 },
+    { baseId: 'tict_icecube_69f', id: 'tict_icecube_79t', suffix: 'IC-79T-Sis', lengthM: 2.36, minTestG: 1, maxTestG: 12, powerClass: 'light', powerLabel: 'Light', stiffness: 0.46, tipAction: 0.88, recommendedPE: [0.3, 0.6], priceMult: 1.12 },
+    // Shimano Poison Adrena (flagship, Pikemaster.ua) — already has 2.08m 5-15
+    { baseId: 'sh_poison_adrena_m', id: 'sh_poison_adrena_264ul', suffix: '264UL-2', lengthM: 1.93, minTestG: 1.5, maxTestG: 8, powerClass: 'ultralight', powerLabel: 'Ultralight', stiffness: 0.40, tipAction: 0.84, recommendedPE: [0.3, 0.6], priceMult: 0.95 },
+    { baseId: 'sh_poison_adrena_m', id: 'sh_poison_adrena_270m', suffix: '270M-2', lengthM: 2.13, minTestG: 7, maxTestG: 24, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.68, tipAction: 0.84, recommendedPE: [0.8, 1.5], priceMult: 1.05 },
+    { baseId: 'sh_poison_adrena_m', id: 'sh_poison_adrena_172mh', suffix: '172MH-2', lengthM: 2.18, minTestG: 10, maxTestG: 35, powerClass: 'medium_heavy', powerLabel: 'Medium Heavy', stiffness: 0.78, tipAction: 0.84, recommendedPE: [1.0, 2.0], priceMult: 1.10 },
+    // Favorite Shard (mid, Pikemaster.ua) — already has 2.13m 10-32
+    { baseId: 'fav_shard_mh', id: 'fav_shard_702m', suffix: 'SRD-702M', lengthM: 2.13, minTestG: 7, maxTestG: 24, powerClass: 'medium', powerLabel: 'Medium', stiffness: 0.66, tipAction: 0.83, recommendedPE: [0.8, 1.5], priceMult: 0.95 },
+    { baseId: 'fav_shard_mh', id: 'fav_shard_702h', suffix: 'SRD-702H', lengthM: 2.13, minTestG: 14, maxTestG: 42, powerClass: 'heavy', powerLabel: 'Heavy', stiffness: 0.84, tipAction: 0.83, recommendedPE: [1.2, 2.5], priceMult: 1.06 },
+    { baseId: 'fav_shard_mh', id: 'fav_shard_742xh', suffix: 'SRD-742XH', lengthM: 2.24, minTestG: 20, maxTestG: 65, powerClass: 'extra_heavy', powerLabel: 'Extra Heavy', stiffness: 0.92, tipAction: 0.82, recommendedPE: [1.5, 3.0], priceMult: 1.14 },
+  ];
+
+  return extras.flatMap((e) => {
+    const base = map.get(e.baseId);
+    if (!base) return [];
+    const priceJpy = Math.round(base.priceJpy * e.priceMult);
+    const shortP = POWER_SHORT[e.powerClass];
+    return [
+      {
+        ...base,
+        id: e.id,
+        name: `${base.modelGroup.replace(`${base.brand} `, '')} ${e.suffix}`,
+        variantLabel: `${e.lengthM.toFixed(2)}m · ${fmtTest(e.minTestG, e.maxTestG)} (${shortP})`,
+        powerClass: e.powerClass,
+        powerLabel: e.powerLabel,
+        lengthM: e.lengthM,
+        minTestG: e.minTestG,
+        maxTestG: e.maxTestG,
+        stiffness: e.stiffness,
+        tipAction: e.tipAction,
+        recommendedPE: e.recommendedPE,
+        priceJpy,
+        priceFc: jpyToFc(priceJpy),
+        description: `${base.modelGroup} ${e.suffix} (${e.lengthM.toFixed(2)}m, ${fmtTest(e.minTestG, e.maxTestG)}) from ${base.shopSource}.`,
+      },
+    ];
+  });
+}
+
+export const RODS: RodSpec[] = [...BASE_RODS, ...buildExtraRodVariants(BASE_RODS)];
+
 // ==================== SPINNING REELS (METEORI.GE · EBISU.GE · DIGITAKA) ====================
-export const REELS: ReelSpec[] = [
+const BASE_REELS: ReelSpec[] = [
   // BUDGET
   {
     id: 'sh_sienna_2000',
@@ -2089,24 +2316,200 @@ export const REELS: ReelSpec[] = [
   {
     id: 'sh_vanford_2500s',
     modelGroup: 'Shimano Vanford',
-    variantLabel: '2500S',
+    variantLabel: '2500SHG',
     brand: 'Shimano',
     size: 2500,
-    name: 'Vanford 2500S',
+    name: 'Vanford 2500SHG',
     shopSource: 'Pikemaster.ua',
-    priceJpy: uahToJpy(9450),
-    priceFc: uahToFc(9450),
+    priceJpy: uahToJpy(9750),
+    priceFc: uahToFc(9750),
     tier: 'mid',
     sensitivity: 0.88,
     optimalMaxWeightG: 22,
     maxDragKg: 4.0,
-    gearRatio: 5.3,
-    retrieveCmPerTurn: 78,
+    gearRatio: 6.0,
+    retrieveCmPerTurn: 89,
     lightWeightCastFactor: 1.03,
     wearResistance: 1.52,
-    description: 'CI4+ finesse legend from Pikemaster.ua with razor-fast rotor response.',
+    description: 'High-gear CI4+ finesse legend from Pikemaster.ua with razor-fast rotor response.',
   },
 ];
+
+interface ExtraReelSpec {
+  baseId: string;
+  id: string;
+  variantLabel: string;
+  size: number;
+  priceMult: number;
+  gearRatio?: number;
+}
+
+const REEL_SIZE_DEFAULTS: Record<number, { optG: number; drag: number; retCm: number; lightF: number; wear: number }> = {
+  500: { optG: 3.5, drag: 2.0, retCm: 54, lightF: 1.12, wear: 0.65 },
+  1000: { optG: 6, drag: 3.0, retCm: 62, lightF: 1.07, wear: 0.78 },
+  2000: { optG: 12, drag: 4.0, retCm: 68, lightF: 1.03, wear: 0.96 },
+  2500: { optG: 22, drag: 7.0, retCm: 75, lightF: 0.99, wear: 1.25 },
+  3000: { optG: 32, drag: 9.0, retCm: 82, lightF: 0.93, wear: 1.55 },
+  4000: { optG: 50, drag: 11.0, retCm: 86, lightF: 0.84, wear: 2.1 },
+  5000: { optG: 68, drag: 12.0, retCm: 92, lightF: 0.78, wear: 2.65 },
+  6000: { optG: 95, drag: 14.0, retCm: 98, lightF: 0.74, wear: 3.2 },
+  8000: { optG: 150, drag: 20.0, retCm: 108, lightF: 0.70, wear: 4.2 },
+  10000: { optG: 210, drag: 25.0, retCm: 116, lightF: 0.66, wear: 5.0 },
+};
+
+function buildExtraReelVariants(baseReels: ReelSpec[]): ReelSpec[] {
+  const map = new Map(baseReels.map((r) => [r.id, r]));
+  const extras: ExtraReelSpec[] = [
+    // Shimano Sienna FG — has 1000, 2000
+    { baseId: 'sh_sienna_2000', id: 'sh_sienna_2500', variantLabel: '2500', size: 2500, priceMult: 1.05 },
+    { baseId: 'sh_sienna_2000', id: 'sh_sienna_3000', variantLabel: 'C3000', size: 3000, priceMult: 1.11 },
+    { baseId: 'sh_sienna_2000', id: 'sh_sienna_4000', variantLabel: '4000', size: 4000, priceMult: 1.18 },
+    // Favorite Sapphire — has 2500S
+    { baseId: 'fav_sapphire_2500s', id: 'fav_sapphire_1000s', variantLabel: '1000S', size: 1000, priceMult: 0.92 },
+    { baseId: 'fav_sapphire_2500s', id: 'fav_sapphire_2000s', variantLabel: '2000S', size: 2000, priceMult: 0.96 },
+    { baseId: 'fav_sapphire_2500s', id: 'fav_sapphire_3000s', variantLabel: '3000S', size: 3000, priceMult: 1.06 },
+    { baseId: 'fav_sapphire_2500s', id: 'fav_sapphire_4000', variantLabel: '4000', size: 4000, priceMult: 1.14 },
+    // Daiwa Ninja LT — has 2500, 4000
+    { baseId: 'dw_ninja_2500', id: 'dw_ninja_1000', variantLabel: '1000', size: 1000, priceMult: 0.90 },
+    { baseId: 'dw_ninja_2500', id: 'dw_ninja_2000', variantLabel: '2000', size: 2000, priceMult: 0.95 },
+    { baseId: 'dw_ninja_2500', id: 'dw_ninja_3000', variantLabel: '3000-C', size: 3000, priceMult: 1.06 },
+    { baseId: 'dw_ninja_2500', id: 'dw_ninja_5000', variantLabel: '5000-C', size: 5000, priceMult: 1.22 },
+    // Shimano Sedona — has 1000, 2500
+    { baseId: 'sh_sedona_2500', id: 'sh_sedona_2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.96 },
+    { baseId: 'sh_sedona_2500', id: 'sh_sedona_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.06 },
+    { baseId: 'sh_sedona_2500', id: 'sh_sedona_4000', variantLabel: '4000', size: 4000, priceMult: 1.14 },
+    { baseId: 'sh_sedona_2500', id: 'sh_sedona_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.22, gearRatio: 6.2 },
+    // Daiwa Revros LT — has 2000S
+    { baseId: 'dw_revros_2000', id: 'dw_revros_1000', variantLabel: '1000', size: 1000, priceMult: 0.94 },
+    { baseId: 'dw_revros_2000', id: 'dw_revros_2500', variantLabel: '2500', size: 2500, priceMult: 1.06 },
+    { baseId: 'dw_revros_2000', id: 'dw_revros_3000', variantLabel: '3000-C', size: 3000, priceMult: 1.12 },
+    { baseId: 'dw_revros_2000', id: 'dw_revros_4000', variantLabel: '4000-C', size: 4000, priceMult: 1.20 },
+    // Shimano Sahara — has 2500
+    { baseId: 'sh_sahara_2500', id: 'sh_sahara_1000', variantLabel: '1000', size: 1000, priceMult: 0.92 },
+    { baseId: 'sh_sahara_2500', id: 'sh_sahara_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.96 },
+    { baseId: 'sh_sahara_2500', id: 'sh_sahara_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.05 },
+    { baseId: 'sh_sahara_2500', id: 'sh_sahara_4000', variantLabel: '4000', size: 4000, priceMult: 1.13 },
+    { baseId: 'sh_sahara_2500', id: 'sh_sahara_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.21, gearRatio: 6.2 },
+    // Daiwa Legalis LT — has 3000
+    { baseId: 'dw_legalis_3000', id: 'dw_legalis_1000', variantLabel: '1000', size: 1000, priceMult: 0.88 },
+    { baseId: 'dw_legalis_3000', id: 'dw_legalis_2000', variantLabel: '2000', size: 2000, priceMult: 0.92 },
+    { baseId: 'dw_legalis_3000', id: 'dw_legalis_2500', variantLabel: '2500', size: 2500, priceMult: 0.96 },
+    { baseId: 'dw_legalis_3000', id: 'dw_legalis_4000', variantLabel: '4000-C', size: 4000, priceMult: 1.08 },
+    { baseId: 'dw_legalis_3000', id: 'dw_legalis_5000', variantLabel: '5000-C', size: 5000, priceMult: 1.16 },
+    // Shimano Ultegra — has 2500, 4000
+    { baseId: 'sh_ultegra_2500', id: 'sh_ultegra_1000', variantLabel: '1000', size: 1000, priceMult: 0.92 },
+    { baseId: 'sh_ultegra_2500', id: 'sh_ultegra_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.96 },
+    { baseId: 'sh_ultegra_2500', id: 'sh_ultegra_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.05 },
+    { baseId: 'sh_ultegra_2500', id: 'sh_ultegra_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.20, gearRatio: 6.2 },
+    // Daiwa Caldia LT — has 3000
+    { baseId: 'dw_caldia_3000', id: 'dw_caldia_1000s', variantLabel: 'LT 1000S', size: 1000, priceMult: 0.90 },
+    { baseId: 'dw_caldia_3000', id: 'dw_caldia_2000s', variantLabel: 'LT 2000S', size: 2000, priceMult: 0.93 },
+    { baseId: 'dw_caldia_3000', id: 'dw_caldia_2500s', variantLabel: 'LT 2500S', size: 2500, priceMult: 0.96 },
+    { baseId: 'dw_caldia_3000', id: 'dw_caldia_4000c', variantLabel: 'LT 4000-C', size: 4000, priceMult: 1.07 },
+    // Shimano Stradic — has 4000
+    { baseId: 'sh_stradic_4000', id: 'sh_stradic_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.89 },
+    { baseId: 'sh_stradic_4000', id: 'sh_stradic_2500s', variantLabel: '2500S', size: 2500, priceMult: 0.92 },
+    { baseId: 'sh_stradic_4000', id: 'sh_stradic_c3000', variantLabel: 'C3000', size: 3000, priceMult: 0.96 },
+    { baseId: 'sh_stradic_4000', id: 'sh_stradic_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.07, gearRatio: 6.2 },
+    // Daiwa Prorex MQ LT — has 3000
+    { baseId: 'dw_prorex_mq_3000', id: 'dw_prorex_mq_2000', variantLabel: '2000D', size: 2000, priceMult: 0.92 },
+    { baseId: 'dw_prorex_mq_3000', id: 'dw_prorex_mq_2500', variantLabel: '2500D', size: 2500, priceMult: 0.96 },
+    { baseId: 'dw_prorex_mq_3000', id: 'dw_prorex_mq_4000', variantLabel: '4000D-C', size: 4000, priceMult: 1.08 },
+    // Shimano Stradic SW — has 6000
+    { baseId: 'sh_stradic_sw_6000', id: 'sh_stradic_sw_4000', variantLabel: '4000HG', size: 4000, priceMult: 0.88, gearRatio: 5.8 },
+    { baseId: 'sh_stradic_sw_6000', id: 'sh_stradic_sw_5000', variantLabel: '5000PG', size: 5000, priceMult: 0.94, gearRatio: 4.6 },
+    { baseId: 'sh_stradic_sw_6000', id: 'sh_stradic_sw_8000', variantLabel: '8000HG', size: 8000, priceMult: 1.12, gearRatio: 5.6 },
+    // Shimano Vanford — has C2000S, 2500S, 2500SHG
+    { baseId: 'sh_vanford_2500', id: 'sh_vanford_1000', variantLabel: '1000', size: 1000, priceMult: 0.93 },
+    { baseId: 'sh_vanford_2500', id: 'sh_vanford_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.04 },
+    { baseId: 'sh_vanford_2500', id: 'sh_vanford_4000', variantLabel: '4000', size: 4000, priceMult: 1.12 },
+    // Shimano Twin Power — has 4000M
+    { baseId: 'sh_twinpower_4000', id: 'sh_twinpower_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.90 },
+    { baseId: 'sh_twinpower_4000', id: 'sh_twinpower_2500', variantLabel: '2500S', size: 2500, priceMult: 0.93 },
+    { baseId: 'sh_twinpower_4000', id: 'sh_twinpower_c3000', variantLabel: 'C3000', size: 3000, priceMult: 0.96 },
+    { baseId: 'sh_twinpower_4000', id: 'sh_twinpower_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.06, gearRatio: 6.2 },
+    // Daiwa Airity LT — has 2500S
+    { baseId: 'dw_airity_2500', id: 'dw_airity_1000', variantLabel: 'LT 1000S-P', size: 1000, priceMult: 0.94 },
+    { baseId: 'dw_airity_2500', id: 'dw_airity_2000', variantLabel: 'LT 2000S-P', size: 2000, priceMult: 0.97 },
+    { baseId: 'dw_airity_2500', id: 'dw_airity_3000', variantLabel: 'LT 3000-H', size: 3000, priceMult: 1.05, gearRatio: 5.7 },
+    { baseId: 'dw_airity_2500', id: 'dw_airity_4000', variantLabel: 'LT 4000-XH', size: 4000, priceMult: 1.11, gearRatio: 6.2 },
+    // Daiwa Certate SW — has 8000
+    { baseId: 'dw_certate_sw_8000', id: 'dw_certate_sw_5000', variantLabel: '5000-H', size: 5000, priceMult: 0.88, gearRatio: 5.7 },
+    { baseId: 'dw_certate_sw_8000', id: 'dw_certate_sw_6000', variantLabel: '6000-P', size: 6000, priceMult: 0.94, gearRatio: 4.9 },
+    { baseId: 'dw_certate_sw_8000', id: 'dw_certate_sw_10000', variantLabel: '10000-H', size: 10000, priceMult: 1.08, gearRatio: 5.8 },
+    // Shimano Stella — has C3000
+    { baseId: 'sh_stella_3000', id: 'sh_stella_1000', variantLabel: '1000SSPG', size: 1000, priceMult: 0.93 },
+    { baseId: 'sh_stella_3000', id: 'sh_stella_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.95 },
+    { baseId: 'sh_stella_3000', id: 'sh_stella_2500s', variantLabel: '2500S', size: 2500, priceMult: 0.98 },
+    { baseId: 'sh_stella_3000', id: 'sh_stella_4000', variantLabel: '4000M', size: 4000, priceMult: 1.06 },
+    { baseId: 'sh_stella_3000', id: 'sh_stella_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.12, gearRatio: 6.2 },
+    // Ryobi Ecusima — has 2000, 3000
+    { baseId: 'ryobi_ecusima_2000', id: 'ryobi_ecusima_1000', variantLabel: '1000', size: 1000, priceMult: 0.94 },
+    { baseId: 'ryobi_ecusima_2000', id: 'ryobi_ecusima_4000', variantLabel: '4000', size: 4000, priceMult: 1.14 },
+    { baseId: 'ryobi_ecusima_2000', id: 'ryobi_ecusima_5000', variantLabel: '5000', size: 5000, priceMult: 1.24 },
+    // Ryobi Zauber — has 2000, 4000
+    { baseId: 'ryobi_zauber_2000', id: 'ryobi_zauber_1000', variantLabel: '1000', size: 1000, priceMult: 0.94 },
+    { baseId: 'ryobi_zauber_2000', id: 'ryobi_zauber_3000', variantLabel: '3000', size: 3000, priceMult: 1.04 },
+    // Daiwa Crossfire LT — has 2000, 3000-C
+    { baseId: 'dw_crossfire_lt_2000', id: 'dw_crossfire_lt_1000', variantLabel: '1000', size: 1000, priceMult: 0.94 },
+    { baseId: 'dw_crossfire_lt_2000', id: 'dw_crossfire_lt_2500', variantLabel: '2500', size: 2500, priceMult: 1.05 },
+    { baseId: 'dw_crossfire_lt_2000', id: 'dw_crossfire_lt_4000', variantLabel: '4000-C', size: 4000, priceMult: 1.18 },
+    // Daiwa Fuego LT — has 2500D, 4000-CP
+    { baseId: 'dw_fuego_lt_2500', id: 'dw_fuego_lt_1000', variantLabel: '1000D', size: 1000, priceMult: 0.92 },
+    { baseId: 'dw_fuego_lt_2500', id: 'dw_fuego_lt_2000', variantLabel: '2000D', size: 2000, priceMult: 0.95 },
+    { baseId: 'dw_fuego_lt_2500', id: 'dw_fuego_lt_3000', variantLabel: '3000D-C', size: 3000, priceMult: 1.04 },
+    // Shimano Miravel — has C2000S, 2500S
+    { baseId: 'sh_miravel_2500s', id: 'sh_miravel_1000', variantLabel: '1000', size: 1000, priceMult: 0.90 },
+    { baseId: 'sh_miravel_2500s', id: 'sh_miravel_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.05 },
+    { baseId: 'sh_miravel_2500s', id: 'sh_miravel_4000', variantLabel: '4000', size: 4000, priceMult: 1.13 },
+    // Shimano Soare XR — has C2000SSPG
+    { baseId: 'sh_soare_xr_c2000', id: 'sh_soare_xr_500', variantLabel: '500SPG', size: 500, priceMult: 0.94 },
+    { baseId: 'sh_soare_xr_c2000', id: 'sh_soare_xr_1000', variantLabel: '1000SSPG', size: 1000, priceMult: 0.97 },
+    { baseId: 'sh_soare_xr_c2000', id: 'sh_soare_xr_c2500s', variantLabel: 'C2500S', size: 2500, priceMult: 1.06, gearRatio: 5.3 },
+    // Daiwa Gekkabijin LT — has LT 2000S
+    { baseId: 'dw_gekkabijin_2000', id: 'dw_gekkabijin_500', variantLabel: 'LT 500S', size: 500, priceMult: 0.93 },
+    { baseId: 'dw_gekkabijin_2000', id: 'dw_gekkabijin_1000', variantLabel: 'LT 1000S', size: 1000, priceMult: 0.96 },
+    { baseId: 'dw_gekkabijin_2000', id: 'dw_gekkabijin_2500', variantLabel: 'LT 2500S', size: 2500, priceMult: 1.06 },
+    // Shimano Vanquish FC — has C2000S
+    { baseId: 'sh_vanquish_c2000s', id: 'sh_vanquish_1000', variantLabel: '1000SSSPG', size: 1000, priceMult: 0.97 },
+    { baseId: 'sh_vanquish_c2000s', id: 'sh_vanquish_2500s', variantLabel: '2500S', size: 2500, priceMult: 1.04 },
+    { baseId: 'sh_vanquish_c2000s', id: 'sh_vanquish_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.08 },
+    { baseId: 'sh_vanquish_c2000s', id: 'sh_vanquish_4000', variantLabel: '4000MHG', size: 4000, priceMult: 1.14, gearRatio: 5.7 },
+    // Shimano 24 Twin Power — has 2500S, 4000PG
+    { baseId: 'sh_twinpower_2500s', id: 'sh_24tp_c2000s', variantLabel: 'C2000S', size: 2000, priceMult: 0.96 },
+    { baseId: 'sh_twinpower_2500s', id: 'sh_24tp_c3000', variantLabel: 'C3000', size: 3000, priceMult: 1.04 },
+    { baseId: 'sh_twinpower_2500s', id: 'sh_24tp_c5000', variantLabel: 'C5000XG', size: 5000, priceMult: 1.14, gearRatio: 6.2 },
+  ];
+
+  return extras.flatMap((e) => {
+    const base = map.get(e.baseId);
+    if (!base) return [];
+    const d = REEL_SIZE_DEFAULTS[e.size] ?? REEL_SIZE_DEFAULTS[2500];
+    const priceJpy = Math.round(base.priceJpy * e.priceMult);
+    const tierWearMult = base.tier === 'flagship' ? 1.45 : base.tier === 'mid' ? 1.18 : 0.85;
+    const tierDragMult = base.tier === 'flagship' ? 1.15 : base.tier === 'mid' ? 1.05 : 0.9;
+    return [
+      {
+        ...base,
+        id: e.id,
+        name: `${base.modelGroup.replace(`${base.brand} `, '')} ${e.variantLabel}`,
+        variantLabel: e.variantLabel,
+        size: e.size,
+        priceJpy,
+        priceFc: jpyToFc(priceJpy),
+        optimalMaxWeightG: d.optG,
+        maxDragKg: Number((d.drag * tierDragMult).toFixed(1)),
+        gearRatio: e.gearRatio ?? base.gearRatio,
+        retrieveCmPerTurn: d.retCm,
+        lightWeightCastFactor: d.lightF,
+        wearResistance: Number((d.wear * tierWearMult).toFixed(2)),
+        description: `${base.modelGroup} ${e.variantLabel} (size ${e.size}, drag ${(d.drag * tierDragMult).toFixed(1)}kg) from ${base.shopSource}.`,
+      },
+    ];
+  });
+}
+
+export const REELS: ReelSpec[] = [...BASE_REELS, ...buildExtraReelVariants(BASE_REELS)];
 
 // ==================== PE BRAIDS ====================
 export const BRAIDS: BraidSpec[] = [
