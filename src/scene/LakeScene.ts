@@ -33,6 +33,12 @@ import {
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
+export interface LakeWorldLoadStatus {
+  loaded: boolean;
+  progressPct: number;
+  error?: string;
+}
+
 const GFX_STORAGE_KEY = 'tevzavi_gfx_quality';
 
 const GFX_WATER_SEGS: Record<GraphicsQuality, [number, number]> = {
@@ -525,15 +531,18 @@ export class LakeScene {
 
   private currentQuality: GraphicsQuality;
   private lakeId: LakeId;
+  private onWorldLoadChange?: (status: LakeWorldLoadStatus) => void;
 
   constructor(
     container: HTMLElement,
     quality: GraphicsQuality = getSavedGraphicsQuality(),
-    lakeId: LakeId = 'lisi_lake'
+    lakeId: LakeId = 'lisi_lake',
+    onWorldLoadChange?: (status: LakeWorldLoadStatus) => void
   ) {
     this.container = container;
     this.currentQuality = quality;
     this.lakeId = lakeId;
+    this.onWorldLoadChange = onWorldLoadChange;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2('#96b5c4', 0.0034);
@@ -813,6 +822,8 @@ export class LakeScene {
     const lakeCfg = getLakeConfig(this.lakeId);
     const modelUrl = `${import.meta.env.BASE_URL}models/${lakeCfg.modelFile}`;
 
+    this.onWorldLoadChange?.({ loaded: false, progressPct: 5 });
+
     loader.load(
       modelUrl,
       (gltf) => {
@@ -914,10 +925,33 @@ export class LakeScene {
         if (this.latestState) {
           this.applyWeatherAtmosphere(this.latestState.weather);
         }
+
+        this.onWorldLoadChange?.({ loaded: false, progressPct: 96 });
+        try {
+          this.renderer.compile(this.scene, this.camera);
+        } catch {
+          // ignore shader precompile issues
+        }
+        requestAnimationFrame(() => {
+          if (this.disposed) return;
+          requestAnimationFrame(() => {
+            if (this.disposed) return;
+            this.onWorldLoadChange?.({ loaded: true, progressPct: 100 });
+          });
+        });
       },
-      undefined,
+      (xhr) => {
+        if (this.disposed) return;
+        if (xhr.lengthComputable && xhr.total > 0) {
+          const pct = Math.max(8, Math.min(92, Math.round((xhr.loaded / xhr.total) * 92)));
+          this.onWorldLoadChange?.({ loaded: false, progressPct: pct });
+        }
+      },
       (err) => {
-        console.error('[LakeScene] Failed to load lisi_lake_valheim.glb:', err);
+        console.error(`[LakeScene] Failed to load ${lakeCfg.modelFile}:`, err);
+        if (!this.disposed) {
+          this.onWorldLoadChange?.({ loaded: true, progressPct: 100, error: String(err) });
+        }
       }
     );
 

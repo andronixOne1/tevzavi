@@ -85,6 +85,7 @@ type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinke
 interface TackleSetupProps {
   lakeId?: LakeId;
   onChangeLake?: (lakeId: LakeId) => void;
+  onOpenLakePicker?: () => void;
   profile: PlayerProfile;
   loadout: TackleLoadout;
   spot: FishingSpot;
@@ -138,6 +139,7 @@ const TIER_META: Record<GearTier, { label: string; badge: string }> = {
 export const TackleSetup: React.FC<TackleSetupProps> = ({
   lakeId = 'lisi_lake',
   onChangeLake,
+  onOpenLakePicker,
   profile,
   loadout,
   spot,
@@ -401,10 +403,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {/* SIGNATURE OBSIDIAN DASHBOARD PROGRESS CARD */}
           <section className="card telemetry-card dashboard-ring-card" style={{ marginBottom: 14 }}>
             <div className="card-head">
-              <h2>
-                <Activity size={14} strokeWidth={1.6} className="inline-mr text-gold" />{' '}
-                {lakeCfg.name.toUpperCase()} BRIEFING
-              </h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h2>
+                  <Activity size={14} strokeWidth={1.6} className="inline-mr text-gold" />{' '}
+                  {lakeCfg.name.toUpperCase()} BRIEFING
+                </h2>
+                {onOpenLakePicker && (
+                  <button
+                    type="button"
+                    className="lake-switch-pill"
+                    onClick={onOpenLakePicker}
+                    title="Choose lake with preview thumbnails"
+                  >
+                    <Compass size={11} strokeWidth={1.8} /> Change Lake
+                  </button>
+                )}
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="meta-pill">
                   {scanner.weatherCondition === 'rain' || scanner.weatherCondition === 'storm' ? (
@@ -1556,7 +1570,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
           title={
             canStartFishing
-              ? `Cast Lisi Lake (${report.maxCastDistanceM}m)`
+              ? `Choose lake & fish (${report.maxCastDistanceM}m)`
               : !rigCheck.ok
               ? 'Select a sinker weight for jigging'
               : 'Equip gear in Shop first'

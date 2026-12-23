@@ -38,12 +38,21 @@ export const ALL_LAKE_IDS: LakeId[] = [
 
 export type LeaderboardSpeciesBucket = 'perch' | 'pike' | 'zander' | 'catfish' | 'other';
 
+export const MAX_SPOT_WALK_RADIUS_M = 10;
+
+export interface WalkZoneBounds {
+  anchorX: number;
+  anchorZ: number;
+  maxRadiusM: number;
+}
+
 export interface LakeConfig {
   id: LakeId;
   name: string;
   shortName: string;
   subtitle: string;
   modelFile: string;
+  thumbnailUrl: string;
   coords: { lat: number; lon: number };
   elevationM: number;
   maxDepthM: number;
@@ -83,6 +92,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     shortName: 'Lisi',
     subtitle: 'Urban promenade, heavy NW reeds & shallow weed bowl (0–5.2m)',
     modelFile: 'lisi_lake_valheim.glb',
+    thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/lisi_lake.jpg`,
     coords: { lat: 41.74385, lon: 44.73454 },
     elevationM: 624,
     maxDepthM: LISI_MAX_DEPTH_M,
@@ -122,6 +132,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     shortName: 'Turtle',
     subtitle: 'Mtatsminda forest ridge, West Platform & 4 piers (0–3.6m)',
     modelFile: 'turtle_lake.glb',
+    thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/turtle_lake.jpg`,
     coords: turtle.center,
     elevationM: turtle.elevationM,
     maxDepthM: turtle.maxDepthM,
@@ -161,6 +172,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     shortName: 'Bazaleti',
     subtitle: 'Emerald plateau bowl, resort piers & lush reed bays (0–7m)',
     modelFile: 'bazaleti_lake.glb',
+    thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/bazaleti_lake.jpg`,
     coords: bazaleti.center,
     elevationM: bazaleti.elevationM,
     maxDepthM: bazaleti.maxDepthM,
@@ -198,6 +210,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     shortName: 'Tbilisi Sea',
     subtitle: 'Vast deep reservoir, Chronicles bluff & Samgori Dam (0–45m)',
     modelFile: 'tbilisi_sea.glb',
+    thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/tbilisi_sea.jpg`,
     coords: tbilisi.center,
     elevationM: tbilisi.elevationM,
     maxDepthM: tbilisi.maxDepthM,
@@ -239,6 +252,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     shortName: 'Algeti',
     subtitle: 'Trialeti pine gorge, concrete dam & 58m canyon depths (0–58m)',
     modelFile: 'algeti_reservoir.glb',
+    thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/algeti_reservoir.jpg`,
     coords: algeti.center,
     elevationM: algeti.elevationM,
     maxDepthM: algeti.maxDepthM,
@@ -384,7 +398,22 @@ export function isValidWalkPositionFor(
   return true;
 }
 
-export function moveAlongLakeShore(
+function isWithinWalkBounds(
+  x: number,
+  z: number,
+  curX: number,
+  curZ: number,
+  bounds?: WalkZoneBounds
+): boolean {
+  if (!bounds) return true;
+  const nextD = Math.hypot(x - bounds.anchorX, z - bounds.anchorZ);
+  if (nextD <= bounds.maxRadiusM) return true;
+  const curD = Math.hypot(curX - bounds.anchorX, curZ - bounds.anchorZ);
+  // If somehow already outside (e.g. legacy state), allow stepping strictly closer
+  return nextD < curD - 1e-4;
+}
+
+function trySingleShoreStep(
   lakeId: LakeId,
   curX: number,
   curZ: number,
@@ -414,6 +443,49 @@ export function moveAlongLakeShore(
   if (curSd > -0.25 && nextSd < curSd) return { x: nx, z: nz, moved: true };
   if (curSd < -18.0 && nextSd > curSd) return { x: nx, z: nz, moved: true };
   return { x: curX, z: curZ, moved: false };
+}
+
+export function moveAlongLakeShore(
+  lakeId: LakeId,
+  curX: number,
+  curZ: number,
+  dx: number,
+  dz: number,
+  getTerrainHeight?: (x: number, z: number) => number | null,
+  walkBounds?: WalkZoneBounds
+): { x: number; z: number; moved: boolean; hitZoneLimit?: boolean } {
+  const candidate = trySingleShoreStep(lakeId, curX, curZ, dx, dz, getTerrainHeight);
+  if (!walkBounds) return candidate;
+  if (candidate.moved && isWithinWalkBounds(candidate.x, candidate.z, curX, curZ, walkBounds)) {
+    return candidate;
+  }
+
+  // Only attempt tangential boundary slide if the raw step was pushing past the zone circle
+  const curRx = curX - walkBounds.anchorX;
+  const curRz = curZ - walkBounds.anchorZ;
+  const curR = Math.hypot(curRx, curRz);
+  const rawNextR = Math.hypot(curX + dx - walkBounds.anchorX, curZ + dz - walkBounds.anchorZ);
+  if (rawNextR > walkBounds.maxRadiusM && curR > 1e-4) {
+    // Unit tangent perpendicular to radial vector
+    const tx = -curRz / curR;
+    const tz = curRx / curR;
+    const tDot = dx * tx + dz * tz;
+    if (Math.abs(tDot) > 1e-4) {
+      const sdx = tx * tDot;
+      const sdz = tz * tDot;
+      // Gently pull onto the radius so floating-point drift doesn't creep outward
+      const clampPull = curR > walkBounds.maxRadiusM ? -Math.min(0.05, curR - walkBounds.maxRadiusM) : 0;
+      const pdx = sdx + (curRx / curR) * clampPull;
+      const pdz = sdz + (curRz / curR) * clampPull;
+      const slid = trySingleShoreStep(lakeId, curX, curZ, pdx, pdz, getTerrainHeight);
+      if (slid.moved && isWithinWalkBounds(slid.x, slid.z, curX, curZ, walkBounds)) {
+        return { ...slid, hitZoneLimit: true };
+      }
+    }
+    return { x: curX, z: curZ, moved: false, hitZoneLimit: true };
+  }
+
+  return candidate;
 }
 
 export function snapToLakeShore(

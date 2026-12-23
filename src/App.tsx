@@ -28,6 +28,7 @@ import {
 } from './engine/physics';
 import {
   ALL_LAKE_IDS,
+  MAX_SPOT_WALK_RADIUS_M,
   getLakeConfig,
   isInsideReedBedFor,
   isOnWalkableStructureFor,
@@ -80,6 +81,7 @@ import { PlayerNameModal } from './components/PlayerNameModal';
 import { ForceUpdateModal } from './components/ForceUpdateModal';
 import { ShopModal } from './components/ShopModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
+import { LakePickerModal } from './components/LakePickerModal';
 import { CustomizePage } from './components/CustomizePage';
 import { LootboxPage } from './components/LootboxPage';
 import { getLureColorById } from './data/lureColors';
@@ -185,6 +187,13 @@ export default function App() {
   const deviceIdRef = useRef<string | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [lakePickerMode, setLakePickerMode] = useState<'launch' | 'switch' | null>(null);
+  const [mapLoading, setMapLoading] = useState<{ active: boolean; progressPct: number }>({
+    active: false,
+    progressPct: 0,
+  });
+  const mapLoadingRef = useRef(false);
+  mapLoadingRef.current = mapLoading.active;
 
   const [gyroGate, setGyroGate] = useState<'prompt' | 'checking' | 'granted' | 'denied'>('prompt');
   const [gyroError, setGyroError] = useState<string | null>(null);
@@ -235,6 +244,8 @@ export default function App() {
     const initLake = resolveValidLakeId(loadLocalProfile()?.lastLakeId);
     return getLakeConfig(initLake).presetSpots[0];
   });
+  const spotAnchorRef = useRef<{ x: number; z: number }>({ x: spot.x, z: spot.z });
+  const lastWalkLimitToastMsRef = useRef(0);
   const [scanner, setScanner] = useState<LisiScannerSnapshot>(() => getDefaultLisiSnapshot());
   const [scannerLoading, setScannerLoading] = useState(false);
   const activity = scanner.overallLevel;
@@ -507,8 +518,10 @@ export default function App() {
             setReelInstanceId(mig.profile.lastLoadout?.reelInstanceId ?? mig.profile.reelInstances?.[0]?.instanceId);
             setLureStackKey(mig.profile.lastLoadout?.lureStackKey);
             const boundLake = resolveValidLakeId(mig.profile.lastLakeId);
+            const boundSpot = getLakeConfig(boundLake).presetSpots[0];
             setLakeId(boundLake);
-            setSpot(getLakeConfig(boundLake).presetSpots[0]);
+            setSpot(boundSpot);
+            spotAnchorRef.current = { x: boundSpot.x, z: boundSpot.z };
             setLoadout((cur) => applySavedLoadoutIds(mig.profile, cur, mig.profile.lastLoadout));
             setShowNameModal(false);
             syncProfileToCloud(mig.profile);
@@ -849,12 +862,37 @@ export default function App() {
   // Mount / Unmount Three.js scene when entering/leaving fishing view or switching lakes
   useEffect(() => {
     if (screen !== 'fishing' || !sceneContainerRef.current) return;
-    const lakeScene = new LakeScene(sceneContainerRef.current, getSavedGraphicsQuality(), lakeId);
+    let mounted = true;
+    setMapLoading({ active: true, progressPct: 6 });
+    const safetyTimer = window.setTimeout(() => {
+      if (mounted) setMapLoading({ active: false, progressPct: 100 });
+    }, 15000);
+
+    const lakeScene = new LakeScene(
+      sceneContainerRef.current,
+      getSavedGraphicsQuality(),
+      lakeId,
+      (status) => {
+        if (!mounted) return;
+        if (status.loaded) {
+          window.clearTimeout(safetyTimer);
+          setMapLoading({ active: false, progressPct: 100 });
+        } else {
+          setMapLoading((prev) => ({
+            active: true,
+            progressPct: Math.max(prev.progressPct, status.progressPct),
+          }));
+        }
+      }
+    );
     sceneRef.current = lakeScene;
     gyroRef.current?.recenter();
     resetToIdle();
 
     return () => {
+      mounted = false;
+      window.clearTimeout(safetyTimer);
+      setMapLoading({ active: false, progressPct: 0 });
       lakeScene.dispose();
       sceneRef.current = null;
     };
@@ -913,6 +951,7 @@ export default function App() {
   }, []);
 
   const handlePrimaryDown = useCallback(() => {
+    if (mapLoadingRef.current) return;
     const s = simRef.current;
     const {
       rodBroken: broken,
@@ -1051,6 +1090,7 @@ export default function App() {
     (nextSpot: FishingSpot) => {
       resetToIdle();
       simRef.current.aimYawOffsetRad = 0;
+      spotAnchorRef.current = { x: nextSpot.x, z: nextSpot.z };
       setSpot(nextSpot);
       showToast(`Teleported to ${nextSpot.label}`, 'success', 2200);
     },
@@ -1062,8 +1102,10 @@ export default function App() {
       resetToIdle();
       simRef.current.aimYawOffsetRad = 0;
       const cfg = getLakeConfig(nextLakeId);
+      const firstSpot = cfg.presetSpots[0];
       setLakeId(nextLakeId);
-      setSpot(cfg.presetSpots[0]);
+      spotAnchorRef.current = { x: firstSpot.x, z: firstSpot.z };
+      setSpot(firstSpot);
       setRecordRank(null);
       const curProf = latestPropsRef.current.profile;
       if (curProf) {
@@ -1144,8 +1186,8 @@ export default function App() {
       const fx = -Math.sin(totalYaw);
       const fz = -Math.cos(totalYaw);
 
-      // Walk smoothly along the dry shore corridor (outside water, inside 14m outer border, outside NW reeds)
-      if (s.phase === 'idle' && (s.moveForward !== 0 || s.moveStrafe !== 0)) {
+      // Walk smoothly inside a 10m radius of the active fishing spot (outside water, outside NW reeds)
+      if (!mapLoadingRef.current && s.phase === 'idle' && (s.moveForward !== 0 || s.moveStrafe !== 0)) {
         const rx = Math.cos(totalYaw);
         const rz = -Math.sin(totalYaw);
         const walkSpeed = 5.4;
@@ -1157,8 +1199,17 @@ export default function App() {
           sp.z,
           dx,
           dz,
-          (x, z) => sceneRef.current?.getGroundHeight(x, z) ?? null
+          (x, z) => sceneRef.current?.getGroundHeight(x, z) ?? null,
+          {
+            anchorX: spotAnchorRef.current.x,
+            anchorZ: spotAnchorRef.current.z,
+            maxRadiusM: MAX_SPOT_WALK_RADIUS_M,
+          }
         );
+        if (moved.hitZoneLimit && now - lastWalkLimitToastMsRef.current > 5000) {
+          lastWalkLimitToastMsRef.current = now;
+          showToast('10m fishing zone edge — open Map to move to another spot.', 'info', 2600);
+        }
         if (moved.moved) {
           sp.x = Number(moved.x.toFixed(2));
           sp.z = Number(moved.z.toFixed(2));
@@ -2752,8 +2803,10 @@ export default function App() {
           setReelInstanceId(restored.lastLoadout?.reelInstanceId ?? restored.reelInstances?.[0]?.instanceId);
           setLureStackKey(restored.lastLoadout?.lureStackKey);
           const restoredLake = resolveValidLakeId(restored.lastLakeId);
+          const restoredSpot = getLakeConfig(restoredLake).presetSpots[0];
           setLakeId(restoredLake);
-          setSpot(getLakeConfig(restoredLake).presetSpots[0]);
+          spotAnchorRef.current = { x: restoredSpot.x, z: restoredSpot.z };
+          setSpot(restoredSpot);
           setLoadout((cur) => applySavedLoadoutIds(restored, cur, restored.lastLoadout));
           syncProfileToCloud(restored);
           fetchPlayerBestRecordRank(restored.playerId, restoredLake).then((rank) => {
@@ -2907,6 +2960,7 @@ export default function App() {
         <TackleSetup
           lakeId={lakeId}
           onChangeLake={handleChangeLake}
+          onOpenLakePicker={() => setLakePickerMode('switch')}
           profile={profile}
           loadout={loadout}
           spot={spot}
@@ -2937,7 +2991,10 @@ export default function App() {
               updatedAt: Date.now(),
             });
           }}
-          onChangeSpot={setSpot}
+          onChangeSpot={(nextSpot) => {
+            spotAnchorRef.current = { x: nextSpot.x, z: nextSpot.z };
+            setSpot(nextSpot);
+          }}
           onRefreshScanner={refreshLiveScanner}
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
@@ -2952,14 +3009,28 @@ export default function App() {
           onSellItem={handleSellItem}
           graphicsQuality={graphicsQuality}
           onChangeGraphicsQuality={handleChangeGraphicsQuality}
-          onStartFishing={() => {
-            gyroRef.current?.recenter();
-            simRef.current.gyroPitch = 0;
-            simRef.current.gyroRoll = 0;
-            simRef.current.gyroYaw = 0;
-            setScreen('fishing');
-          }}
+          onStartFishing={() => setLakePickerMode('launch')}
         />
+        {lakePickerMode && (
+          <LakePickerModal
+            currentLakeId={lakeId}
+            mode={lakePickerMode}
+            onSelectLake={(chosenLakeId) => {
+              if (chosenLakeId !== lakeId) {
+                handleChangeLake(chosenLakeId);
+              }
+              if (lakePickerMode === 'launch') {
+                gyroRef.current?.recenter();
+                simRef.current.gyroPitch = 0;
+                simRef.current.gyroRoll = 0;
+                simRef.current.gyroYaw = 0;
+                setScreen('fishing');
+              }
+              setLakePickerMode(null);
+            }}
+            onClose={() => setLakePickerMode(null)}
+          />
+        )}
         {showShop && (
           <ShopModal
             profile={profile}
@@ -3081,6 +3152,33 @@ export default function App() {
           onClose={() => setShowLeaderboard(false)}
         />
       )}
+      {mapLoading.active && (() => {
+        const loadingCfg = getLakeConfig(lakeId);
+        return (
+          <div className="map-loading-overlay" role="status" aria-live="polite">
+            <img
+              src={loadingCfg.thumbnailUrl}
+              alt=""
+              className="map-loading-bg"
+              aria-hidden="true"
+            />
+            <div className="map-loading-scrim" />
+            <div className="map-loading-card">
+              <div className="map-loading-spinner" />
+              <div className="map-loading-kicker">LOADING WATER</div>
+              <h3 className="map-loading-title">{loadingCfg.name}</h3>
+              <p className="map-loading-sub">{loadingCfg.subtitle}</p>
+              <div className="map-loading-bar-track">
+                <div
+                  className="map-loading-bar-fill"
+                  style={{ width: `${Math.max(6, Math.min(100, mapLoading.progressPct))}%` }}
+                />
+              </div>
+              <span className="map-loading-pct">{Math.round(mapLoading.progressPct)}%</span>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
