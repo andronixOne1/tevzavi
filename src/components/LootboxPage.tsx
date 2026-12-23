@@ -19,7 +19,7 @@ interface LootboxPageProps {
   profile: PlayerProfile;
   onOpenBox: (tierId: LootboxTierId) => { reward?: LootboxReward; error?: string };
   onBuyKeys: (packId: string) => { ok: boolean; error?: string; addedKeys?: number };
-  onEquipReward: (reward: LootboxReward) => void;
+  onEquipReward: (reward: LootboxReward, equipBonusLure?: boolean) => void;
   onBack: () => void;
 }
 
@@ -218,16 +218,69 @@ export function LootboxPage({
                     <div className="rpg-muted">Standard gear — upgrade it in the Workshop!</div>
                   )}
 
+                  {reward.bonusLure && (
+                    <div
+                      className="loot-bonus-lure-box"
+                      style={{ borderColor: RARITY_META[reward.bonusLure.rarity].borderColor }}
+                    >
+                      <div className="loot-bonus-lure-head">
+                        <span className="loot-bonus-label">+ COMPLIMENTARY BONUS LURE</span>
+                        <span
+                          className="rarity-pill"
+                          style={{
+                            color: RARITY_META[reward.bonusLure.rarity].color,
+                            borderColor: RARITY_META[reward.bonusLure.rarity].borderColor,
+                            background: RARITY_META[reward.bonusLure.rarity].bgTint,
+                          }}
+                        >
+                          {RARITY_META[reward.bonusLure.rarity].label}
+                        </span>
+                        {reward.bonusLure.qty > 1 && (
+                          <span className="loot-qty-badge">×{reward.bonusLure.qty} Pack</span>
+                        )}
+                      </div>
+                      <div className="loot-bonus-name">{reward.bonusLure.name}</div>
+                      <div className="loot-reward-sub">{reward.bonusLure.subtitle}</div>
+                      {reward.bonusLure.lureStats.length > 0 && (
+                        <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
+                          {reward.bonusLure.lureStats.map((ls) => {
+                            const def = getLureStatDef(ls.id);
+                            return (
+                              <span
+                                key={ls.id}
+                                className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                              >
+                                {def?.isChase ? '✦ ' : ''}
+                                {formatLureStatLabel(ls)}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="loot-reward-actions">
                     <button
                       className="rpg-equip-btn"
                       onClick={() => {
-                        onEquipReward(reward);
+                        onEquipReward(reward, Boolean(reward.bonusLure));
                         setReward(null);
                       }}
                     >
-                      Equip Now
+                      {reward.bonusLure ? 'Equip Both' : 'Equip Now'}
                     </button>
+                    {reward.bonusLure && (
+                      <button
+                        className="rpg-secondary-btn"
+                        onClick={() => {
+                          onEquipReward(reward, false);
+                          setReward(null);
+                        }}
+                      >
+                        Equip Gear
+                      </button>
+                    )}
                     <button
                       className="rpg-secondary-btn"
                       onClick={() => setReward(null)}

@@ -2316,59 +2316,71 @@ export default function App() {
   );
 
   const handleEquipLootboxReward = useCallback(
-    (reward: LootboxReward) => {
+    (reward: LootboxReward, equipBonusLure = false) => {
       if (!profile) return;
+      let nextLoadout = loadout;
+      let nextRodInstId = rodInstanceId;
+      let nextReelInstId = reelInstanceId;
+      let nextLureKey = lureStackKey;
+      const equippedNames: string[] = [];
+
       if (reward.kind === 'rod' && reward.instance) {
         const rod = RODS.find((r) => r.id === reward.baseId);
         if (rod) {
-          setRodInstanceId(reward.instance.instanceId);
-          setLoadout((cur) => ({ ...cur, rod }));
-          updateProfile({
-            ...profile,
-            lastLoadout: extractLoadoutIds({ ...loadout, rod }, {
-              rodInstanceId: reward.instance.instanceId,
-              reelInstanceId,
-              lureStackKey,
-            }),
-            updatedAt: Date.now(),
-          });
+          nextLoadout = { ...nextLoadout, rod };
+          nextRodInstId = reward.instance.instanceId;
+          setRodInstanceId(nextRodInstId);
+          equippedNames.push(rod.name);
         }
       } else if (reward.kind === 'reel' && reward.instance) {
         const reel = REELS.find((r) => r.id === reward.baseId);
         if (reel) {
-          setReelInstanceId(reward.instance.instanceId);
-          setLoadout((cur) => ({ ...cur, reel }));
-          updateProfile({
-            ...profile,
-            lastLoadout: extractLoadoutIds({ ...loadout, reel }, {
-              rodInstanceId,
-              reelInstanceId: reward.instance.instanceId,
-              lureStackKey,
-            }),
-            updatedAt: Date.now(),
-          });
+          nextLoadout = { ...nextLoadout, reel };
+          nextReelInstId = reward.instance.instanceId;
+          setReelInstanceId(nextReelInstId);
+          equippedNames.push(reel.name);
         }
       } else if (reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
         const lure = LURES.find((l) => l.id === reward.baseId);
         if (lure) {
-          setLureStackKey(reward.lureStackKey);
-          setLoadout((cur) => ({
-            ...cur,
-            lure,
-            lureColorId: reward.lureColorId!,
-          }));
-          updateProfile({
-            ...profile,
-            lastLoadout: extractLoadoutIds(
-              { ...loadout, lure, lureColorId: reward.lureColorId! },
-              { rodInstanceId, reelInstanceId, lureStackKey: reward.lureStackKey }
-            ),
-            updatedAt: Date.now(),
-          });
+          nextLoadout = { ...nextLoadout, lure, lureColorId: reward.lureColorId };
+          nextLureKey = reward.lureStackKey;
+          setLureStackKey(nextLureKey);
+          equippedNames.push(lure.name);
         }
       }
+
+      if (equipBonusLure && reward.bonusLure) {
+        const bLure = LURES.find((l) => l.id === reward.bonusLure!.baseId);
+        if (bLure) {
+          nextLoadout = {
+            ...nextLoadout,
+            lure: bLure,
+            lureColorId: reward.bonusLure.lureColorId,
+          };
+          nextLureKey = reward.bonusLure.lureStackKey;
+          setLureStackKey(nextLureKey);
+          equippedNames.push(bLure.name);
+        }
+      }
+
+      const resolved = resolveOwnedLoadout(profile, nextLoadout, nextLureKey);
+      setLoadout(resolved);
+      updateProfile({
+        ...profile,
+        lastLoadout: extractLoadoutIds(resolved, {
+          rodInstanceId: nextRodInstId,
+          reelInstanceId: nextReelInstId,
+          lureStackKey: nextLureKey,
+        }),
+        updatedAt: Date.now(),
+      });
       setScreen('setup');
-      showToast(`Equipped ${reward.name}!`, 'success', 2600);
+      showToast(
+        `Equipped ${equippedNames.length > 0 ? equippedNames.join(' + ') : reward.name}!`,
+        'success',
+        2600
+      );
     },
     [profile, loadout, rodInstanceId, reelInstanceId, lureStackKey, updateProfile, showToast]
   );

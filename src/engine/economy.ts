@@ -462,6 +462,17 @@ export function applyGearUpgrade(
   };
 }
 
+export interface LootboxBonusLure {
+  rarity: ItemRarity;
+  baseId: string;
+  name: string;
+  subtitle: string;
+  qty: number;
+  lureStackKey: string;
+  lureColorId: string;
+  lureStats: RolledLureStat[];
+}
+
 export interface LootboxReward {
   kind: 'rod' | 'reel' | 'lure';
   rarity: ItemRarity;
@@ -473,6 +484,7 @@ export interface LootboxReward {
   lureStackKey?: string;
   lureColorId?: string;
   lureStats?: RolledLureStat[];
+  bonusLure?: LootboxBonusLure;
 }
 
 export interface LootboxKeyPackSpec {
@@ -520,8 +532,29 @@ export function purchaseLootboxKeys(
   return { profile: next, addedKeys: pack.qty, costFc: pack.priceFc };
 }
 
+const LOOTBOX_TIER_WEIGHTS: Record<LootboxTierId, { budget: number; mid: number; flagship: number }> = {
+  basic: { budget: 0.65, mid: 0.28, flagship: 0.07 },
+  uncommon: { budget: 0.50, mid: 0.38, flagship: 0.12 },
+  rare: { budget: 0.35, mid: 0.45, flagship: 0.20 },
+  unique: { budget: 0.20, mid: 0.48, flagship: 0.32 },
+};
+
+function pickWeightedGear<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
+  pool: T[],
+  tierId: LootboxTierId
+): T {
+  const weights = LOOTBOX_TIER_WEIGHTS[tierId];
+  const r = Math.random();
+  const targetTier: 'budget' | 'mid' | 'flagship' =
+    r < weights.budget ? 'budget' : r < weights.budget + weights.mid ? 'mid' : 'flagship';
+  const filtered = pool.filter((item) => item.tier === targetTier);
+  const finalPool = filtered.length > 0 ? filtered : pool;
+  return finalPool[Math.floor(Math.random() * finalPool.length)];
+}
+
 /**
- * Opens a key-only Lootbox and adds the rolled rod, reel, or lure (softbaits drop as 10-packs!).
+ * Opens a key-only Lootbox: ALWAYS drops a Rod (50%) or Reel (50%) PLUS a
+ * complimentary bonus lure (softbaits drop as 10-packs!).
  */
 export function openLootbox(
   profile: PlayerProfile,
@@ -538,76 +571,77 @@ export function openLootbox(
   }
 
   const rarity = rollRarityFromLootbox(tierId);
-  const categoryRoll = Math.random();
+  const isRod = Math.random() < 0.5;
   let working: PlayerProfile = {
     ...profile,
     lootboxKeys: keys - tier.keyCost,
     updatedAt: Date.now(),
   };
 
-  if (categoryRoll < 0.34) {
-    const rod = RODS[Math.floor(Math.random() * RODS.length)];
+  let primaryReward: LootboxReward;
+
+  if (isRod) {
+    const rod = pickWeightedGear(RODS, tierId);
     const stats = rollGearStatsForRarity(rarity);
     const added = addGearInstance(working, 'rod', rod.id, {
       rarity,
       stats,
       source: 'lootbox',
     });
-    return {
-      profile: added.profile,
-      reward: {
-        kind: 'rod',
-        rarity,
-        baseId: rod.id,
-        name: rod.name,
-        subtitle: `${rod.brand} · ${rod.variantLabel} · ${rod.shopSource}`,
-        qty: 1,
-        instance: added.instance,
-      },
+    working = added.profile;
+    primaryReward = {
+      kind: 'rod',
+      rarity,
+      baseId: rod.id,
+      name: rod.name,
+      subtitle: `${rod.brand} · ${rod.variantLabel} · ${rod.shopSource}`,
+      qty: 1,
+      instance: added.instance,
     };
-  }
-
-  if (categoryRoll < 0.68) {
-    const reel = REELS[Math.floor(Math.random() * REELS.length)];
+  } else {
+    const reel = pickWeightedGear(REELS, tierId);
     const stats = rollGearStatsForRarity(rarity);
     const added = addGearInstance(working, 'reel', reel.id, {
       rarity,
       stats,
       source: 'lootbox',
     });
-    return {
-      profile: added.profile,
-      reward: {
-        kind: 'reel',
-        rarity,
-        baseId: reel.id,
-        name: reel.name,
-        subtitle: `${reel.brand} · Size ${reel.size} · ${reel.shopSource}`,
-        qty: 1,
-        instance: added.instance,
-      },
+    working = added.profile;
+    primaryReward = {
+      kind: 'reel',
+      rarity,
+      baseId: reel.id,
+      name: reel.name,
+      subtitle: `${reel.brand} · Size ${reel.size} · ${reel.shopSource}`,
+      qty: 1,
+      instance: added.instance,
     };
   }
 
+  // Complimentary bonus lure drop on every single crate!
   const lure = LURES[Math.floor(Math.random() * LURES.length)];
   const colors = getColorsForCategory(lure.category);
-  const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
-  const stats = rollLureStatsForRarity(rarity);
-  // Confirmed rule: rare/unique softbaits from lootboxes drop AS A 10-PACK!
+  const chosenColor =
+    colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+  const lureRarity = rollRarityFromLootbox(tierId);
+  const lureStats = rollLureStatsForRarity(lureRarity);
   const qty = lure.category === 'softbait' ? lure.packSize : 1;
-  const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
+  const addedLure = addSpecialLureStack(working, lure.id, chosenColor.id, qty, lureRarity, lureStats);
+
   return {
-    profile: added.profile,
+    profile: addedLure.profile,
     reward: {
-      kind: 'lure',
-      rarity,
-      baseId: lure.id,
-      name: lure.name,
-      subtitle: `${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
-      qty,
-      lureStackKey: added.stackKey,
-      lureColorId: chosenColor.id,
-      lureStats: stats,
+      ...primaryReward,
+      bonusLure: {
+        rarity: lureRarity,
+        baseId: lure.id,
+        name: lure.name,
+        subtitle: `${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
+        qty,
+        lureStackKey: addedLure.stackKey,
+        lureColorId: chosenColor.id,
+        lureStats,
+      },
     },
   };
 }

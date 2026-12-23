@@ -4581,3 +4581,38 @@
   position: static;
   margin-left: 4px;
 }
+
+/* ==================== COMPLIMENTARY BONUS LURE IN LOOTBOXES ==================== */
+.loot-bonus-lure-box {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.loot-bonus-lure-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.loot-bonus-label {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #fde68a;
+}
+
+.loot-bonus-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
