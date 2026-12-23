@@ -19,6 +19,23 @@ interface CoreHapticsPluginInterface {
     ringerMode?: number;
   }>;
   prepare(): Promise<{ ready: boolean }>;
+  getAppInfo(): Promise<{
+    nativeVersionCode: number;
+    nativeVersionName: string;
+    versionName?: string;
+    androidId?: string;
+  }>;
+  downloadAndInstallApk(opts: {
+    url: string;
+  }): Promise<{ status: 'installer_launched' | 'needs_permission' | 'error'; error?: string }>;
+  addListener(
+    eventName: 'apkDownloadProgress',
+    listenerFunc: (data: {
+      percent: number;
+      downloadedBytes: number;
+      totalBytes: number;
+    }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
   transient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean; error?: string }>;
   playTransient(opts: {
     intensity: number;
@@ -524,6 +541,56 @@ function isPluginAvailableSafe(name: string): boolean {
     return Capacitor.isPluginAvailable(name);
   } catch {
     return false;
+  }
+}
+
+export interface NativeAppInfo {
+  nativeVersionCode: number;
+  nativeVersionName: string;
+  versionName?: string;
+  androidId?: string;
+}
+
+export async function getNativeAppInfo(): Promise<NativeAppInfo | null> {
+  if (!isNative()) return null;
+  try {
+    const info = await CoreHaptics.getAppInfo();
+    if (!info || typeof info.nativeVersionCode !== 'number') return null;
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+export interface ApkDownloadProgress {
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+}
+
+export async function downloadAndInstallAndroidApk(
+  url: string,
+  onProgress?: (progress: ApkDownloadProgress) => void
+): Promise<{ status: 'installer_launched' | 'needs_permission' | 'error'; error?: string }> {
+  if (!isNative()) {
+    return { status: 'error', error: 'Not running inside native app' };
+  }
+  let handle: { remove: () => Promise<void> } | null = null;
+  try {
+    if (onProgress) {
+      handle = await CoreHaptics.addListener('apkDownloadProgress', onProgress);
+    }
+    const res = await CoreHaptics.downloadAndInstallApk({ url });
+    return res ?? { status: 'error', error: 'Empty updater response' };
+  } catch (err) {
+    return {
+      status: 'error',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  } finally {
+    if (handle) {
+      handle.remove().catch(() => {});
+    }
   }
 }
 

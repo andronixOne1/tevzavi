@@ -42,7 +42,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Ensure permissions & launcher icons
+      - name: Ensure permissions, file provider & launcher icons
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "android.permission.VIBRATE" "$MANIFEST"; then
@@ -51,6 +51,28 @@ jobs:
           if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
           fi
+          if ! grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application|' "$MANIFEST"
+          fi
+
+          # Ensure FileProvider can serve downloaded APK updates from cache dir
+          FILE_PATHS="android/app/src/main/res/xml/file_paths.xml"
+          mkdir -p "$(dirname "$FILE_PATHS")"
+          if [ -f "$FILE_PATHS" ]; then
+            if ! grep -q "apk_cache" "$FILE_PATHS"; then
+              sed -i 's|</paths>|    <cache-path name="apk_cache" path="." />\n</paths>|' "$FILE_PATHS"
+            fi
+          else
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="apk_cache" path="." />\n</paths>\n' > "$FILE_PATHS"
+          fi
+
+          # Bump Android app versionCode & versionName to match in-app auto-updater
+          APP_GRADLE="android/app/build.gradle"
+          if [ -f "$APP_GRADLE" ]; then
+            sed -i 's/versionCode [0-9]\+/versionCode 2/' "$APP_GRADLE"
+            sed -i 's/versionName "[^"]*"/versionName "1.2.0"/' "$APP_GRADLE"
+          fi
+
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "android/app/src/main/res/$dir"

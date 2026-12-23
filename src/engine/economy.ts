@@ -60,6 +60,8 @@ export interface StarterBundleSpec {
 export interface PlayerProfile {
   playerId: string;
   name: string;
+  nameLower?: string;
+  deviceId?: string;
   coins: number;
   totalEarnedCoins: number;
   totalCatches: number;

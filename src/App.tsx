@@ -59,12 +59,18 @@ import {
   getAppInstallPlatform,
   usePwaInstallPrompt,
 } from './engine/appInstall';
+import {
+  checkAppUpdateStatus,
+  getOrCreateDeviceId,
+  type UpdateRequirement,
+} from './engine/appVersion';
 import { TackleSetup } from './components/TackleSetup';
 import { FishingHUD } from './components/FishingHUD';
 import type { CatchRecord } from './components/FishingHUD';
 import { CatchShowcaseModal } from './components/CatchShowcaseModal';
 import type { CaughtFishDetails } from './components/CatchShowcaseModal';
 import { PlayerNameModal } from './components/PlayerNameModal';
+import { ForceUpdateModal } from './components/ForceUpdateModal';
 import { ShopModal } from './components/ShopModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { getLureColorById } from './data/lureColors';
@@ -95,6 +101,8 @@ import {
 import {
   DEFAULT_LAKE_ID,
   fetchPlayerBestRecordRank,
+  findProfileByDeviceId,
+  findProfileByUsername,
   loadLocalProfile,
   loadProfileFromCloud,
   recordLakeCatchLength,
@@ -144,6 +152,11 @@ export default function App() {
     return local ? ensureWeightStockMigrated(local).profile : null;
   });
   const [showNameModal, setShowNameModal] = useState<boolean>(() => !loadLocalProfile());
+  const [nameSubmitBusy, setNameSubmitBusy] = useState(false);
+  const [nameSubmitError, setNameSubmitError] = useState<string | null>(null);
+  const [checkingDeviceAccount, setCheckingDeviceAccount] = useState<boolean>(() => !loadLocalProfile());
+  const [updateReq, setUpdateReq] = useState<UpdateRequirement | null>(null);
+  const deviceIdRef = useRef<string | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
@@ -323,31 +336,116 @@ export default function App() {
     syncProfileToCloud(next);
   }, []);
 
-  // Hydrate cloud profile & Top-3 record bonus rank on mount
+  // Mandatory app/web version check on launch & app resume
   useEffect(() => {
-    const local = loadLocalProfile();
-    if (!local) return;
-    fetchPlayerBestRecordRank(local.playerId, DEFAULT_LAKE_ID).then((rank) => {
-      setRecordRank(rank);
-    });
-    const localMig = ensureWeightStockMigrated(local);
-    if (localMig.migrated) {
-      setProfile(localMig.profile);
-      setLoadout((cur) => applySavedLoadoutIds(localMig.profile, cur, localMig.profile.lastLoadout));
-      syncProfileToCloud(localMig.profile);
-    }
-    loadProfileFromCloud(local.playerId).then((cloud) => {
-      if (!cloud) return;
-      const cloudMig = ensureWeightStockMigrated(cloud);
-      if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
-        setProfile(cloudMig.profile);
-        setLoadout((cur) => applySavedLoadoutIds(cloudMig.profile, cur, cloudMig.profile.lastLoadout));
-        if (cloudMig.migrated) {
-          syncProfileToCloud(cloudMig.profile);
+    let active = true;
+    const runCheck = () => {
+      checkAppUpdateStatus().then((req) => {
+        if (active && req) {
+          setUpdateReq(req);
         }
+      });
+    };
+    runCheck();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        runCheck();
       }
-    });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
+
+  const showToast = useCallback(
+    (text: string, tone: 'info' | 'success' | 'danger' | 'warn' = 'info', durationMs = 3400) => {
+      setToast({ text, tone });
+      if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
+      toastTimeoutRef.current = window.setTimeout(() => setToast(null), durationMs);
+    },
+    []
+  );
+
+  // Resolve phone/device ID, auto-restore device-bound account, and hydrate cloud profile
+  useEffect(() => {
+    let active = true;
+    const initAccount = async () => {
+      const deviceId = await getOrCreateDeviceId();
+      if (!active) return;
+      deviceIdRef.current = deviceId;
+
+      const local = loadLocalProfile();
+      if (!local) {
+        try {
+          const bound = await findProfileByDeviceId(deviceId);
+          if (!active) return;
+          if (bound) {
+            const mig = ensureWeightStockMigrated({
+              ...bound,
+              deviceId,
+              nameLower: bound.name.trim().toLowerCase(),
+            });
+            setProfile(mig.profile);
+            setLoadout((cur) => applySavedLoadoutIds(mig.profile, cur, mig.profile.lastLoadout));
+            setShowNameModal(false);
+            syncProfileToCloud(mig.profile);
+            fetchPlayerBestRecordRank(mig.profile.playerId, DEFAULT_LAKE_ID).then((rank) => {
+              if (active) setRecordRank(rank);
+            });
+            if (!hasPlayableLoadout(mig.profile).ready) {
+              setShowShop(true);
+            }
+            showToast(`Welcome back, ${mig.profile.name}! Account restored for this phone.`, 'success', 3600);
+          }
+        } finally {
+          if (active) setCheckingDeviceAccount(false);
+        }
+        return;
+      }
+
+      if (active) setCheckingDeviceAccount(false);
+      fetchPlayerBestRecordRank(local.playerId, DEFAULT_LAKE_ID).then((rank) => {
+        if (active) setRecordRank(rank);
+      });
+      const localMig = ensureWeightStockMigrated(local);
+      let workingLocal = localMig.profile;
+      let needsSync = localMig.migrated;
+      if (workingLocal.deviceId !== deviceId || workingLocal.nameLower !== workingLocal.name.trim().toLowerCase()) {
+        workingLocal = {
+          ...workingLocal,
+          deviceId,
+          nameLower: workingLocal.name.trim().toLowerCase(),
+        };
+        needsSync = true;
+      }
+      if (needsSync) {
+        setProfile(workingLocal);
+        setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
+        syncProfileToCloud(workingLocal);
+      }
+      loadProfileFromCloud(local.playerId).then((cloud) => {
+        if (!active || !cloud) return;
+        const cloudMig = ensureWeightStockMigrated({
+          ...cloud,
+          deviceId,
+          nameLower: cloud.name.trim().toLowerCase(),
+        });
+        if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
+          setProfile(cloudMig.profile);
+          setLoadout((cur) => applySavedLoadoutIds(cloudMig.profile, cur, cloudMig.profile.lastLoadout));
+          if (cloudMig.migrated || cloud.deviceId !== deviceId) {
+            syncProfileToCloud(cloudMig.profile);
+          }
+        }
+      });
+    };
+    initAccount();
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   const refreshLiveScanner = useCallback(async () => {
     setScannerLoading(true);
@@ -372,15 +470,6 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refreshLiveScanner]);
-
-  const showToast = useCallback(
-    (text: string, tone: 'info' | 'success' | 'danger' | 'warn' = 'info', durationMs = 3400) => {
-      setToast({ text, tone });
-      if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
-      toastTimeoutRef.current = window.setTimeout(() => setToast(null), durationMs);
-    },
-    []
-  );
 
   const resetToIdle = useCallback(() => {
     const s = simRef.current;
@@ -1844,6 +1933,11 @@ export default function App() {
     [profile, showToast, updateProfile]
   );
 
+  // Mandatory App / Web Update Gate — blocks play until user updates!
+  if (updateReq) {
+    return <ForceUpdateModal requirement={updateReq} />;
+  }
+
   // Mandatory Gyroscope & Haptics Access Gate — game cannot be played if declined
   if (gyroGate !== 'granted') {
     return (
@@ -1936,15 +2030,68 @@ export default function App() {
     );
   }
 
-  const handleConfirmPlayerName = (enteredName: string) => {
-    if (!profile) {
-      const starter = createStarterProfile(enteredName);
-      updateProfile(starter);
-      setShowNameModal(false);
-      setShowShop(true);
-    } else {
-      updateProfile({ ...profile, name: enteredName, updatedAt: Date.now() });
-      setShowNameModal(false);
+  const handleConfirmPlayerName = async (enteredName: string) => {
+    setNameSubmitBusy(true);
+    setNameSubmitError(null);
+    try {
+      const deviceId = deviceIdRef.current ?? (await getOrCreateDeviceId());
+      deviceIdRef.current = deviceId;
+      const nameLower = enteredName.trim().toLowerCase();
+
+      if (!profile) {
+        const existing = await findProfileByUsername(enteredName);
+        if (existing) {
+          const restored = ensureWeightStockMigrated({
+            ...existing,
+            deviceId,
+            nameLower: existing.name.trim().toLowerCase(),
+            updatedAt: Date.now(),
+          }).profile;
+          setProfile(restored);
+          setLoadout((cur) => applySavedLoadoutIds(restored, cur, restored.lastLoadout));
+          syncProfileToCloud(restored);
+          fetchPlayerBestRecordRank(restored.playerId, DEFAULT_LAKE_ID).then((rank) => {
+            setRecordRank(rank);
+          });
+          setShowNameModal(false);
+          if (!hasPlayableLoadout(restored).ready) {
+            setShowShop(true);
+          }
+          showToast(
+            `Account restored! Welcome back, ${restored.name}.`,
+            'success',
+            3800
+          );
+          return;
+        }
+
+        const starter: PlayerProfile = {
+          ...createStarterProfile(enteredName),
+          deviceId,
+          nameLower,
+        };
+        updateProfile(starter);
+        setShowNameModal(false);
+        setShowShop(true);
+      } else {
+        const existing = await findProfileByUsername(enteredName);
+        if (existing && existing.playerId !== profile.playerId) {
+          setNameSubmitError('That username is already used by another angler.');
+          return;
+        }
+        updateProfile({
+          ...profile,
+          name: enteredName,
+          nameLower,
+          deviceId,
+          updatedAt: Date.now(),
+        });
+        setShowNameModal(false);
+      }
+    } catch {
+      setNameSubmitError('Could not verify account. Check your connection and try again.');
+    } finally {
+      setNameSubmitBusy(false);
     }
   };
 
@@ -1986,8 +2133,18 @@ export default function App() {
       <PlayerNameModal
         initialName={profile?.name ?? ''}
         isFirstTime={!profile}
+        busy={nameSubmitBusy}
+        checkingDevice={checkingDeviceAccount}
+        errorMessage={nameSubmitError}
         onConfirm={handleConfirmPlayerName}
-        onClose={profile ? () => setShowNameModal(false) : undefined}
+        onClose={
+          profile
+            ? () => {
+                setNameSubmitError(null);
+                setShowNameModal(false);
+              }
+            : undefined
+        }
       />
     );
   }

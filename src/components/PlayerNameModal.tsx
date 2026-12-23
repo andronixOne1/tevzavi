@@ -5,6 +5,9 @@ import { STARTING_FISHCOINS } from '../engine/economy';
 interface PlayerNameModalProps {
   initialName?: string;
   isFirstTime: boolean;
+  busy?: boolean;
+  checkingDevice?: boolean;
+  errorMessage?: string | null;
   onConfirm: (name: string) => void;
   onClose?: () => void;
 }
@@ -12,6 +15,9 @@ interface PlayerNameModalProps {
 export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
   initialName = '',
   isFirstTime,
+  busy = false,
+  checkingDevice = false,
+  errorMessage = null,
   onConfirm,
   onClose,
 }) => {
@@ -21,7 +27,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!valid) return;
+    if (!valid || busy) return;
     onConfirm(trimmed);
   };
 
@@ -49,9 +55,22 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             <div>
               <strong>Starting Balance · {STARTING_FISHCOINS.toLocaleString()} FC</strong>
               <span>
-                Equip your rod, reel, PE line &amp; lures from Meteori.ge, Ebisu.ge &amp; Digitaka.
+                New angler? Pick a name. Returning? Enter your old username to restore your account on this phone.
               </span>
             </div>
+          </div>
+        )}
+
+        {checkingDevice && (
+          <div
+            style={{
+              fontSize: '0.76rem',
+              color: '#cbd5e1',
+              textAlign: 'center',
+              marginBottom: 8,
+            }}
+          >
+            Checking for an account linked to this phone...
           </div>
         )}
 
@@ -66,14 +85,33 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. LisiSpinner"
             maxLength={24}
+            disabled={busy}
             autoFocus
           />
+          {errorMessage && (
+            <div
+              style={{
+                fontSize: '0.76rem',
+                color: '#fecaca',
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.4)',
+                borderRadius: 8,
+                padding: '7px 10px',
+              }}
+            >
+              {errorMessage}
+            </div>
+          )}
           <div className="name-modal-actions">
-            <button type="submit" className="btn-gold-pill full" disabled={!valid}>
-              {isFirstTime ? 'ENTER LISI LAKE & SHOP' : 'SAVE NAME'}
+            <button type="submit" className="btn-gold-pill full" disabled={!valid || busy}>
+              {busy
+                ? 'CHECKING ACCOUNT...'
+                : isFirstTime
+                ? 'ENTER / RESTORE ACCOUNT'
+                : 'SAVE NAME'}
             </button>
             {!isFirstTime && onClose && (
-              <button type="button" className="btn-ghost full" onClick={onClose}>
+              <button type="button" className="btn-ghost full" disabled={busy} onClick={onClose}>
                 Cancel
               </button>
             )}

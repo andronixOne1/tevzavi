@@ -78,19 +78,72 @@ export function saveLocalProfile(profile: PlayerProfile): void {
 }
 
 export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> {
-  saveLocalProfile(profile);
+  const normalized: PlayerProfile = {
+    ...profile,
+    nameLower: profile.name.trim().toLowerCase(),
+  };
+  saveLocalProfile(normalized);
   try {
-    const ref = doc(db, 'players', profile.playerId);
+    const ref = doc(db, 'players', normalized.playerId);
     await setDoc(
       ref,
       {
-        ...profile,
+        ...normalized,
         updatedAt: Date.now(),
       },
       { merge: true }
     );
   } catch (err) {
     console.warn('[Tevzavi Firebase] Profile sync skipped:', err);
+  }
+}
+
+function pickBestProfile(candidates: PlayerProfile[]): PlayerProfile | null {
+  if (candidates.length === 0) return null;
+  const sorted = [...candidates].sort((a, b) => {
+    const catDiff = (b.totalCatches ?? 0) - (a.totalCatches ?? 0);
+    if (catDiff !== 0) return catDiff;
+    const coinDiff = (b.coins ?? 0) - (a.coins ?? 0);
+    if (coinDiff !== 0) return coinDiff;
+    return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+  });
+  return sorted[0];
+}
+
+export async function findProfileByDeviceId(deviceId: string): Promise<PlayerProfile | null> {
+  if (!deviceId || deviceId.trim().length < 6) return null;
+  try {
+    const q = query(collection(db, 'players'), where('deviceId', '==', deviceId.trim()));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const matches = snap.docs.map((d) => d.data() as PlayerProfile);
+    return pickBestProfile(matches);
+  } catch (err) {
+    console.warn('[Tevzavi Firebase] Device profile lookup failed:', err);
+    return null;
+  }
+}
+
+export async function findProfileByUsername(username: string): Promise<PlayerProfile | null> {
+  const trimmed = username.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  try {
+    const [lowerSnap, exactSnap] = await Promise.all([
+      getDocs(query(collection(db, 'players'), where('nameLower', '==', lower))),
+      getDocs(query(collection(db, 'players'), where('name', '==', trimmed))),
+    ]);
+    const byId = new Map<string, PlayerProfile>();
+    for (const d of [...lowerSnap.docs, ...exactSnap.docs]) {
+      const data = d.data() as PlayerProfile;
+      if (data && typeof data.playerId === 'string') {
+        byId.set(data.playerId, data);
+      }
+    }
+    return pickBestProfile(Array.from(byId.values()));
+  } catch (err) {
+    console.warn('[Tevzavi Firebase] Username profile lookup failed:', err);
+    return null;
   }
 }
 
