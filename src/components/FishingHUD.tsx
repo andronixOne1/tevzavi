@@ -534,6 +534,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               </div>
             )}
 
+            {phase === 'fight' && !hookedFish && (
+              <div className="fight-status-block">
+                <div className="tension-row">
+                  <span>On Line</span>
+                  <span className="text-amber-400 font-bold">LIGHT WEIGHT · REEL IN</span>
+                </div>
+              </div>
+            )}
+
             <div className="drag-control">
               <label>
                 Drag <strong>{dragPercent}%</strong> ({dragKg}kg)

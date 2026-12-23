@@ -1524,7 +1524,7 @@ export class LakeScene {
       const freePitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
       const groundH = this.getGroundHeight(st.spot.x, st.spot.z);
       const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
-      const isFighting = st.phase === 'fight' && Boolean(st.fishVisual);
+      const isFighting = st.phase === 'fight';
       const isSnagged = st.phase === 'snagged';
       const isTargetLocked = isFighting || isSnagged;
 

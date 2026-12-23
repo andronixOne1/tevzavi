@@ -14,6 +14,7 @@ import {
 import type {
   FishingSpot,
   FishSpeciesSpec,
+  LureSpec,
   TackleLoadout,
 } from './data/tackle';
 import {
@@ -271,6 +272,17 @@ export default function App() {
     biteCooldownS: 0,
     biteSpecies: null as FishSpeciesSpec | null,
     hookedFish: null as HookedFish | null,
+    hookedFoundLure: null as {
+      lure: LureSpec;
+      colorId: string;
+      colorName: string;
+      distanceM: number;
+      depthM: number;
+      lateralAngleRad: number;
+      dragForceKg: number;
+      swayPhase: number;
+      elapsedS: number;
+    } | null,
     fishHeadingYaw: 0,
     prevLureX: 0,
     prevLureZ: 0,
@@ -484,6 +496,7 @@ export default function App() {
     s.biteSpecies = null;
     s.biteCooldownS = 0;
     s.hookedFish = null;
+    s.hookedFoundLure = null;
     s.tipBiteDip = 0;
     s.rodBendLoad = 0;
     s.rodLateralLoad = 0;
@@ -1002,7 +1015,11 @@ export default function App() {
       s.splashPulse = Math.max(0, s.splashPulse - dt * 1.6);
 
       // Helper to compute world coordinates of lure
-      const lateralAngle = s.hookedFish ? s.hookedFish.lateralAngleRad : 0;
+      const lateralAngle = s.hookedFish
+        ? s.hookedFish.lateralAngleRad
+        : s.hookedFoundLure
+        ? s.hookedFoundLure.lateralAngleRad
+        : 0;
       const lureYaw = totalYaw + lateralAngle;
       const lfx = -Math.sin(lureYaw);
       const lfz = -Math.cos(lureYaw);
@@ -1178,25 +1195,35 @@ export default function App() {
               3800
             );
           } else if (
-            // 2) Very small chance to hook a lost lure instead of a fish!
+            // 2) Very small chance to hook a lost lure instead of a fish — triggers a light fight & reel-in!
             isReeling &&
             s.biteCooldownS <= 0 &&
             s.lureDistanceM > 6.0 &&
             Math.random() < 0.0014 * dt
           ) {
-            const curProf = latestPropsRef.current.profile;
-            if (curProf) {
-              const found = rollRandomFoundLure();
-              const nextProf = addLureToInventory(curProf, found.lure.id, found.colorId, 1);
-              updateProfile(nextProf);
-              triggerCatchHaptic();
-              s.biteCooldownS = 8.0;
-              showToast(
-                `LUCKY FIND! You snagged & reeled in a lost ${found.lure.brand} ${found.lure.name} (${found.colorName})! Added to your tackle box!`,
-                'success',
-                5000
-              );
-            }
+            const found = rollRandomFoundLure();
+            s.phase = 'fight';
+            s.hookedFish = null;
+            s.biteSpecies = null;
+            s.tipBiteDip = 0;
+            s.hookedFoundLure = {
+              lure: found.lure,
+              colorId: found.colorId,
+              colorName: found.colorName,
+              distanceM: Math.max(4.0, s.lureDistanceM),
+              depthM: Math.min(Math.max(0.25, s.bottomDepthM - 0.12), Math.max(0.25, s.lureDepthM)),
+              lateralAngleRad: 0,
+              dragForceKg: 0.18 + Math.min(0.42, found.lure.weightG * 0.014),
+              swayPhase: 0,
+              elapsedS: 0,
+            };
+            s.biteCooldownS = 8.0;
+            triggerBottomTapHaptic(10, ph.tackleSensitivity, true);
+            showToast(
+              'Something heavy on the line! Feels like a light tug — reel it in!',
+              'warn',
+              3000
+            );
           } else {
             // 3) Roll for fish bite (integrates hidden scanner spatial habitat zones & lure color!)
             const struck =
@@ -1311,28 +1338,129 @@ export default function App() {
         }
 
         if (s.snagProgress >= 1.0) {
-          s.phase = 'in_water';
           s.snagProgress = 0;
           s.snagOverloadS = 0;
           s.snagGraceS = 2.2;
           s.rodBendLoad = 0.15;
           s.biteCooldownS = 2.5;
-          const curProf = latestPropsRef.current.profile;
           const foundBonusLure = Math.random() < 0.09;
           triggerJigFlickHaptic(0.95, ph.tackleSensitivity);
-          if (foundBonusLure && curProf) {
+          if (foundBonusLure) {
             const found = rollRandomFoundLure();
-            const nextProf = addLureToInventory(curProf, found.lure.id, found.colorId, 1);
-            updateProfile(nextProf);
-            triggerCatchHaptic();
+            s.phase = 'fight';
+            s.hookedFish = null;
+            s.biteSpecies = null;
+            s.tipBiteDip = 0;
+            s.hookedFoundLure = {
+              lure: found.lure,
+              colorId: found.colorId,
+              colorName: found.colorName,
+              distanceM: Math.max(4.0, s.lureDistanceM),
+              depthM: Math.min(Math.max(0.25, s.bottomDepthM - 0.12), Math.max(0.25, s.lureDepthM)),
+              lateralAngleRad: 0,
+              dragForceKg: 0.2 + Math.min(0.42, found.lure.weightG * 0.014),
+              swayPhase: 0,
+              elapsedS: 0,
+            };
             showToast(
-              `Freed the snag AND pulled up a lost ${found.lure.brand} ${found.lure.name} (${found.colorName})!`,
-              'success',
-              4800
+              'Snag popped free — something is still hanging on the line! Reel it in!',
+              'warn',
+              3200
             );
           } else {
+            s.phase = 'in_water';
             showToast('Popped free from the snag! Lure saved.', 'success', 2400);
           }
+        }
+      } else if (s.phase === 'fight' && s.hookedFoundLure) {
+        lureVisible = true;
+        lineSlack = 0;
+        const obj = s.hookedFoundLure;
+        obj.elapsedS += dt;
+        obj.swayPhase += dt * 3.1;
+
+        // Gentle water-current sway as you reel in the snagged lost lure
+        const targetLat = Math.sin(obj.swayPhase * 0.55) * 0.09;
+        obj.lateralAngleRad += (targetLat - obj.lateralAngleRad) * Math.min(1, dt * 2.5);
+
+        const resistanceKg = obj.dragForceKg * (0.85 + 0.28 * Math.sin(obj.swayPhase));
+        const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
+        const reeling = s.primaryHeld;
+        const isPullingRod = s.rodLiftPower > 0.28;
+        s.isPumpingRod = isPullingRod && !reeling;
+        s.isPumpAndReelDanger = false;
+
+        const targetTension =
+          reeling || isPullingRod
+            ? Math.min(
+                dragKg * 0.85,
+                resistanceKg * (reeling && isPullingRod ? 1.35 : reeling ? 1.15 : 1.05)
+              )
+            : Math.max(0.06, resistanceKg * 0.45);
+        s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.0);
+
+        if (reeling) {
+          const gain =
+            (ph.effectiveRetrieveCmPerTurn / 100) *
+            1.45 *
+            Math.max(0.55, 1 - resistanceKg / Math.max(0.8, dragKg * 2.5));
+          obj.distanceM = Math.max(0, obj.distanceM - gain * dt);
+        }
+        if (isPullingRod) {
+          obj.distanceM = Math.max(0, obj.distanceM - s.rodLiftPower * 0.85 * dt);
+        }
+
+        if ((reeling || isPullingRod) && now - s.lastPullHapticMs > 140) {
+          s.lastPullHapticMs = now;
+          const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(obj.distanceM);
+          triggerFishPullDragHaptic(0.18, effSens);
+        }
+
+        // Depth lifts cleanly toward surface as it nears the bank
+        if (obj.distanceM < 5.0) {
+          const surfaceTarget = Math.max(0.14, obj.distanceM * 0.14);
+          obj.depthM += (surfaceTarget - obj.depthM) * Math.min(1, dt * 3.0);
+        } else {
+          const nextD = obj.depthM + (reeling || isPullingRod ? -0.35 : 0.28) * dt;
+          obj.depthM = Math.max(0.2, Math.min(Math.max(0.25, s.bottomDepthM - 0.15), nextD));
+        }
+
+        s.lureDistanceM = obj.distanceM;
+        s.lureDepthM = obj.depthM;
+        lureWorldY = -obj.depthM;
+
+        const baseBend = computeRodBendLoad(s.tensionKg, ld.rod.maxTestG, ld.rod.stiffness);
+        s.rodBendLoad += (Math.max(0.05, baseBend) - s.rodBendLoad) * Math.min(1, dt * 9.0);
+        s.rodShakeAmplitude = 0;
+        const targetRodLat = obj.lateralAngleRad * (0.45 + 0.65 * Math.min(1.0, baseBend));
+        s.rodLateralLoad += (targetRodLat - s.rodLateralLoad) * Math.min(1, dt * 7.0);
+        s.tipBiteDip = 0;
+
+        if (s.tensionKg > ph.effectiveFightBreakKg * 1.03) {
+          triggerSnapHaptic();
+          resetToIdle();
+          showToast('Line snapped before landing the snagged object!', 'danger', 3600);
+          return;
+        }
+
+        // Landed the lost lure! Softbaits always grant exactly 1x piece (never a 10-pack).
+        if (obj.distanceM <= 1.25) {
+          const curProf = latestPropsRef.current.profile;
+          if (curProf) {
+            const nextProf = addLureToInventory(curProf, obj.lure.id, obj.colorId, 1);
+            updateProfile(nextProf);
+          }
+          triggerCatchHaptic();
+          const isSoft = obj.lure.category === 'softbait';
+          resetToIdle();
+          s.biteCooldownS = 4.0;
+          showToast(
+            isSoft
+              ? `LUCKY FIND! Reeled in 1× lost ${obj.lure.brand} ${obj.lure.name} (${obj.colorName})! Added to your tackle box.`
+              : `LUCKY FIND! Reeled in a lost ${obj.lure.brand} ${obj.lure.name} (${obj.colorName})! Added to your tackle box.`,
+            'success',
+            5200
+          );
         }
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
