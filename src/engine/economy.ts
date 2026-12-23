@@ -13,10 +13,32 @@ import {
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import { isInsideReedBed } from '../data/lisiMap';
+import {
+  LOOTBOX_TIERS,
+  MAX_ITEM_UPGRADES,
+  RARITY_META,
+  UPGRADE_RARITY_PROMOTE_CHANCE,
+  findUpgradeOption,
+  getUpgradeCostFc,
+  getUpgradeCount,
+  hasLureStat,
+  makeInstanceId,
+  rollAdditionalStandardStat,
+  rollGearStatsForRarity,
+  rollLureStatsForRarity,
+  rollRarityFromLootbox,
+  type AggregatedRpgBonuses,
+  type ItemRarity,
+  type LootboxTierId,
+  type OwnedGearInstance,
+  type RolledLureStat,
+  type RolledStat,
+} from '../data/rpgItems';
 
 export const STARTING_FISHCOINS = 2200;
 export const SINKER_PACK_SIZE = 5;
 export const SINKER_SUPPLY_VERSION = 1;
+export const RPG_PROFILE_VERSION = 1;
 export const FINESSE_WEIGHT_IDS = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2'] as const;
 
 export interface OwnedLureStack {
@@ -24,18 +46,25 @@ export interface OwnedLureStack {
   colorId: string;
   /** Number of pieces owned (softbaits bought in 10-packs!) */
   qty: number;
-  /** Current active piece durability (1..100). Softbaits wear down; hardbaits/spoons stay 100. */
+  /** Current active piece durability (1..100). Softbaits wear down; hardbaits/spoons & Indestructible stay 100. */
   durability: number;
+  /** Unique map key inside ownedLures (for basic: `${lureId}::${colorId}`; for special: `...::sp_xxx`) */
+  stackKey?: string;
+  rarity?: ItemRarity;
+  stats?: RolledLureStat[];
 }
 
 export interface SavedLoadoutIds {
   rodId: string;
+  rodInstanceId?: string;
   reelId: string;
+  reelInstanceId?: string;
   gearRatioId: string;
   braidId: string;
   leaderId: string;
   lureId: string;
   lureColorId: string;
+  lureStackKey?: string;
   rigId: string;
   weightId: string;
 }
@@ -74,6 +103,11 @@ export interface PlayerProfile {
   weightStock?: Record<string, number>;
   sinkerSupplyVersion?: number;
   ownedLures: Record<string, OwnedLureStack>;
+  /** RPG itemization fields */
+  lootboxKeys?: number;
+  rodInstances?: OwnedGearInstance[];
+  reelInstances?: OwnedGearInstance[];
+  rpgProfileVersion?: number;
   bestPerchKg: number;
   bestPerchCm: number;
   bestPikeKg: number;
@@ -139,35 +173,487 @@ export function getWeightStockQty(profile: PlayerProfile, weightId: string): num
   return profile.ownedWeights.includes(weightId) ? SINKER_PACK_SIZE : 0;
 }
 
-export function ensureWeightStockMigrated(profile: PlayerProfile): {
+export function ensureRpgProfileMigrated(profile: PlayerProfile): {
   profile: PlayerProfile;
   migrated: boolean;
 } {
-  if ((profile.sinkerSupplyVersion ?? 0) >= SINKER_SUPPLY_VERSION && profile.weightStock) {
+  const needsInit =
+    (profile.rpgProfileVersion ?? 0) < RPG_PROFILE_VERSION ||
+    !Array.isArray(profile.rodInstances) ||
+    !Array.isArray(profile.reelInstances) ||
+    typeof profile.lootboxKeys !== 'number';
+
+  let rodInstances = Array.isArray(profile.rodInstances) ? [...profile.rodInstances] : [];
+  let reelInstances = Array.isArray(profile.reelInstances) ? [...profile.reelInstances] : [];
+  let changed = needsInit;
+
+  // Ensure every ownedRod baseId has at least one OwnedGearInstance
+  for (const rodId of profile.ownedRods) {
+    if (!rodInstances.some((inst) => inst.baseId === rodId)) {
+      rodInstances.push({
+        instanceId: makeInstanceId('rod'),
+        baseId: rodId,
+        kind: 'rod',
+        rarity: 'basic',
+        stats: [],
+        upgrades: {},
+        investedUpgradeFc: 0,
+        obtainedAt: profile.createdAt || Date.now(),
+        source: 'migrated',
+      });
+      changed = true;
+    }
+  }
+  // Ensure every ownedReel baseId has at least one OwnedGearInstance
+  for (const reelId of profile.ownedReels) {
+    if (!reelInstances.some((inst) => inst.baseId === reelId)) {
+      reelInstances.push({
+        instanceId: makeInstanceId('reel'),
+        baseId: reelId,
+        kind: 'reel',
+        rarity: 'basic',
+        stats: [],
+        upgrades: {},
+        investedUpgradeFc: 0,
+        obtainedAt: profile.createdAt || Date.now(),
+        source: 'migrated',
+      });
+      changed = true;
+    }
+  }
+
+  // Ensure every ownedLure stack has its stackKey populated
+  const nextLures: Record<string, OwnedLureStack> = {};
+  for (const [k, st] of Object.entries(profile.ownedLures ?? {})) {
+    if (!st.stackKey) {
+      nextLures[k] = { ...st, stackKey: k, rarity: st.rarity ?? 'basic' };
+      changed = true;
+    } else {
+      nextLures[k] = st;
+    }
+  }
+
+  if (!changed) {
     return { profile, migrated: false };
   }
-  const nextStock: Record<string, number> = { ...(profile.weightStock ?? {}) };
-  for (const wid of profile.ownedWeights) {
-    if (wid === 'w_0') continue;
-    nextStock[wid] = Math.max(nextStock[wid] ?? 0, 10);
-  }
-  for (const wid of FINESSE_WEIGHT_IDS) {
-    const alreadyOwned = profile.ownedWeights.includes(wid);
-    nextStock[wid] = Math.max(nextStock[wid] ?? 0, alreadyOwned ? 10 : SINKER_PACK_SIZE);
-  }
-  const positiveIds = Object.entries(nextStock)
-    .filter(([, qty]) => qty > 0)
-    .map(([id]) => id);
+
+  const syncedRods = Array.from(new Set(rodInstances.map((i) => i.baseId)));
+  const syncedReels = Array.from(new Set(reelInstances.map((i) => i.baseId)));
+  const lootboxKeys =
+    typeof profile.lootboxKeys === 'number'
+      ? Math.max(0, profile.lootboxKeys)
+      : 1; // 1 welcome Basic Crate key for migrated players
+
   return {
     profile: {
       ...profile,
-      weightStock: nextStock,
-      ownedWeights: ['w_0', ...positiveIds],
-      sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+      ownedRods: syncedRods,
+      ownedReels: syncedReels,
+      rodInstances,
+      reelInstances,
+      ownedLures: nextLures,
+      lootboxKeys,
+      rpgProfileVersion: RPG_PROFILE_VERSION,
       updatedAt: Date.now(),
     },
     migrated: true,
   };
+}
+
+export function ensureWeightStockMigrated(profile: PlayerProfile): {
+  profile: PlayerProfile;
+  migrated: boolean;
+} {
+  let working = profile;
+  let anyMigrated = false;
+
+  if (!((working.sinkerSupplyVersion ?? 0) >= SINKER_SUPPLY_VERSION && working.weightStock)) {
+    const nextStock: Record<string, number> = { ...(working.weightStock ?? {}) };
+    for (const wid of working.ownedWeights) {
+      if (wid === 'w_0') continue;
+      nextStock[wid] = Math.max(nextStock[wid] ?? 0, 10);
+    }
+    for (const wid of FINESSE_WEIGHT_IDS) {
+      const alreadyOwned = working.ownedWeights.includes(wid);
+      nextStock[wid] = Math.max(nextStock[wid] ?? 0, alreadyOwned ? 10 : SINKER_PACK_SIZE);
+    }
+    const positiveIds = Object.entries(nextStock)
+      .filter(([, qty]) => qty > 0)
+      .map(([id]) => id);
+    working = {
+      ...working,
+      weightStock: nextStock,
+      ownedWeights: ['w_0', ...positiveIds],
+      sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    };
+    anyMigrated = true;
+  }
+
+  const rpgRes = ensureRpgProfileMigrated(working);
+  return { profile: rpgRes.profile, migrated: anyMigrated || rpgRes.migrated };
+}
+
+export function addGearInstance(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel',
+  baseId: string,
+  opts?: {
+    rarity?: ItemRarity;
+    stats?: RolledStat[];
+    source?: 'shop' | 'lootbox' | 'migrated';
+  }
+): { profile: PlayerProfile; instance: OwnedGearInstance } {
+  const rarity: ItemRarity = opts?.rarity ?? 'basic';
+  const instance: OwnedGearInstance = {
+    instanceId: makeInstanceId(kind),
+    baseId,
+    kind,
+    rarity,
+    stats: opts?.stats ? [...opts.stats] : [],
+    upgrades: {},
+    investedUpgradeFc: 0,
+    obtainedAt: Date.now(),
+    source: opts?.source ?? 'shop',
+  };
+
+  if (kind === 'rod') {
+    const rodInstances = [...(profile.rodInstances ?? []), instance];
+    const ownedRods = profile.ownedRods.includes(baseId)
+      ? profile.ownedRods
+      : [...profile.ownedRods, baseId];
+    return {
+      profile: { ...profile, ownedRods, rodInstances, updatedAt: Date.now() },
+      instance,
+    };
+  }
+  const reelInstances = [...(profile.reelInstances ?? []), instance];
+  const ownedReels = profile.ownedReels.includes(baseId)
+    ? profile.ownedReels
+    : [...profile.ownedReels, baseId];
+  return {
+    profile: { ...profile, ownedReels, reelInstances, updatedAt: Date.now() },
+    instance,
+  };
+}
+
+export function getGearInstanceSellRefundFc(
+  instance: OwnedGearInstance,
+  basePriceFc: number
+): number {
+  const mult = RARITY_META[instance.rarity ?? 'basic'].sellMult;
+  const upgradeRefund = Math.floor((instance.investedUpgradeFc ?? 0) * 0.35);
+  return Math.max(0, Math.floor(basePriceFc * 0.5 * mult) + upgradeRefund);
+}
+
+export function getLureStackSellRefundFc(stack: OwnedLureStack, lure: LureSpec): number {
+  if (lure.category === 'softbait' || lure.priceFc <= 0) return 0;
+  const mult = RARITY_META[stack.rarity ?? 'basic'].sellMult;
+  return Math.floor(lure.priceFc * 0.5 * mult);
+}
+
+export function getGearInstanceById(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel',
+  instanceId?: string | null
+): OwnedGearInstance | undefined {
+  const list = kind === 'rod' ? profile.rodInstances : profile.reelInstances;
+  if (!list || list.length === 0) return undefined;
+  if (!instanceId) return undefined;
+  return list.find((i) => i.instanceId === instanceId);
+}
+
+export interface GearUpgradeResult {
+  profile: PlayerProfile;
+  updatedInstance?: OwnedGearInstance;
+  costFc: number;
+  promoted: boolean;
+  newRarity?: ItemRarity;
+  newStat?: RolledStat;
+  error?: string;
+}
+
+/**
+ * Battlefield-style customization upgrade for a rod or reel instance.
+ * - Max 5 upgrades total per item (1 part per slot).
+ * - Escalating FC cost per upgrade.
+ * - 20% chance per upgrade to promote basic -> uncommon -> rare (rolling a non-duplicate STANDARD stat).
+ *   Unique stays lootbox-exclusive!
+ */
+export function applyGearUpgrade(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel',
+  instanceId: string,
+  slotId: string,
+  optionId: string
+): GearUpgradeResult {
+  const list = kind === 'rod' ? [...(profile.rodInstances ?? [])] : [...(profile.reelInstances ?? [])];
+  const idx = list.findIndex((i) => i.instanceId === instanceId);
+  if (idx < 0) {
+    return { profile, costFc: 0, promoted: false, error: 'Item instance not found.' };
+  }
+  const inst = list[idx];
+  const curCount = getUpgradeCount(inst);
+  if (curCount >= MAX_ITEM_UPGRADES) {
+    return { profile, costFc: 0, promoted: false, error: 'Maximum 5 upgrades reached.' };
+  }
+  if (inst.upgrades && inst.upgrades[slotId]) {
+    return { profile, costFc: 0, promoted: false, error: 'This slot is already upgraded.' };
+  }
+  const part = findUpgradeOption(kind, slotId, optionId);
+  if (!part) {
+    return { profile, costFc: 0, promoted: false, error: 'Upgrade part not found.' };
+  }
+
+  const basePriceFc =
+    kind === 'rod'
+      ? RODS.find((r) => r.id === inst.baseId)?.priceFc ?? 200
+      : REELS.find((r) => r.id === inst.baseId)?.priceFc ?? 200;
+  const costFc = getUpgradeCostFc(basePriceFc, curCount);
+
+  if (profile.coins < costFc) {
+    return {
+      profile,
+      costFc,
+      promoted: false,
+      error: `Need ${costFc.toLocaleString()} FC (you have ${profile.coins.toLocaleString()} FC).`,
+    };
+  }
+
+  let nextRarity: ItemRarity = inst.rarity ?? 'basic';
+  let nextStats: RolledStat[] = [...(inst.stats ?? [])];
+  let promoted = false;
+  let newStat: RolledStat | undefined;
+
+  if (
+    (nextRarity === 'basic' || nextRarity === 'uncommon') &&
+    Math.random() < UPGRADE_RARITY_PROMOTE_CHANCE
+  ) {
+    const rolled = rollAdditionalStandardStat(nextStats);
+    if (rolled) {
+      nextRarity = nextRarity === 'basic' ? 'uncommon' : 'rare';
+      nextStats.push(rolled);
+      newStat = rolled;
+      promoted = true;
+    }
+  }
+
+  const updatedInstance: OwnedGearInstance = {
+    ...inst,
+    rarity: nextRarity,
+    stats: nextStats,
+    upgrades: { ...(inst.upgrades ?? {}), [slotId]: optionId },
+    investedUpgradeFc: (inst.investedUpgradeFc ?? 0) + costFc,
+  };
+  list[idx] = updatedInstance;
+
+  const nextProfile: PlayerProfile =
+    kind === 'rod'
+      ? { ...profile, coins: profile.coins - costFc, rodInstances: list, updatedAt: Date.now() }
+      : { ...profile, coins: profile.coins - costFc, reelInstances: list, updatedAt: Date.now() };
+
+  return {
+    profile: nextProfile,
+    updatedInstance,
+    costFc,
+    promoted,
+    newRarity: promoted ? nextRarity : undefined,
+    newStat,
+  };
+}
+
+export interface LootboxReward {
+  kind: 'rod' | 'reel' | 'lure';
+  rarity: ItemRarity;
+  baseId: string;
+  name: string;
+  subtitle: string;
+  qty: number;
+  instance?: OwnedGearInstance;
+  lureStackKey?: string;
+  lureColorId?: string;
+  lureStats?: RolledLureStat[];
+}
+
+export function addLootboxKeys(profile: PlayerProfile, count: number): PlayerProfile {
+  return {
+    ...profile,
+    lootboxKeys: Math.max(0, (profile.lootboxKeys ?? 0) + Math.max(0, count)),
+    updatedAt: Date.now(),
+  };
+}
+
+/**
+ * Opens a key-only Lootbox and adds the rolled rod, reel, or lure (softbaits drop as 10-packs!).
+ */
+export function openLootbox(
+  profile: PlayerProfile,
+  tierId: LootboxTierId
+): { profile: PlayerProfile; reward?: LootboxReward; error?: string } {
+  const tier = LOOTBOX_TIERS.find((t) => t.id === tierId);
+  if (!tier) return { profile, error: 'Lootbox tier not found.' };
+  const keys = profile.lootboxKeys ?? 0;
+  if (keys < tier.keyCost) {
+    return {
+      profile,
+      error: `Need ${tier.keyCost} key${tier.keyCost === 1 ? '' : 's'} (you have ${keys}).`,
+    };
+  }
+
+  const rarity = rollRarityFromLootbox(tierId);
+  const categoryRoll = Math.random();
+  let working: PlayerProfile = {
+    ...profile,
+    lootboxKeys: keys - tier.keyCost,
+    updatedAt: Date.now(),
+  };
+
+  if (categoryRoll < 0.34) {
+    const rod = RODS[Math.floor(Math.random() * RODS.length)];
+    const stats = rollGearStatsForRarity(rarity);
+    const added = addGearInstance(working, 'rod', rod.id, {
+      rarity,
+      stats,
+      source: 'lootbox',
+    });
+    return {
+      profile: added.profile,
+      reward: {
+        kind: 'rod',
+        rarity,
+        baseId: rod.id,
+        name: rod.name,
+        subtitle: `${rod.brand} · ${rod.variantLabel} · ${rod.shopSource}`,
+        qty: 1,
+        instance: added.instance,
+      },
+    };
+  }
+
+  if (categoryRoll < 0.68) {
+    const reel = REELS[Math.floor(Math.random() * REELS.length)];
+    const stats = rollGearStatsForRarity(rarity);
+    const added = addGearInstance(working, 'reel', reel.id, {
+      rarity,
+      stats,
+      source: 'lootbox',
+    });
+    return {
+      profile: added.profile,
+      reward: {
+        kind: 'reel',
+        rarity,
+        baseId: reel.id,
+        name: reel.name,
+        subtitle: `${reel.brand} · Size ${reel.size} · ${reel.shopSource}`,
+        qty: 1,
+        instance: added.instance,
+      },
+    };
+  }
+
+  const lure = LURES[Math.floor(Math.random() * LURES.length)];
+  const colors = getColorsForCategory(lure.category);
+  const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+  const stats = rollLureStatsForRarity(rarity);
+  // Confirmed rule: rare/unique softbaits from lootboxes drop AS A 10-PACK!
+  const qty = lure.category === 'softbait' ? lure.packSize : 1;
+  const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
+  return {
+    profile: added.profile,
+    reward: {
+      kind: 'lure',
+      rarity,
+      baseId: lure.id,
+      name: lure.name,
+      subtitle: `${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
+      qty,
+      lureStackKey: added.stackKey,
+      lureColorId: chosenColor.id,
+      lureStats: stats,
+    },
+  };
+}
+
+export interface CatchDropOutcome {
+  foundKey: boolean;
+  bonusLure?: {
+    lure: LureSpec;
+    colorId: string;
+    colorName: string;
+    qty: number;
+    rarity: ItemRarity;
+    stats: RolledLureStat[];
+    stackKey: string;
+  };
+}
+
+/**
+ * Balanced drop rates for Lootbox Keys and upgraded/rare lures found inside fish catches.
+ * Softbaits from fish drops always drop as a 10-pack!
+ */
+export function rollCatchLootDrops(
+  profile: PlayerProfile,
+  speciesId: FishSpeciesId,
+  rpgBonuses?: AggregatedRpgBonuses
+): { profile: PlayerProfile; drops: CatchDropOutcome } {
+  const keyMult = 1 + (rpgBonuses?.keyFinderPct ?? 0) / 100;
+  const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
+
+  const baseKeyChance =
+    speciesId === 'large_pike'
+      ? 0.24
+      : speciesId === 'small_pike'
+      ? 0.12
+      : speciesId === 'big_perch'
+      ? 0.09
+      : 0.035;
+
+  const baseLureChance =
+    speciesId === 'large_pike'
+      ? 0.065
+      : speciesId === 'small_pike'
+      ? 0.03
+      : speciesId === 'big_perch'
+      ? 0.022
+      : 0.007;
+
+  let working = profile;
+  let foundKey = false;
+  let bonusLure: CatchDropOutcome['bonusLure'];
+
+  if (Math.random() < Math.min(0.65, baseKeyChance * keyMult)) {
+    working = addLootboxKeys(working, 1);
+    foundKey = true;
+  }
+
+  if (Math.random() < Math.min(0.32, baseLureChance * treasureMult)) {
+    const lure = LURES[Math.floor(Math.random() * LURES.length)];
+    const colors = getColorsForCategory(lure.category);
+    const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+    const r = Math.random();
+    const rarity: ItemRarity =
+      speciesId === 'large_pike'
+        ? r < 0.12 ? 'unique' : r < 0.48 ? 'rare' : 'uncommon'
+        : speciesId === 'small_pike' || speciesId === 'big_perch'
+        ? r < 0.04 ? 'unique' : r < 0.28 ? 'rare' : 'uncommon'
+        : r < 0.015 ? 'unique' : r < 0.14 ? 'rare' : 'uncommon';
+    const stats = rollLureStatsForRarity(rarity);
+    const qty = lure.category === 'softbait' ? lure.packSize : 1;
+    const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
+    working = added.profile;
+    bonusLure = {
+      lure,
+      colorId: chosenColor.id,
+      colorName: chosenColor.name,
+      qty,
+      rarity,
+      stats,
+      stackKey: added.stackKey,
+    };
+  }
+
+  return { profile: working, drops: { foundKey, bonusLure } };
 }
 
 export function addWeightToInventory(
@@ -312,12 +798,6 @@ export function purchaseStarterBundle(
   let next: PlayerProfile = {
     ...profile,
     coins: profile.coins - cost,
-    ownedRods: profile.ownedRods.includes(bundle.rodId)
-      ? profile.ownedRods
-      : [...profile.ownedRods, bundle.rodId],
-    ownedReels: profile.ownedReels.includes(bundle.reelId)
-      ? profile.ownedReels
-      : [...profile.ownedReels, bundle.reelId],
     ownedBraids: profile.ownedBraids.includes(bundle.braidId)
       ? profile.ownedBraids
       : [...profile.ownedBraids, bundle.braidId],
@@ -329,6 +809,19 @@ export function purchaseStarterBundle(
       : [...profile.ownedRigs, bundle.rigId],
     updatedAt: Date.now(),
   };
+
+  let rodInstanceId = next.rodInstances?.find((i) => i.baseId === bundle.rodId)?.instanceId;
+  if (!rodInstanceId) {
+    const added = addGearInstance(next, 'rod', bundle.rodId, { rarity: 'basic', source: 'shop' });
+    next = added.profile;
+    rodInstanceId = added.instance.instanceId;
+  }
+  let reelInstanceId = next.reelInstances?.find((i) => i.baseId === bundle.reelId)?.instanceId;
+  if (!reelInstanceId) {
+    const added = addGearInstance(next, 'reel', bundle.reelId, { rarity: 'basic', source: 'shop' });
+    next = added.profile;
+    reelInstanceId = added.instance.instanceId;
+  }
 
   for (const wid of bundle.weightIds) {
     if (getWeightStockQty(next, wid) <= 0) {
@@ -347,12 +840,15 @@ export function purchaseStarterBundle(
   const lureSpec = LURES.find((x) => x.id === firstLure.lureId);
   const lastLoadout: SavedLoadoutIds = {
     rodId: bundle.rodId,
+    rodInstanceId,
     reelId: bundle.reelId,
+    reelInstanceId,
     gearRatioId: 'std',
     braidId: bundle.braidId,
     leaderId: bundle.leaderId,
     lureId: firstLure.lureId,
     lureColorId: firstLure.colorId,
+    lureStackKey: makeLureStackKey(firstLure.lureId, firstLure.colorId),
     rigId: lureSpec?.supportsRig ? bundle.rigId : 'direct',
     weightId: lureSpec?.supportsRig ? (bundle.weightIds[1] ?? bundle.weightIds[0] ?? 'w_1') : 'w_0',
   };
@@ -379,14 +875,15 @@ export function getSellRefundFc(kind: SellableGearKind, id: string): number {
 }
 
 /**
- * Sells owned gear back for 50% of its purchase price.
+ * Sells owned gear back for 50% of its purchase price (scaled by rarity + 35% of upgrade FC).
  * Softbait lures are strictly excluded and cannot be sold.
  */
 export function sellOwnedItem(
   profile: PlayerProfile,
   kind: SellableGearKind,
   id: string,
-  colorId?: string
+  colorId?: string,
+  instanceOrStackKey?: string
 ): { profile: PlayerProfile; refundFc: number; error?: string } {
   if (kind === 'lure') {
     const lure = LURES.find((l) => l.id === id);
@@ -396,11 +893,11 @@ export function sellOwnedItem(
     }
     if (lure.priceFc <= 0) return { profile, refundFc: 0, error: 'Free items cannot be sold.' };
     const col = colorId ?? lure.defaultColorId;
-    const key = makeLureStackKey(id, col);
+    const key = instanceOrStackKey || makeLureStackKey(id, col);
     const stack = profile.ownedLures[key];
     if (!stack || stack.qty <= 0) return { profile, refundFc: 0, error: 'Item not owned.' };
-    const refundFc = Math.floor(lure.priceFc * 0.5);
-    const res = consumeOneLureUnit(profile, id, col);
+    const refundFc = getLureStackSellRefundFc(stack, lure);
+    const res = consumeOneLureUnit(profile, id, col, key, true);
     return {
       profile: {
         ...res.profile,
@@ -411,13 +908,32 @@ export function sellOwnedItem(
     };
   }
 
-  const refundFc = getSellRefundFc(kind, id);
-  if (refundFc <= 0) {
-    return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
-  }
-
   if (kind === 'rod') {
+    const instances = [...(profile.rodInstances ?? [])];
+    const idx = instanceOrStackKey
+      ? instances.findIndex((i) => i.instanceId === instanceOrStackKey)
+      : instances.findIndex((i) => i.baseId === id);
+    if (idx >= 0) {
+      const inst = instances[idx];
+      const basePrice = RODS.find((r) => r.id === inst.baseId)?.priceFc ?? 0;
+      const refundFc = getGearInstanceSellRefundFc(inst, basePrice);
+      if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
+      instances.splice(idx, 1);
+      const ownedRods = Array.from(new Set(instances.map((i) => i.baseId)));
+      return {
+        profile: {
+          ...profile,
+          coins: profile.coins + refundFc,
+          ownedRods,
+          rodInstances: instances,
+          updatedAt: Date.now(),
+        },
+        refundFc,
+      };
+    }
     if (!profile.ownedRods.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
+    const refundFc = getSellRefundFc(kind, id);
+    if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
     return {
       profile: {
         ...profile,
@@ -428,8 +944,33 @@ export function sellOwnedItem(
       refundFc,
     };
   }
+
   if (kind === 'reel') {
+    const instances = [...(profile.reelInstances ?? [])];
+    const idx = instanceOrStackKey
+      ? instances.findIndex((i) => i.instanceId === instanceOrStackKey)
+      : instances.findIndex((i) => i.baseId === id);
+    if (idx >= 0) {
+      const inst = instances[idx];
+      const basePrice = REELS.find((r) => r.id === inst.baseId)?.priceFc ?? 0;
+      const refundFc = getGearInstanceSellRefundFc(inst, basePrice);
+      if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
+      instances.splice(idx, 1);
+      const ownedReels = Array.from(new Set(instances.map((i) => i.baseId)));
+      return {
+        profile: {
+          ...profile,
+          coins: profile.coins + refundFc,
+          ownedReels,
+          reelInstances: instances,
+          updatedAt: Date.now(),
+        },
+        refundFc,
+      };
+    }
     if (!profile.ownedReels.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
+    const refundFc = getSellRefundFc(kind, id);
+    if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
     return {
       profile: {
         ...profile,
@@ -439,6 +980,11 @@ export function sellOwnedItem(
       },
       refundFc,
     };
+  }
+
+  const refundFc = getSellRefundFc(kind, id);
+  if (refundFc <= 0) {
+    return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
   }
   if (kind === 'braid') {
     if (!profile.ownedBraids.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
@@ -495,8 +1041,11 @@ export function sellOwnedItem(
   };
 }
 
-export function extractLoadoutIds(loadout: TackleLoadout): SavedLoadoutIds {
-  return {
+export function extractLoadoutIds(
+  loadout: TackleLoadout,
+  extra?: { rodInstanceId?: string; reelInstanceId?: string; lureStackKey?: string }
+): SavedLoadoutIds {
+  const ids: SavedLoadoutIds = {
     rodId: loadout.rod.id,
     reelId: loadout.reel.id,
     gearRatioId: loadout.gearRatio.id,
@@ -507,6 +1056,10 @@ export function extractLoadoutIds(loadout: TackleLoadout): SavedLoadoutIds {
     rigId: loadout.rig.id,
     weightId: loadout.weight.id,
   };
+  if (extra?.rodInstanceId) ids.rodInstanceId = extra.rodInstanceId;
+  if (extra?.reelInstanceId) ids.reelInstanceId = extra.reelInstanceId;
+  if (extra?.lureStackKey) ids.lureStackKey = extra.lureStackKey;
+  return ids;
 }
 
 export function makeLureStackKey(lureId: string, colorId: string): string {
@@ -537,6 +1090,10 @@ export function createStarterProfile(name: string): PlayerProfile {
     weightStock: {},
     sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
     ownedLures: {},
+    lootboxKeys: 1,
+    rodInstances: [],
+    reelInstances: [],
+    rpgProfileVersion: RPG_PROFILE_VERSION,
     bestPerchKg: 0,
     bestPerchCm: 0,
     bestPikeKg: 0,
@@ -547,7 +1104,9 @@ export function createStarterProfile(name: string): PlayerProfile {
 }
 
 export function getOwnedLureStacks(profile: PlayerProfile): OwnedLureStack[] {
-  return Object.values(profile.ownedLures).filter((s) => s.qty > 0);
+  return Object.entries(profile.ownedLures ?? {})
+    .filter(([, s]) => s.qty > 0)
+    .map(([k, s]) => ({ ...s, stackKey: s.stackKey || k, rarity: s.rarity ?? 'basic' }));
 }
 
 export function hasPlayableLoadout(profile: PlayerProfile): {
@@ -641,12 +1200,16 @@ export function addLureToInventory(
   const nextStack: OwnedLureStack = existing
     ? {
         ...existing,
+        stackKey: key,
+        rarity: existing.rarity ?? 'basic',
         qty: existing.qty + qtyToAdd,
         durability: existing.qty <= 0 ? 100 : existing.durability,
       }
     : {
         lureId,
         colorId,
+        stackKey: key,
+        rarity: 'basic',
         qty: qtyToAdd,
         durability: 100,
       };
@@ -660,15 +1223,59 @@ export function addLureToInventory(
   };
 }
 
+export function addSpecialLureStack(
+  profile: PlayerProfile,
+  lureId: string,
+  colorId: string,
+  qtyToAdd: number,
+  rarity: ItemRarity,
+  stats: RolledLureStat[]
+): { profile: PlayerProfile; stackKey: string } {
+  if (rarity === 'basic' && (!stats || stats.length === 0)) {
+    const basicKey = makeLureStackKey(lureId, colorId);
+    return {
+      profile: addLureToInventory(profile, lureId, colorId, qtyToAdd),
+      stackKey: basicKey,
+    };
+  }
+  const stackKey = `${makeLureStackKey(lureId, colorId)}::sp_${Math.random().toString(36).slice(2, 7)}`;
+  const nextStack: OwnedLureStack = {
+    lureId,
+    colorId,
+    stackKey,
+    rarity,
+    stats: [...stats],
+    qty: Math.max(1, qtyToAdd),
+    durability: 100,
+  };
+  return {
+    profile: {
+      ...profile,
+      ownedLures: {
+        ...profile.ownedLures,
+        [stackKey]: nextStack,
+      },
+      updatedAt: Date.now(),
+    },
+    stackKey,
+  };
+}
+
 export function consumeOneLureUnit(
   profile: PlayerProfile,
   lureId: string,
-  colorId: string
-): { profile: PlayerProfile; remainingQty: number } {
-  const key = makeLureStackKey(lureId, colorId);
+  colorId: string,
+  stackKey?: string,
+  forceSell = false
+): { profile: PlayerProfile; remainingQty: number; protected?: boolean } {
+  const key = stackKey || makeLureStackKey(lureId, colorId);
   const existing = profile.ownedLures[key];
   if (!existing || existing.qty <= 0) {
     return { profile, remainingQty: 0 };
+  }
+  // Indestructible lures can NEVER be lost in water/snags/pike bite-offs (only manually sold if non-softbait)
+  if (!forceSell && hasLureStat(existing.stats, 'lure_cannot_lose')) {
+    return { profile, remainingQty: existing.qty, protected: true };
   }
   const nextQty = Math.max(0, existing.qty - 1);
   const nextOwned = { ...profile.ownedLures };
@@ -685,12 +1292,15 @@ export function consumeOneLureUnit(
 
 /**
  * Applies softbait durability damage on a bite or catch, plus a small chance to rip the softbait off on hit!
+ * Respects `lure_cannot_lose` (infinite durability & never lost) and `softbaitSavePct`.
  */
 export function applySoftbaitHitWear(
   profile: PlayerProfile,
   lure: LureSpec,
   colorId: string,
-  event: 'short_strike' | 'catch_perch' | 'catch_pike'
+  event: 'short_strike' | 'catch_perch' | 'catch_pike',
+  stackKey?: string,
+  softbaitSavePct = 0
 ): {
   profile: PlayerProfile;
   rippedOff: boolean;
@@ -698,27 +1308,37 @@ export function applySoftbaitHitWear(
   newDurability: number;
   remainingQty: number;
 } {
+  const key = stackKey || makeLureStackKey(lure.id, colorId);
+  const existing = profile.ownedLures[key];
   if (lure.category !== 'softbait') {
-    const stack = profile.ownedLures[makeLureStackKey(lure.id, colorId)];
     return {
       profile,
       rippedOff: false,
       wornOut: false,
       newDurability: 100,
-      remainingQty: stack?.qty ?? 1,
+      remainingQty: existing?.qty ?? 1,
     };
   }
-
-  const key = makeLureStackKey(lure.id, colorId);
-  const existing = profile.ownedLures[key];
   if (!existing || existing.qty <= 0) {
     return { profile, rippedOff: false, wornOut: false, newDurability: 0, remainingQty: 0 };
   }
+  // Confirmed rule: if a softbait rolls `lure_cannot_lose`, it has INFINITE durability!
+  if (hasLureStat(existing.stats, 'lure_cannot_lose')) {
+    return {
+      profile,
+      rippedOff: false,
+      wornOut: false,
+      newDurability: 100,
+      remainingQty: existing.qty,
+    };
+  }
 
+  const wearScale = Math.max(0.45, 1 - softbaitSavePct / 100);
   // Really small chance to rip/lose a softbait right on a hit!
-  const ripChance = event === 'catch_pike' ? 0.12 : event === 'short_strike' ? 0.065 : 0.045;
+  const ripChance =
+    (event === 'catch_pike' ? 0.12 : event === 'short_strike' ? 0.065 : 0.045) * wearScale;
   if (Math.random() < ripChance) {
-    const res = consumeOneLureUnit(profile, lure.id, colorId);
+    const res = consumeOneLureUnit(profile, lure.id, colorId, key);
     return {
       profile: res.profile,
       rippedOff: true,
@@ -728,16 +1348,17 @@ export function applySoftbaitHitWear(
     };
   }
 
-  const damage =
+  const rawDamage =
     event === 'catch_pike'
       ? 45 + Math.round(Math.random() * 35)
       : event === 'catch_perch'
       ? 24 + Math.round(Math.random() * 22)
       : 12 + Math.round(Math.random() * 14);
+  const damage = Math.max(4, Math.round(rawDamage * wearScale));
 
   const nextDur = existing.durability - damage;
   if (nextDur <= 0) {
-    const res = consumeOneLureUnit(profile, lure.id, colorId);
+    const res = consumeOneLureUnit(profile, lure.id, colorId, key);
     return {
       profile: res.profile,
       rippedOff: false,
@@ -789,9 +1410,15 @@ export function evaluateSnagEvent(
   lureDepthM: number,
   bottomDepthM: number,
   isMoving: boolean,
-  dt: number
+  dt: number,
+  rpgBonuses?: AggregatedRpgBonuses
 ): { snagged: boolean; reason: 'reeds' | 'bottom' | null } {
   if (!isMoving) return { snagged: false, reason: null };
+
+  const snagReduction = Math.max(
+    0.45,
+    1 - ((rpgBonuses?.snagResistPct ?? 0) + (rpgBonuses?.lureSnagGuardPct ?? 0)) / 100
+  );
 
   const reedCheck = isInsideReedBed(lureX, lureZ);
   if (reedCheck.inReeds) {
@@ -803,6 +1430,7 @@ export function evaluateSnagEvent(
     } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
       reedRate *= 1.3;
     }
+    reedRate *= snagReduction;
     if (Math.random() < reedRate * dt) {
       return { snagged: true, reason: 'reeds' };
     }
@@ -822,6 +1450,7 @@ export function evaluateSnagEvent(
   else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
     baseRatePerSec *= 1.25;
   }
+  baseRatePerSec *= snagReduction;
 
   return Math.random() < baseRatePerSec * dt
     ? { snagged: true, reason: 'bottom' }
@@ -831,17 +1460,22 @@ export function evaluateSnagEvent(
 /**
  * Evaluates freeing a snag vs. snapping off and losing the bait.
  */
-export function resolveSnagAttempt(loadout: TackleLoadout): {
+export function resolveSnagAttempt(
+  loadout: TackleLoadout,
+  rpgBonuses?: AggregatedRpgBonuses
+): {
   freed: boolean;
   foundBonusLure: boolean;
 } {
   // Stronger braid & weedless rigs pull free more reliably
   const strengthBonus = Math.min(0.24, loadout.braid.breakKg * 0.018);
   const weedlessBonus = loadout.rig.id === 'texas' ? 0.18 : 0;
-  const freeProb = Math.min(0.84, 0.5 + strengthBonus + weedlessBonus);
+  const rpgFreeBonus = (rpgBonuses?.snagFreePct ?? 0) / 100;
+  const freeProb = Math.min(0.92, 0.5 + strengthBonus + weedlessBonus + rpgFreeBonus);
   const freed = Math.random() < freeProb;
-  // Tiny bonus chance: pulling free from a snag drags up someone else's lost lure!
-  const foundBonusLure = freed && Math.random() < 0.09;
+  // Reduced snag bonus lure find rate (0.09 -> 0.045), boosted by Treasure Magnet
+  const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
+  const foundBonusLure = freed && Math.random() < 0.045 * treasureMult;
   return { freed, foundBonusLure };
 }
 
@@ -906,7 +1540,8 @@ export function applySavedLoadoutIds(
  */
 export function resolveOwnedLoadout(
   profile: PlayerProfile,
-  current: TackleLoadout
+  current: TackleLoadout,
+  preferredLureStackKey?: string
 ): TackleLoadout {
   const rod =
     (profile.ownedRods.includes(current.rod.id) && RODS.find((r) => r.id === current.rod.id)) ||
@@ -929,7 +1564,11 @@ export function resolveOwnedLoadout(
     LEADERS[0];
 
   const ownedStacks = getOwnedLureStacks(profile);
-  const curStack = profile.ownedLures[makeLureStackKey(current.lure.id, current.lureColorId)];
+  const prefStack = preferredLureStackKey ? profile.ownedLures[preferredLureStackKey] : undefined;
+  const curStack =
+    prefStack && prefStack.qty > 0
+      ? prefStack
+      : profile.ownedLures[makeLureStackKey(current.lure.id, current.lureColorId)];
   const chosenStack = curStack && curStack.qty > 0 ? curStack : ownedStacks[0];
 
   const lure =

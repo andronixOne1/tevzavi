@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getLureColorById } from '../data/lureColors';
-import type {
-  BaseSpeciesId,
-  FishActivityLevel,
-  FishingSpot,
-  LureSpec,
-  RigSpec,
-  TackleLoadout,
+import {
+  getReelVisualProfile,
+  getRodVisualProfile,
+  type BaseSpeciesId,
+  type FishActivityLevel,
+  type FishingSpot,
+  type LureSpec,
+  type ReelSpec,
+  type RigSpec,
+  type TackleLoadout,
 } from '../data/tackle';
+import type { OwnedGearInstance } from '../data/rpgItems';
 import {
   LISI_WORLD_HALF_X,
   LISI_WORLD_HALF_Z,
@@ -65,6 +69,9 @@ export interface SceneVisualState {
   lookYawOffsetRad: number;
   lookPitchOffsetRad: number;
   loadout: TackleLoadout;
+  rodInstance?: OwnedGearInstance | null;
+  reelInstance?: OwnedGearInstance | null;
+  lureChameleon?: boolean;
   activity: FishActivityLevel;
   weather: {
     condition: WeatherCondition;
@@ -461,6 +468,11 @@ export class LakeScene {
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
+  private rodRearGrip!: THREE.Mesh;
+  private rodForeGrip!: THREE.Mesh;
+  private rodReelSeat!: THREE.Mesh;
+  private rodGuideMat!: THREE.MeshStandardMaterial;
+  private rodRarityRing!: THREE.Mesh;
   private rodBlankMesh: THREE.Mesh;
   private rodGuides: THREE.Mesh[] = [];
   private rodTipAnchor: THREE.Object3D;
@@ -658,25 +670,28 @@ export class LakeScene {
     const evaMat = new THREE.MeshStandardMaterial({ color: '#1a2433', roughness: 0.88 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.18 });
 
-    const rearGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.14, 10), evaMat);
+    const rearGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.14, 10), evaMat.clone());
     rearGrip.rotation.x = Math.PI / 2;
     rearGrip.position.set(0, 0, 0.24);
     this.rodPivot.add(rearGrip);
+    this.rodRearGrip = rearGrip;
 
     const splitShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.0085, 0.14, 8), evaMat);
     splitShaft.rotation.x = Math.PI / 2;
     splitShaft.position.set(0, 0, 0.12);
     this.rodPivot.add(splitShaft);
 
-    const foreGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.15, 10), corkMat);
+    const foreGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.15, 10), corkMat.clone());
     foreGrip.rotation.x = Math.PI / 2;
     foreGrip.position.set(0, 0, -0.02);
     this.rodPivot.add(foreGrip);
+    this.rodForeGrip = foreGrip;
 
-    const reelSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.07, 10), chromeMat);
+    const reelSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.07, 10), chromeMat.clone());
     reelSeat.rotation.x = Math.PI / 2;
     reelSeat.position.set(0, 0, 0.04);
     this.rodPivot.add(reelSeat);
+    this.rodReelSeat = reelSeat;
 
     this.rodButtAccent = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0095, 0.011, 0.16, 10),
@@ -685,6 +700,14 @@ export class LakeScene {
     this.rodButtAccent.rotation.x = Math.PI / 2;
     this.rodButtAccent.position.set(0, 0, -0.17);
     this.rodPivot.add(this.rodButtAccent);
+
+    this.rodRarityRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.0145, 0.0022, 8, 18),
+      new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#f59e0b', emissiveIntensity: 0.45, metalness: 0.75, roughness: 0.22 })
+    );
+    this.rodRarityRing.position.set(0, 0, -0.095);
+    this.rodRarityRing.visible = false;
+    this.rodPivot.add(this.rodRarityRing);
 
     this.reelGroup = new THREE.Group();
     this.reelGroup.position.set(0, -0.055, -0.02);
@@ -704,6 +727,7 @@ export class LakeScene {
     this.rodPivot.add(this.rodBlankMesh);
 
     const guideMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
+    this.rodGuideMat = guideMat;
     for (let i = 0; i < GUIDE_T_POSITIONS.length; i++) {
       const r = 0.017 - i * 0.0018;
       const gMesh = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.0045, r), 0.0016, 6, 12), guideMat);
@@ -929,17 +953,35 @@ export class LakeScene {
     this.scene.add(this.dustPoints);
   }
 
-  private buildDetailedReel(size: number, ratioId: string): void {
+  private buildDetailedReel(
+    size: number,
+    ratioId: string,
+    reelSpec?: ReelSpec,
+    reelInstance?: OwnedGearInstance | null
+  ): void {
     while (this.reelGroup.children.length > 0) {
       this.reelGroup.remove(this.reelGroup.children[0]);
     }
     const scale = 0.74 + ((size - 1000) / 7000) * 0.78;
-    const accentHex = RATIO_ACCENT[ratioId] ?? '#cbd5e1';
+    const visual = reelSpec ? getReelVisualProfile(reelSpec, ratioId, reelInstance) : null;
+    const accentHex = visual?.accentHex ?? RATIO_ACCENT[ratioId] ?? '#cbd5e1';
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.68, roughness: 0.28 });
-    const spoolMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.2 });
-    const braidSpoolMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.65 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.72, roughness: 0.24 });
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: visual?.bodyHex ?? '#334155',
+      metalness: visual?.bodyMetalness ?? 0.68,
+      roughness: visual?.bodyRoughness ?? 0.28,
+    });
+    const spoolMat = new THREE.MeshStandardMaterial({
+      color: visual?.spoolHex ?? '#e2e8f0',
+      metalness: 0.88,
+      roughness: 0.2,
+    });
+    const braidSpoolMat = new THREE.MeshStandardMaterial({
+      color: visual?.braidHex ?? '#38bdf8',
+      roughness: 0.65,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.74, roughness: 0.24 });
+    const knobMat = new THREE.MeshStandardMaterial({ color: visual?.knobHex ?? '#1e293b', roughness: 0.55 });
 
     const stem = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.058, 0.018), bodyMat);
     stem.position.set(0, 0.024, 0);
@@ -968,6 +1010,21 @@ export class LakeScene {
     );
     ratioRing.position.set(0, -0.01, -0.007 * scale);
 
+    if (visual?.rarityRingHex) {
+      const rarityHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.0275 * scale, 0.0018 * scale, 8, 18),
+        new THREE.MeshStandardMaterial({
+          color: visual.rarityRingHex,
+          emissive: visual.rarityRingHex,
+          emissiveIntensity: 0.5,
+          metalness: 0.78,
+          roughness: 0.2,
+        })
+      );
+      rarityHalo.position.set(0, -0.01, -0.024 * scale);
+      this.reelGroup.add(rarityHalo);
+    }
+
     const rotorPivot = new THREE.Group();
     rotorPivot.position.set(0, -0.01, -0.022 * scale);
     const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.005 * scale, 0.006 * scale, 0.042 * scale), bodyMat);
@@ -988,7 +1045,7 @@ export class LakeScene {
     crankArm.position.set(-0.008 * scale, 0.02 * scale, 0);
     const knob = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008 * scale, 0.007 * scale, 0.024 * scale, 8),
-      bodyMat
+      knobMat
     );
     knob.rotation.z = Math.PI / 2;
     knob.position.set(-0.02 * scale, 0.042 * scale, 0);
@@ -1615,20 +1672,40 @@ export class LakeScene {
         this.camera.position.z + lookDir.z * 25
       );
 
-      if (this.currentRodColor !== st.loadout.rod.accentColor) {
-        (this.rodButtAccent.material as THREE.MeshStandardMaterial).color.set(
-          st.loadout.rod.accentColor
-        );
-        this.currentRodColor = st.loadout.rod.accentColor;
+      const rodVisKey = `${st.loadout.rod.id}_${st.rodInstance?.instanceId ?? 'b'}_${st.rodInstance?.rarity ?? 'basic'}_${Object.values(st.rodInstance?.upgrades ?? {}).join(',')}`;
+      if (this.currentRodColor !== rodVisKey) {
+        const rv = getRodVisualProfile(st.loadout.rod, st.rodInstance);
+        (this.rodButtAccent.material as THREE.MeshStandardMaterial).color.set(rv.accentHex);
+        (this.rodRearGrip.material as THREE.MeshStandardMaterial).color.set(rv.gripHex);
+        (this.rodForeGrip.material as THREE.MeshStandardMaterial).color.set(rv.gripHex);
+        (this.rodReelSeat.material as THREE.MeshStandardMaterial).color.set(rv.seatHex);
+        this.rodGuideMat.color.set(rv.guideHex);
+        const bm = this.rodBlankMesh.material as THREE.MeshStandardMaterial;
+        bm.roughness = rv.blankRoughness;
+        bm.metalness = rv.blankMetalness;
+        if (rv.rarityRingHex) {
+          this.rodRarityRing.visible = true;
+          const rm = this.rodRarityRing.material as THREE.MeshStandardMaterial;
+          rm.color.set(rv.rarityRingHex);
+          rm.emissive.set(rv.rarityRingHex);
+        } else {
+          this.rodRarityRing.visible = false;
+        }
+        this.currentRodColor = rodVisKey;
       }
 
-      const reelKey = `${st.loadout.reel.size}_${st.loadout.gearRatio.id}`;
+      const reelKey = `${st.loadout.reel.id}_${st.loadout.gearRatio.id}_${st.reelInstance?.instanceId ?? 'b'}_${st.reelInstance?.rarity ?? 'basic'}_${Object.values(st.reelInstance?.upgrades ?? {}).join(',')}`;
       if (this.currentReelKey !== reelKey) {
-        this.buildDetailedReel(st.loadout.reel.size, st.loadout.gearRatio.id);
+        this.buildDetailedReel(
+          st.loadout.reel.size,
+          st.loadout.gearRatio.id,
+          st.loadout.reel,
+          st.reelInstance
+        );
         this.currentReelKey = reelKey;
       }
 
-      const lureKey = `${st.loadout.lure.id}_${st.loadout.lureColorId}_${st.loadout.rig.id}_${st.loadout.weight.grams}`;
+      const lureKey = `${st.loadout.lure.id}_${st.loadout.lureColorId}_${st.loadout.rig.id}_${st.loadout.weight.grams}_${st.lureChameleon ? 'cham' : 'std'}`;
       if (this.currentLureKey !== lureKey) {
         this.buildDetailedLure(
           st.loadout.lure,
@@ -1637,6 +1714,15 @@ export class LakeScene {
           st.loadout.lureColorId
         );
         this.currentLureKey = lureKey;
+      }
+      if (st.lureChameleon && this.lureGroup.children.length > 0) {
+        const firstMesh = this.lureGroup.children[0] as THREE.Mesh;
+        const m = firstMesh?.material as THREE.MeshStandardMaterial | undefined;
+        if (m && m.color && m.emissive) {
+          const hue = (elapsed * 0.14) % 1;
+          m.color.setHSL(hue, 0.72, 0.56);
+          m.emissive.setHSL(hue, 0.72, 0.36);
+        }
       }
 
       if (st.isReeling && this.reelHandlePivot && this.reelRotorPivot) {

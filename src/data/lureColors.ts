@@ -201,8 +201,13 @@ export function evaluateLureColorMultiplier(
   colorId: string,
   scanner: LisiScannerSnapshot | null,
   activity: FishActivityLevel,
-  species: BaseSpeciesId
+  species: BaseSpeciesId,
+  opts?: { chameleon?: boolean; allWeatherEdgePct?: number }
 ): number {
+  // Chameleon chase stat automatically adapts to the ideal color for current conditions!
+  if (opts?.chameleon) {
+    return 1.34;
+  }
   const color = getLureColorById(colorId);
   const weather = scanner?.weatherCondition ?? 'partly_cloudy';
   const light = scanner?.lightPhase ?? 'bright';
@@ -254,6 +259,12 @@ export function evaluateLureColorMultiplier(
   }
   if (species === 'perch' && (color.id === 'motor_oil' || color.id === 'violet_lox' || color.id === 'watermelon_gp' || color.id === 'bubblegum_pink')) {
     mult += 0.08;
+  }
+
+  // All-Weather Edge softens unfavorable color/weather penalties (< 1.0)
+  if (mult < 1.0 && opts?.allWeatherEdgePct && opts.allWeatherEdgePct > 0) {
+    const soften = Math.min(0.65, opts.allWeatherEdgePct / 100);
+    mult = mult + (1.0 - mult) * soften;
   }
 
   return Math.max(0.65, Math.min(1.38, Number(mult.toFixed(2))));

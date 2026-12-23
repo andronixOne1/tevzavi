@@ -85,14 +85,13 @@ export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> 
   saveLocalProfile(normalized);
   try {
     const ref = doc(db, 'players', normalized.playerId);
-    await setDoc(
-      ref,
-      {
+    const sanitized = JSON.parse(
+      JSON.stringify({
         ...normalized,
         updatedAt: Date.now(),
-      },
-      { merge: true }
+      })
     );
+    await setDoc(ref, sanitized, { merge: true });
   } catch (err) {
     console.warn('[Tevzavi Firebase] Profile sync skipped:', err);
   }

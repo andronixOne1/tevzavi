@@ -14,6 +14,7 @@ import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import {
   SINKER_PACK_SIZE,
   STARTER_BUNDLES,
+  addGearInstance,
   addLureToInventory,
   addWeightToInventory,
   computeBundleRemainingCost,
@@ -83,32 +84,32 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     selectedColorByLure[lure.id] ?? lure.defaultColorId;
 
   const buyRod = (id: string, priceFc: number, name: string) => {
-    if (profile.ownedRods.includes(id)) return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedRods: [...profile.ownedRods, id],
-      updatedAt: Date.now(),
-    });
+    const added = addGearInstance(
+      { ...profile, coins: profile.coins - priceFc },
+      'rod',
+      id,
+      { rarity: 'basic', source: 'shop' }
+    );
+    onUpdateProfile(added.profile);
     showNotice(`Bought ${name}!`);
   };
 
   const buyReel = (id: string, priceFc: number, name: string) => {
-    if (profile.ownedReels.includes(id)) return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedReels: [...profile.ownedReels, id],
-      updatedAt: Date.now(),
-    });
+    const added = addGearInstance(
+      { ...profile, coins: profile.coins - priceFc },
+      'reel',
+      id,
+      { rarity: 'basic', source: 'shop' }
+    );
+    onUpdateProfile(added.profile);
     showNotice(`Bought ${name}!`);
   };
 
@@ -347,10 +348,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {rodGroups.map(({ modelGroup, variants }) => {
                 const chosenId = selectedRodByGroup[modelGroup] ?? variants[0].id;
                 const r = variants.find((v) => v.id === chosenId) ?? variants[0];
-                const owned = profile.ownedRods.includes(r.id);
+                const ownedCount = (profile.rodInstances ?? []).filter((i) => i.baseId === r.id).length;
                 const canAfford = profile.coins >= r.priceFc;
                 return (
-                  <div key={modelGroup} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                  <div key={modelGroup} className={`shop-item-card ${ownedCount > 0 ? 'owned' : ''}`}>
                     <div className="shop-item-top">
                       <div>
                         <div className="shop-item-title">
@@ -392,19 +393,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
                     <p className="shop-item-desc">{r.description}</p>
                     <button
-                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
-                      disabled={owned}
+                      className={`btn-buy ${canAfford ? '' : 'disabled'}`}
                       onClick={() => buyRod(r.id, r.priceFc, `${r.brand} ${r.name}`)}
                     >
-                      {owned ? (
-                        <>
-                          <Check size={14} /> Owned ({r.variantLabel})
-                        </>
-                      ) : (
-                        <>
-                          <Coins size={14} /> {r.priceFc.toLocaleString()} FC
-                        </>
-                      )}
+                      <Coins size={14} />{' '}
+                      {ownedCount > 0
+                        ? `Buy Copy (Own ×${ownedCount}) · ${r.priceFc.toLocaleString()} FC`
+                        : `${r.priceFc.toLocaleString()} FC`}
                     </button>
                   </div>
                 );
@@ -417,10 +412,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {reelGroups.map(({ modelGroup, variants }) => {
                 const chosenId = selectedReelByGroup[modelGroup] ?? variants[0].id;
                 const r = variants.find((v) => v.id === chosenId) ?? variants[0];
-                const owned = profile.ownedReels.includes(r.id);
+                const ownedCount = (profile.reelInstances ?? []).filter((i) => i.baseId === r.id).length;
                 const canAfford = profile.coins >= r.priceFc;
                 return (
-                  <div key={modelGroup} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                  <div key={modelGroup} className={`shop-item-card ${ownedCount > 0 ? 'owned' : ''}`}>
                     <div className="shop-item-top">
                       <div>
                         <div className="shop-item-title">
@@ -461,19 +456,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
                     <p className="shop-item-desc">{r.description}</p>
                     <button
-                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
-                      disabled={owned}
+                      className={`btn-buy ${canAfford ? '' : 'disabled'}`}
                       onClick={() => buyReel(r.id, r.priceFc, `${r.brand} ${r.name}`)}
                     >
-                      {owned ? (
-                        <>
-                          <Check size={14} /> Owned ({r.variantLabel})
-                        </>
-                      ) : (
-                        <>
-                          <Coins size={14} /> {r.priceFc.toLocaleString()} FC
-                        </>
-                      )}
+                      <Coins size={14} />{' '}
+                      {ownedCount > 0
+                        ? `Buy Copy (Own ×${ownedCount}) · ${r.priceFc.toLocaleString()} FC`
+                        : `${r.priceFc.toLocaleString()} FC`}
                     </button>
                   </div>
                 );

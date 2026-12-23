@@ -74,9 +74,18 @@ import { PlayerNameModal } from './components/PlayerNameModal';
 import { ForceUpdateModal } from './components/ForceUpdateModal';
 import { ShopModal } from './components/ShopModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
+import { CustomizePage } from './components/CustomizePage';
+import { LootboxPage } from './components/LootboxPage';
 import { getLureColorById } from './data/lureColors';
 import {
+  computeLoadoutRpgBonuses,
+  formatLureStatLabel,
+  type LootboxTierId,
+} from './data/rpgItems';
+import {
+  addLootboxKeys,
   addLureToInventory,
+  applyGearUpgrade,
   applySavedLoadoutIds,
   applySoftbaitHitWear,
   calculateFishSellPrice,
@@ -87,14 +96,18 @@ import {
   evaluateReedCastSnag,
   evaluateSnagEvent,
   extractLoadoutIds,
+  getGearInstanceById,
   getRecordSellBonusPct,
   getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
+  openLootbox,
   purchaseStarterBundle,
   resolveOwnedLoadout,
+  rollCatchLootDrops,
   rollRandomFoundLure,
   sellOwnedItem,
+  type LootboxReward,
   type PlayerProfile,
   type SellableGearKind,
   type StarterBundleId,
@@ -163,7 +176,26 @@ export default function App() {
 
   const [gyroGate, setGyroGate] = useState<'prompt' | 'checking' | 'granted' | 'denied'>('prompt');
   const [gyroError, setGyroError] = useState<string | null>(null);
-  const [screen, setScreen] = useState<'setup' | 'fishing'>('setup');
+  const [screen, setScreen] = useState<'setup' | 'fishing' | 'customize' | 'lootbox'>('setup');
+  const [customizeInitialKind, setCustomizeInitialKind] = useState<'rod' | 'reel'>('rod');
+  const [rodInstanceId, setRodInstanceId] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.rodInstanceId ?? migrated.rodInstances?.[0]?.instanceId;
+  });
+  const [reelInstanceId, setReelInstanceId] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.reelInstanceId ?? migrated.reelInstances?.[0]?.instanceId;
+  });
+  const [lureStackKey, setLureStackKey] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.lureStackKey;
+  });
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() =>
     getSavedGraphicsQuality()
   );
@@ -237,7 +269,46 @@ export default function App() {
     snagOverloadPct: 0,
   });
 
-  const physics = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
+  const activeRodInstance = useMemo(() => {
+    if (!profile) return null;
+    return (
+      getGearInstanceById(profile, 'rod', rodInstanceId) ??
+      profile.rodInstances?.find((i) => i.baseId === loadout.rod.id) ??
+      null
+    );
+  }, [profile, rodInstanceId, loadout.rod.id]);
+
+  const activeReelInstance = useMemo(() => {
+    if (!profile) return null;
+    return (
+      getGearInstanceById(profile, 'reel', reelInstanceId) ??
+      profile.reelInstances?.find((i) => i.baseId === loadout.reel.id) ??
+      null
+    );
+  }, [profile, reelInstanceId, loadout.reel.id]);
+
+  const activeLureStackObj = useMemo(() => {
+    if (!profile) return null;
+    if (lureStackKey && profile.ownedLures[lureStackKey]?.qty > 0) {
+      return profile.ownedLures[lureStackKey];
+    }
+    return profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)] ?? null;
+  }, [profile, lureStackKey, loadout.lure.id, loadout.lureColorId]);
+
+  const rpgBonuses = useMemo(
+    () =>
+      computeLoadoutRpgBonuses(
+        activeRodInstance,
+        activeReelInstance,
+        activeLureStackObj?.stats
+      ),
+    [activeRodInstance, activeReelInstance, activeLureStackObj]
+  );
+
+  const physics = useMemo(
+    () => evaluateSetup(loadout, activity, rpgBonuses),
+    [loadout, activity, rpgBonuses]
+  );
 
   // Mutable high-frequency simulation ref
   const simRef = useRef({
@@ -324,6 +395,10 @@ export default function App() {
     activity,
     scanner,
     physics,
+    rpgBonuses,
+    activeRodInstance,
+    activeReelInstance,
+    activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
     retrieveSpeed,
     rodBroken,
@@ -336,6 +411,10 @@ export default function App() {
     activity,
     scanner,
     physics,
+    rpgBonuses,
+    activeRodInstance,
+    activeReelInstance,
+    activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
     retrieveSpeed,
     rodBroken,
@@ -515,7 +594,14 @@ export default function App() {
   const hookFishFromBite = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'bite' || !s.biteSpecies) return;
-    const { loadout: ld, activity: actLvl, scanner: scSnap, physics: ph } = latestPropsRef.current;
+    const {
+      loadout: ld,
+      activity: actLvl,
+      scanner: scSnap,
+      physics: ph,
+      rpgBonuses: rpg,
+      activeLureStackKey: sKey,
+    } = latestPropsRef.current;
 
     const remainingFrac = s.biteTimer / Math.max(0.5, s.biteWindowMaxS);
     const strikeCheck = evaluateHooksetSuccess(
@@ -523,7 +609,8 @@ export default function App() {
       ld,
       actLvl,
       scSnap,
-      remainingFrac
+      remainingFrac,
+      rpg
     );
 
     if (!strikeCheck.hooked) {
@@ -539,7 +626,14 @@ export default function App() {
       // Softbait durability wear & tiny hit-loss chance on short strike!
       const curProf = latestPropsRef.current.profile;
       if (curProf && ld.lure.category === 'softbait') {
-        const wear = applySoftbaitHitWear(curProf, ld.lure, ld.lureColorId, 'short_strike');
+        const wear = applySoftbaitHitWear(
+          curProf,
+          ld.lure,
+          ld.lureColorId,
+          'short_strike',
+          sKey,
+          rpg.softbaitSavePct
+        );
         updateProfile(wear.profile);
         if (wear.rippedOff) {
           showToast(
@@ -580,7 +674,8 @@ export default function App() {
       s.biteSpecies,
       ld.lure.lengthMm,
       Math.max(4, s.lureDistanceM),
-      Math.max(0.5, s.lureDepthM)
+      Math.max(0.5, s.lureDepthM),
+      rpg
     );
     s.hookedFish = fish;
     s.phase = 'fight';
@@ -589,7 +684,13 @@ export default function App() {
     s.splashPulse = 0.85;
     const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
     triggerBiteHaptic('strike', effSens);
-    showToast(`Fish on! ${fish.species.name} hooked — manage your drag!`, 'warn', 2400);
+    showToast(
+      strikeCheck.secondChance
+        ? `Second-Chance Strike! ${fish.species.name} hooked!`
+        : `Fish on! ${fish.species.name} hooked — manage your drag!`,
+      'warn',
+      2400
+    );
   }, [showToast, updateProfile, resetToIdle]);
 
   const handleCutSnag = useCallback(() => {
@@ -599,7 +700,20 @@ export default function App() {
     triggerSnapHaptic();
     resetToIdle();
     if (curProf) {
-      const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
+      const lost = consumeOneLureUnit(
+        curProf,
+        ld.lure.id,
+        ld.lureColorId,
+        latestPropsRef.current.activeLureStackKey
+      );
+      if (lost.protected) {
+        showToast(
+          `Line cut, but your Indestructible ${ld.lure.name} survived!`,
+          'success',
+          3600
+        );
+        return;
+      }
       let nextProf = lost.profile;
       let sinkerNote = '';
       if (ld.lure.supportsRig && ld.weight.grams > 0) {
@@ -1167,6 +1281,7 @@ export default function App() {
 
           // 1) Reedbed & bottom snag check when actively moving the lure (reeling or jigging)
           const isMovingLure = isReeling || s.recentJigEnergy > 0.16;
+          const rpgCur = latestPropsRef.current.rpgBonuses;
           const snagRes =
             s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
               ? evaluateSnagEvent(
@@ -1176,7 +1291,8 @@ export default function App() {
                   s.lureDepthM,
                   s.bottomDepthM,
                   isMovingLure,
-                  dt
+                  dt,
+                  rpgCur
                 )
               : { snagged: false, reason: null as 'reeds' | 'bottom' | null };
           if (snagRes.snagged) {
@@ -1195,11 +1311,11 @@ export default function App() {
               3800
             );
           } else if (
-            // 2) Very small chance to hook a lost lure instead of a fish — triggers a light fight & reel-in!
+            // 2) Reduced water retrieve chance to hook a lost lure (0.0014 -> 0.00055, boosted by Treasure Magnet)
             isReeling &&
             s.biteCooldownS <= 0 &&
             s.lureDistanceM > 6.0 &&
-            Math.random() < 0.0014 * dt
+            Math.random() < 0.00055 * (1 + rpgCur.treasureMagnetPct / 100) * dt
           ) {
             const found = rollRandomFoundLure();
             s.phase = 'fight';
@@ -1243,7 +1359,8 @@ export default function App() {
                     s.lureDistanceM,
                     lureWorldX,
                     lureWorldZ,
-                    dt
+                    dt,
+                    rpgCur
                   )
                 : null;
             if (struck) {
@@ -1278,11 +1395,13 @@ export default function App() {
         lureWorldY = -s.lureDepthM;
         const pullingRod = s.rodLiftPower > 0.28 || now - s.lastSnagPullMs < 420;
         const reelingSnag = s.primaryHeld;
+        const rpgSnag = latestPropsRef.current.rpgBonuses;
+        const freeSpeedMult = 1 + rpgSnag.snagFreePct / 100;
 
         if (reelingSnag && pullingRod) {
           // Over-tensioned: builds overload fast while also pushing progress slightly
           s.snagOverloadS += dt * 1.15;
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.14);
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.14 * freeSpeedMult);
           s.tensionKg = Math.min(
             ph.effectiveFightBreakKg * 1.18,
             ph.effectiveFightBreakKg * (0.72 + (s.snagOverloadS / 1.15) * 0.45)
@@ -1291,13 +1410,13 @@ export default function App() {
         } else if (reelingSnag) {
           // Controlled reeling builds moderate freeing tension
           s.snagOverloadS += dt * 0.28;
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.24);
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.24 * freeSpeedMult);
           s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, 1.4 + s.snagProgress * 2.1);
           s.rodBendLoad = 0.78 + Math.sin(now * 0.012) * 0.05;
         } else if (pullingRod) {
           // Gyro rod pull alone pops free safely
           s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.65);
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.18);
+          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.18 * freeSpeedMult);
           s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.72, 1.1 + s.rodLiftPower * 1.6);
           s.rodBendLoad = 0.72 + Math.sin(now * 0.01) * 0.05;
         } else {
@@ -1312,8 +1431,24 @@ export default function App() {
           triggerSnapHaptic();
           resetToIdle();
           const curProf = latestPropsRef.current.profile;
-          if (curProf) {
-            const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
+          const salvaged = rpgSnag.luckySalvagePct > 0 && Math.random() < rpgSnag.luckySalvagePct / 100;
+          if (salvaged) {
+            showToast(`SNAG SNAPPED — Lucky Salvage saved your ${ld.lure.name}!`, 'success', 4000);
+          } else if (curProf) {
+            const lost = consumeOneLureUnit(
+              curProf,
+              ld.lure.id,
+              ld.lureColorId,
+              latestPropsRef.current.activeLureStackKey
+            );
+            if (lost.protected) {
+              showToast(
+                `SNAG SNAPPED — Indestructible ${ld.lure.name} survived!`,
+                'success',
+                4000
+              );
+              return;
+            }
             let nextProf = lost.profile;
             let sinkerNote = '';
             if (ld.lure.supportsRig && ld.weight.grams > 0) {
@@ -1343,8 +1478,13 @@ export default function App() {
           s.snagGraceS = 2.2;
           s.rodBendLoad = 0.15;
           s.biteCooldownS = 2.5;
-          const foundBonusLure = Math.random() < 0.09;
+          // Reduced bonus lure rate (0.09 -> 0.045) + small Lootbox Key find chance!
+          const foundBonusLure = Math.random() < 0.045 * (1 + rpgSnag.treasureMagnetPct / 100);
+          const foundKey = Math.random() < 0.075 * (1 + rpgSnag.keyFinderPct / 100);
           triggerJigFlickHaptic(0.95, ph.tackleSensitivity);
+          if (foundKey && latestPropsRef.current.profile) {
+            updateProfile(addLootboxKeys(latestPropsRef.current.profile, 1));
+          }
           if (foundBonusLure) {
             const found = rollRandomFoundLure();
             s.phase = 'fight';
@@ -1369,7 +1509,13 @@ export default function App() {
             );
           } else {
             s.phase = 'in_water';
-            showToast('Popped free from the snag! Lure saved.', 'success', 2400);
+            showToast(
+              foundKey
+                ? 'Popped free from the snag + found 🔑 1 Lootbox Key!'
+                : 'Popped free from the snag! Lure saved.',
+              'success',
+              2800
+            );
           }
         }
       } else if (s.phase === 'fight' && s.hookedFoundLure) {
@@ -1624,9 +1770,12 @@ export default function App() {
           const postPumpBonus = s.pumpSlackTimer > 0 ? 1.45 : 1.0;
           const postPumpRelief = s.pumpSlackTimer > 0 ? 0.84 : 1.0;
           const reelForce = dragKg * (fish.isFatigued ? 1.35 : 1.0) * postPumpBonus;
+          const rpgFight = latestPropsRef.current.rpgBonuses;
+          const dragSmoothMult = Math.max(0.75, 1 - rpgFight.dragSmoothPct / 100);
+          const fatigueMult = 1 + rpgFight.fatiguePct / 100;
           const rawTargetTension = Math.min(
             dragKg * 1.08,
-            (fish.pullForceKg * 0.72 + dragKg * 0.38) * postPumpRelief * shockDamp
+            (fish.pullForceKg * 0.72 + dragKg * 0.38) * postPumpRelief * shockDamp * dragSmoothMult
           );
           s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * 8);
 
@@ -1640,7 +1789,7 @@ export default function App() {
               fatigueGainBoost *
               Math.max(0.28, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14);
+            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * fatigueMult);
             isPullingHard = fish.isBursting;
           } else {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
@@ -1765,21 +1914,29 @@ export default function App() {
         s.tipBiteDip = 0;
         lineSlack = 0;
 
-        // 1. Check Pike razor-teeth bite-off!
+        // 1. Check Pike razor-teeth bite-off (respects Razor Guard & Indestructible lure!)
+        const rpgEnd = latestPropsRef.current.rpgBonuses;
         if (
           fish.species.hasRazorTeeth &&
           ld.leader.pikeBiteOffChance > 0 &&
+          !rpgEnd.lureCannotLose &&
           fish.fightElapsedS > (fish.biteOffChecksDone + 1) * 2.1 &&
           fish.biteOffChecksDone < 3
         ) {
           fish.biteOffChecksDone += 1;
-          if (Math.random() < ld.leader.pikeBiteOffChance * 0.55) {
+          const razorMult = Math.max(0.35, 1 - rpgEnd.razorGuardPct / 100);
+          if (Math.random() < ld.leader.pikeBiteOffChance * 0.55 * razorMult) {
             triggerSnapHaptic();
             resetToIdle();
             const curProf = latestPropsRef.current.profile;
             let sinkerNote = '';
             if (curProf) {
-              const lost = consumeOneLureUnit(curProf, ld.lure.id, ld.lureColorId);
+              const lost = consumeOneLureUnit(
+                curProf,
+                ld.lure.id,
+                ld.lureColorId,
+                latestPropsRef.current.activeLureStackKey
+              );
               let nextProf = lost.profile;
               if (ld.lure.supportsRig && ld.weight.grams > 0) {
                 const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
@@ -1813,14 +1970,15 @@ export default function App() {
           return;
         }
 
-        // 2b. Realistic throw-hook chance (~5% mid-reel across fight, MUCH higher on slack line when not reeling!)
+        // 2b. Realistic throw-hook chance (~5% mid-reel across fight, reduced by Hook Hold stat!)
         if (fish.fightElapsedS > 1.2) {
+          const hookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
           const baseThrowRatePerSec =
-            reeling && !isPullingRod
+            (reeling && !isPullingRod
               ? 0.0045
               : !reeling && isPullingRod
               ? 0.007
-              : 0.032;
+              : 0.032) * hookHoldMult;
           const shakeMult = s.headShakeActiveTimer > 0 ? 2.2 : 1.0;
           if (Math.random() < baseThrowRatePerSec * shakeMult * dt) {
             triggerJigFlickHaptic(0.45, effFightSens);
@@ -1854,12 +2012,21 @@ export default function App() {
           const colorSpec = getLureColorById(ld.lureColorId, ld.lure.category);
           const activeRank = recordRankRef.current;
           const recordBonusPct = getRecordSellBonusPct(activeRank);
-          const sellPriceFc = calculateFishSellPrice(
+          const baseSellPriceFc = calculateFishSellPrice(
             fish.species.id,
             fish.weightKg,
             fish.lengthCm,
             activeRank
           );
+          const isTrophySpecies =
+            fish.species.id === 'big_perch' || fish.species.id === 'large_pike';
+          const trophyBonusMult =
+            isTrophySpecies && rpgEnd.trophyPayoutPct > 0
+              ? 1 + rpgEnd.trophyPayoutPct / 100
+              : 1;
+          const doubled =
+            rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
+          const sellPriceFc = Math.round(baseSellPriceFc * trophyBonusMult * (doubled ? 2 : 1));
           const rec: CatchRecord = {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             speciesName: fish.species.name,
@@ -1870,33 +2037,55 @@ export default function App() {
           };
           setCatches((prev) => [rec, ...prev]);
 
-          // Apply softbait durability wear on catch & update player catch records
+          // Apply softbait durability wear on catch, update catch records & roll RPG loot drops!
           const curProf = latestPropsRef.current.profile;
           if (curProf) {
             const wearEvent =
               fish.species.baseSpecies === 'pike' ? 'catch_pike' : 'catch_perch';
-            const wear = applySoftbaitHitWear(curProf, ld.lure, ld.lureColorId, wearEvent);
+            const wear = applySoftbaitHitWear(
+              curProf,
+              ld.lure,
+              ld.lureColorId,
+              wearEvent,
+              latestPropsRef.current.activeLureStackKey,
+              rpgEnd.softbaitSavePct
+            );
+            const dropRes = rollCatchLootDrops(wear.profile, fish.species.id, rpgEnd);
             const updatedProf: PlayerProfile = {
-              ...wear.profile,
-              totalCatches: wear.profile.totalCatches + 1,
+              ...dropRes.profile,
+              totalCatches: dropRes.profile.totalCatches + 1,
               bestPerchKg:
                 fish.species.baseSpecies === 'perch'
-                  ? Math.max(wear.profile.bestPerchKg, fish.weightKg)
-                  : wear.profile.bestPerchKg,
+                  ? Math.max(dropRes.profile.bestPerchKg, fish.weightKg)
+                  : dropRes.profile.bestPerchKg,
               bestPerchCm:
                 fish.species.baseSpecies === 'perch'
-                  ? Math.max(wear.profile.bestPerchCm, fish.lengthCm)
-                  : wear.profile.bestPerchCm,
+                  ? Math.max(dropRes.profile.bestPerchCm, fish.lengthCm)
+                  : dropRes.profile.bestPerchCm,
               bestPikeKg:
                 fish.species.baseSpecies === 'pike'
-                  ? Math.max(wear.profile.bestPikeKg, fish.weightKg)
-                  : wear.profile.bestPikeKg,
+                  ? Math.max(dropRes.profile.bestPikeKg, fish.weightKg)
+                  : dropRes.profile.bestPikeKg,
               bestPikeCm:
                 fish.species.baseSpecies === 'pike'
-                  ? Math.max(wear.profile.bestPikeCm, fish.lengthCm)
-                  : wear.profile.bestPikeCm,
+                  ? Math.max(dropRes.profile.bestPikeCm, fish.lengthCm)
+                  : dropRes.profile.bestPikeCm,
             };
             updateProfile(updatedProf);
+
+            const bonusNotes: string[] = [];
+            if (doubled) bonusNotes.push('2x PAYOUT!');
+            if (dropRes.drops.foundKey) bonusNotes.push('🔑 +1 Lootbox Key');
+            if (dropRes.drops.bonusLure) {
+              const bl = dropRes.drops.bonusLure;
+              const statTxt = bl.stats.map((x) => formatLureStatLabel(x)).join(', ');
+              bonusNotes.push(
+                `🎁 [${bl.rarity.toUpperCase()}] ${bl.lure.name} ×${bl.qty}${statTxt ? ` (${statTxt})` : ''}`
+              );
+            }
+            if (bonusNotes.length > 0) {
+              showToast(`LOOT DROP! ${bonusNotes.join(' · ')}`, 'success', 5200);
+            }
 
             // Submit catch to Firebase species Leaderboard & per-lake cumulative length leaderboard
             submitLeaderboardEntry({
@@ -1963,6 +2152,9 @@ export default function App() {
           lookYawOffsetRad,
           lookPitchOffsetRad: s.gyroPitch,
           loadout: ld,
+          rodInstance: latestPropsRef.current.activeRodInstance,
+          reelInstance: latestPropsRef.current.activeReelInstance,
+          lureChameleon: latestPropsRef.current.rpgBonuses.lureChameleon,
           activity: actLvl,
           weather: {
             condition: scSnap.weatherCondition,
@@ -2048,17 +2240,118 @@ export default function App() {
   );
 
   const handleSellItem = useCallback(
-    (kind: SellableGearKind, id: string, colorId?: string) => {
+    (
+      kind: SellableGearKind,
+      id: string,
+      colorId?: string,
+      instanceOrStackKey?: string
+    ) => {
       if (!profile) return;
-      const res = sellOwnedItem(profile, kind, id, colorId);
+      const res = sellOwnedItem(profile, kind, id, colorId, instanceOrStackKey);
       if (res.error) {
         showToast(res.error, 'warn', 2800);
         return;
       }
       updateProfile(res.profile);
-      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC (50% refund)!`, 'success', 2600);
+      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC!`, 'success', 2600);
     },
     [profile, showToast, updateProfile]
+  );
+
+  const handleUpgradeGear = useCallback(
+    (kind: 'rod' | 'reel', instanceId: string, slotId: string, optionId: string) => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const res = applyGearUpgrade(profile, kind, instanceId, slotId, optionId);
+      if (res.error) {
+        return { ok: false, error: res.error };
+      }
+      updateProfile(res.profile);
+      if (res.promoted && res.newRarity) {
+        triggerCatchHaptic();
+        showToast(`UPGRADE PROMOTED to ${res.newRarity.toUpperCase()}!`, 'success', 3800);
+      } else {
+        triggerJigFlickHaptic(0.55, 0.9);
+      }
+      return {
+        ok: true,
+        promoted: res.promoted,
+        newRarity: res.newRarity,
+        newStat: res.newStat,
+      };
+    },
+    [profile, showToast, updateProfile]
+  );
+
+  const handleOpenLootbox = useCallback(
+    (tierId: LootboxTierId): { reward?: LootboxReward; error?: string } => {
+      if (!profile) return { error: 'Profile not loaded.' };
+      const res = openLootbox(profile, tierId);
+      if (res.error || !res.reward) {
+        return { error: res.error ?? 'Could not open crate.' };
+      }
+      updateProfile(res.profile);
+      triggerBiteHaptic(res.reward.rarity === 'unique' ? 'strike' : 'nibble', 0.95);
+      return { reward: res.reward };
+    },
+    [profile, updateProfile]
+  );
+
+  const handleEquipLootboxReward = useCallback(
+    (reward: LootboxReward) => {
+      if (!profile) return;
+      if (reward.kind === 'rod' && reward.instance) {
+        const rod = RODS.find((r) => r.id === reward.baseId);
+        if (rod) {
+          setRodInstanceId(reward.instance.instanceId);
+          setLoadout((cur) => ({ ...cur, rod }));
+          updateProfile({
+            ...profile,
+            lastLoadout: extractLoadoutIds({ ...loadout, rod }, {
+              rodInstanceId: reward.instance.instanceId,
+              reelInstanceId,
+              lureStackKey,
+            }),
+            updatedAt: Date.now(),
+          });
+        }
+      } else if (reward.kind === 'reel' && reward.instance) {
+        const reel = REELS.find((r) => r.id === reward.baseId);
+        if (reel) {
+          setReelInstanceId(reward.instance.instanceId);
+          setLoadout((cur) => ({ ...cur, reel }));
+          updateProfile({
+            ...profile,
+            lastLoadout: extractLoadoutIds({ ...loadout, reel }, {
+              rodInstanceId,
+              reelInstanceId: reward.instance.instanceId,
+              lureStackKey,
+            }),
+            updatedAt: Date.now(),
+          });
+        }
+      } else if (reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
+        const lure = LURES.find((l) => l.id === reward.baseId);
+        if (lure) {
+          setLureStackKey(reward.lureStackKey);
+          setLoadout((cur) => ({
+            ...cur,
+            lure,
+            lureColorId: reward.lureColorId!,
+          }));
+          updateProfile({
+            ...profile,
+            lastLoadout: extractLoadoutIds(
+              { ...loadout, lure, lureColorId: reward.lureColorId! },
+              { rodInstanceId, reelInstanceId, lureStackKey: reward.lureStackKey }
+            ),
+            updatedAt: Date.now(),
+          });
+        }
+      }
+      setScreen('setup');
+      showToast(`Equipped ${reward.name}!`, 'success', 2600);
+    },
+    [profile, loadout, rodInstanceId, reelInstanceId, lureStackKey, updateProfile, showToast]
   );
 
   // Mandatory App / Web Update Gate — blocks play until user updates!
@@ -2277,8 +2570,50 @@ export default function App() {
     );
   }
 
-  const activeLureStack =
-    profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)];
+  const activeLureStack = activeLureStackObj;
+
+  if (screen === 'customize') {
+    return (
+      <CustomizePage
+        profile={profile}
+        initialKind={customizeInitialKind}
+        equippedRodInstanceId={activeRodInstance?.instanceId}
+        equippedReelInstanceId={activeReelInstance?.instanceId}
+        onUpgrade={handleUpgradeGear}
+        onEquipInstance={(kind, instanceId) => {
+          if (kind === 'rod') {
+            const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
+            const rod = inst && RODS.find((r) => r.id === inst.baseId);
+            if (rod) {
+              setRodInstanceId(instanceId);
+              setLoadout((cur) => ({ ...cur, rod }));
+              showToast(`Equipped ${rod.name}!`, 'success', 2000);
+            }
+          } else {
+            const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
+            const reel = inst && REELS.find((r) => r.id === inst.baseId);
+            if (reel) {
+              setReelInstanceId(instanceId);
+              setLoadout((cur) => ({ ...cur, reel }));
+              showToast(`Equipped ${reel.name}!`, 'success', 2000);
+            }
+          }
+        }}
+        onBack={() => setScreen('setup')}
+      />
+    );
+  }
+
+  if (screen === 'lootbox') {
+    return (
+      <LootboxPage
+        profile={profile}
+        onOpenBox={handleOpenLootbox}
+        onEquipReward={handleEquipLootboxReward}
+        onBack={() => setScreen('setup')}
+      />
+    );
+  }
 
   if (screen === 'setup') {
     return (
@@ -2292,12 +2627,55 @@ export default function App() {
           scannerLoading={scannerLoading}
           rodBroken={rodBroken}
           reelDurability={reelDurability}
+          rodInstanceId={activeRodInstance?.instanceId}
+          reelInstanceId={activeReelInstance?.instanceId}
+          lureStackKey={activeLureStackObj?.stackKey}
+          onSelectRodInstance={(id) => {
+            setRodInstanceId(id);
+            updateProfile({
+              ...profile,
+              lastLoadout: extractLoadoutIds(loadout, {
+                rodInstanceId: id,
+                reelInstanceId: activeReelInstance?.instanceId,
+                lureStackKey: activeLureStackObj?.stackKey,
+              }),
+              updatedAt: Date.now(),
+            });
+          }}
+          onSelectReelInstance={(id) => {
+            setReelInstanceId(id);
+            updateProfile({
+              ...profile,
+              lastLoadout: extractLoadoutIds(loadout, {
+                rodInstanceId: activeRodInstance?.instanceId,
+                reelInstanceId: id,
+                lureStackKey: activeLureStackObj?.stackKey,
+              }),
+              updatedAt: Date.now(),
+            });
+          }}
+          onSelectLureStack={(sk) => {
+            setLureStackKey(sk);
+            updateProfile({
+              ...profile,
+              lastLoadout: extractLoadoutIds(loadout, {
+                rodInstanceId: activeRodInstance?.instanceId,
+                reelInstanceId: activeReelInstance?.instanceId,
+                lureStackKey: sk,
+              }),
+              updatedAt: Date.now(),
+            });
+          }}
           onChangeLoadout={(next) => {
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
             updateProfile({
               ...profile,
-              lastLoadout: extractLoadoutIds(next),
+              lastLoadout: extractLoadoutIds(next, {
+                rodInstanceId: activeRodInstance?.instanceId,
+                reelInstanceId: activeReelInstance?.instanceId,
+                lureStackKey: activeLureStackObj?.stackKey,
+              }),
               updatedAt: Date.now(),
             });
           }}
@@ -2305,6 +2683,11 @@ export default function App() {
           onRefreshScanner={refreshLiveScanner}
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
+          onOpenCustomize={(kind) => {
+            setCustomizeInitialKind(kind ?? 'rod');
+            setScreen('customize');
+          }}
+          onOpenLootbox={() => setScreen('lootbox')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onEditName={() => setShowNameModal(true)}
           onBuyStarterBundle={handleBuyStarterBundle}

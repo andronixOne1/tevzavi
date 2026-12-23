@@ -1,0 +1,250 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  LOOTBOX_TIERS,
+  RARITY_META,
+  RARITY_ORDER,
+  formatLureStatLabel,
+  formatStatLabel,
+  getGearStatDef,
+  getLureStatDef,
+  type LootboxTierId,
+} from '../data/rpgItems';
+import type { LootboxReward, PlayerProfile } from '../engine/economy';
+
+interface LootboxPageProps {
+  profile: PlayerProfile;
+  onOpenBox: (tierId: LootboxTierId) => { reward?: LootboxReward; error?: string };
+  onEquipReward: (reward: LootboxReward) => void;
+  onBack: () => void;
+}
+
+const ROULETTE_COLORS = ['#94a3b8', '#4ade80', '#38bdf8', '#f59e0b'];
+
+export function LootboxPage({
+  profile,
+  onOpenBox,
+  onEquipReward,
+  onBack,
+}: LootboxPageProps) {
+  const [openingTier, setOpeningTier] = useState<LootboxTierId | null>(null);
+  const [rouletteIdx, setRouletteIdx] = useState(0);
+  const [reward, setReward] = useState<LootboxReward | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const keys = profile.lootboxKeys ?? 0;
+
+  const triggerOpen = (tierId: LootboxTierId) => {
+    if (openingTier) return;
+    setError(null);
+    setReward(null);
+    const res = onOpenBox(tierId);
+    if (!res.reward) {
+      setError(res.error ?? 'Could not open crate.');
+      return;
+    }
+
+    setOpeningTier(tierId);
+    let ticks = 0;
+    const totalTicks = 14;
+    const step = () => {
+      ticks += 1;
+      setRouletteIdx(ticks % ROULETTE_COLORS.length);
+      if (ticks < totalTicks) {
+        const delay = 55 + ticks * 16;
+        timerRef.current = window.setTimeout(step, delay);
+      } else {
+        setOpeningTier(null);
+        setReward(res.reward!);
+      }
+    };
+    step();
+  };
+
+  return (
+    <div className="rpg-page-screen">
+      <div className="rpg-page-header">
+        <button className="rpg-back-btn" onClick={onBack}>
+          ← Back
+        </button>
+        <div className="rpg-header-title">
+          <h2>Lootboxes</h2>
+          <span>Open with Fishing Keys Only</span>
+        </div>
+        <div className="rpg-header-currencies">
+          <span className="key-pill">🔑 {keys}</span>
+        </div>
+      </div>
+
+      <div className="rpg-page-scroll">
+        <div className="rpg-info-banner">
+          Catch fish or clear snags around Lisi Lake to find <strong>Lootbox Keys</strong>.
+          Extra-rare stats &amp; <strong>Chameleon / Indestructible</strong> lures drop exclusively from{' '}
+          <span style={{ color: '#f59e0b' }}>Unique</span> pulls (and rare fish drops).
+          Softbaits always drop as a <strong>10-pack</strong>!
+        </div>
+
+        {error && <div className="rpg-feedback err">{error}</div>}
+
+        {/* Animated Reveal / Roulette */}
+        {(openingTier || reward) && (
+          <div
+            className={`loot-reveal-stage ${reward ? `revealed rarity-${reward.rarity}` : 'spinning'}`}
+            style={{
+              borderColor: reward
+                ? RARITY_META[reward.rarity].color
+                : ROULETTE_COLORS[rouletteIdx],
+              boxShadow: reward ? RARITY_META[reward.rarity].glow : 'none',
+            }}
+          >
+            {openingTier ? (
+              <div className="loot-spinning-box">
+                <div
+                  className="loot-spinner-orb"
+                  style={{
+                    borderColor: ROULETTE_COLORS[rouletteIdx],
+                    boxShadow: `0 0 28px ${ROULETTE_COLORS[rouletteIdx]}66`,
+                  }}
+                >
+                  📦
+                </div>
+                <div className="loot-spin-label">Unlocking crate...</div>
+              </div>
+            ) : (
+              reward && (
+                <div className="loot-reward-card">
+                  <div className="loot-reward-top">
+                    <span
+                      className="rarity-pill"
+                      style={{
+                        color: RARITY_META[reward.rarity].color,
+                        borderColor: RARITY_META[reward.rarity].borderColor,
+                        background: RARITY_META[reward.rarity].bgTint,
+                      }}
+                    >
+                      {RARITY_META[reward.rarity].label} {reward.kind.toUpperCase()}
+                    </span>
+                    {reward.qty > 1 && <span className="loot-qty-badge">×{reward.qty} Pack</span>}
+                  </div>
+                  <h3>{reward.name}</h3>
+                  <p className="loot-reward-sub">{reward.subtitle}</p>
+
+                  {reward.instance && reward.instance.stats.length > 0 && (
+                    <div className="rpg-stat-chips center">
+                      {reward.instance.stats.map((st) => {
+                        const def = getGearStatDef(st.id);
+                        return (
+                          <span
+                            key={st.id}
+                            className={`rpg-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                          >
+                            {def?.tier === 'extra_rare' ? '★ ' : ''}
+                            {formatStatLabel(st)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {reward.lureStats && reward.lureStats.length > 0 && (
+                    <div className="rpg-stat-chips center">
+                      {reward.lureStats.map((ls) => {
+                        const def = getLureStatDef(ls.id);
+                        return (
+                          <span
+                            key={ls.id}
+                            className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                          >
+                            {def?.isChase ? '✦ ' : ''}
+                            {formatLureStatLabel(ls)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {reward.rarity === 'basic' && (
+                    <div className="rpg-muted">Standard gear — upgrade it in the Workshop!</div>
+                  )}
+
+                  <div className="loot-reward-actions">
+                    <button
+                      className="rpg-equip-btn"
+                      onClick={() => {
+                        onEquipReward(reward);
+                        setReward(null);
+                      }}
+                    >
+                      Equip Now
+                    </button>
+                    <button
+                      className="rpg-secondary-btn"
+                      onClick={() => setReward(null)}
+                    >
+                      Keep
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
+        {/* 4 Tier Cards */}
+        <div className="loot-tier-grid">
+          {LOOTBOX_TIERS.map((tier) => {
+            const affordable = keys >= tier.keyCost && !openingTier;
+            return (
+              <div
+                key={tier.id}
+                className={`loot-tier-card tier-${tier.id}`}
+                style={{ borderColor: `${tier.accent}66` }}
+              >
+                <div className="loot-tier-head">
+                  <div>
+                    <h3 style={{ color: tier.accent }}>{tier.name}</h3>
+                    <p>{tier.subtitle}</p>
+                  </div>
+                  <div className="loot-key-cost">
+                    🔑 {tier.keyCost}
+                  </div>
+                </div>
+
+                <div className="loot-rates-row">
+                  {RARITY_ORDER.filter((r) => tier.rates[r] > 0).map((r) => (
+                    <span
+                      key={r}
+                      className="loot-rate-chip"
+                      style={{ color: RARITY_META[r].color, borderColor: RARITY_META[r].borderColor }}
+                    >
+                      {RARITY_META[r].label} {(tier.rates[r] * 100).toFixed(tier.rates[r] < 0.01 ? 1 : 0)}%
+                    </span>
+                  ))}
+                </div>
+
+                <button
+                  className="loot-open-btn"
+                  disabled={!affordable}
+                  style={affordable ? { background: tier.accent, color: '#090d16' } : undefined}
+                  onClick={() => triggerOpen(tier.id)}
+                >
+                  {openingTier === tier.id
+                    ? 'Opening...'
+                    : keys < tier.keyCost
+                    ? `Need ${tier.keyCost} Key${tier.keyCost === 1 ? '' : 's'}`
+                    : `Open (${tier.keyCost} Key${tier.keyCost === 1 ? '' : 's'})`}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

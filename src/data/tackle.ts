@@ -1,7 +1,12 @@
 import { LISI_MAX_DEPTH_M, LISI_PRESET_SPOTS, LISI_WORLD_HALF_X } from './lisiMap';
+import {
+  RARITY_META,
+  findUpgradeOption,
+  type OwnedGearInstance,
+} from './rpgItems';
 
 export type GearTier = 'budget' | 'mid' | 'flagship';
-export type ShopSource = 'Digitaka' | 'Ebisu.ge' | 'Meteori.ge';
+export type ShopSource = 'Digitaka' | 'Ebisu.ge' | 'Meteori.ge' | 'Pikemaster.ua';
 
 export type RodClassId =
   | 'nano'
@@ -14,7 +19,7 @@ export type RodClassId =
   | 'heavy'
   | 'extra_heavy';
 
-/** Conversion helpers: 1 GEL ≈ 55 JPY, 10 JPY = 1 FishCoin (FC) */
+/** Conversion helpers: 1 GEL ≈ 55 JPY, 1 UAH ≈ 3.7 JPY, 10 JPY = 1 FishCoin (FC) */
 export function jpyToFc(jpy: number): number {
   return Math.max(5, Math.round(jpy / 10));
 }
@@ -25,6 +30,14 @@ export function gelToJpy(gel: number): number {
 
 export function gelToFc(gel: number): number {
   return jpyToFc(gelToJpy(gel));
+}
+
+export function uahToJpy(uah: number): number {
+  return Math.round(uah * 3.7);
+}
+
+export function uahToFc(uah: number): number {
+  return jpyToFc(uahToJpy(uah));
 }
 
 export interface RodSpec {
@@ -908,6 +921,421 @@ export const RODS: RodSpec[] = [
     accentColor: '#dc2626',
     description: 'SVF Compile-X Nanoplus + AGS carbon guides (30–90g). Unmatched long-range heavy sensitivity.',
   },
+  // ==================== EXPANDED RODS (PIKEMASTER.UA · EBISU.GE · METEORI.GE) ====================
+  {
+    id: 'fav_whitebird_ul',
+    modelGroup: 'Favorite White Bird',
+    variantLabel: '2.04m · 1–7g (UL)',
+    powerClass: 'ultralight',
+    powerLabel: 'Ultralight',
+    brand: 'Favorite',
+    name: 'White Bird WBR-682UL-S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(1450),
+    priceFc: uahToFc(1450),
+    tier: 'budget',
+    sensitivity: 0.36,
+    canFeelBottomTap: false,
+    minTestG: 1.0,
+    maxTestG: 7.0,
+    lengthM: 2.04,
+    stiffness: 0.32,
+    tipAction: 0.80,
+    recommendedPE: [0.2, 0.5],
+    accentColor: '#f8fafc',
+    description: 'Favorite White Bird solid-tip UL from Pikemaster.ua. Crisp micro-jig feel on a starter budget.',
+  },
+  {
+    id: 'fav_whitebird_l',
+    modelGroup: 'Favorite White Bird',
+    variantLabel: '2.19m · 3–12g (L)',
+    powerClass: 'light',
+    powerLabel: 'Light',
+    brand: 'Favorite',
+    name: 'White Bird WBR-732L-S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(1590),
+    priceFc: uahToFc(1590),
+    tier: 'budget',
+    sensitivity: 0.39,
+    canFeelBottomTap: true,
+    minTestG: 3.0,
+    maxTestG: 12.0,
+    lengthM: 2.19,
+    stiffness: 0.42,
+    tipAction: 0.78,
+    recommendedPE: [0.4, 0.8],
+    accentColor: '#f1f5f9',
+    description: 'White Bird Light 3–12g for Lisi perch & light pike softbaits.',
+  },
+  {
+    id: 'fav_bb_nano_602',
+    modelGroup: 'Favorite Blue Bird Nano',
+    variantLabel: '1.83m · 0.2–1.5g (XUL)',
+    powerClass: 'nano',
+    powerLabel: 'Nano',
+    brand: 'Favorite',
+    name: 'Blue Bird Nano BB-602N-S',
+    shopSource: 'Meteori.ge',
+    priceJpy: gelToJpy(185),
+    priceFc: gelToFc(185),
+    tier: 'mid',
+    sensitivity: 0.63,
+    canFeelBottomTap: true,
+    minTestG: 0.2,
+    maxTestG: 1.5,
+    lengthM: 1.83,
+    stiffness: 0.18,
+    tipAction: 0.72,
+    recommendedPE: [0.1, 0.3],
+    accentColor: '#0284c7',
+    description: 'Georgian favorite XUL nano-jig wand (0.2–1.5g) for pressured Lisi perch.',
+  },
+  {
+    id: 'fav_bb_nano_632',
+    modelGroup: 'Favorite Blue Bird Nano',
+    variantLabel: '1.90m · 0.5–3g (SUL)',
+    powerClass: 'nano',
+    powerLabel: 'Nano',
+    brand: 'Favorite',
+    name: 'Blue Bird Nano BB-632N-S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(2780),
+    priceFc: uahToFc(2780),
+    tier: 'mid',
+    sensitivity: 0.66,
+    canFeelBottomTap: true,
+    minTestG: 0.5,
+    maxTestG: 3.0,
+    lengthM: 1.90,
+    stiffness: 0.24,
+    tipAction: 0.76,
+    recommendedPE: [0.15, 0.3],
+    accentColor: '#0ea5e9',
+    description: 'Upgraded Blue Bird Nano blank for micro cheburashkas and tiny worms.',
+  },
+  {
+    id: 'fav_balance_ul',
+    modelGroup: 'Favorite Balance NEW',
+    variantLabel: '1.98m · 2–7g (UL)',
+    powerClass: 'ultralight',
+    powerLabel: 'Ultralight',
+    brand: 'Favorite',
+    name: 'Balance NEW BLC-662UL',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(2150),
+    priceFc: uahToFc(2150),
+    tier: 'budget',
+    sensitivity: 0.44,
+    canFeelBottomTap: true,
+    minTestG: 2.0,
+    maxTestG: 7.0,
+    lengthM: 1.98,
+    stiffness: 0.36,
+    tipAction: 0.70,
+    recommendedPE: [0.3, 0.6],
+    accentColor: '#a855f7',
+    description: 'Versatile crank & micro-spoon rod from Pikemaster.ua with clean parabolic bend.',
+  },
+  {
+    id: 'fav_balance_l',
+    modelGroup: 'Favorite Balance NEW',
+    variantLabel: '2.13m · 3–10g (L)',
+    powerClass: 'light',
+    powerLabel: 'Light',
+    brand: 'Favorite',
+    name: 'Balance NEW BLC-702L',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(2290),
+    priceFc: uahToFc(2290),
+    tier: 'budget',
+    sensitivity: 0.46,
+    canFeelBottomTap: true,
+    minTestG: 3.0,
+    maxTestG: 10.0,
+    lengthM: 2.13,
+    stiffness: 0.44,
+    tipAction: 0.72,
+    recommendedPE: [0.4, 0.8],
+    accentColor: '#9333ea',
+    description: 'Balanced light rod for spoons, small minnows & 3–7g jigs.',
+  },
+  {
+    id: 'fav_creed_ml',
+    modelGroup: 'Favorite Creed',
+    variantLabel: '2.29m · 5–21g (ML)',
+    powerClass: 'medium_light',
+    powerLabel: 'Medium Light',
+    brand: 'Favorite',
+    name: 'Creed CRD-762ML',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(3650),
+    priceFc: uahToFc(3650),
+    tier: 'mid',
+    sensitivity: 0.70,
+    canFeelBottomTap: true,
+    minTestG: 5.0,
+    maxTestG: 21.0,
+    lengthM: 2.29,
+    stiffness: 0.56,
+    tipAction: 0.82,
+    recommendedPE: [0.6, 1.2],
+    accentColor: '#22c55e',
+    description: 'Fast jigging Creed ML blank engineered for sharp hooksets on pike & big perch.',
+  },
+  {
+    id: 'fav_creed_mh',
+    modelGroup: 'Favorite Creed',
+    variantLabel: '2.54m · 10–35g (MH)',
+    powerClass: 'medium_heavy',
+    powerLabel: 'Medium Heavy',
+    brand: 'Favorite',
+    name: 'Creed CRD-842MH',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(3980),
+    priceFc: uahToFc(3980),
+    tier: 'mid',
+    sensitivity: 0.72,
+    canFeelBottomTap: true,
+    minTestG: 10.0,
+    maxTestG: 35.0,
+    lengthM: 2.54,
+    stiffness: 0.72,
+    tipAction: 0.82,
+    recommendedPE: [0.8, 1.5],
+    accentColor: '#16a34a',
+    description: 'Long-cast jig & pike rod with crisp Toray carbon feedback.',
+  },
+  {
+    id: 'fav_impulse_tz_ul',
+    modelGroup: 'Favorite Impulse TZ',
+    variantLabel: '2.29m · 0.6–7g (UL)',
+    powerClass: 'ultralight',
+    powerLabel: 'Ultralight',
+    brand: 'Favorite',
+    name: 'Impulse TZ IMP-762UL-T',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(11400),
+    priceFc: uahToFc(11400),
+    tier: 'flagship',
+    sensitivity: 0.94,
+    canFeelBottomTap: true,
+    minTestG: 0.6,
+    maxTestG: 7.0,
+    lengthM: 2.29,
+    stiffness: 0.36,
+    tipAction: 0.88,
+    recommendedPE: [0.2, 0.4],
+    accentColor: '#38bdf8',
+    description: 'Fuji Torzite flagship micro-jig lance from Pikemaster.ua. Telegraphs every reed tick.',
+  },
+  {
+    id: 'fav_skyline_tz_m',
+    modelGroup: 'Favorite Skyline TZ',
+    variantLabel: '2.54m · 8–24g (M)',
+    powerClass: 'medium',
+    powerLabel: 'Medium',
+    brand: 'Favorite',
+    name: 'Skyline TZ SKYA-842M',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(13800),
+    priceFc: uahToFc(13800),
+    tier: 'flagship',
+    sensitivity: 0.96,
+    canFeelBottomTap: true,
+    minTestG: 8.0,
+    maxTestG: 24.0,
+    lengthM: 2.54,
+    stiffness: 0.66,
+    tipAction: 0.86,
+    recommendedPE: [0.6, 1.2],
+    accentColor: '#6366f1',
+    description: 'Torayca 46T + Torzite Skyline TZ built for sniper distance across open Lisi flats.',
+  },
+  {
+    id: 'fav_rapid_l',
+    modelGroup: 'Favorite Rapid',
+    variantLabel: '2.13m · 2–10g (L)',
+    powerClass: 'light',
+    powerLabel: 'Light',
+    brand: 'Favorite',
+    name: 'Rapid RPD-702L',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(8950),
+    priceFc: uahToFc(8950),
+    tier: 'flagship',
+    sensitivity: 0.91,
+    canFeelBottomTap: true,
+    minTestG: 2.0,
+    maxTestG: 10.0,
+    lengthM: 2.13,
+    stiffness: 0.48,
+    tipAction: 0.84,
+    recommendedPE: [0.3, 0.8],
+    accentColor: '#f59e0b',
+    description: 'Featherweight competition twitching & jig rod with blazing tip recovery.',
+  },
+  {
+    id: 'dw_presso_xul',
+    modelGroup: 'Daiwa Presso Trout Spin',
+    variantLabel: '1.80m · 0.5–4g (XUL)',
+    powerClass: 'nano',
+    powerLabel: 'Nano',
+    brand: 'Daiwa',
+    name: 'Presso Trout Spin 602XUL',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(290),
+    priceFc: gelToFc(290),
+    tier: 'mid',
+    sensitivity: 0.72,
+    canFeelBottomTap: true,
+    minTestG: 0.5,
+    maxTestG: 4.0,
+    lengthM: 1.80,
+    stiffness: 0.22,
+    tipAction: 0.62,
+    recommendedPE: [0.15, 0.3],
+    accentColor: '#f97316',
+    description: 'Area-style parabolic whip from Ebisu.ge — insane shock cushioning for light lines!',
+  },
+  {
+    id: 'dw_crossfire_ul',
+    modelGroup: 'Daiwa Crossfire UL',
+    variantLabel: '2.10m · 1–7g (UL)',
+    powerClass: 'ultralight',
+    powerLabel: 'Ultralight',
+    brand: 'Daiwa',
+    name: 'Crossfire Spin 702UL',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(125),
+    priceFc: gelToFc(125),
+    tier: 'budget',
+    sensitivity: 0.29,
+    canFeelBottomTap: false,
+    minTestG: 1.0,
+    maxTestG: 7.0,
+    lengthM: 2.10,
+    stiffness: 0.34,
+    tipAction: 0.68,
+    recommendedPE: [0.3, 0.6],
+    accentColor: '#64748b',
+    description: 'Durable starter Daiwa UL from Ebisu.ge with easy casting recovery.',
+  },
+  {
+    id: 'dw_ninja_x_ml',
+    modelGroup: 'Daiwa Ninja X Spin',
+    variantLabel: '2.40m · 5–20g (ML)',
+    powerClass: 'medium_light',
+    powerLabel: 'Medium Light',
+    brand: 'Daiwa',
+    name: 'Ninja X Spin 802ML',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(195),
+    priceFc: gelToFc(195),
+    tier: 'mid',
+    sensitivity: 0.61,
+    canFeelBottomTap: true,
+    minTestG: 5.0,
+    maxTestG: 20.0,
+    lengthM: 2.40,
+    stiffness: 0.52,
+    tipAction: 0.74,
+    recommendedPE: [0.6, 1.2],
+    accentColor: '#ef4444',
+    description: 'Popular Georgian all-round pike & big perch spinner from Ebisu.ge.',
+  },
+  {
+    id: 'dw_tatula_xt_m',
+    modelGroup: 'Daiwa Tatula XT',
+    variantLabel: '2.18m · 7–21g (M)',
+    powerClass: 'medium',
+    powerLabel: 'Medium',
+    brand: 'Daiwa',
+    name: 'Tatula XT 722M',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(360),
+    priceFc: gelToFc(360),
+    tier: 'mid',
+    sensitivity: 0.78,
+    canFeelBottomTap: true,
+    minTestG: 7.0,
+    maxTestG: 21.0,
+    lengthM: 2.18,
+    stiffness: 0.68,
+    tipAction: 0.80,
+    recommendedPE: [0.8, 1.5],
+    accentColor: '#0f172a',
+    description: 'Crisp Daiwa HVF jerkbait & jig blank with serious hookset backbone.',
+  },
+  {
+    id: 'tict_icecube_69f',
+    modelGroup: 'Tict Ice Cube',
+    variantLabel: '2.06m · 0.1–3.5g (UL)',
+    powerClass: 'nano',
+    powerLabel: 'Nano',
+    brand: 'Tict',
+    name: 'Ice Cube IC-69F-Sis',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(14600),
+    priceFc: uahToFc(14600),
+    tier: 'flagship',
+    sensitivity: 0.99,
+    canFeelBottomTap: true,
+    minTestG: 0.1,
+    maxTestG: 3.5,
+    lengthM: 2.06,
+    stiffness: 0.25,
+    tipAction: 0.90,
+    recommendedPE: [0.1, 0.3],
+    accentColor: '#e0f2fe',
+    description: 'Legendary Japanese rockfish/nano lance from Pikemaster.ua. Almost psychic bite feel.',
+  },
+  {
+    id: 'sh_poison_adrena_m',
+    modelGroup: 'Shimano Poison Adrena',
+    variantLabel: '2.08m · 5–15g (ML/M)',
+    powerClass: 'medium_light',
+    powerLabel: 'Medium Light',
+    brand: 'Shimano',
+    name: 'Poison Adrena 2610ML',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(16800),
+    priceFc: uahToFc(16800),
+    tier: 'flagship',
+    sensitivity: 0.97,
+    canFeelBottomTap: true,
+    minTestG: 5.0,
+    maxTestG: 15.0,
+    lengthM: 2.08,
+    stiffness: 0.62,
+    tipAction: 0.85,
+    recommendedPE: [0.4, 1.0],
+    accentColor: '#b91c1c',
+    description: 'Full carbon monocoque Shimano × Jackall collaboration. Electrifying vibration transfer.',
+  },
+  {
+    id: 'fav_shard_mh',
+    modelGroup: 'Favorite Shard',
+    variantLabel: '2.13m · 10–32g (MH)',
+    powerClass: 'medium_heavy',
+    powerLabel: 'Medium Heavy',
+    brand: 'Favorite',
+    name: 'Shard SRD-702MH',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(4450),
+    priceFc: uahToFc(4450),
+    tier: 'mid',
+    sensitivity: 0.74,
+    canFeelBottomTap: true,
+    minTestG: 10.0,
+    maxTestG: 32.0,
+    lengthM: 2.13,
+    stiffness: 0.76,
+    tipAction: 0.83,
+    recommendedPE: [1.0, 2.0],
+    accentColor: '#dc2626',
+    description: 'Purpose-built twitching rod for 110–130mm suspending pike minnows.',
+  },
 ];
 
 // ==================== SPINNING REELS (METEORI.GE · EBISU.GE · DIGITAKA) ====================
@@ -1356,6 +1784,327 @@ export const REELS: ReelSpec[] = [
     lightWeightCastFactor: 0.98,
     wearResistance: 2.1,
     description: 'Shimano pinnacle flagship with InfinityLoop & zero-play silky gearing. Peak tactile fidelity.',
+  },
+  // ==================== EXPANDED REELS (PIKEMASTER.UA · EBISU.GE · METEORI.GE) ====================
+  {
+    id: 'ryobi_ecusima_2000',
+    modelGroup: 'Ryobi Ecusima',
+    variantLabel: '2000',
+    brand: 'Ryobi',
+    size: 2000,
+    name: 'Ecusima 2000Vi',
+    shopSource: 'Meteori.ge',
+    priceJpy: gelToJpy(145),
+    priceFc: gelToFc(145),
+    tier: 'budget',
+    sensitivity: 0.48,
+    optimalMaxWeightG: 14,
+    maxDragKg: 5.0,
+    gearRatio: 5.1,
+    retrieveCmPerTurn: 68,
+    lightWeightCastFactor: 0.96,
+    wearResistance: 0.92,
+    description: 'Classic bulletproof workhorse from Meteori.ge. Smooth drag for the price.',
+  },
+  {
+    id: 'ryobi_ecusima_3000',
+    modelGroup: 'Ryobi Ecusima',
+    variantLabel: '3000',
+    brand: 'Ryobi',
+    size: 3000,
+    name: 'Ecusima 3000Vi',
+    shopSource: 'Meteori.ge',
+    priceJpy: gelToJpy(155),
+    priceFc: gelToFc(155),
+    tier: 'budget',
+    sensitivity: 0.49,
+    optimalMaxWeightG: 26,
+    maxDragKg: 5.5,
+    gearRatio: 5.0,
+    retrieveCmPerTurn: 72,
+    lightWeightCastFactor: 0.90,
+    wearResistance: 1.15,
+    description: 'Tough 3000 Ryobi Ecusima ready for Lisi Lake spoons and pike cranks.',
+  },
+  {
+    id: 'ryobi_zauber_2000',
+    modelGroup: 'Ryobi Zauber',
+    variantLabel: '2000',
+    brand: 'Ryobi',
+    size: 2000,
+    name: 'Zauber 2000',
+    shopSource: 'Meteori.ge',
+    priceJpy: gelToJpy(275),
+    priceFc: gelToFc(275),
+    tier: 'mid',
+    sensitivity: 0.67,
+    optimalMaxWeightG: 20,
+    maxDragKg: 5.5,
+    gearRatio: 5.1,
+    retrieveCmPerTurn: 69,
+    lightWeightCastFactor: 0.97,
+    wearResistance: 1.65,
+    description: 'Full-metal worm-shaft classic from Meteori.ge with exceptional line lay.',
+  },
+  {
+    id: 'ryobi_zauber_4000',
+    modelGroup: 'Ryobi Zauber',
+    variantLabel: '4000',
+    brand: 'Ryobi',
+    size: 4000,
+    name: 'Zauber 4000',
+    shopSource: 'Meteori.ge',
+    priceJpy: gelToJpy(295),
+    priceFc: gelToFc(295),
+    tier: 'mid',
+    sensitivity: 0.68,
+    optimalMaxWeightG: 45,
+    maxDragKg: 7.0,
+    gearRatio: 5.0,
+    retrieveCmPerTurn: 78,
+    lightWeightCastFactor: 0.85,
+    wearResistance: 2.1,
+    description: 'Heavy-duty alloy Zauber 4000 built to winch stubborn reed-edge pike.',
+  },
+  {
+    id: 'dw_crossfire_lt_2000',
+    modelGroup: 'Daiwa Crossfire LT',
+    variantLabel: '2000',
+    brand: 'Daiwa',
+    size: 2000,
+    name: 'Crossfire LT 2000',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(148),
+    priceFc: gelToFc(148),
+    tier: 'budget',
+    sensitivity: 0.49,
+    optimalMaxWeightG: 12,
+    maxDragKg: 5.0,
+    gearRatio: 5.2,
+    retrieveCmPerTurn: 68,
+    lightWeightCastFactor: 1.0,
+    wearResistance: 0.84,
+    description: 'Lightweight LT composite reel from Ebisu.ge for everyday perch fishing.',
+  },
+  {
+    id: 'dw_crossfire_lt_3000',
+    modelGroup: 'Daiwa Crossfire LT',
+    variantLabel: '3000-C',
+    brand: 'Daiwa',
+    size: 3000,
+    name: 'Crossfire LT 3000-C',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(162),
+    priceFc: gelToFc(162),
+    tier: 'budget',
+    sensitivity: 0.50,
+    optimalMaxWeightG: 24,
+    maxDragKg: 10.0,
+    gearRatio: 5.3,
+    retrieveCmPerTurn: 80,
+    lightWeightCastFactor: 0.91,
+    wearResistance: 0.98,
+    description: 'ATD drag Crossfire 3000-C offering strong drag power on a budget.',
+  },
+  {
+    id: 'dw_fuego_lt_2500',
+    modelGroup: 'Daiwa Fuego LT',
+    variantLabel: '2500D',
+    brand: 'Daiwa',
+    size: 2500,
+    name: 'Fuego LT 2500D',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(315),
+    priceFc: gelToFc(315),
+    tier: 'mid',
+    sensitivity: 0.76,
+    optimalMaxWeightG: 24,
+    maxDragKg: 10.0,
+    gearRatio: 5.3,
+    retrieveCmPerTurn: 75,
+    lightWeightCastFactor: 0.99,
+    wearResistance: 1.55,
+    description: 'Magsealed Zaion V body from Ebisu.ge — silky smooth & weather-sealed.',
+  },
+  {
+    id: 'dw_fuego_lt_4000',
+    modelGroup: 'Daiwa Fuego LT',
+    variantLabel: '4000-CP',
+    brand: 'Daiwa',
+    size: 4000,
+    name: 'Fuego LT 4000-CP',
+    shopSource: 'Ebisu.ge',
+    priceJpy: gelToJpy(340),
+    priceFc: gelToFc(340),
+    tier: 'mid',
+    sensitivity: 0.77,
+    optimalMaxWeightG: 48,
+    maxDragKg: 12.0,
+    gearRatio: 5.2,
+    retrieveCmPerTurn: 82,
+    lightWeightCastFactor: 0.87,
+    wearResistance: 1.85,
+    description: 'High-torque Magsealed 4000 Fuego tailored for heavy spoons & big pike.',
+  },
+  {
+    id: 'sh_miravel_c2000s',
+    modelGroup: 'Shimano Miravel',
+    variantLabel: 'C2000S',
+    brand: 'Shimano',
+    size: 2000,
+    name: 'Miravel C2000S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(4850),
+    priceFc: uahToFc(4850),
+    tier: 'mid',
+    sensitivity: 0.79,
+    optimalMaxWeightG: 14,
+    maxDragKg: 3.0,
+    gearRatio: 5.0,
+    retrieveCmPerTurn: 66,
+    lightWeightCastFactor: 1.04,
+    wearResistance: 1.38,
+    description: 'CI4+ Magnumlite rotor from Pikemaster.ua. Featherlight micro-jig start-up inertia.',
+  },
+  {
+    id: 'sh_miravel_2500s',
+    modelGroup: 'Shimano Miravel',
+    variantLabel: '2500S',
+    brand: 'Shimano',
+    size: 2500,
+    name: 'Miravel 2500S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(5150),
+    priceFc: uahToFc(5150),
+    tier: 'mid',
+    sensitivity: 0.80,
+    optimalMaxWeightG: 24,
+    maxDragKg: 4.0,
+    gearRatio: 5.0,
+    retrieveCmPerTurn: 73,
+    lightWeightCastFactor: 1.0,
+    wearResistance: 1.48,
+    description: 'Balanced CI4+ 2500S spinning reel with SilentDrive quietness.',
+  },
+  {
+    id: 'sh_soare_xr_c2000',
+    modelGroup: 'Shimano Soare XR',
+    variantLabel: 'C2000SSPG',
+    brand: 'Shimano',
+    size: 2000,
+    name: 'Soare XR C2000SSPG',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(9600),
+    priceFc: uahToFc(9600),
+    tier: 'flagship',
+    sensitivity: 0.94,
+    optimalMaxWeightG: 9,
+    maxDragKg: 3.0,
+    gearRatio: 4.6,
+    retrieveCmPerTurn: 62,
+    lightWeightCastFactor: 1.09,
+    wearResistance: 1.45,
+    description: 'Ultra-shallow nano-jig specialist from Pikemaster.ua with silky low-gear drag.',
+  },
+  {
+    id: 'dw_gekkabijin_2000',
+    modelGroup: 'Daiwa Gekkabijin LT',
+    variantLabel: 'LT 2000S',
+    brand: 'Daiwa',
+    size: 2000,
+    name: 'Gekkabijin LT 2000S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(10400),
+    priceFc: uahToFc(10400),
+    tier: 'flagship',
+    sensitivity: 0.95,
+    optimalMaxWeightG: 10,
+    maxDragKg: 5.0,
+    gearRatio: 5.2,
+    retrieveCmPerTurn: 68,
+    lightWeightCastFactor: 1.08,
+    wearResistance: 1.55,
+    description: 'Moonlight-black & crimson finesse jewel from Pikemaster.ua.',
+  },
+  {
+    id: 'sh_vanquish_c2000s',
+    modelGroup: 'Shimano Vanquish FC',
+    variantLabel: 'C2000S',
+    brand: 'Shimano',
+    size: 2000,
+    name: 'Vanquish C2000S FC',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(21800),
+    priceFc: uahToFc(21800),
+    tier: 'flagship',
+    sensitivity: 0.98,
+    optimalMaxWeightG: 14,
+    maxDragKg: 3.0,
+    gearRatio: 5.1,
+    retrieveCmPerTurn: 69,
+    lightWeightCastFactor: 1.11,
+    wearResistance: 1.65,
+    description: 'Ultra-light magnesium MGL flagship — zero start-up resistance for passive perch bites.',
+  },
+  {
+    id: 'sh_twinpower_2500s',
+    modelGroup: 'Shimano 24 Twin Power',
+    variantLabel: '2500S',
+    brand: 'Shimano',
+    size: 2500,
+    name: '24 Twin Power 2500S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(17900),
+    priceFc: uahToFc(17900),
+    tier: 'flagship',
+    sensitivity: 0.96,
+    optimalMaxWeightG: 30,
+    maxDragKg: 4.0,
+    gearRatio: 5.1,
+    retrieveCmPerTurn: 75,
+    lightWeightCastFactor: 1.02,
+    wearResistance: 2.6,
+    description: 'Hagane metal body 24 Twin Power combining brute longevity & silky sensitivity.',
+  },
+  {
+    id: 'sh_twinpower_4000pg',
+    modelGroup: 'Shimano 24 Twin Power',
+    variantLabel: '4000PG',
+    brand: 'Shimano',
+    size: 4000,
+    name: '24 Twin Power 4000PG',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(19200),
+    priceFc: uahToFc(19200),
+    tier: 'flagship',
+    sensitivity: 0.95,
+    optimalMaxWeightG: 58,
+    maxDragKg: 11.0,
+    gearRatio: 4.4,
+    retrieveCmPerTurn: 72,
+    lightWeightCastFactor: 0.88,
+    wearResistance: 3.4,
+    description: 'Power-gear 4000PG tank built for monster pike hunts & heavy jigs.',
+  },
+  {
+    id: 'sh_vanford_2500s',
+    modelGroup: 'Shimano Vanford',
+    variantLabel: '2500S',
+    brand: 'Shimano',
+    size: 2500,
+    name: 'Vanford 2500S',
+    shopSource: 'Pikemaster.ua',
+    priceJpy: uahToJpy(9450),
+    priceFc: uahToFc(9450),
+    tier: 'mid',
+    sensitivity: 0.88,
+    optimalMaxWeightG: 22,
+    maxDragKg: 4.0,
+    gearRatio: 5.3,
+    retrieveCmPerTurn: 78,
+    lightWeightCastFactor: 1.03,
+    wearResistance: 1.52,
+    description: 'CI4+ finesse legend from Pikemaster.ua with razor-fast rotor response.',
   },
 ];
 
@@ -2480,3 +3229,198 @@ export const MAX_LAKE_DEPTH_M = LISI_MAX_DEPTH_M;
 
 // Lisi Lake Perimeter Spots (Tbilisi, Georgia · 41.744°N 44.735°E)
 export const PRESET_SPOTS: FishingSpot[] = LISI_PRESET_SPOTS;
+
+// ==================== DISTINCT 3D VISUAL PROFILES (PER MODEL + RARITY + UPGRADES) ====================
+export interface RodVisualProfile {
+  blankHex: string;
+  accentHex: string;
+  gripHex: string;
+  seatHex: string;
+  guideHex: string;
+  blankRoughness: number;
+  blankMetalness: number;
+  rarityRingHex: string | null;
+}
+
+export interface ReelVisualProfile {
+  bodyHex: string;
+  spoolHex: string;
+  accentHex: string;
+  knobHex: string;
+  braidHex: string;
+  bodyMetalness: number;
+  bodyRoughness: number;
+  rarityRingHex: string | null;
+}
+
+const VISUAL_STYLE_HEX: Record<string, string> = {
+  carbon: '#1f2937',
+  gold: '#eab308',
+  titanium: '#94a3b8',
+  cork: '#b07d48',
+  eva: '#18181b',
+  crimson: '#dc2626',
+  emerald: '#10b981',
+  cobalt: '#2563eb',
+};
+
+function hashCode(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+const BRAND_BLANK_PALETTE: Record<string, string[]> = {
+  Favorite: ['#18181b', '#0f172a', '#1e293b'],
+  Shimano: ['#111827', '#1f1014', '#0f172a'],
+  Daiwa: ['#0c192c', '#18181b', '#172554'],
+  CrazyFish: ['#1a2e22', '#0f172a', '#1e1b2e'],
+  Tict: ['#0f172a', '#1e293b', '#172554'],
+  Graphiteleader: ['#1c1917', '#171717', '#1f2937'],
+  MajorCraft: ['#0f172a', '#1e293b', '#1c1917'],
+};
+
+const BRAND_REEL_PALETTE: Record<string, { body: string; spool: string; accent: string }> = {
+  Shimano: { body: '#2c3545', spool: '#e2e8f0', accent: '#cbd5e1' },
+  Daiwa: { body: '#1f2937', spool: '#f8fafc', accent: '#3b82f6' },
+  Favorite: { body: '#1e293b', spool: '#94a3b8', accent: '#0ea5e9' },
+  Ryobi: { body: '#334155', spool: '#d4af37', accent: '#eab308' },
+};
+
+export function getRodVisualProfile(
+  rod: RodSpec,
+  instance?: OwnedGearInstance | null
+): RodVisualProfile {
+  const h = hashCode(rod.modelGroup || rod.id);
+  const blanks = BRAND_BLANK_PALETTE[rod.brand] ?? ['#18181b', '#0f172a', '#1f2937'];
+  let blankHex = blanks[h % blanks.length];
+  let accentHex = rod.accentColor || '#cbd5e1';
+  let gripHex = rod.tier === 'budget' ? '#27272a' : h % 2 === 0 ? '#a87643' : '#18181b';
+  let seatHex = rod.tier === 'flagship' ? '#475569' : '#1f2937';
+  let guideHex = rod.tier === 'flagship' ? '#eab308' : '#cbd5e1';
+
+  if (instance?.upgrades) {
+    const handleOpt = instance.upgrades.handle
+      ? findUpgradeOption('rod', 'handle', instance.upgrades.handle)
+      : undefined;
+    const seatOpt = instance.upgrades.reel_seat
+      ? findUpgradeOption('rod', 'reel_seat', instance.upgrades.reel_seat)
+      : undefined;
+    const blankOpt = instance.upgrades.blank
+      ? findUpgradeOption('rod', 'blank', instance.upgrades.blank)
+      : undefined;
+    const ringOpt = instance.upgrades.ring_seats
+      ? findUpgradeOption('rod', 'ring_seats', instance.upgrades.ring_seats)
+      : undefined;
+    const oRingOpt = instance.upgrades.o_rings
+      ? findUpgradeOption('rod', 'o_rings', instance.upgrades.o_rings)
+      : undefined;
+
+    if (handleOpt) gripHex = VISUAL_STYLE_HEX[handleOpt.visualStyle] ?? gripHex;
+    if (seatOpt) seatHex = VISUAL_STYLE_HEX[seatOpt.visualStyle] ?? seatHex;
+    if (blankOpt) blankHex = VISUAL_STYLE_HEX[blankOpt.visualStyle] ?? blankHex;
+    if (ringOpt) guideHex = VISUAL_STYLE_HEX[ringOpt.visualStyle] ?? guideHex;
+    else if (oRingOpt) guideHex = VISUAL_STYLE_HEX[oRingOpt.visualStyle] ?? guideHex;
+  }
+
+  const rarityRingHex =
+    instance && instance.rarity !== 'basic' ? RARITY_META[instance.rarity].color : null;
+
+  return {
+    blankHex,
+    accentHex,
+    gripHex,
+    seatHex,
+    guideHex,
+    blankRoughness: rod.tier === 'flagship' ? 0.24 : 0.42,
+    blankMetalness: rod.tier === 'flagship' ? 0.65 : 0.35,
+    rarityRingHex,
+  };
+}
+
+export function getReelVisualProfile(
+  reel: ReelSpec,
+  ratioId: string,
+  instance?: OwnedGearInstance | null
+): ReelVisualProfile {
+  const base = BRAND_REEL_PALETTE[reel.brand] ?? {
+    body: '#334155',
+    spool: '#e2e8f0',
+    accent: '#cbd5e1',
+  };
+  const ratioAccents: Record<string, string> = {
+    pg: '#eab308',
+    std: base.accent,
+    hg: '#ef4444',
+    xg: '#38bdf8',
+  };
+
+  let bodyHex = base.body;
+  let spoolHex = reel.tier === 'flagship' ? '#f59e0b' : base.spool;
+  let accentHex = ratioAccents[ratioId] ?? base.accent;
+  let knobHex = reel.tier === 'flagship' ? '#b07d48' : '#1e293b';
+  let braidHex = '#38bdf8';
+
+  // Unique model subtle variations
+  if (reel.id.includes('gekkabijin')) {
+    bodyHex = '#111827';
+    spoolHex = '#dc2626';
+    accentHex = '#ef4444';
+  } else if (reel.id.includes('vanquish')) {
+    bodyHex = '#0f172a';
+    spoolHex = '#cbd5e1';
+    accentHex = '#60a5fa';
+  } else if (reel.id.includes('stella')) {
+    bodyHex = '#1e293b';
+    spoolHex = '#f1f5f9';
+    accentHex = '#f59e0b';
+  } else if (reel.id.includes('soare')) {
+    bodyHex = '#271a0c';
+    spoolHex = '#f59e0b';
+    accentHex = '#fbbf24';
+  } else if (reel.id.includes('fuego')) {
+    bodyHex = '#1c1917';
+    spoolHex = '#ef4444';
+    accentHex = '#dc2626';
+  } else if (reel.id.includes('zauber')) {
+    bodyHex = '#64748b';
+    spoolHex = '#e2e8f0';
+    accentHex = '#eab308';
+  }
+
+  if (instance?.upgrades) {
+    const spoolOpt = instance.upgrades.spool
+      ? findUpgradeOption('reel', 'spool', instance.upgrades.spool)
+      : undefined;
+    const knobOpt = instance.upgrades.knob
+      ? findUpgradeOption('reel', 'knob', instance.upgrades.knob)
+      : undefined;
+    const gearOpt = instance.upgrades.gears
+      ? findUpgradeOption('reel', 'gears', instance.upgrades.gears)
+      : undefined;
+    const handleOpt = instance.upgrades.handle
+      ? findUpgradeOption('reel', 'handle', instance.upgrades.handle)
+      : undefined;
+
+    if (spoolOpt) spoolHex = VISUAL_STYLE_HEX[spoolOpt.visualStyle] ?? spoolHex;
+    if (knobOpt) knobHex = VISUAL_STYLE_HEX[knobOpt.visualStyle] ?? knobHex;
+    if (gearOpt) accentHex = VISUAL_STYLE_HEX[gearOpt.visualStyle] ?? accentHex;
+    if (handleOpt && handleOpt.visualStyle === 'crimson') bodyHex = '#2a1215';
+  }
+
+  const rarityRingHex =
+    instance && instance.rarity !== 'basic' ? RARITY_META[instance.rarity].color : null;
+
+  return {
+    bodyHex,
+    spoolHex,
+    accentHex,
+    knobHex,
+    braidHex,
+    bodyMetalness: reel.tier === 'flagship' ? 0.82 : reel.tier === 'mid' ? 0.68 : 0.45,
+    bodyRoughness: reel.tier === 'flagship' ? 0.2 : 0.34,
+    rarityRingHex,
+  };
+}

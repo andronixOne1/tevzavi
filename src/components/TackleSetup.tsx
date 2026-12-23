@@ -57,6 +57,8 @@ import { ANDROID_APK_DOWNLOAD_URL, getAppInstallPlatform } from '../engine/appIn
 import {
   STARTER_BUNDLES,
   computeBundleRemainingCost,
+  getGearInstanceSellRefundFc,
+  getLureStackSellRefundFc,
   getOwnedLureStacks,
   getSellRefundFc,
   getWeightStockQty,
@@ -67,6 +69,16 @@ import {
   type SellableGearKind,
   type StarterBundleId,
 } from '../engine/economy';
+import {
+  MAX_ITEM_UPGRADES,
+  RARITY_META,
+  formatLureStatLabel,
+  formatStatLabel,
+  getGearStatDef,
+  getLureStatDef,
+  getUpgradeCount,
+  hasLureStat,
+} from '../data/rpgItems';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
 
@@ -84,10 +96,23 @@ interface TackleSetupProps {
   onRefreshScanner: () => void;
   onRepairGear: () => void;
   onOpenShop: () => void;
+  onOpenCustomize: (initialKind?: 'rod' | 'reel') => void;
+  onOpenLootbox: () => void;
   onOpenLeaderboard: () => void;
   onEditName: () => void;
   onBuyStarterBundle: (bundleId: StarterBundleId) => void;
-  onSellItem: (kind: SellableGearKind, id: string, colorId?: string) => void;
+  onSellItem: (
+    kind: SellableGearKind,
+    id: string,
+    colorId?: string,
+    instanceOrStackKey?: string
+  ) => void;
+  rodInstanceId?: string;
+  reelInstanceId?: string;
+  lureStackKey?: string;
+  onSelectRodInstance?: (instanceId: string) => void;
+  onSelectReelInstance?: (instanceId: string) => void;
+  onSelectLureStack?: (stackKey: string) => void;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   onStartFishing: () => void;
@@ -122,10 +147,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onRefreshScanner,
   onRepairGear,
   onOpenShop,
+  onOpenCustomize,
+  onOpenLootbox,
   onOpenLeaderboard,
   onEditName,
   onBuyStarterBundle,
   onSellItem,
+  rodInstanceId,
+  reelInstanceId,
+  lureStackKey,
+  onSelectRodInstance,
+  onSelectReelInstance,
+  onSelectLureStack,
   graphicsQuality,
   onChangeGraphicsQuality,
   onStartFishing,
@@ -258,6 +291,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <Download size={12} strokeWidth={1.8} /> App
                 </a>
               )}
+              <button className="key-header-btn" onClick={onOpenLootbox} title="Open Lootboxes">
+                🔑 {profile.lootboxKeys ?? 0}
+              </button>
+              <button className="rpg-quick-ws-btn" onClick={() => onOpenCustomize('rod')} title="Customize Rod & Reel">
+                <Wrench size={13} strokeWidth={1.7} /> Workshop
+              </button>
               <span className="fc-balance-pill">
                 <Coins size={13} strokeWidth={1.6} className="text-gold" />{' '}
                 {profile.coins.toLocaleString()} FC
@@ -598,37 +637,89 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           </span>
                         </div>
                         <div className="chip-grid-2">
-                          {items.map((r) => {
-                            const active = r.id === loadout.rod.id;
-                            const refund = getSellRefundFc('rod', r.id);
+                          {(profile.rodInstances && profile.rodInstances.length > 0
+                            ? profile.rodInstances
+                                .map((inst) => ({
+                                  inst,
+                                  r: RODS.find((x) => x.id === inst.baseId),
+                                }))
+                                .filter((x) => x.r && x.r.tier === tier)
+                            : items.map((r) => ({ inst: undefined, r }))
+                          ).map(({ inst, r }) => {
+                            if (!r) return null;
+                            const active = inst && rodInstanceId
+                              ? inst.instanceId === rodInstanceId
+                              : r.id === loadout.rod.id;
+                            const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                            const upCount = getUpgradeCount(inst);
+                            const refund = inst
+                              ? getGearInstanceSellRefundFc(inst, r.priceFc)
+                              : getSellRefundFc('rod', r.id);
                             return (
-                              <div key={r.id} className="gear-chip-wrap">
+                              <div key={inst?.instanceId ?? r.id} className="gear-chip-wrap">
                                 <button
-                                  className={`select-chip ${active ? 'active' : ''}`}
-                                  style={active ? { borderColor: r.accentColor } : undefined}
-                                  onClick={() => onChangeLoadout({ ...loadout, rod: r })}
+                                  className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
+                                  style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                  onClick={() => {
+                                    onChangeLoadout({ ...loadout, rod: r });
+                                    if (inst && onSelectRodInstance) onSelectRodInstance(inst.instanceId);
+                                  }}
                                 >
                                   <div className="lure-chip-top">
                                     <span className="chip-title">
                                       {r.brand} {r.name}
                                     </span>
-                                    <span className="price-tag">{r.priceFc.toLocaleString()} FC</span>
+                                    <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
+                                      {rm.label}
+                                      {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
+                                    </span>
                                   </div>
                                   <div className="chip-sub">
                                     {r.powerLabel} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · Sens{' '}
                                     {Math.round(r.sensitivity * 100)}%
                                     {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
                                   </div>
+                                  {inst && inst.stats.length > 0 && (
+                                    <div className="chip-rpg-stats">
+                                      {inst.stats.map((st) => {
+                                        const def = getGearStatDef(st.id);
+                                        return (
+                                          <span
+                                            key={st.id}
+                                            className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                                          >
+                                            {def?.tier === 'extra_rare' ? '★' : ''}
+                                            {formatStatLabel(st)}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </button>
-                                {refund > 0 && (
-                                  <button
-                                    type="button"
-                                    className="btn-sell-chip"
-                                    onClick={() => onSellItem('rod', r.id)}
-                                  >
-                                    Sell +{refund} FC
-                                  </button>
-                                )}
+                                <div className="chip-action-row">
+                                  {inst && (
+                                    <button
+                                      type="button"
+                                      className="btn-ws-chip"
+                                      onClick={() => {
+                                        onChangeLoadout({ ...loadout, rod: r });
+                                        onSelectRodInstance?.(inst.instanceId);
+                                        onOpenCustomize('rod');
+                                      }}
+                                    >
+                                      Upgrade ({upCount}/5)
+                                    </button>
+                                  )}
+                                  {refund > 0 && (
+                                    <button
+                                      type="button"
+                                      className="btn-sell-chip"
+                                      onClick={() => onSellItem('rod', r.id, undefined, inst?.instanceId)}
+                                    >
+                                      Sell +{refund} FC
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
@@ -699,36 +790,89 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           </span>
                         </div>
                         <div className="chip-grid-2">
-                          {items.map((rl) => {
-                            const active = rl.id === loadout.reel.id;
+                          {(profile.reelInstances && profile.reelInstances.length > 0
+                            ? profile.reelInstances
+                                .map((inst) => ({
+                                  inst,
+                                  rl: REELS.find((x) => x.id === inst.baseId),
+                                }))
+                                .filter((x) => x.rl && x.rl.tier === tier)
+                            : items.map((rl) => ({ inst: undefined, rl }))
+                          ).map(({ inst, rl }) => {
+                            if (!rl) return null;
+                            const active = inst && reelInstanceId
+                              ? inst.instanceId === reelInstanceId
+                              : rl.id === loadout.reel.id;
                             const hp = Math.round(reelDurability[rl.id] ?? 100);
-                            const refund = getSellRefundFc('reel', rl.id);
+                            const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                            const upCount = getUpgradeCount(inst);
+                            const refund = inst
+                              ? getGearInstanceSellRefundFc(inst, rl.priceFc)
+                              : getSellRefundFc('reel', rl.id);
                             return (
-                              <div key={rl.id} className="gear-chip-wrap">
+                              <div key={inst?.instanceId ?? rl.id} className="gear-chip-wrap">
                                 <button
-                                  className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''}`}
-                                  onClick={() => onChangeLoadout({ ...loadout, reel: rl })}
+                                  className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''} rarity-${inst?.rarity ?? 'basic'}`}
+                                  style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                  onClick={() => {
+                                    onChangeLoadout({ ...loadout, reel: rl });
+                                    if (inst && onSelectReelInstance) onSelectReelInstance(inst.instanceId);
+                                  }}
                                 >
                                   <div className="lure-chip-top">
                                     <span className="chip-title">
                                       {rl.brand} {rl.name}
                                     </span>
-                                    <span className="price-tag">{rl.priceFc.toLocaleString()} FC</span>
+                                    <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
+                                      {rm.label}
+                                      {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
+                                    </span>
                                   </div>
                                   <div className="chip-sub">
                                     Size {rl.size} · ≤{rl.optimalMaxWeightG} g · Drag {rl.maxDragKg} kg
                                     · {hp}%
                                   </div>
+                                  {inst && inst.stats.length > 0 && (
+                                    <div className="chip-rpg-stats">
+                                      {inst.stats.map((st) => {
+                                        const def = getGearStatDef(st.id);
+                                        return (
+                                          <span
+                                            key={st.id}
+                                            className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                                          >
+                                            {def?.tier === 'extra_rare' ? '★' : ''}
+                                            {formatStatLabel(st)}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </button>
-                                {refund > 0 && (
-                                  <button
-                                    type="button"
-                                    className="btn-sell-chip"
-                                    onClick={() => onSellItem('reel', rl.id)}
-                                  >
-                                    Sell +{refund} FC
-                                  </button>
-                                )}
+                                <div className="chip-action-row">
+                                  {inst && (
+                                    <button
+                                      type="button"
+                                      className="btn-ws-chip"
+                                      onClick={() => {
+                                        onChangeLoadout({ ...loadout, reel: rl });
+                                        onSelectReelInstance?.(inst.instanceId);
+                                        onOpenCustomize('reel');
+                                      }}
+                                    >
+                                      Upgrade ({upCount}/5)
+                                    </button>
+                                  )}
+                                  {refund > 0 && (
+                                    <button
+                                      type="button"
+                                      className="btn-sell-chip"
+                                      onClick={() => onSellItem('reel', rl.id, undefined, inst?.instanceId)}
+                                    >
+                                      Sell +{refund} FC
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
@@ -870,18 +1014,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               ) : (
                 <div className="chip-grid-2">
                   {filteredOwnedStacks.map(({ stack, lure }) => {
-                    const active =
-                      lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
+                    const sKey = stack.stackKey || makeLureStackKey(lure.id, stack.colorId);
+                    const active = lureStackKey
+                      ? sKey === lureStackKey
+                      : lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
                     const col = getLureColorById(stack.colorId, lure.category);
                     const b = BUOYANCY_BADGE[lure.buoyancy];
+                    const rm = RARITY_META[stack.rarity ?? 'basic'];
+                    const isInfinite = hasLureStat(stack.stats, 'lure_cannot_lose');
                     // Softbait lures must NEVER be sellable!
-                    const refund =
-                      lure.category === 'softbait' ? 0 : getSellRefundFc('lure', lure.id);
+                    const refund = getLureStackSellRefundFc(stack, lure);
                     return (
-                      <div key={makeLureStackKey(lure.id, stack.colorId)} className="gear-chip-wrap">
+                      <div key={sKey} className="gear-chip-wrap">
                         <button
-                          className={`select-chip ${active ? 'active' : ''}`}
-                          onClick={() => handleSelectOwnedLure(lure.id, stack.colorId)}
+                          className={`select-chip ${active ? 'active' : ''} rarity-${stack.rarity ?? 'basic'}`}
+                          style={active ? { borderColor: rm.color } : stack.rarity && stack.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                          onClick={() => {
+                            handleSelectOwnedLure(lure.id, stack.colorId);
+                            onSelectLureStack?.(sKey);
+                          }}
                         >
                           <div className="lure-chip-top">
                             <span className="chip-title inline-icon">
@@ -898,21 +1049,47 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             </span>
                           </div>
                           <div className="chip-sub">
+                            {stack.rarity && stack.rarity !== 'basic' && (
+                              <span style={{ color: rm.color, fontWeight: 700, marginRight: 5 }}>
+                                [{rm.label}]
+                              </span>
+                            )}
                             {col.shortName} · {lure.weightG} g · {lure.lengthMm} mm
-                            {lure.category === 'softbait' ? ` · Dur ${stack.durability}%` : ''}
+                            {lure.category === 'softbait'
+                              ? isInfinite
+                                ? ' · ∞ Dur'
+                                : ` · Dur ${stack.durability}%`
+                              : ''}
                           </div>
+                          {stack.stats && stack.stats.length > 0 && (
+                            <div className="chip-rpg-stats">
+                              {stack.stats.map((ls) => {
+                                const def = getLureStatDef(ls.id);
+                                return (
+                                  <span
+                                    key={ls.id}
+                                    className={`mini-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                                  >
+                                    {def?.isChase ? '✦' : ''}
+                                    {formatLureStatLabel(ls)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                           {lure.category === 'softbait' && (
                             <div className="softbait-dur-track">
                               <div
                                 className="softbait-dur-fill"
                                 style={{
-                                  width: `${stack.durability}%`,
-                                  background:
-                                    stack.durability > 50
-                                      ? '#22c55e'
-                                      : stack.durability > 25
-                                      ? '#f59e0b'
-                                      : '#ef4444',
+                                  width: isInfinite ? '100%' : `${stack.durability}%`,
+                                  background: isInfinite
+                                    ? '#f59e0b'
+                                    : stack.durability > 50
+                                    ? '#22c55e'
+                                    : stack.durability > 25
+                                    ? '#f59e0b'
+                                    : '#ef4444',
                                 }}
                               />
                             </div>
@@ -922,7 +1099,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => onSellItem('lure', lure.id, stack.colorId)}
+                            onClick={() => onSellItem('lure', lure.id, stack.colorId, sKey)}
                           >
                             Sell +{refund} FC
                           </button>

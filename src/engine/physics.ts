@@ -16,6 +16,7 @@ import type {
   TackleLoadout,
 } from '../data/tackle';
 import type { LisiScannerSnapshot } from './lisiScanner';
+import type { AggregatedRpgBonuses } from '../data/rpgItems';
 
 export type RodLoadStatus = 'under' | 'optimal' | 'over';
 
@@ -102,12 +103,24 @@ export function isInsideLake(x: number, z: number, marginM = 1.5): boolean {
  */
 export function evaluateSetup(
   loadout: TackleLoadout,
-  activity: FishActivityLevel = 'neutral'
+  activity: FishActivityLevel = 'neutral',
+  rpg?: AggregatedRpgBonuses
 ): SetupPhysicsReport {
   const { rod, reel, gearRatio, braid, leader, lure, rig, weight } = loadout;
   const sinkerG = lure.supportsRig ? weight.grams : 0;
   const totalWeightG = Number((lure.weightG + sinkerG + rig.hardwareWeightG).toFixed(2));
   const warnings: string[] = [];
+
+  // RPG stat modifiers (default cleanly to 0 when omitted)
+  const effHeavyTolMult = 1 + (rpg?.heavyTolPct ?? 0) / 100;
+  const effDurabilityMult = Math.max(0.45, 1 - (rpg?.durabilityPct ?? 0) / 100);
+  const effLightCastMult = 1 + (rpg?.lightCastPct ?? 0) / 100;
+  const effCastDistMult = 1 + ((rpg?.castDistPct ?? 0) + (rpg?.lureCastDistPct ?? 0)) / 100;
+  const effJigCrispMult = 1 + (rpg?.jigCrispPct ?? 0) / 100;
+  const effShockAbsBonus = (rpg?.shockAbsPct ?? 0) / 100;
+  const effBiteSensBonus = (rpg?.biteSensPct ?? 0) / 100;
+  const effMaxTestG = rod.maxTestG * effHeavyTolMult;
+  const effReelMaxWeightG = reel.optimalMaxWeightG * effHeavyTolMult;
 
   // 1. Rod loading & tip-response physics
   let rodStatus: RodLoadStatus = 'optimal';
@@ -130,21 +143,24 @@ export function evaluateSetup(
     warnings.push(
       `Rig (${totalWeightG}g) is below ${rod.name} minimum (${rod.minTestG}g) — sharp un-loaded tip & shorter casts.`
     );
-  } else if (totalWeightG > rod.maxTestG) {
+  } else if (totalWeightG > effMaxTestG) {
     rodStatus = 'over';
-    const overRatio = (totalWeightG - rod.maxTestG) / rod.maxTestG;
+    const overRatio = (totalWeightG - effMaxTestG) / effMaxTestG;
     rodCastEfficiency = 1 / (1 + 0.85 * Math.pow(overRatio, 1.15));
     jigEfficiency = Math.max(0.18, 1 / (1 + 1.05 * overRatio));
     // Over-test: heavy blank smoothing, sluggish lag & visible tip sag!
     rodTipResponsiveness = Number(Math.max(0.18, 1 / (1 + overRatio * 1.85)).toFixed(2));
     rodTipStaticSag = Number(Math.min(0.48, 0.13 + overRatio * 0.24).toFixed(3));
-    rodBreakChanceOnCast = Math.min(0.95, 0.05 * overRatio + 0.11 * Math.pow(overRatio, 1.45));
-    rodStatusMessage = `OVERLOAD (${totalWeightG}g > ${rod.maxTestG}g): sluggish tip & ${(rodBreakChanceOnCast * 100).toFixed(0)}% snap risk!`;
+    rodBreakChanceOnCast = Math.min(
+      0.95,
+      (0.05 * overRatio + 0.11 * Math.pow(overRatio, 1.45)) * effDurabilityMult
+    );
+    rodStatusMessage = `OVERLOAD (${totalWeightG}g > ${effMaxTestG.toFixed(1)}g): sluggish tip & ${(rodBreakChanceOnCast * 100).toFixed(0)}% snap risk!`;
     warnings.push(
-      `Overloading ${rod.name} (${totalWeightG}g vs ${rod.maxTestG}g max): heavy tip lag, reduced distance & ${(rodBreakChanceOnCast * 100).toFixed(0)}% cast break risk!`
+      `Overloading ${rod.name} (${totalWeightG}g vs ${effMaxTestG.toFixed(1)}g max): heavy tip lag, reduced distance & ${(rodBreakChanceOnCast * 100).toFixed(0)}% cast break risk!`
     );
   } else {
-    const span = Math.max(0.1, rod.maxTestG - rod.minTestG);
+    const span = Math.max(0.1, effMaxTestG - rod.minTestG);
     const pos = (totalWeightG - rod.minTestG) / span;
     const sweetSpot = 1 - Math.abs(pos - 0.58) * 0.14;
     rodCastEfficiency = Math.max(0.92, Math.min(1.06, sweetSpot));
@@ -153,21 +169,25 @@ export function evaluateSetup(
     rodTipResponsiveness = Number((1.12 - pos * 0.24).toFixed(2));
     rodTipStaticSag = Number((0.025 + pos * 0.085).toFixed(3));
   }
+  jigEfficiency = Number((jigEfficiency * effJigCrispMult).toFixed(2));
 
   // 2. Reel & gear ratio physics
   const lightWeightBlend = Math.max(0, Math.min(1, (14 - totalWeightG) / 14));
-  const reelCastFactor = 1 * (1 - lightWeightBlend) + reel.lightWeightCastFactor * lightWeightBlend;
+  const lightBonus = totalWeightG < 5.5 ? effLightCastMult : 1 + (effLightCastMult - 1) * 0.4;
+  const reelCastFactor =
+    (1 * (1 - lightWeightBlend) + reel.lightWeightCastFactor * lightWeightBlend) * lightBonus;
   const effectiveRetrieveCmPerTurn = Math.round(
     reel.retrieveCmPerTurn * gearRatio.retrieveMultiplier
   );
 
-  let reelWearPerCast = 0.06 / (reel.wearResistance * gearRatio.torqueBonus);
-  if (totalWeightG > reel.optimalMaxWeightG) {
-    const reelOver = (totalWeightG - reel.optimalMaxWeightG) / reel.optimalMaxWeightG;
+  let reelWearPerCast = (0.06 / (reel.wearResistance * gearRatio.torqueBonus)) * effDurabilityMult;
+  if (totalWeightG > effReelMaxWeightG) {
+    const reelOver = (totalWeightG - effReelMaxWeightG) / effReelMaxWeightG;
     reelWearPerCast =
-      (2.4 * Math.pow(reelOver, 1.3)) / (reel.wearResistance * gearRatio.torqueBonus);
+      ((2.4 * Math.pow(reelOver, 1.3)) / (reel.wearResistance * gearRatio.torqueBonus)) *
+      effDurabilityMult;
     warnings.push(
-      `${reel.name} ${gearRatio.code} overloaded (${totalWeightG}g > ${reel.optimalMaxWeightG}g): faster gear wear (${reelWearPerCast.toFixed(1)}%/cast).`
+      `${reel.name} ${gearRatio.code} overloaded (${totalWeightG}g > ${effReelMaxWeightG.toFixed(1)}g): faster gear wear (${reelWearPerCast.toFixed(1)}%/cast).`
     );
   }
 
@@ -202,9 +222,10 @@ export function evaluateSetup(
     rig.castMultiplier *
     rodCastEfficiency *
     reelCastFactor *
-    braidDistanceFactor;
+    braidDistanceFactor *
+    effCastDistMult;
 
-  const maxCastDistanceM = Number(Math.max(2.5, Math.min(115, rawDistance)).toFixed(1));
+  const maxCastDistanceM = Number(Math.max(2.5, Math.min(125, rawDistance)).toFixed(1));
 
   // 5. Realistic weight-differentiated sink / float physics:
   //    Light nano sinkers (0.3-1g) hover/glide gently (0.18-0.36 m/s);
@@ -228,14 +249,20 @@ export function evaluateSetup(
   const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
   const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.24 : 0;
   const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.44;
-  const shockCushionMultiplier = Number((1 + fluoroStretchBonus + rodSoftnessBonus).toFixed(2));
+  const shockCushionMultiplier = Number(
+    (1 + fluoroStretchBonus + rodSoftnessBonus + effShockAbsBonus).toFixed(2)
+  );
   const effectiveFightBreakKg = Number((effectiveBreakKg * shockCushionMultiplier).toFixed(2));
 
   // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%)
   const tackleSensitivity = Number(
     Math.max(
       0.2,
-      Math.min(1.0, rod.sensitivity * 0.62 + reel.sensitivity * 0.18 + braid.sensitivity * 0.2)
+      Math.min(
+        1.0,
+        (rod.sensitivity * 0.62 + reel.sensitivity * 0.18 + braid.sensitivity * 0.2) *
+          (1 + effBiteSensBonus)
+      )
     ).toFixed(2)
   );
   const canFeelBottomTap = rod.canFeelBottomTap;
@@ -326,7 +353,8 @@ export function evaluateFishBite(
   distanceFromShoreM: number,
   lureX: number,
   lureZ: number,
-  dt: number
+  dt: number,
+  rpg?: AggregatedRpgBonuses
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
 
@@ -484,35 +512,40 @@ export function evaluateFishBite(
       }
     }
 
-    // Color scheme match against weather, water clarity, light & activity
+    // Color scheme match against weather, water clarity, light & activity (supports Chameleon & All-Weather Edge)
     const colorMult = evaluateLureColorMultiplier(
       loadout.lureColorId,
       scanner,
       activity,
-      sp.baseSpecies
+      sp.baseSpecies,
+      { chameleon: rpg?.lureChameleon, allWeatherEdgePct: rpg?.allWeatherEdgePct }
     );
 
     // Live scanner per-species activity (12..96):
     // Realistic non-linear scaling so 13% activity is genuinely tough & slow (NEVER 0, ~1 bite per several casts),
     // while 70-95% active feeding windows deliver lively action!
-    const liveSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
+    const rawSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
+    const liveSpScore = Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
     const isSmallFish = id === 'small_perch' || id === 'small_pike';
     const isPassive = activity === 'passive' || liveSpScore < 38;
 
     let leaderImpact: number;
+    const stealthSoften = Math.max(0.4, 1 - (rpg?.stealthRigPct ?? 0) / 100);
     if (leader.category === 'string_steel') {
       // Metal wire leaders only scare away passive and smaller fish;
       // active/moderate larger predators (Big Perch, Big Pike) ignore wire completely.
       if (!isSmallFish && !isPassive) {
         leaderImpact = 1.0;
       } else {
-        const wirePenaltyBase = 1 - leader.stealthFactor;
+        const wirePenaltyBase = (1 - leader.stealthFactor) * stealthSoften;
         const smallMult = isSmallFish ? (id === 'small_perch' ? 1.15 : 0.85) : 0;
         const passiveMult = isPassive ? (sp.baseSpecies === 'perch' ? 1.05 : 0.65) : 0;
         leaderImpact = Math.max(0.28, 1 - wirePenaltyBase * (smallMult + passiveMult));
       }
     } else {
-      leaderImpact = 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
+      const rawImpact = 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
+      leaderImpact =
+        rawImpact < 1 ? 1 - (1 - rawImpact) * stealthSoften : rawImpact;
     }
 
     const liveActMult = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;
@@ -522,6 +555,12 @@ export function evaluateFishBite(
 
     const affinity =
       lure.speciesAffinity[sp.baseSpecies] * rig.speciesBonus[sp.baseSpecies];
+
+    const speciesRpgMult =
+      (sp.baseSpecies === 'pike' ? 1 + (rpg?.pikeHunterPct ?? 0) / 100 : 1) *
+      (id === 'big_perch' ? 1 + (rpg?.bigPerchPct ?? 0) / 100 : 1) *
+      (1 + (rpg?.lureAttractPct ?? 0) / 100) *
+      (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1);
 
     const score =
       sp.abundanceWeight *
@@ -538,6 +577,7 @@ export function evaluateFishBite(
       scannerCatBonus *
       liveActMult *
       habitatZoneMult *
+      speciesRpgMult *
       act.baseBiteRate;
 
     if (score > 0.006) {
@@ -570,8 +610,9 @@ export function evaluateHooksetSuccess(
   loadout: TackleLoadout,
   activity: FishActivityLevel,
   scanner: LisiScannerSnapshot | null,
-  remainingWindowFrac: number
-): { hooked: boolean; missMessage: string } {
+  remainingWindowFrac: number,
+  rpg?: AggregatedRpgBonuses
+): { hooked: boolean; missMessage: string; secondChance?: boolean } {
   const spScore = scanner ? scanner.speciesActivity[species.id] : 50;
   const lureMm = loadout.lure.lengthMm;
   const isTwoHalfOrBigger = lureMm >= 62; // 2.5" = 63.5mm (covers 2.5" 62mm+ baits)
@@ -604,10 +645,15 @@ export function evaluateHooksetSuccess(
   }
   // Quick reaction during the bite window helps
   hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;
+  hookProb += (rpg?.hooksetPct ?? 0) / 100;
 
-  const clamped = Math.max(0.28, Math.min(0.96, hookProb));
+  const clamped = Math.max(0.28, Math.min(0.97, hookProb));
   if (Math.random() < clamped) {
     return { hooked: true, missMessage: '' };
+  }
+  // Extra-rare Second-Chance Strike stat
+  if (rpg?.secondChanceStrikePct && Math.random() < rpg.secondChanceStrikePct / 100) {
+    return { hooked: true, missMessage: '', secondChance: true };
   }
 
   const sp = species.baseSpecies;
@@ -635,11 +681,17 @@ export function createHookedFish(
   species: FishSpeciesSpec,
   lureLengthMm: number,
   distanceM: number,
-  depthM: number
+  depthM: number,
+  rpg?: AggregatedRpgBonuses
 ): HookedFish {
   // Bigger fish are exponentially rarer within each species bracket!
-  const sizeBias = Math.min(0.28, (lureLengthMm / 240) * 0.22 + (depthM / MAX_LAKE_DEPTH_M) * 0.1);
-  const roll = Math.pow(Math.random(), Math.max(1.25, species.rarityExponent - sizeBias));
+  const rpgBigFishBias =
+    ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) * 0.018;
+  const sizeBias = Math.min(
+    0.65,
+    (lureLengthMm / 240) * 0.22 + (depthM / MAX_LAKE_DEPTH_M) * 0.1 + rpgBigFishBias
+  );
+  const roll = Math.pow(Math.random(), Math.max(0.95, species.rarityExponent - sizeBias));
   const lengthCm = Number(
     (species.minLengthCm + (species.maxLengthCm - species.minLengthCm) * roll).toFixed(1)
   );

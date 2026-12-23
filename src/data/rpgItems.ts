@@ -1,0 +1,1023 @@
+export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique';
+
+export interface RarityMeta {
+  id: ItemRarity;
+  label: string;
+  targetStats: number;
+  sellMult: number;
+  color: string;
+  bgTint: string;
+  borderColor: string;
+  glow: string;
+}
+
+export const RARITY_ORDER: ItemRarity[] = ['basic', 'uncommon', 'rare', 'unique'];
+
+export const RARITY_META: Record<ItemRarity, RarityMeta> = {
+  basic: {
+    id: 'basic',
+    label: 'Basic',
+    targetStats: 0,
+    sellMult: 1.0,
+    color: '#cbd5e1',
+    bgTint: 'rgba(148, 163, 184, 0.12)',
+    borderColor: 'rgba(148, 163, 184, 0.32)',
+    glow: 'none',
+  },
+  uncommon: {
+    id: 'uncommon',
+    label: 'Uncommon',
+    targetStats: 1,
+    sellMult: 1.45,
+    color: '#4ade80',
+    bgTint: 'rgba(74, 222, 128, 0.12)',
+    borderColor: 'rgba(74, 222, 128, 0.45)',
+    glow: '0 0 14px rgba(74, 222, 128, 0.22)',
+  },
+  rare: {
+    id: 'rare',
+    label: 'Rare',
+    targetStats: 2,
+    sellMult: 2.1,
+    color: '#38bdf8',
+    bgTint: 'rgba(56, 189, 248, 0.13)',
+    borderColor: 'rgba(56, 189, 248, 0.5)',
+    glow: '0 0 18px rgba(56, 189, 248, 0.28)',
+  },
+  unique: {
+    id: 'unique',
+    label: 'Unique',
+    targetStats: 3,
+    sellMult: 3.2,
+    color: '#f59e0b',
+    bgTint: 'rgba(245, 158, 11, 0.15)',
+    borderColor: 'rgba(245, 158, 11, 0.65)',
+    glow: '0 0 22px rgba(245, 158, 11, 0.36)',
+  },
+};
+
+export type StandardStatId =
+  | 'cast_distance'
+  | 'durability'
+  | 'light_lure_cast'
+  | 'heavy_lure_tolerance'
+  | 'snag_resist'
+  | 'bite_sensitivity'
+  | 'hookset_reliability'
+  | 'hook_hold'
+  | 'shock_absorption'
+  | 'fish_fatigue'
+  | 'retrieve_finesse'
+  | 'snag_free_power'
+  | 'drag_smoothness'
+  | 'softbait_preservation'
+  | 'jig_crispness';
+
+export type ExtraRareStatId =
+  | 'double_fish_price'
+  | 'bigger_fish'
+  | 'fish_activity'
+  | 'key_finder'
+  | 'treasure_magnet'
+  | 'pike_hunter'
+  | 'big_perch_specialist'
+  | 'stealth_rig'
+  | 'razor_guard'
+  | 'lucky_salvage'
+  | 'all_weather_edge'
+  | 'trophy_payout'
+  | 'second_chance_strike';
+
+export type GearStatId = StandardStatId | ExtraRareStatId;
+
+export type LureStatId =
+  | 'lure_snag_guard'
+  | 'lure_cast_distance'
+  | 'lure_attract_more'
+  | 'lure_bigger_fish'
+  | 'lure_chameleon'
+  | 'lure_cannot_lose';
+
+export interface GearStatDef {
+  id: GearStatId;
+  label: string;
+  shortLabel: string;
+  minPct: number;
+  maxPct: number;
+  tier: 'standard' | 'extra_rare';
+  description: string;
+}
+
+export interface LureStatDef {
+  id: LureStatId;
+  label: string;
+  shortLabel: string;
+  isBoolean?: boolean;
+  isChase?: boolean;
+  minPct: number;
+  maxPct: number;
+  description: string;
+}
+
+export const STANDARD_GEAR_STATS: GearStatDef[] = [
+  {
+    id: 'cast_distance',
+    label: 'Cast Distance',
+    shortLabel: 'Cast Dist.',
+    minPct: 3,
+    maxPct: 10,
+    tier: 'standard',
+    description: 'Increases maximum cast distance.',
+  },
+  {
+    id: 'durability',
+    label: 'Durability',
+    shortLabel: 'Durability',
+    minPct: 8,
+    maxPct: 25,
+    tier: 'standard',
+    description: 'Reduces cast breakage and overload wear.',
+  },
+  {
+    id: 'light_lure_cast',
+    label: 'Light Lure Cast',
+    shortLabel: 'Light Cast',
+    minPct: 6,
+    maxPct: 18,
+    tier: 'standard',
+    description: 'Improves casting range with ultra-light lures under 5g.',
+  },
+  {
+    id: 'heavy_lure_tolerance',
+    label: 'Heavy Lure Tolerance',
+    shortLabel: 'Heavy Tol.',
+    minPct: 6,
+    maxPct: 18,
+    tier: 'standard',
+    description: 'Boosts effective rod/reel ceiling for heavier rigs.',
+  },
+  {
+    id: 'snag_resist',
+    label: 'Snag Resistance',
+    shortLabel: 'Snag Res.',
+    minPct: 5,
+    maxPct: 16,
+    tier: 'standard',
+    description: 'Lowers snag probability in reeds and on structure.',
+  },
+  {
+    id: 'bite_sensitivity',
+    label: 'Bite Sensitivity',
+    shortLabel: 'Sensitivity',
+    minPct: 4,
+    maxPct: 12,
+    tier: 'standard',
+    description: 'Boosts haptic sensitivity & widens subtle bite detection.',
+  },
+  {
+    id: 'hookset_reliability',
+    label: 'Hookset Reliability',
+    shortLabel: 'Hookset',
+    minPct: 3,
+    maxPct: 10,
+    tier: 'standard',
+    description: 'Higher chance strikes convert cleanly into hookups.',
+  },
+  {
+    id: 'hook_hold',
+    label: 'Hook Hold',
+    shortLabel: 'Hook Hold',
+    minPct: 8,
+    maxPct: 22,
+    tier: 'standard',
+    description: 'Reduces fish throwing the hook during fights.',
+  },
+  {
+    id: 'shock_absorption',
+    label: 'Shock Absorption',
+    shortLabel: 'Shock Abs.',
+    minPct: 4,
+    maxPct: 12,
+    tier: 'standard',
+    description: 'Extra cushion against sudden head-shakes & surges.',
+  },
+  {
+    id: 'fish_fatigue',
+    label: 'Fish Fatigue Rate',
+    shortLabel: 'Fatigue',
+    minPct: 5,
+    maxPct: 15,
+    tier: 'standard',
+    description: 'Tires hooked fish faster so light gear lands trophies.',
+  },
+  {
+    id: 'retrieve_finesse',
+    label: 'Retrieve Finesse',
+    shortLabel: 'Finesse',
+    minPct: 4,
+    maxPct: 12,
+    tier: 'standard',
+    description: 'Smoother slow presentation boosts passive fish bites.',
+  },
+  {
+    id: 'snag_free_power',
+    label: 'Snag Free Power',
+    shortLabel: 'Un-Snag',
+    minPct: 8,
+    maxPct: 22,
+    tier: 'standard',
+    description: 'Increases chance to pop a snagged lure free cleanly.',
+  },
+  {
+    id: 'drag_smoothness',
+    label: 'Drag Smoothness',
+    shortLabel: 'Drag Smooth',
+    minPct: 5,
+    maxPct: 14,
+    tier: 'standard',
+    description: 'Softens tension spikes when fighting on the drag.',
+  },
+  {
+    id: 'softbait_preservation',
+    label: 'Softbait Preservation',
+    shortLabel: 'Bait Save',
+    minPct: 8,
+    maxPct: 22,
+    tier: 'standard',
+    description: 'Reduces softbait durability wear & rip-off chance.',
+  },
+  {
+    id: 'jig_crispness',
+    label: 'Jig Crispness',
+    shortLabel: 'Jig Crisp',
+    minPct: 5,
+    maxPct: 15,
+    tier: 'standard',
+    description: 'Sharper rod-tip hop transfer & jig efficiency.',
+  },
+];
+
+/**
+ * Extra-rare stats can ONLY roll on UNIQUE items!
+ */
+export const EXTRA_RARE_GEAR_STATS: GearStatDef[] = [
+  {
+    id: 'double_fish_price',
+    label: 'Double Fish Price Chance',
+    shortLabel: '2x Payout',
+    minPct: 3,
+    maxPct: 12,
+    tier: 'extra_rare',
+    description: 'Chance to double the FishCoin payout when selling a catch.',
+  },
+  {
+    id: 'bigger_fish',
+    label: 'Bigger Fish Chance',
+    shortLabel: 'Big Fish',
+    minPct: 4,
+    maxPct: 14,
+    tier: 'extra_rare',
+    description: 'Biases hooked fish toward larger specimens.',
+  },
+  {
+    id: 'fish_activity',
+    label: 'Fish Activity Boost',
+    shortLabel: 'Activity+',
+    minPct: 3,
+    maxPct: 10,
+    tier: 'extra_rare',
+    description: 'Boosts effective fish bite activity while equipped.',
+  },
+  {
+    id: 'key_finder',
+    label: 'Lootbox Key Finder',
+    shortLabel: 'Key Finder',
+    minPct: 8,
+    maxPct: 25,
+    tier: 'extra_rare',
+    description: 'Increases chance to recover Lootbox Keys while fishing.',
+  },
+  {
+    id: 'treasure_magnet',
+    label: 'Treasure Magnet',
+    shortLabel: 'Treasure+',
+    minPct: 10,
+    maxPct: 30,
+    tier: 'extra_rare',
+    description: 'Increases chance to pull rare lures from water & fish.',
+  },
+  {
+    id: 'pike_hunter',
+    label: 'Pike Hunter',
+    shortLabel: 'Pike Bite+',
+    minPct: 6,
+    maxPct: 18,
+    tier: 'extra_rare',
+    description: 'Boosts bite weight for elusive Lisi Lake Pike.',
+  },
+  {
+    id: 'big_perch_specialist',
+    label: 'Big Perch Specialist',
+    shortLabel: 'Big Perch+',
+    minPct: 6,
+    maxPct: 16,
+    tier: 'extra_rare',
+    description: 'Attracts more trophy 26–55 cm Big Perch.',
+  },
+  {
+    id: 'stealth_rig',
+    label: 'Stealth Rig',
+    shortLabel: 'Stealth+',
+    minPct: 15,
+    maxPct: 35,
+    tier: 'extra_rare',
+    description: 'Reduces leader visibility penalty on cautious fish.',
+  },
+  {
+    id: 'razor_guard',
+    label: 'Razor Guard',
+    shortLabel: 'Pike Guard',
+    minPct: 10,
+    maxPct: 25,
+    tier: 'extra_rare',
+    description: 'Reduces pike tooth bite-off risk on fluorocarbon/braid.',
+  },
+  {
+    id: 'lucky_salvage',
+    label: 'Lucky Salvage',
+    shortLabel: 'Salvage+',
+    minPct: 6,
+    maxPct: 18,
+    tier: 'extra_rare',
+    description: 'Chance to save your lure/sinker when a snag snaps.',
+  },
+  {
+    id: 'all_weather_edge',
+    label: 'All-Weather Edge',
+    shortLabel: 'Weather+',
+    minPct: 5,
+    maxPct: 14,
+    tier: 'extra_rare',
+    description: 'Softens bad weather & mismatched lure color penalties.',
+  },
+  {
+    id: 'trophy_payout',
+    label: 'Trophy Payout Bonus',
+    shortLabel: 'Trophy FC',
+    minPct: 6,
+    maxPct: 18,
+    tier: 'extra_rare',
+    description: 'Extra FC when selling Big Perch or Large Pike.',
+  },
+  {
+    id: 'second_chance_strike',
+    label: 'Second-Chance Strike',
+    shortLabel: '2nd Strike',
+    minPct: 8,
+    maxPct: 20,
+    tier: 'extra_rare',
+    description: 'Chance to turn a missed short-strike back into a hookup.',
+  },
+];
+
+export const ALL_GEAR_STATS: GearStatDef[] = [...STANDARD_GEAR_STATS, ...EXTRA_RARE_GEAR_STATS];
+const GEAR_STAT_MAP = new Map<GearStatId, GearStatDef>(ALL_GEAR_STATS.map((s) => [s.id, s]));
+
+export const LURE_SPECIAL_STATS: LureStatDef[] = [
+  {
+    id: 'lure_snag_guard',
+    label: 'Snag Guard',
+    shortLabel: 'Snag-',
+    minPct: 10,
+    maxPct: 25,
+    description: 'Reduces chance of snagging in reeds or on bottom.',
+  },
+  {
+    id: 'lure_cast_distance',
+    label: 'Aero Flight',
+    shortLabel: 'Fly+',
+    minPct: 5,
+    maxPct: 15,
+    description: 'Flies further through wind.',
+  },
+  {
+    id: 'lure_attract_more',
+    label: 'Flash Attractor',
+    shortLabel: 'Attract+',
+    minPct: 5,
+    maxPct: 15,
+    description: 'Draws more fish bites.',
+  },
+  {
+    id: 'lure_bigger_fish',
+    label: 'Trophy Profile',
+    shortLabel: 'Big Fish+',
+    minPct: 5,
+    maxPct: 14,
+    description: 'Attracts heavier, bigger specimens.',
+  },
+  {
+    id: 'lure_chameleon',
+    label: 'Chameleon Coat',
+    shortLabel: 'Chameleon',
+    isBoolean: true,
+    isChase: true,
+    minPct: 1,
+    maxPct: 1,
+    description: 'Auto-adapts to the optimal color for current weather & water.',
+  },
+  {
+    id: 'lure_cannot_lose',
+    label: 'Indestructible',
+    shortLabel: 'Cannot Lose',
+    isBoolean: true,
+    isChase: true,
+    minPct: 1,
+    maxPct: 1,
+    description: 'Cannot be lost to pike bite-offs or snags; softbaits never wear out.',
+  },
+];
+
+const LURE_STAT_MAP = new Map<LureStatId, LureStatDef>(LURE_SPECIAL_STATS.map((s) => [s.id, s]));
+
+export interface RolledStat {
+  id: GearStatId;
+  value: number;
+}
+
+export interface RolledLureStat {
+  id: LureStatId;
+  value: number;
+}
+
+export interface UpgradePartOption {
+  id: string;
+  label: string;
+  bonusLabel: string;
+  visualStyle: 'carbon' | 'gold' | 'titanium' | 'cork' | 'eva' | 'crimson' | 'emerald' | 'cobalt';
+  /** Flat small stat delta applied by this Battlefield-style attachment */
+  bonus: Partial<{
+    castDistPct: number;
+    durabilityPct: number;
+    lightCastPct: number;
+    heavyTolPct: number;
+    snagResistPct: number;
+    biteSensPct: number;
+    hooksetPct: number;
+    hookHoldPct: number;
+    shockAbsPct: number;
+    fatiguePct: number;
+    finessePct: number;
+    snagFreePct: number;
+    dragSmoothPct: number;
+    softbaitSavePct: number;
+    jigCrispPct: number;
+  }>;
+}
+
+export type RodUpgradeSlotId = 'reel_seat' | 'blank' | 'o_rings' | 'ring_seats' | 'handle';
+export type ReelUpgradeSlotId = 'ball_bearings' | 'handle' | 'knob' | 'gears' | 'spool';
+export type GearUpgradeSlotId = RodUpgradeSlotId | ReelUpgradeSlotId;
+
+export interface UpgradeSlotDef<T extends GearUpgradeSlotId = GearUpgradeSlotId> {
+  id: T;
+  label: string;
+  shortLabel: string;
+  description: string;
+  svgPos: { x: number; y: number };
+  options: UpgradePartOption[];
+}
+
+export const MAX_ITEM_UPGRADES = 5;
+export const UPGRADE_RARITY_PROMOTE_CHANCE = 0.2;
+
+export const ROD_UPGRADE_SLOTS: UpgradeSlotDef<RodUpgradeSlotId>[] = [
+  {
+    id: 'reel_seat',
+    label: 'Reel Seat',
+    shortLabel: 'Seat',
+    description: 'Transfers blank resonance straight into your palm.',
+    svgPos: { x: 24, y: 54 },
+    options: [
+      { id: 'fuji_skss', label: 'Fuji Skeleton Carbon', bonusLabel: '+4% Sens. · +2% Finesse', visualStyle: 'carbon', bonus: { biteSensPct: 4, finessePct: 2 } },
+      { id: 'ti_lock_seat', label: 'Titanium Lock Nut', bonusLabel: '+5% Durab. · +2% Hookset', visualStyle: 'titanium', bonus: { durabilityPct: 5, hooksetPct: 2 } },
+      { id: 'gold_woven_seat', label: 'Gold Woven Seat', bonusLabel: '+3% Sens. · +3% Jig Crisp', visualStyle: 'gold', bonus: { biteSensPct: 3, jigCrispPct: 3 } },
+    ],
+  },
+  {
+    id: 'blank',
+    label: 'Blank Wrap',
+    shortLabel: 'Blank',
+    description: 'Reinforces the carbon backbone & casting snap.',
+    svgPos: { x: 52, y: 40 },
+    options: [
+      { id: 'toray_x_wrap', label: 'Torayca X-Wrap', bonusLabel: '+4% Cast · +3% Jig Crisp', visualStyle: 'cobalt', bonus: { castDistPct: 4, jigCrispPct: 3 } },
+      { id: 'nano_flex_wrap', label: 'Nano-Flex Core', bonusLabel: '+5% Shock · +3% Light Cast', visualStyle: 'emerald', bonus: { shockAbsPct: 5, lightCastPct: 3 } },
+      { id: 'kevlar_helix', label: 'Kevlar Helix Armor', bonusLabel: '+6% Heavy Tol. · +6% Durab.', visualStyle: 'crimson', bonus: { heavyTolPct: 6, durabilityPct: 6 } },
+    ],
+  },
+  {
+    id: 'o_rings',
+    label: 'Guide O-Rings',
+    shortLabel: 'O-Rings',
+    description: 'Low-friction ceramic inserts protect thin PE braid.',
+    svgPos: { x: 74, y: 29 },
+    options: [
+      { id: 'sic_s_rings', label: 'Fuji SiC-S Inserts', bonusLabel: '+4% Cast · +3% Light Cast', visualStyle: 'titanium', bonus: { castDistPct: 4, lightCastPct: 3 } },
+      { id: 'torzite_rings', label: 'Torzite Micro-Rings', bonusLabel: '+5% Light Cast · +3% Sens.', visualStyle: 'gold', bonus: { lightCastPct: 5, biteSensPct: 3 } },
+      { id: 'zirconia_rings', label: 'Zirconia Armored', bonusLabel: '+5% Bait Save · +4% Snag Res.', visualStyle: 'carbon', bonus: { softbaitSavePct: 5, snagResistPct: 4 } },
+    ],
+  },
+  {
+    id: 'ring_seats',
+    label: 'Ring Seats / Frames',
+    shortLabel: 'Frames',
+    description: 'Guide frames tune tip recovery & tangle resistance.',
+    svgPos: { x: 88, y: 21 },
+    options: [
+      { id: 'kr_titanium', label: 'KR Titanium K-Frame', bonusLabel: '+4% Snag Res. · +3% Jig Crisp', visualStyle: 'titanium', bonus: { snagResistPct: 4, jigCrispPct: 3 } },
+      { id: 'ags_carbon_frame', label: 'AGS Carbon Frame', bonusLabel: '+4% Sens. · +2% Hookset', visualStyle: 'carbon', bonus: { biteSensPct: 4, hooksetPct: 2 } },
+      { id: 'steel_double_foot', label: 'Double-Foot Power', bonusLabel: '+5% Un-Snag · +4% Hook Hold', visualStyle: 'crimson', bonus: { snagFreePct: 5, hookHoldPct: 4 } },
+    ],
+  },
+  {
+    id: 'handle',
+    label: 'Handle Grip',
+    shortLabel: 'Handle',
+    description: 'Ergonomic grip shape for balance, leverage & comfort.',
+    svgPos: { x: 10, y: 63 },
+    options: [
+      { id: 'aaa_cork', label: 'AAA Portuguese Cork', bonusLabel: '+4% Finesse · +3% Shock', visualStyle: 'cork', bonus: { finessePct: 4, shockAbsPct: 3 } },
+      { id: 'split_eva_pro', label: 'Split Pro EVA', bonusLabel: '+4% Fatigue · +3% Hookset', visualStyle: 'eva', bonus: { fatiguePct: 4, hooksetPct: 3 } },
+      { id: 'monocoque_carbon', label: 'Carbon Monocoque', bonusLabel: '+5% Sens. · +3% Cast', visualStyle: 'cobalt', bonus: { biteSensPct: 5, castDistPct: 3 } },
+    ],
+  },
+];
+
+export const REEL_UPGRADE_SLOTS: UpgradeSlotDef<ReelUpgradeSlotId>[] = [
+  {
+    id: 'ball_bearings',
+    label: 'Ball Bearings',
+    shortLabel: 'Bearings',
+    description: 'High-grade shielded bearings elevate smoothness & feel.',
+    svgPos: { x: 48, y: 42 },
+    options: [
+      { id: 'crbb_ceramic', label: 'Hybrid Ceramic ABEC-9', bonusLabel: '+4% Sens. · +4% Finesse', visualStyle: 'titanium', bonus: { biteSensPct: 4, finessePct: 4 } },
+      { id: 'sarb_sealed', label: 'S-ARB Salt Shielded', bonusLabel: '+6% Durab. · +3% Drag Smooth', visualStyle: 'cobalt', bonus: { durabilityPct: 6, dragSmoothPct: 3 } },
+      { id: 'gold_micro_bb', label: 'Precision Gold Race', bonusLabel: '+4% Cast · +3% Light Cast', visualStyle: 'gold', bonus: { castDistPct: 4, lightCastPct: 3 } },
+    ],
+  },
+  {
+    id: 'handle',
+    label: 'Crank Handle',
+    shortLabel: 'Handle',
+    description: 'Balanced machined arm changes torque vs finesse.',
+    svgPos: { x: 24, y: 58 },
+    options: [
+      { id: 'cnc_alu_arm', label: 'CNC Machined Arm', bonusLabel: '+5% Fatigue · +3% Hookset', visualStyle: 'titanium', bonus: { fatiguePct: 5, hooksetPct: 3 } },
+      { id: 'carbon_light_arm', label: 'Feather Carbon Arm', bonusLabel: '+4% Finesse · +3% Jig Crisp', visualStyle: 'carbon', bonus: { finessePct: 4, jigCrispPct: 3 } },
+      { id: 'power_extended', label: 'Extended Power Arm', bonusLabel: '+6% Un-Snag · +4% Heavy Tol.', visualStyle: 'crimson', bonus: { snagFreePct: 6, heavyTolPct: 4 } },
+    ],
+  },
+  {
+    id: 'knob',
+    label: 'Handle Knob',
+    shortLabel: 'Knob',
+    description: 'Grip texture enhances control during fast fights.',
+    svgPos: { x: 11, y: 40 },
+    options: [
+      { id: 'cork_finesse_knob', label: 'I-Shape Cork Knob', bonusLabel: '+4% Finesse · +3% Shock', visualStyle: 'cork', bonus: { finessePct: 4, shockAbsPct: 3 } },
+      { id: 'eva_round_knob', label: 'Round EVA Power', bonusLabel: '+5% Hook Hold · +3% Fatigue', visualStyle: 'eva', bonus: { hookHoldPct: 5, fatiguePct: 3 } },
+      { id: 'ti_skeleton_knob', label: 'Titanium Skeleton', bonusLabel: '+4% Sens. · +3% Hookset', visualStyle: 'gold', bonus: { biteSensPct: 4, hooksetPct: 3 } },
+    ],
+  },
+  {
+    id: 'gears',
+    label: 'Main & Pinion Gears',
+    shortLabel: 'Gears',
+    description: 'Hardened teeth boost drag smoothness & load life.',
+    svgPos: { x: 64, y: 56 },
+    options: [
+      { id: 'micromodule_brass', label: 'Micro-Module Brass', bonusLabel: '+5% Drag Smooth · +4% Sens.', visualStyle: 'gold', bonus: { dragSmoothPct: 5, biteSensPct: 4 } },
+      { id: 'cold_forged_digigear', label: 'Cold-Forged Tough', bonusLabel: '+7% Durab. · +5% Heavy Tol.', visualStyle: 'crimson', bonus: { durabilityPct: 7, heavyTolPct: 5 } },
+      { id: 'duralumin_hyper', label: 'Hyper Duralumin', bonusLabel: '+4% Fatigue · +4% Drag Smooth', visualStyle: 'emerald', bonus: { fatiguePct: 4, dragSmoothPct: 4 } },
+    ],
+  },
+  {
+    id: 'spool',
+    label: 'Aftermarket Spool',
+    shortLabel: 'Spool',
+    description: 'Shallow or long-cast lip changes flight & micro-line release.',
+    svgPos: { x: 78, y: 34 },
+    options: [
+      { id: 'shallow_bfs_spool', label: 'Shallow Honeycomb', bonusLabel: '+6% Light Cast · +3% Sens.', visualStyle: 'cobalt', bonus: { lightCastPct: 6, biteSensPct: 3 } },
+      { id: 'long_cast_lip', label: 'LC-ABS Long Lip', bonusLabel: '+5% Cast · +2% Snag Res.', visualStyle: 'titanium', bonus: { castDistPct: 5, snagResistPct: 2 } },
+      { id: 'carbon_drag_spool', label: 'Carbon Washer Spool', bonusLabel: '+6% Drag Smooth · +4% Hook Hold', visualStyle: 'carbon', bonus: { dragSmoothPct: 6, hookHoldPct: 4 } },
+    ],
+  },
+];
+
+export interface OwnedGearInstance {
+  instanceId: string;
+  baseId: string;
+  kind: 'rod' | 'reel';
+  rarity: ItemRarity;
+  stats: RolledStat[];
+  /** Map of slotId -> chosen UpgradePartOption.id (max 5 slots total) */
+  upgrades: Record<string, string>;
+  /** Total FC invested in upgrades (35% refunded on sell) */
+  investedUpgradeFc: number;
+  obtainedAt: number;
+  source?: 'shop' | 'lootbox' | 'migrated';
+}
+
+export interface AggregatedRpgBonuses {
+  castDistPct: number;
+  durabilityPct: number;
+  lightCastPct: number;
+  heavyTolPct: number;
+  snagResistPct: number;
+  biteSensPct: number;
+  hooksetPct: number;
+  hookHoldPct: number;
+  shockAbsPct: number;
+  fatiguePct: number;
+  finessePct: number;
+  snagFreePct: number;
+  dragSmoothPct: number;
+  softbaitSavePct: number;
+  jigCrispPct: number;
+  // Extra-rare (Unique-only)
+  doubleFishPricePct: number;
+  biggerFishPct: number;
+  fishActivityPct: number;
+  keyFinderPct: number;
+  treasureMagnetPct: number;
+  pikeHunterPct: number;
+  bigPerchPct: number;
+  stealthRigPct: number;
+  razorGuardPct: number;
+  luckySalvagePct: number;
+  allWeatherEdgePct: number;
+  trophyPayoutPct: number;
+  secondChanceStrikePct: number;
+  // Lure specials
+  lureSnagGuardPct: number;
+  lureCastDistPct: number;
+  lureAttractPct: number;
+  lureBiggerFishPct: number;
+  lureChameleon: boolean;
+  lureCannotLose: boolean;
+}
+
+export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
+  castDistPct: 0,
+  durabilityPct: 0,
+  lightCastPct: 0,
+  heavyTolPct: 0,
+  snagResistPct: 0,
+  biteSensPct: 0,
+  hooksetPct: 0,
+  hookHoldPct: 0,
+  shockAbsPct: 0,
+  fatiguePct: 0,
+  finessePct: 0,
+  snagFreePct: 0,
+  dragSmoothPct: 0,
+  softbaitSavePct: 0,
+  jigCrispPct: 0,
+  doubleFishPricePct: 0,
+  biggerFishPct: 0,
+  fishActivityPct: 0,
+  keyFinderPct: 0,
+  treasureMagnetPct: 0,
+  pikeHunterPct: 0,
+  bigPerchPct: 0,
+  stealthRigPct: 0,
+  razorGuardPct: 0,
+  luckySalvagePct: 0,
+  allWeatherEdgePct: 0,
+  trophyPayoutPct: 0,
+  secondChanceStrikePct: 0,
+  lureSnagGuardPct: 0,
+  lureCastDistPct: 0,
+  lureAttractPct: 0,
+  lureBiggerFishPct: 0,
+  lureChameleon: false,
+  lureCannotLose: false,
+};
+
+export type LootboxTierId = 'basic' | 'uncommon' | 'rare' | 'unique';
+
+export interface LootboxTierSpec {
+  id: LootboxTierId;
+  name: string;
+  keyCost: number;
+  subtitle: string;
+  accent: string;
+  /** Exact probabilities summing to 1.0 */
+  rates: Record<ItemRarity, number>;
+}
+
+/**
+ * Escalating key-only lootbox tiers (balanced from user request).
+ * - basic (1 key): 100% Basic (all categories: cheap, mid, expensive, 0 stats)
+ * - uncommon (2 keys): 14.9% Basic, 75% Uncommon, 10% Rare, 0.1% Unique
+ * - rare (4 keys): 12.5% Basic, 32% Uncommon, 54% Rare, 1.5% Unique
+ * - unique (8 keys): 10% Basic, 25% Uncommon, 50% Rare, 15% Unique
+ */
+export const LOOTBOX_TIERS: LootboxTierSpec[] = [
+  {
+    id: 'basic',
+    name: 'Basic Crate',
+    keyCost: 1,
+    subtitle: 'All tiers (cheap, mid & flagship) · Basic stats only',
+    accent: '#94a3b8',
+    rates: { basic: 1.0, uncommon: 0, rare: 0, unique: 0 },
+  },
+  {
+    id: 'uncommon',
+    name: 'Uncommon Case',
+    keyCost: 2,
+    subtitle: '1-stat Uncommon gear with a chance at Rare or Unique',
+    accent: '#4ade80',
+    rates: { basic: 0.149, uncommon: 0.75, rare: 0.10, unique: 0.001 },
+  },
+  {
+    id: 'rare',
+    name: 'Rare Tackle Box',
+    keyCost: 4,
+    subtitle: 'High chance of 2-stat Rare tackle & 1.5% Unique',
+    accent: '#38bdf8',
+    rates: { basic: 0.125, uncommon: 0.32, rare: 0.54, unique: 0.015 },
+  },
+  {
+    id: 'unique',
+    name: 'Unique Vault',
+    keyCost: 8,
+    subtitle: '15% Unique with exclusive Extra-Rare & Chase stats!',
+    accent: '#f59e0b',
+    rates: { basic: 0.10, uncommon: 0.25, rare: 0.50, unique: 0.15 },
+  },
+];
+
+export function makeInstanceId(prefix = 'g'): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+export function getUpgradeCount(instance?: OwnedGearInstance | null): number {
+  if (!instance?.upgrades) return 0;
+  return Object.keys(instance.upgrades).length;
+}
+
+/**
+ * Escalating upgrade FC cost based on item base price and current upgrade count (0..4).
+ */
+export function getUpgradeCostFc(basePriceFc: number, currentUpgradeCount: number): number {
+  const clampedCount = Math.max(0, Math.min(MAX_ITEM_UPGRADES - 1, currentUpgradeCount));
+  const floorBase = Math.max(120, Math.round(basePriceFc * 0.22));
+  const mults = [0.65, 1.05, 1.65, 2.55, 3.85];
+  return Math.max(85, Math.round(floorBase * (mults[clampedCount] ?? 1)));
+}
+
+export function getUpgradeSlotsForKind(kind: 'rod' | 'reel'): UpgradeSlotDef[] {
+  return kind === 'rod' ? ROD_UPGRADE_SLOTS : REEL_UPGRADE_SLOTS;
+}
+
+export function findUpgradeOption(
+  kind: 'rod' | 'reel',
+  slotId: string,
+  optionId: string
+): UpgradePartOption | undefined {
+  const slot = getUpgradeSlotsForKind(kind).find((s) => s.id === slotId);
+  return slot?.options.find((o) => o.id === optionId);
+}
+
+function rollInt(min: number, max: number): number {
+  return Math.floor(min + Math.random() * (max - min + 1));
+}
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * Rolls non-duplicate stats for a rod or reel matching its rarity:
+ * - basic: 0 stats
+ * - uncommon: 1 standard stat
+ * - rare: 2 standard stats
+ * - unique: 3 stats (GUARANTEED 1 extra-rare stat + 2nd slot 55% extra-rare / 45% standard + 3rd standard!)
+ * Strictly enforces: extra-rare stats ONLY roll on `unique` items!
+ */
+export function rollGearStatsForRarity(rarity: ItemRarity): RolledStat[] {
+  const count = RARITY_META[rarity].targetStats;
+  if (count <= 0) return [];
+  const used = new Set<GearStatId>();
+  const out: RolledStat[] = [];
+
+  const rollFromPool = (pool: GearStatDef[]): RolledStat | null => {
+    const avail = pool.filter((s) => !used.has(s.id));
+    if (avail.length === 0) return null;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    return { id: def.id, value: rollInt(def.minPct, def.maxPct) };
+  };
+
+  if (rarity === 'unique') {
+    const r1 = rollFromPool(EXTRA_RARE_GEAR_STATS);
+    if (r1) out.push(r1);
+    const r2 = rollFromPool(Math.random() < 0.55 ? EXTRA_RARE_GEAR_STATS : STANDARD_GEAR_STATS);
+    if (r2) out.push(r2);
+    const r3 = rollFromPool(STANDARD_GEAR_STATS);
+    if (r3) out.push(r3);
+    return out;
+  }
+
+  // Uncommon & Rare strictly use STANDARD stats only
+  for (let i = 0; i < count; i++) {
+    const r = rollFromPool(STANDARD_GEAR_STATS);
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Rolls one additional non-duplicate STANDARD stat (used when upgrading promotes basic->uncommon->rare).
+ */
+export function rollAdditionalStandardStat(existingStats: RolledStat[]): RolledStat | null {
+  const used = new Set<GearStatId>(existingStats.map((s) => s.id));
+  const avail = STANDARD_GEAR_STATS.filter((s) => !used.has(s.id));
+  if (avail.length === 0) return null;
+  const def = pickRandom(avail);
+  return { id: def.id, value: rollInt(def.minPct, def.maxPct) };
+}
+
+/**
+ * Rolls non-duplicate special lure stats based on rarity:
+ * - basic: 0 stats
+ * - uncommon: 1 regular lure stat
+ * - rare: 2 regular lure stats (12% chance one upgrades to Chameleon or Cannot Lose)
+ * - unique: 3 stats (GUARANTEED 1 chase stat: Chameleon or Cannot Lose + 2 regular, small chance for both!)
+ */
+export function rollLureStatsForRarity(rarity: ItemRarity): RolledLureStat[] {
+  const target = RARITY_META[rarity].targetStats;
+  if (target <= 0) return [];
+  const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
+  const chase = LURE_SPECIAL_STATS.filter((s) => s.isChase);
+  const used = new Set<LureStatId>();
+  const out: RolledLureStat[] = [];
+
+  const rollFrom = (pool: LureStatDef[]): RolledLureStat | null => {
+    const avail = pool.filter((s) => !used.has(s.id));
+    if (avail.length === 0) return null;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    return {
+      id: def.id,
+      value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct),
+    };
+  };
+
+  if (rarity === 'unique') {
+    const c1 = rollFrom(chase);
+    if (c1) out.push(c1);
+    const secondChase = Math.random() < 0.28;
+    const r2 = rollFrom(secondChase ? chase : regular);
+    if (r2) out.push(r2);
+    const r3 = rollFrom(regular);
+    if (r3) out.push(r3);
+    return out;
+  }
+
+  if (rarity === 'rare') {
+    // Small 14% chance a Rare lure rolls one chase stat (Chameleon or Cannot Lose)
+    if (Math.random() < 0.14) {
+      const c = rollFrom(chase);
+      if (c) out.push(c);
+    }
+    while (out.length < target) {
+      const r = rollFrom(regular);
+      if (!r) break;
+      out.push(r);
+    }
+    return out;
+  }
+
+  // Uncommon: strictly regular lure stats
+  const r = rollFrom(regular);
+  if (r) out.push(r);
+  return out;
+}
+
+export function getGearStatDef(id: GearStatId): GearStatDef | undefined {
+  return GEAR_STAT_MAP.get(id);
+}
+
+export function getLureStatDef(id: LureStatId): LureStatDef | undefined {
+  return LURE_STAT_MAP.get(id);
+}
+
+export function formatStatLabel(stat: RolledStat): string {
+  const def = GEAR_STAT_MAP.get(stat.id);
+  if (!def) return `+${stat.value}%`;
+  return `+${stat.value}% ${def.shortLabel}`;
+}
+
+export function formatLureStatLabel(stat: RolledLureStat): string {
+  const def = LURE_STAT_MAP.get(stat.id);
+  if (!def) return '';
+  if (def.isBoolean) return def.shortLabel;
+  return `+${stat.value}% ${def.shortLabel}`;
+}
+
+export function hasLureStat(stats: RolledLureStat[] | undefined, statId: LureStatId): boolean {
+  if (!stats || stats.length === 0) return false;
+  return stats.some((s) => s.id === statId);
+}
+
+function applyGearStatToBonuses(target: AggregatedRpgBonuses, stat: RolledStat): void {
+  switch (stat.id) {
+    case 'cast_distance': target.castDistPct += stat.value; break;
+    case 'durability': target.durabilityPct += stat.value; break;
+    case 'light_lure_cast': target.lightCastPct += stat.value; break;
+    case 'heavy_lure_tolerance': target.heavyTolPct += stat.value; break;
+    case 'snag_resist': target.snagResistPct += stat.value; break;
+    case 'bite_sensitivity': target.biteSensPct += stat.value; break;
+    case 'hookset_reliability': target.hooksetPct += stat.value; break;
+    case 'hook_hold': target.hookHoldPct += stat.value; break;
+    case 'shock_absorption': target.shockAbsPct += stat.value; break;
+    case 'fish_fatigue': target.fatiguePct += stat.value; break;
+    case 'retrieve_finesse': target.finessePct += stat.value; break;
+    case 'snag_free_power': target.snagFreePct += stat.value; break;
+    case 'drag_smoothness': target.dragSmoothPct += stat.value; break;
+    case 'softbait_preservation': target.softbaitSavePct += stat.value; break;
+    case 'jig_crispness': target.jigCrispPct += stat.value; break;
+    case 'double_fish_price': target.doubleFishPricePct += stat.value; break;
+    case 'bigger_fish': target.biggerFishPct += stat.value; break;
+    case 'fish_activity': target.fishActivityPct += stat.value; break;
+    case 'key_finder': target.keyFinderPct += stat.value; break;
+    case 'treasure_magnet': target.treasureMagnetPct += stat.value; break;
+    case 'pike_hunter': target.pikeHunterPct += stat.value; break;
+    case 'big_perch_specialist': target.bigPerchPct += stat.value; break;
+    case 'stealth_rig': target.stealthRigPct += stat.value; break;
+    case 'razor_guard': target.razorGuardPct += stat.value; break;
+    case 'lucky_salvage': target.luckySalvagePct += stat.value; break;
+    case 'all_weather_edge': target.allWeatherEdgePct += stat.value; break;
+    case 'trophy_payout': target.trophyPayoutPct += stat.value; break;
+    case 'second_chance_strike': target.secondChanceStrikePct += stat.value; break;
+  }
+}
+
+export function computeLoadoutRpgBonuses(
+  rodInstance?: OwnedGearInstance | null,
+  reelInstance?: OwnedGearInstance | null,
+  lureStats?: RolledLureStat[] | null
+): AggregatedRpgBonuses {
+  const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES };
+
+  const addInstance = (inst?: OwnedGearInstance | null) => {
+    if (!inst) return;
+    for (const st of inst.stats ?? []) {
+      applyGearStatToBonuses(b, st);
+    }
+    const slots = getUpgradeSlotsForKind(inst.kind);
+    for (const [slotId, optId] of Object.entries(inst.upgrades ?? {})) {
+      const opt = slots.find((s) => s.id === slotId)?.options.find((o) => o.id === optId);
+      if (!opt) continue;
+      for (const [k, v] of Object.entries(opt.bonus)) {
+        if (typeof v === 'number') {
+          (b as unknown as Record<string, number>)[k] =
+            ((b as unknown as Record<string, number>)[k] ?? 0) + v;
+        }
+      }
+    }
+  };
+
+  addInstance(rodInstance);
+  addInstance(reelInstance);
+
+  for (const ls of lureStats ?? []) {
+    switch (ls.id) {
+      case 'lure_snag_guard': b.lureSnagGuardPct += ls.value; break;
+      case 'lure_cast_distance': b.lureCastDistPct += ls.value; break;
+      case 'lure_attract_more': b.lureAttractPct += ls.value; break;
+      case 'lure_bigger_fish': b.lureBiggerFishPct += ls.value; break;
+      case 'lure_chameleon': b.lureChameleon = true; break;
+      case 'lure_cannot_lose': b.lureCannotLose = true; break;
+    }
+  }
+
+  return b;
+}
+
+export function rollRarityFromLootbox(tierId: LootboxTierId): ItemRarity {
+  const tier = LOOTBOX_TIERS.find((t) => t.id === tierId) ?? LOOTBOX_TIERS[0];
+  const r = Math.random();
+  let acc = 0;
+  for (const rar of RARITY_ORDER) {
+    acc += tier.rates[rar] ?? 0;
+    if (r <= acc) return rar;
+  }
+  return 'basic';
+}
