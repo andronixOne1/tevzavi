@@ -1,5 +1,6 @@
 import {
   BRAIDS,
+  FISH_SPECIES,
   LEADERS,
   LURES,
   REEL_GEAR_RATIOS,
@@ -648,6 +649,7 @@ export function openLootbox(
 
 export interface CatchDropOutcome {
   foundKey: boolean;
+  keysFound: number;
   bonusLure?: {
     lure: LureSpec;
     colorId: string;
@@ -660,55 +662,74 @@ export interface CatchDropOutcome {
 }
 
 /**
- * Balanced drop rates for Lootbox Keys and upgraded/rare lures found inside fish catches.
+ * Primary loot source: catching fish! Drop chances AND lure rarity scale directly
+ * with both species tier AND specimen size within its species bracket.
  * Softbaits from fish drops always drop as a 10-pack!
  */
 export function rollCatchLootDrops(
   profile: PlayerProfile,
   speciesId: FishSpeciesId,
+  lengthCm: number,
   rpgBonuses?: AggregatedRpgBonuses
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
+  const sp = FISH_SPECIES[speciesId];
+  const sizeFrac = Math.max(
+    0,
+    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
+  );
   const keyMult = 1 + (rpgBonuses?.keyFinderPct ?? 0) / 100;
   const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
 
   const baseKeyChance =
     speciesId === 'large_pike'
-      ? 0.24
+      ? 0.32 + sizeFrac * 0.36
       : speciesId === 'small_pike'
-      ? 0.12
+      ? 0.16 + sizeFrac * 0.20
       : speciesId === 'big_perch'
-      ? 0.09
-      : 0.035;
+      ? 0.14 + sizeFrac * 0.24
+      : 0.05 + sizeFrac * 0.09;
 
   const baseLureChance =
     speciesId === 'large_pike'
-      ? 0.065
+      ? 0.12 + sizeFrac * 0.18
       : speciesId === 'small_pike'
-      ? 0.03
+      ? 0.06 + sizeFrac * 0.09
       : speciesId === 'big_perch'
-      ? 0.022
-      : 0.007;
+      ? 0.05 + sizeFrac * 0.11
+      : 0.015 + sizeFrac * 0.04;
 
   let working = profile;
-  let foundKey = false;
+  let keysFound = 0;
   let bonusLure: CatchDropOutcome['bonusLure'];
 
-  if (Math.random() < Math.min(0.65, baseKeyChance * keyMult)) {
-    working = addLootboxKeys(working, 1);
-    foundKey = true;
+  if (Math.random() < Math.min(0.85, baseKeyChance * keyMult)) {
+    const trophyDouble =
+      ((speciesId === 'large_pike' && sizeFrac >= 0.72) ||
+        (speciesId === 'big_perch' && sizeFrac >= 0.85)) &&
+      Math.random() < 0.25;
+    keysFound = trophyDouble ? 2 : 1;
+    working = addLootboxKeys(working, keysFound);
   }
 
-  if (Math.random() < Math.min(0.32, baseLureChance * treasureMult)) {
+  if (Math.random() < Math.min(0.45, baseLureChance * treasureMult)) {
     const lure = LURES[Math.floor(Math.random() * LURES.length)];
     const colors = getColorsForCategory(lure.category);
     const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
     const r = Math.random();
-    const rarity: ItemRarity =
+    const uniqueChance =
       speciesId === 'large_pike'
-        ? r < 0.12 ? 'unique' : r < 0.48 ? 'rare' : 'uncommon'
+        ? 0.08 + sizeFrac * 0.24
         : speciesId === 'small_pike' || speciesId === 'big_perch'
-        ? r < 0.04 ? 'unique' : r < 0.28 ? 'rare' : 'uncommon'
-        : r < 0.015 ? 'unique' : r < 0.14 ? 'rare' : 'uncommon';
+        ? 0.02 + sizeFrac * 0.14
+        : 0.005 + sizeFrac * 0.045;
+    const rareChance =
+      speciesId === 'large_pike'
+        ? 0.32 + sizeFrac * 0.28
+        : speciesId === 'small_pike' || speciesId === 'big_perch'
+        ? 0.20 + sizeFrac * 0.32
+        : 0.10 + sizeFrac * 0.25;
+    const rarity: ItemRarity =
+      r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
     const stats = rollLureStatsForRarity(rarity);
     const qty = lure.category === 'softbait' ? lure.packSize : 1;
     const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
@@ -724,7 +745,7 @@ export function rollCatchLootDrops(
     };
   }
 
-  return { profile: working, drops: { foundKey, bonusLure } };
+  return { profile: working, drops: { foundKey: keysFound > 0, keysFound, bonusLure } };
 }
 
 export function addWeightToInventory(
@@ -1544,9 +1565,9 @@ export function resolveSnagAttempt(
   const rpgFreeBonus = (rpgBonuses?.snagFreePct ?? 0) / 100;
   const freeProb = Math.min(0.92, 0.5 + strengthBonus + weedlessBonus + rpgFreeBonus);
   const freed = Math.random() < freeProb;
-  // Reduced snag bonus lure find rate (0.09 -> 0.045), boosted by Treasure Magnet
+  // Heavily reduced snag bonus lure rate so catching fish is always more rewarding
   const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
-  const foundBonusLure = freed && Math.random() < 0.045 * treasureMult;
+  const foundBonusLure = freed && Math.random() < 0.012 * treasureMult;
   return { freed, foundBonusLure };
 }
 

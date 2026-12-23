@@ -378,6 +378,8 @@ export default function App() {
     snagProgress: 0,
     snagOverloadS: 0,
     snagGraceS: 0,
+    snagReason: null as 'reeds' | 'bottom' | null,
+    lastSnagLootMs: 0,
     lastSnagPullMs: 0,
     swipePointerId: null as number | null,
     swipeLastX: 0,
@@ -588,6 +590,7 @@ export default function App() {
     s.biteCooldownS = 0;
     s.hookedFish = null;
     s.hookedFoundLure = null;
+    s.snagReason = null;
     s.tipBiteDip = 0;
     s.rodBendLoad = 0;
     s.rodLateralLoad = 0;
@@ -1192,6 +1195,7 @@ export default function App() {
           const reedHit = isInsideReedBed(landX, landZ);
           if (reedHit.inReeds && evaluateReedCastSnag(ld, reedHit.isHeavyMarsh)) {
             s.phase = 'snagged';
+            s.snagReason = 'reeds';
             s.primaryHeld = false;
             s.snagProgress = 0;
             s.snagOverloadS = 0;
@@ -1309,6 +1313,7 @@ export default function App() {
               : { snagged: false, reason: null as 'reeds' | 'bottom' | null };
           if (snagRes.snagged) {
             s.phase = 'snagged';
+            s.snagReason = snagRes.reason;
             s.primaryHeld = false;
             s.snagProgress = 0;
             s.snagOverloadS = 0;
@@ -1488,14 +1493,29 @@ export default function App() {
         }
 
         if (s.snagProgress >= 1.0) {
+          const clearedReason = s.snagReason;
           s.snagProgress = 0;
           s.snagOverloadS = 0;
           s.snagGraceS = 2.2;
+          s.snagReason = null;
           s.rodBendLoad = 0.15;
           s.biteCooldownS = 2.5;
-          // Reduced bonus lure rate (0.09 -> 0.045) + small Lootbox Key find chance!
-          const foundBonusLure = Math.random() < 0.045 * (1 + rpgSnag.treasureMagnetPct / 100);
-          const foundKey = Math.random() < 0.075 * (1 + rpgSnag.keyFinderPct / 100);
+          // Anti-farm cooldown: reed snags NEVER drop keys and rarely drop a lost lure;
+          // catching bigger fish is the primary way to earn Lootbox Keys & upgraded lures!
+          const snagLootOffCooldown = now - s.lastSnagLootMs >= 90_000;
+          const isReedSnag = clearedReason === 'reeds';
+          const lureFindRate = isReedSnag ? 0.008 : 0.015;
+          const keyFindRate = isReedSnag ? 0 : 0.01;
+          const foundBonusLure =
+            snagLootOffCooldown &&
+            Math.random() < lureFindRate * (1 + rpgSnag.treasureMagnetPct / 100);
+          const foundKey =
+            snagLootOffCooldown &&
+            keyFindRate > 0 &&
+            Math.random() < keyFindRate * (1 + rpgSnag.keyFinderPct / 100);
+          if (foundBonusLure || foundKey) {
+            s.lastSnagLootMs = now;
+          }
           triggerJigFlickHaptic(0.95, ph.tackleSensitivity);
           if (foundKey && latestPropsRef.current.profile) {
             updateProfile(addLootboxKeys(latestPropsRef.current.profile, 1));
@@ -2064,7 +2084,12 @@ export default function App() {
               latestPropsRef.current.activeLureStackKey,
               rpgEnd.softbaitSavePct
             );
-            const dropRes = rollCatchLootDrops(wear.profile, fish.species.id, rpgEnd);
+            const dropRes = rollCatchLootDrops(
+              wear.profile,
+              fish.species.id,
+              fish.lengthCm,
+              rpgEnd
+            );
             const updatedProf: PlayerProfile = {
               ...dropRes.profile,
               totalCatches: dropRes.profile.totalCatches + 1,
@@ -2089,7 +2114,11 @@ export default function App() {
 
             const bonusNotes: string[] = [];
             if (doubled) bonusNotes.push('2x PAYOUT!');
-            if (dropRes.drops.foundKey) bonusNotes.push('🔑 +1 Lootbox Key');
+            if (dropRes.drops.keysFound > 0) {
+              bonusNotes.push(
+                `🔑 +${dropRes.drops.keysFound} Lootbox Key${dropRes.drops.keysFound > 1 ? 's' : ''}`
+              );
+            }
             if (dropRes.drops.bonusLure) {
               const bl = dropRes.drops.bonusLure;
               const statTxt = bl.stats.map((x) => formatLureStatLabel(x)).join(', ');
