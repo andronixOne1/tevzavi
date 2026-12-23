@@ -3459,7 +3459,7 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     abundanceWeight: 0.17, // Rare scattered ambush predator on Lisi Lake!
     rarityExponent: 2.1,
     schoolingLabel: 'Scattered Ambush (Rare)',
-    preferredDepthM: [1.0, 5.2],
+    preferredDepthM: [0.0, 5.2],
     preferredLureMm: [50, 140],
     hasRazorTeeth: true,
     leaderShyness: 0.28,
@@ -3478,7 +3478,7 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     abundanceWeight: 0.042, // Very rare solo trophy hunter!
     rarityExponent: 2.7,
     schoolingLabel: 'Solo Trophy Hunter (Very Rare)',
-    preferredDepthM: [1.8, 5.2],
+    preferredDepthM: [0.0, 5.2],
     preferredLureMm: [85, 220],
     hasRazorTeeth: true,
     leaderShyness: 0.34,

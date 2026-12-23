@@ -369,6 +369,14 @@ export function evaluateFishBite(
   const isSuspendedOrFalling =
     !isRetrieving && Math.abs(physics.sinkRateMs) > 0.05 && distFromBottom > 0.08;
   const isSuspendingPause = !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.05;
+  const isSurfaceZone = lureDepthM <= 0.45 || lure.targetRunDepthM === 0.05;
+  const isTopwaterSurfacePause =
+    !isRetrieving &&
+    lureDepthM <= 0.2 &&
+    (lure.targetRunDepthM === 0.05 ||
+      lure.buoyancy === 'floating' ||
+      lure.buoyancy === 'slow_floating') &&
+    (recentJigEnergy > 0.03 || pauseDurationS <= 5.5);
 
   // Finesse detection for lazy/inactive fish:
   // Small gentle jig hops (<= 0.72) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
@@ -389,6 +397,9 @@ export function evaluateFishBite(
     } else if (activity === 'passive' && retrieveSpeed === 3) {
       presentationScore *= 0.38;
     }
+  } else if (isTopwaterSurfacePause) {
+    presentationScore =
+      activity === 'active' ? 1.25 : activity === 'neutral' ? 1.12 : 0.92;
   } else if (isSuspendedOrFalling) {
     const sinkSpeed = Math.abs(physics.sinkRateMs);
     if (activity === 'passive') {
@@ -468,6 +479,16 @@ export function evaluateFishBite(
 
     if (lure.targetRunDepthM === 0.05) {
       depthFit = Math.max(depthFit, activity === 'active' ? 1.15 : 0.72);
+    }
+    if (sp.baseSpecies === 'pike' && isSurfaceZone) {
+      depthFit = Math.max(
+        depthFit,
+        lure.targetRunDepthM === 0.05
+          ? activity === 'active'
+            ? 1.28
+            : 1.08
+          : 1.05
+      );
     }
 
     const [minMm, maxMm] = sp.preferredLureMm;

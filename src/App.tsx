@@ -686,7 +686,7 @@ export default function App() {
       s.biteSpecies,
       ld.lure.lengthMm,
       Math.max(4, s.lureDistanceM),
-      Math.max(0.5, s.lureDepthM),
+      Math.max(0.1, s.lureDepthM),
       rpg
     );
     s.hookedFish = fish;
@@ -1381,6 +1381,9 @@ export default function App() {
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
               s.biteTimer = winS;
               s.biteWindowMaxS = winS;
+              if (s.lureDepthM <= 0.45) {
+                s.splashPulse = Math.max(s.splashPulse, 0.95);
+              }
               const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
               triggerBiteHaptic(struck.biteStyle, effSens);
             }
