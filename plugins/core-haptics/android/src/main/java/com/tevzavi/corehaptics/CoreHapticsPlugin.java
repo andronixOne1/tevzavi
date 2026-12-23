@@ -1,10 +1,15 @@
 package com.tevzavi.corehaptics;
 
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.CombinedVibration;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.provider.Settings;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -21,15 +26,26 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "CoreHaptics")
 public class CoreHapticsPlugin extends Plugin {
 
+    private VibratorManager getVibratorManager() {
+        Context ctx = getContext();
+        if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+        return (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+    }
+
     private Vibrator getVibrator() {
         Context ctx = getContext();
         if (ctx == null) return null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            VibratorManager vm = getVibratorManager();
             return vm != null ? vm.getDefaultVibrator() : null;
         } else {
-            return (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            return getLegacyVibrator(ctx);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator getLegacyVibrator(Context ctx) {
+        return (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
     }
 
     private static float clamp01(double v) {
@@ -37,34 +53,123 @@ public class CoreHapticsPlugin extends Plugin {
         return (float) Math.max(0.0, Math.min(1.0, v));
     }
 
+    /**
+     * Maps [0.04..1.0] smoothly onto [48..255] so subtle bites/pulls overcome Android
+     * ERM and HyperOS linear-motor static friction while preserving ~208 amplitude levels.
+     */
     private static int toAmplitude(float intensity01) {
         if (intensity01 < 0.04f) return 0;
-        return Math.max(1, Math.min(255, Math.round(intensity01 * 255f)));
+        float norm = (intensity01 - 0.04f) / 0.96f;
+        return Math.max(48, Math.min(255, 48 + Math.round((float) Math.pow(norm, 0.85) * 207f)));
     }
 
-    private void playOneShot(long durationMs, int amplitude) {
+    private static long transientDurationMs(float sharpness) {
+        // 22..42ms gives Android motors enough spin-up time to feel crisp & distinct
+        return Math.max(20L, Math.round(42.0 - sharpness * 20.0));
+    }
+
+    /**
+     * Dispatches a VibrationEffect tagged with VibrationAttributes.USAGE_MEDIA (Android 13+)
+     * via VibratorManager.vibrate(CombinedVibration.createParallel(...), attrs) so Android 13–16
+     * and Xiaomi HyperOS treat haptics as active game/media feedback instead of dropping USAGE_UNKNOWN.
+     *
+     * @return null on success, or an error string if the vibration service refused/threw.
+     */
+    private String vibrateEffect(VibrationEffect effect, String usageMode) {
         Vibrator vibrator = getVibrator();
-        if (vibrator == null || !vibrator.hasVibrator() || durationMs <= 0 || amplitude <= 0) {
-            return;
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            return "No vibrator available";
         }
+        String mode = usageMode != null ? usageMode : "media";
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                int finalAmp = vibrator.hasAmplitudeControl() ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE;
-                vibrator.vibrate(VibrationEffect.createOneShot(durationMs, finalAmp));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                int usage;
+                if ("alarm".equals(mode)) {
+                    usage = VibrationAttributes.USAGE_ALARM;
+                } else if ("touch".equals(mode)) {
+                    usage = VibrationAttributes.USAGE_TOUCH;
+                } else {
+                    usage = VibrationAttributes.USAGE_MEDIA;
+                }
+                VibrationAttributes attrs = new VibrationAttributes.Builder()
+                    .setUsage(usage)
+                    .build();
+                VibratorManager vm = getVibratorManager();
+                if (vm != null) {
+                    vm.vibrate(CombinedVibration.createParallel(effect), attrs);
+                } else {
+                    vibrator.vibrate(effect, attrs);
+                }
             } else {
-                vibrator.vibrate(durationMs);
+                vibrateLegacyWithAudioAttrs(vibrator, effect, mode);
             }
-        } catch (Exception ignored) {
-            // Safe fallback if vibration service refuses request
+            return null;
+        } catch (Throwable e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void vibrateLegacyWithAudioAttrs(Vibrator vibrator, VibrationEffect effect, String mode) {
+        int usage = "alarm".equals(mode)
+            ? AudioAttributes.USAGE_ALARM
+            : AudioAttributes.USAGE_GAME;
+        AudioAttributes audioAttrs = new AudioAttributes.Builder()
+            .setUsage(usage)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+        vibrator.vibrate(effect, audioAttrs);
+    }
+
+    private String playOneShot(long durationMs, int amplitude, String usageMode) {
+        Vibrator vibrator = getVibrator();
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            return "No vibrator available";
+        }
+        if (durationMs <= 0 || amplitude <= 0) {
+            return null;
+        }
+        int finalAmp = vibrator.hasAmplitudeControl() ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE;
+        VibrationEffect effect = VibrationEffect.createOneShot(durationMs, finalAmp);
+        return vibrateEffect(effect, usageMode);
     }
 
     @PluginMethod
     public void isSupported(PluginCall call) {
+        Context ctx = getContext();
         Vibrator v = getVibrator();
+        VibratorManager vm = getVibratorManager();
         boolean supported = v != null && v.hasVibrator();
+        boolean hasAmp = v != null && v.hasAmplitudeControl();
+        int vibratorCount = (vm != null) ? vm.getVibratorIds().length : (supported ? 1 : 0);
+
+        int hapticFeedbackEnabled = -1;
+        int ringerMode = -1;
+        if (ctx != null) {
+            try {
+                hapticFeedbackEnabled = Settings.System.getInt(
+                    ctx.getContentResolver(),
+                    Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                    -1
+                );
+            } catch (Throwable ignored) {
+            }
+            try {
+                AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) {
+                    ringerMode = am.getRingerMode();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
         JSObject ret = new JSObject();
         ret.put("supported", supported);
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        ret.put("hasAmplitudeControl", hasAmp);
+        ret.put("vibratorCount", vibratorCount);
+        ret.put("hapticFeedbackEnabled", hapticFeedbackEnabled);
+        ret.put("ringerMode", ringerMode);
         call.resolve(ret);
     }
 
@@ -81,13 +186,20 @@ public class CoreHapticsPlugin extends Plugin {
     public void playTransient(PluginCall call) {
         float intensity = clamp01(call.getDouble("intensity", 0.5));
         float sharpness = clamp01(call.getDouble("sharpness", 0.5));
+        String usage = call.getString("usage", "media");
         int amp = toAmplitude(intensity);
-        long durationMs = Math.round(28.0 - sharpness * 16.0);
+        long durationMs = transientDurationMs(sharpness);
+
+        String err = null;
         if (amp > 0) {
-            playOneShot(Math.max(10L, durationMs), amp);
+            err = playOneShot(durationMs, amp, usage);
         }
+
         JSObject ret = new JSObject();
-        ret.put("played", amp > 0);
+        ret.put("played", amp > 0 && err == null);
+        if (err != null) {
+            ret.put("error", err);
+        }
         call.resolve(ret);
     }
 
@@ -95,12 +207,19 @@ public class CoreHapticsPlugin extends Plugin {
     public void continuous(PluginCall call) {
         float intensity = clamp01(call.getDouble("intensity", 0.4));
         long durationMs = Math.max(15L, Math.min(2000L, Math.round(call.getDouble("durationMs", 60.0))));
+        String usage = call.getString("usage", "media");
         int amp = toAmplitude(intensity);
+
+        String err = null;
         if (amp > 0) {
-            playOneShot(durationMs, amp);
+            err = playOneShot(durationMs, amp, usage);
         }
+
         JSObject ret = new JSObject();
-        ret.put("played", amp > 0);
+        ret.put("played", amp > 0 && err == null);
+        if (err != null) {
+            ret.put("error", err);
+        }
         call.resolve(ret);
     }
 
@@ -113,10 +232,14 @@ public class CoreHapticsPlugin extends Plugin {
     @PluginMethod
     public void pattern(PluginCall call) {
         JSArray events = call.getArray("events");
+        String usage = call.getString("usage", "media");
         Vibrator vibrator = getVibrator();
         if (events == null || events.length() == 0 || vibrator == null || !vibrator.hasVibrator()) {
             JSObject ret = new JSObject();
             ret.put("played", false);
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                ret.put("error", "No vibrator available");
+            }
             call.resolve(ret);
             return;
         }
@@ -131,7 +254,7 @@ public class CoreHapticsPlugin extends Plugin {
                 float sharpness = clamp01(obj.optDouble("sharpness", 0.5));
                 long dur = "continuous".equals(type)
                     ? Math.max(15L, Math.min(1000L, Math.round(obj.optDouble("durationMs", 60.0))))
-                    : Math.max(10L, Math.round(28.0 - sharpness * 16.0));
+                    : transientDurationMs(sharpness);
                 int amp = toAmplitude(intensity);
                 if (amp > 0) {
                     EventItem item = new EventItem();
@@ -153,50 +276,69 @@ public class CoreHapticsPlugin extends Plugin {
 
         Collections.sort(parsed, Comparator.comparingLong(a -> a.timeMs));
 
-        List<Long> timingsList = new ArrayList<>();
-        List<Integer> ampsList = new ArrayList<>();
-        long cursor = 0L;
+        VibrationEffect effect;
+        if (vibrator.hasAmplitudeControl()) {
+            List<Long> timingsList = new ArrayList<>();
+            List<Integer> ampsList = new ArrayList<>();
+            long cursor = 0L;
 
-        for (EventItem ev : parsed) {
-            long gap = ev.timeMs - cursor;
-            if (gap > 0L) {
-                timingsList.add(gap);
-                ampsList.add(0);
-                cursor += gap;
-            }
-            timingsList.add(ev.durationMs);
-            ampsList.add(ev.amplitude);
-            cursor += ev.durationMs;
-        }
-
-        long[] timings = new long[timingsList.size()];
-        int[] amps = new int[ampsList.size()];
-        for (int i = 0; i < timings.length; i++) {
-            timings[i] = timingsList.get(i);
-            amps[i] = ampsList.get(i);
-        }
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (vibrator.hasAmplitudeControl()) {
-                    vibrator.vibrate(VibrationEffect.createWaveform(timings, amps, -1));
-                } else {
-                    long[] legacyPattern = new long[timings.length + 1];
-                    legacyPattern[0] = 0L;
-                    System.arraycopy(timings, 0, legacyPattern, 1, timings.length);
-                    vibrator.vibrate(legacyPattern, -1);
+            for (EventItem ev : parsed) {
+                long gap = ev.timeMs - cursor;
+                if (gap > 0L) {
+                    timingsList.add(gap);
+                    ampsList.add(0);
+                    cursor += gap;
                 }
-            } else {
-                long[] legacyPattern = new long[timings.length + 1];
-                legacyPattern[0] = 0L;
-                System.arraycopy(timings, 0, legacyPattern, 1, timings.length);
-                vibrator.vibrate(legacyPattern, -1);
+                timingsList.add(ev.durationMs);
+                ampsList.add(ev.amplitude);
+                cursor += ev.durationMs;
             }
-        } catch (Exception ignored) {
+
+            long[] timings = new long[timingsList.size()];
+            int[] amps = new int[ampsList.size()];
+            for (int i = 0; i < timings.length; i++) {
+                timings[i] = timingsList.get(i);
+                amps[i] = ampsList.get(i);
+            }
+            effect = VibrationEffect.createWaveform(timings, amps, -1);
+        } else {
+            // Strictly alternating [off, on, off, on, ...] timings for non-amplitude motors
+            List<Long> offOnList = new ArrayList<>();
+            long cursor = 0L;
+            boolean haveOn = false;
+
+            for (EventItem ev : parsed) {
+                long gap = ev.timeMs - cursor;
+                if (!haveOn) {
+                    offOnList.add(Math.max(0L, gap));
+                    offOnList.add(ev.durationMs);
+                    cursor = Math.max(cursor, ev.timeMs) + ev.durationMs;
+                    haveOn = true;
+                } else if (gap <= 0L) {
+                    int lastIdx = offOnList.size() - 1;
+                    offOnList.set(lastIdx, offOnList.get(lastIdx) + ev.durationMs);
+                    cursor += ev.durationMs;
+                } else {
+                    offOnList.add(gap);
+                    offOnList.add(ev.durationMs);
+                    cursor += gap + ev.durationMs;
+                }
+            }
+
+            long[] offOn = new long[offOnList.size()];
+            for (int i = 0; i < offOn.length; i++) {
+                offOn[i] = offOnList.get(i);
+            }
+            effect = VibrationEffect.createWaveform(offOn, -1);
         }
+
+        String err = vibrateEffect(effect, usage);
 
         JSObject ret = new JSObject();
-        ret.put("played", true);
+        ret.put("played", err == null);
+        if (err != null) {
+            ret.put("error", err);
+        }
         call.resolve(ret);
     }
 }

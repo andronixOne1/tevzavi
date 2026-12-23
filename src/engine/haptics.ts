@@ -10,16 +10,31 @@ interface CoreHapticsEventSpec {
 }
 
 interface CoreHapticsPluginInterface {
-  isSupported(): Promise<{ supported: boolean }>;
+  isSupported(): Promise<{
+    supported: boolean;
+    sdkInt?: number;
+    hasAmplitudeControl?: boolean;
+    vibratorCount?: number;
+    hapticFeedbackEnabled?: number;
+    ringerMode?: number;
+  }>;
   prepare(): Promise<{ ready: boolean }>;
-  transient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean }>;
-  playTransient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean }>;
+  transient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean; error?: string }>;
+  playTransient(opts: {
+    intensity: number;
+    sharpness: number;
+    usage?: 'media' | 'alarm' | 'touch';
+  }): Promise<{ played: boolean; error?: string }>;
   continuous(opts: {
     intensity: number;
     sharpness: number;
     durationMs: number;
-  }): Promise<{ played: boolean }>;
-  pattern(opts: { events: CoreHapticsEventSpec[] }): Promise<{ played: boolean }>;
+    usage?: 'media' | 'alarm' | 'touch';
+  }): Promise<{ played: boolean; error?: string }>;
+  pattern(opts: {
+    events: CoreHapticsEventSpec[];
+    usage?: 'media' | 'alarm' | 'touch';
+  }): Promise<{ played: boolean; error?: string }>;
 }
 
 const CoreHaptics = registerPlugin<CoreHapticsPluginInterface>('CoreHaptics');
@@ -482,6 +497,11 @@ export interface HapticsCapabilityProbe {
   coreSupportedErr?: string;
   corePrepared: boolean | null;
   corePreparedErr?: string;
+  androidSdkInt?: number;
+  hasAmplitudeControl?: boolean;
+  vibratorCount?: number;
+  hapticFeedbackEnabled?: number;
+  ringerMode?: number;
 }
 
 export interface HapticsRawTestResult {
@@ -519,11 +539,25 @@ export async function probeHapticsCapabilities(): Promise<HapticsCapabilityProbe
   let coreSupportedErr: string | undefined;
   let corePrepared: boolean | null = null;
   let corePreparedErr: string | undefined;
+  let androidSdkInt: number | undefined;
+  let hasAmplitudeControl: boolean | undefined;
+  let vibratorCount: number | undefined;
+  let hapticFeedbackEnabled: number | undefined;
+  let ringerMode: number | undefined;
 
   if (native && hasCoreHapticsPlugin) {
     try {
       const res = await CoreHaptics.isSupported();
       coreSupported = Boolean(res?.supported);
+      if (typeof res?.sdkInt === 'number') androidSdkInt = res.sdkInt;
+      if (typeof res?.hasAmplitudeControl === 'boolean') {
+        hasAmplitudeControl = res.hasAmplitudeControl;
+      }
+      if (typeof res?.vibratorCount === 'number') vibratorCount = res.vibratorCount;
+      if (typeof res?.hapticFeedbackEnabled === 'number') {
+        hapticFeedbackEnabled = res.hapticFeedbackEnabled;
+      }
+      if (typeof res?.ringerMode === 'number') ringerMode = res.ringerMode;
     } catch (err) {
       coreSupported = false;
       coreSupportedErr = err instanceof Error ? err.message : String(err);
@@ -548,6 +582,11 @@ export async function probeHapticsCapabilities(): Promise<HapticsCapabilityProbe
     coreSupportedErr,
     corePrepared,
     corePreparedErr,
+    ...(androidSdkInt !== undefined ? { androidSdkInt } : {}),
+    ...(hasAmplitudeControl !== undefined ? { hasAmplitudeControl } : {}),
+    ...(vibratorCount !== undefined ? { vibratorCount } : {}),
+    ...(hapticFeedbackEnabled !== undefined ? { hapticFeedbackEnabled } : {}),
+    ...(ringerMode !== undefined ? { ringerMode } : {}),
   };
 }
 
