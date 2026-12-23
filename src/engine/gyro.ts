@@ -1,8 +1,15 @@
+import { Euler, Quaternion } from 'three';
+
 /**
  * Mandatory Mobile Gyroscope & Accelerometer controller.
  * Drives live rod pitch/roll orientation, micro-twitches, stepped jigs,
  * and hookset strikes purely from physical device movement.
+ * Uses singularity-free 3D Quaternion relative rotation so playing
+ * standing, sitting, or lying down on your back/side never gimbal-locks.
  */
+
+const D2R = Math.PI / 180;
+const GLITCH_DOT_THRESHOLD = Math.cos(35 * D2R); // >70° jump in one frame = OS Euler-flip glitch
 
 export interface GyroCallbacks {
   onJigImpulse: (strength: number, lateralDir: number, isHardStrike: boolean) => void;
@@ -15,9 +22,14 @@ export class GyroController {
   private callbacks: GyroCallbacks;
   private motionHandler: (e: DeviceMotionEvent) => void;
   private orientHandler: (e: DeviceOrientationEvent) => void;
-  private baseAlphaDeg: number | null = null;
-  private baseBetaDeg: number | null = null;
-  private baseGammaDeg: number | null = null;
+  private baseQuat: Quaternion | null = null;
+  private prevQuat: Quaternion | null = null;
+  private glitchFrames = 0;
+  private readonly tmpEuler = new Euler();
+  private readonly relEuler = new Euler();
+  private readonly curQuat = new Quaternion();
+  private readonly invBaseQuat = new Quaternion();
+  private readonly relQuat = new Quaternion();
   private smoothYawRad = 0;
   private smoothPitchRad = 0;
   private smoothRollRad = 0;
@@ -68,40 +80,59 @@ export class GyroController {
 
     this.orientHandler = (e: DeviceOrientationEvent) => {
       if (!this.active || !this.callbacks.onTiltUpdate) return;
-      const alpha = e.alpha;
+      const alpha = e.alpha ?? 0;
       const beta = e.beta ?? 50;
       const gamma = e.gamma ?? 0;
 
-      if (alpha !== null && this.baseAlphaDeg === null) {
-        this.baseAlphaDeg = alpha;
-      }
-      // Capture the user's EXACT posture (standing, sitting, or laying down) without clamping!
-      if (this.baseBetaDeg === null) {
-        this.baseBetaDeg = beta;
-      }
-      if (this.baseGammaDeg === null) {
-        this.baseGammaDeg = gamma;
+      // Convert W3C intrinsic Z-X'-Y'' device orientation directly into a unit Quaternion
+      // (eliminates Euler flips at gamma = ±90° and beta = ±90°/±180° when lying down!)
+      this.tmpEuler.set(beta * D2R, gamma * D2R, alpha * D2R, 'ZXY');
+      this.curQuat.setFromEuler(this.tmpEuler);
+
+      // Capture the user's exact neutral posture quaternion (standing, sitting, or lying down)
+      if (!this.baseQuat) {
+        this.baseQuat = this.curQuat.clone();
+        this.prevQuat = this.curQuat.clone();
+        this.glitchFrames = 0;
+        return;
       }
 
-      // Signed shortest angular deltas (wrap-safe across ±180° for full 360° look-around & any posture!)
-      let targetYawRad = this.smoothYawRad;
-      if (alpha !== null && this.baseAlphaDeg !== null) {
-        const dAlpha = ((alpha - this.baseAlphaDeg + 540) % 360) - 180;
-        targetYawRad = (dAlpha * Math.PI) / 180;
+      // Guard against 1-frame OS Euler-flip desync spikes (>70° jump in ~16ms)
+      if (this.prevQuat) {
+        const dot = Math.abs(this.prevQuat.dot(this.curQuat));
+        if (dot < GLITCH_DOT_THRESHOLD && this.glitchFrames < 2) {
+          this.glitchFrames += 1;
+          return;
+        }
+        this.glitchFrames = 0;
+        this.prevQuat.copy(this.curQuat);
+      } else {
+        this.prevQuat = this.curQuat.clone();
       }
 
-      const dBeta = ((beta - this.baseBetaDeg + 540) % 360) - 180;
-      const dGamma = ((gamma - this.baseGammaDeg + 540) % 360) - 180;
+      // Relative rotation in the phone's own local frame (posture-independent!)
+      this.invBaseQuat.copy(this.baseQuat).invert();
+      this.relQuat.copy(this.invBaseQuat).multiply(this.curQuat);
+      // Shortest-arc hemisphere normalization (Three.js Quaternion has no .negate())
+      if (this.relQuat.w < 0) {
+        this.relQuat.set(-this.relQuat.x, -this.relQuat.y, -this.relQuat.z, -this.relQuat.w);
+      }
 
-      // Smoothly map relative tilt from the user's neutral posture to rod pitch & roll
-      const targetPitchRad = Math.max(-0.55, Math.min(0.82, (dBeta * Math.PI) / 180));
-      const targetRollRad = Math.max(-0.65, Math.min(0.65, (dGamma * Math.PI) / 180));
+      // Decompose smoothly around local face-relative axes
+      this.relEuler.setFromQuaternion(this.relQuat, 'YXZ');
+      const targetPitchRad = Math.max(-0.55, Math.min(0.82, this.relEuler.x));
+      const targetYawRad = this.relEuler.y;
+      const targetRollRad = Math.max(-0.65, Math.min(0.65, -this.relEuler.z));
 
       // Hand-shake dampening: tiny micro-tremors (< 1.5 deg) are strongly filtered out,
-      // while intentional turns/tilts glide smoothly.
-      const yawDelta = targetYawRad - this.smoothYawRad;
+      // while intentional turns/tilts glide smoothly. Shortest-angle wrap for yaw (±π).
+      const yawDelta =
+        ((targetYawRad - this.smoothYawRad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       const yawAlpha = Math.abs(yawDelta) < 0.026 ? 0.03 : 0.14;
       this.smoothYawRad += yawDelta * yawAlpha;
+      // Keep smoothYawRad bounded within [-π, π]
+      if (this.smoothYawRad > Math.PI) this.smoothYawRad -= Math.PI * 2;
+      else if (this.smoothYawRad < -Math.PI) this.smoothYawRad += Math.PI * 2;
 
       const pitchDelta = targetPitchRad - this.smoothPitchRad;
       const pitchAlpha = Math.abs(pitchDelta) < 0.026 ? 0.04 : 0.16;
@@ -239,9 +270,9 @@ export class GyroController {
   }
 
   public recenter(): void {
-    this.baseAlphaDeg = null;
-    this.baseBetaDeg = null;
-    this.baseGammaDeg = null;
+    this.baseQuat = null;
+    this.prevQuat = null;
+    this.glitchFrames = 0;
     this.smoothYawRad = 0;
     this.smoothPitchRad = 0;
     this.smoothRollRad = 0;

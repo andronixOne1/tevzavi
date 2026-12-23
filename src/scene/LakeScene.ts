@@ -858,34 +858,43 @@ export class LakeScene {
             }
           }
 
-          // Hook up lakeside light posts to LakeScene dynamic dusk/night glow halos & PointLights
-          if (child.name && child.name.startsWith('Lisi_LightPost_')) {
-            const worldPos = new THREE.Vector3();
-            child.getWorldPosition(worldPos);
-            const bulbY = worldPos.y + 4.35;
+          // Hook up lakeside lamp bulbs to LakeScene dynamic dusk/night glow halos & PointLights.
+          // NOTE: GLB lamp vertices are baked in world space with node origin (0,0,0), so we MUST
+          // read each bulb mesh's geometry bounding-box center rather than getWorldPosition().
+          if (child instanceof THREE.Mesh && child.name && child.name.startsWith('Lisi_LampBulb_')) {
+            child.geometry.computeBoundingBox();
+            const bbox = child.geometry.boundingBox;
+            if (bbox) {
+              const bulbPos = new THREE.Vector3();
+              bbox.getCenter(bulbPos);
+              child.localToWorld(bulbPos);
 
-            const haloMat = new THREE.SpriteMaterial({
-              map: glowTex,
-              color: '#ffb74d',
-              transparent: true,
-              opacity: 0.5,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false,
-            });
-            const halo = new THREE.Sprite(haloMat);
-            halo.position.set(worldPos.x, bulbY, worldPos.z);
-            halo.scale.set(3.2, 3.2, 1);
-            this.scene.add(halo);
-            this.lampHalos.push(halo);
+              // Guard against ever spawning a lamp halo or light over the center of the lake
+              if (Math.hypot(bulbPos.x, bulbPos.z) > 18) {
+                const haloMat = new THREE.SpriteMaterial({
+                  map: glowTex,
+                  color: '#ffb74d',
+                  transparent: true,
+                  opacity: 0.42,
+                  blending: THREE.AdditiveBlending,
+                  depthWrite: false,
+                });
+                const halo = new THREE.Sprite(haloMat);
+                halo.position.copy(bulbPos);
+                halo.scale.set(2.4, 2.4, 1);
+                this.scene.add(halo);
+                this.lampHalos.push(halo);
 
-            // Real warm PointLight pools on every 2nd lakeside light post (bright night atmosphere!)
-            if (lightPostIdx % 2 === 0) {
-              const ptLight = new THREE.PointLight('#ffb347', 1.4, 36, 1.45);
-              ptLight.position.set(worldPos.x, bulbY - 0.15, worldPos.z);
-              this.scene.add(ptLight);
-              this.lampLights.push(ptLight);
+                // Real warm PointLight pools on every 2nd lakeside light post (bright night atmosphere!)
+                if (lightPostIdx % 2 === 0) {
+                  const ptLight = new THREE.PointLight('#ffb347', 1.4, 36, 1.45);
+                  ptLight.position.set(bulbPos.x, bulbPos.y - 0.15, bulbPos.z);
+                  this.scene.add(ptLight);
+                  this.lampLights.push(ptLight);
+                }
+                lightPostIdx++;
+              }
             }
-            lightPostIdx++;
           }
         });
 
