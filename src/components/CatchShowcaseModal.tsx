@@ -58,19 +58,25 @@ interface CatchShowcaseModalProps {
 const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   perch: 'Perca fluviatilis',
   pike: 'Esox lucius',
+  zander: 'Sander lucioperca',
   common_carp: 'Cyprinus carpio',
   crucian_carp: 'Carassius carassius',
   grass_carp: 'Ctenopharyngodon idella',
   european_chub: 'Squalius cephalus',
+  common_roach: 'Rutilus rutilus',
+  wels_catfish: 'Silurus glanis',
 };
 
 const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
+  wels_catfish: 3.35,
   pike: 3.1,
   grass_carp: 3.0,
+  zander: 2.95,
   common_carp: 2.8,
   european_chub: 2.65,
   perch: 2.5,
   crucian_carp: 2.45,
+  common_roach: 2.35,
 };
 
 export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({

@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Award, Fish, RefreshCw, Ruler, Trophy, X } from 'lucide-react';
 import {
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  type LakeId,
+  type LeaderboardSpeciesBucket,
+} from '../data/lakesRegistry';
+import {
   DEFAULT_LAKE_ID,
   LEADERBOARD_TOP_CAP,
   fetchLakeLengthLeaderboard,
@@ -11,39 +17,54 @@ import {
 
 interface LeaderboardModalProps {
   currentPlayerId: string;
-  lakeId?: string;
+  lakeId?: LakeId;
   onClose: () => void;
 }
 
-type LeaderboardTab = 'total_length' | 'perch' | 'pike' | 'other';
+type LeaderboardTab = 'total_length' | LeaderboardSpeciesBucket;
+
+const BUCKET_META: Record<LeaderboardSpeciesBucket, { label: string; empty: string }> = {
+  perch: { label: 'Perch', empty: 'No Perch caught on this lake yet.' },
+  pike: { label: 'Pike', empty: 'No Pike caught on this lake yet.' },
+  zander: { label: 'Zander', empty: 'No Zander caught on this lake yet.' },
+  catfish: { label: 'Catfish', empty: 'No Wels Catfish landed on this lake yet.' },
+  other: { label: 'Other Fish', empty: 'No Carp / Roach / Chub caught on this lake yet.' },
+};
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   currentPlayerId,
-  lakeId = DEFAULT_LAKE_ID,
+  lakeId = DEFAULT_LAKE_ID as LakeId,
   onClose,
 }) => {
+  const [selectedLake, setSelectedLake] = useState<LakeId>(lakeId);
   const [tab, setTab] = useState<LeaderboardTab>('total_length');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [lakeEntries, setLakeEntries] = useState<LakeLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async (activeTab: LeaderboardTab) => {
+  const lakeCfg = getLakeConfig(selectedLake);
+
+  useEffect(() => {
+    if (tab !== 'total_length' && !lakeCfg.leaderboardBuckets.includes(tab)) {
+      setTab('total_length');
+    }
+  }, [selectedLake, lakeCfg, tab]);
+
+  const load = async (activeLake: LakeId, activeTab: LeaderboardTab) => {
     setLoading(true);
     if (activeTab === 'total_length') {
-      const data = await fetchLakeLengthLeaderboard(lakeId, LEADERBOARD_TOP_CAP);
+      const data = await fetchLakeLengthLeaderboard(activeLake, LEADERBOARD_TOP_CAP);
       setLakeEntries(data);
     } else {
-      const data = await fetchSpeciesLeaderboard(activeTab, LEADERBOARD_TOP_CAP);
+      const data = await fetchSpeciesLeaderboard(activeTab, activeLake, LEADERBOARD_TOP_CAP);
       setEntries(data);
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    load(tab);
-  }, [tab, lakeId]);
-
-  const lakeLabel = lakeId === 'lisi_lake' ? 'Lisi Lake' : lakeId.replace(/_/g, ' ');
+    load(selectedLake, tab);
+  }, [selectedLake, tab]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -51,13 +72,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <Trophy size={17} strokeWidth={1.6} className="text-gold" />
-            <h3 className="display-modal-title">{lakeLabel} Records</h3>
+            <h3 className="display-modal-title">{lakeCfg.shortName} Records</h3>
             <span className="meta-pill">Top {LEADERBOARD_TOP_CAP}</span>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem' }}>
             <button
               className="btn-icon-sm"
-              onClick={() => load(tab)}
+              onClick={() => load(selectedLake, tab)}
               title="Refresh Leaderboard"
             >
               <RefreshCw size={14} strokeWidth={1.6} className={loading ? 'spin' : ''} />
@@ -68,45 +89,57 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           </div>
         </div>
 
-        <div className="lb-tabs">
+        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 6 }}>
+          {ALL_LAKE_IDS.map((id) => {
+            const cfg = getLakeConfig(id);
+            return (
+              <button
+                key={id}
+                className={`lb-tab ${selectedLake === id ? 'active' : ''}`}
+                style={{ fontSize: '0.68rem', padding: '6px 6px' }}
+                onClick={() => setSelectedLake(id)}
+              >
+                {cfg.shortName}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))' }}>
           <button
             className={`lb-tab ${tab === 'total_length' ? 'active' : ''}`}
             onClick={() => setTab('total_length')}
           >
             <Ruler size={13} strokeWidth={1.6} /> Total Length
           </button>
-          <button
-            className={`lb-tab ${tab === 'perch' ? 'active' : ''}`}
-            onClick={() => setTab('perch')}
-          >
-            <Fish size={13} strokeWidth={1.6} /> Perch
-          </button>
-          <button
-            className={`lb-tab ${tab === 'pike' ? 'active' : ''}`}
-            onClick={() => setTab('pike')}
-          >
-            <Award size={13} strokeWidth={1.6} /> Pike
-          </button>
-          <button
-            className={`lb-tab ${tab === 'other' ? 'active' : ''}`}
-            onClick={() => setTab('other')}
-          >
-            <Fish size={13} strokeWidth={1.6} /> Other Fish
-          </button>
+          {lakeCfg.leaderboardBuckets.map((bucket) => (
+            <button
+              key={bucket}
+              className={`lb-tab ${tab === bucket ? 'active' : ''}`}
+              onClick={() => setTab(bucket)}
+            >
+              {bucket === 'pike' || bucket === 'catfish' ? (
+                <Award size={13} strokeWidth={1.6} />
+              ) : (
+                <Fish size={13} strokeWidth={1.6} />
+              )}{' '}
+              {BUCKET_META[bucket].label}
+            </button>
+          ))}
         </div>
 
         <div className="lb-bonus-strip">
-          Top 3 Record Sell Bonus &nbsp;·&nbsp; <strong>01 +20%</strong> &nbsp;·&nbsp;{' '}
+          Top 3 Record Sell Bonus (this lake only) &nbsp;·&nbsp; <strong>01 +20%</strong> &nbsp;·&nbsp;{' '}
           <strong>02 +10%</strong> &nbsp;·&nbsp; <strong>03 +5%</strong>
         </div>
 
         <div className="lb-list">
           {loading ? (
-            <div className="lb-empty">Loading {lakeLabel} records...</div>
+            <div className="lb-empty">Loading {lakeCfg.name} records...</div>
           ) : tab === 'total_length' ? (
             lakeEntries.length === 0 ? (
               <div className="lb-empty">
-                No cumulative length records for {lakeLabel} yet. Land a fish to claim 01.
+                No cumulative length records for {lakeCfg.name} yet. Land a fish to claim 01.
               </div>
             ) : (
               lakeEntries.map((entry, idx) => {
@@ -128,7 +161,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                         )}
                       </div>
                       <span className="lb-sub">
-                        {lakeLabel} · {entry.catchCount} fish landed
+                        {lakeCfg.name} · {entry.catchCount} fish landed
                       </span>
                     </div>
                     <div className="lb-stats">
@@ -140,11 +173,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               })
             )
           ) : entries.length === 0 ? (
-            <div className="lb-empty">
-              {tab === 'other'
-                ? 'No Other Fish (Carp / Chub) caught yet. Be the first on the board.'
-                : `No ${tab === 'perch' ? 'Perch' : 'Pike'} caught yet. Be the first on the board.`}
-            </div>
+            <div className="lb-empty">{BUCKET_META[tab].empty}</div>
           ) : (
             entries.map((entry, idx) => {
               const isMe = entry.playerId === currentPlayerId;

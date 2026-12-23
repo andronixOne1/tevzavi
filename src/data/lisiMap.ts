@@ -145,7 +145,7 @@ interface HiddenHabitatZone {
   z: number;
   radiusM: number;
   type: 'reed_edge' | 'inflow' | 'trench' | 'bluff';
-  speciesWeights: Record<FishSpeciesId, number>;
+  speciesWeights: Partial<Record<FishSpeciesId, number>>;
 }
 
 const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
@@ -546,7 +546,7 @@ export function getHiddenLisiHabitatMultiplier(
     const g = Math.exp(-0.5 * (dist / sigma) * (dist / sigma));
     if (g < 0.04) continue;
 
-    let zMult = zone.speciesWeights[speciesId];
+    let zMult = zone.speciesWeights[speciesId] ?? 1.0;
     // Real ecological shifts from tbilisi-sea-scanner:
     // Warm water pushes fish toward oxygenated West Creek Inflow & Deep Bowl
     if (isWarmWater && (zone.type === 'inflow' || zone.type === 'trench')) {

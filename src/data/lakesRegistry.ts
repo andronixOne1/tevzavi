@@ -1,0 +1,493 @@
+import type { FishSpeciesId, FishingSpot } from './tackle';
+import type { LisiScannerSnapshot } from '../engine/lisiScanner';
+import {
+  LISI_MAX_DEPTH_M,
+  LISI_PIER_WALK_RECTS,
+  LISI_PRESET_SPOTS,
+  LISI_REED_CLUSTERS,
+  LISI_SHORELINE_PTS,
+  LISI_UNFISHABLE_NW_REEDS,
+  LISI_WORLD_HALF_X,
+  LISI_WORLD_HALF_Z,
+  getHiddenLisiHabitatMultiplier,
+  getLisiLakeDepth,
+  isInUnfishableReedZone,
+  isInsideLisiLake,
+  isInsideReedBed,
+  isOnLisiPier,
+  moveAlongLisiShore,
+  signedDistanceToLisiShore,
+  snapToLisiShore,
+} from './lisiMap';
+import { GENERATED_LAKES } from './lakesDataGenerated';
+
+export type LakeId =
+  | 'lisi_lake'
+  | 'turtle_lake'
+  | 'bazaleti_lake'
+  | 'tbilisi_sea'
+  | 'algeti_reservoir';
+
+export const ALL_LAKE_IDS: LakeId[] = [
+  'lisi_lake',
+  'turtle_lake',
+  'bazaleti_lake',
+  'tbilisi_sea',
+  'algeti_reservoir',
+];
+
+export type LeaderboardSpeciesBucket = 'perch' | 'pike' | 'zander' | 'catfish' | 'other';
+
+export interface LakeConfig {
+  id: LakeId;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  modelFile: string;
+  coords: { lat: number; lon: number };
+  elevationM: number;
+  maxDepthM: number;
+  worldHalfX: number;
+  worldHalfZ: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  fogScale: number;
+  waterDeepHex: string;
+  waterShallowHex: string;
+  allowedSpecies: FishSpeciesId[];
+  leaderboardBuckets: LeaderboardSpeciesBucket[];
+  shorelinePts: Array<[number, number]>;
+  reedZones: Array<{ x: number; z: number; radius: number; density: number }>;
+  unfishableZones: Array<{ x: number; z: number; rx: number; rz: number }>;
+  walkableRects: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+  presetSpots: FishingSpot[];
+  landmarks: Array<{ name: string; type: string; x: number; z: number }>;
+}
+
+const turtle = GENERATED_LAKES.turtle_lake;
+const bazaleti = GENERATED_LAKES.bazaleti_lake;
+const tbilisi = GENERATED_LAKES.tbilisi_sea;
+const algeti = GENERATED_LAKES.algeti_reservoir;
+
+// Re-order Turtle Lake so West Platform is the hero default spot #1!
+const turtleSpotsSorted = [...turtle.presetSpots].sort((a, b) =>
+  a.id === 'turtle_lake_west_platform' ? -1 : b.id === 'turtle_lake_west_platform' ? 1 : 0
+);
+
+export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
+  lisi_lake: {
+    id: 'lisi_lake',
+    name: 'Lisi Lake',
+    shortName: 'Lisi',
+    subtitle: 'Urban promenade, heavy NW reeds & shallow weed bowl (0–5.2m)',
+    modelFile: 'lisi_lake_valheim.glb',
+    coords: { lat: 41.74385, lon: 44.73454 },
+    elevationM: 624,
+    maxDepthM: LISI_MAX_DEPTH_M,
+    worldHalfX: LISI_WORLD_HALF_X,
+    worldHalfZ: LISI_WORLD_HALF_Z,
+    minX: -106,
+    maxX: 107,
+    minZ: -70,
+    maxZ: 66,
+    fogScale: 1.0,
+    waterDeepHex: '#0c3844',
+    waterShallowHex: '#2b6f63',
+    allowedSpecies: [
+      'small_perch',
+      'big_perch',
+      'small_pike',
+      'large_pike',
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'european_chub',
+    ],
+    leaderboardBuckets: ['perch', 'pike', 'other'],
+    shorelinePts: LISI_SHORELINE_PTS,
+    reedZones: LISI_REED_CLUSTERS,
+    unfishableZones: LISI_UNFISHABLE_NW_REEDS,
+    walkableRects: LISI_PIER_WALK_RECTS,
+    presetSpots: LISI_PRESET_SPOTS,
+    landmarks: [
+      { name: 'SE Pier', type: 'pier', x: 60, z: 54 },
+      { name: 'Bathhouse', type: 'building', x: 14, z: 60 },
+    ],
+  },
+  turtle_lake: {
+    id: 'turtle_lake',
+    name: 'Turtle Lake (Kus Tba)',
+    shortName: 'Turtle',
+    subtitle: 'Mtatsminda forest ridge, West Platform & 4 piers (0–3.6m)',
+    modelFile: 'turtle_lake.glb',
+    coords: turtle.center,
+    elevationM: turtle.elevationM,
+    maxDepthM: turtle.maxDepthM,
+    worldHalfX: Math.max(Math.abs(turtle.minX), Math.abs(turtle.maxX)) + 20,
+    worldHalfZ: Math.max(Math.abs(turtle.minZ), Math.abs(turtle.maxZ)) + 20,
+    minX: turtle.minX,
+    maxX: turtle.maxX,
+    minZ: turtle.minZ,
+    maxZ: turtle.maxZ,
+    fogScale: 0.72,
+    waterDeepHex: '#0a3538',
+    waterShallowHex: '#24665c',
+    allowedSpecies: [
+      'small_perch',
+      'big_perch',
+      'small_pike',
+      'large_pike',
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'common_roach',
+    ],
+    leaderboardBuckets: ['perch', 'pike', 'other'],
+    shorelinePts: turtle.shorelinePts,
+    reedZones: turtle.reedZones,
+    unfishableZones: [],
+    walkableRects: turtle.walkableRects,
+    presetSpots: turtleSpotsSorted,
+    landmarks: [
+      { name: 'West Platform', type: 'pier', x: -172, z: 44 },
+      ...turtle.landmarks,
+    ],
+  },
+  bazaleti_lake: {
+    id: 'bazaleti_lake',
+    name: 'Bazaleti Lake',
+    shortName: 'Bazaleti',
+    subtitle: 'Emerald plateau bowl, resort piers & lush reed bays (0–7m)',
+    modelFile: 'bazaleti_lake.glb',
+    coords: bazaleti.center,
+    elevationM: bazaleti.elevationM,
+    maxDepthM: bazaleti.maxDepthM,
+    worldHalfX: Math.max(Math.abs(bazaleti.minX), Math.abs(bazaleti.maxX)) + 40,
+    worldHalfZ: Math.max(Math.abs(bazaleti.minZ), Math.abs(bazaleti.maxZ)) + 40,
+    minX: bazaleti.minX,
+    maxX: bazaleti.maxX,
+    minZ: bazaleti.minZ,
+    maxZ: bazaleti.maxZ,
+    fogScale: 0.45,
+    waterDeepHex: '#0b383d',
+    waterShallowHex: '#286c60',
+    allowedSpecies: [
+      'small_perch',
+      'big_perch',
+      'small_pike',
+      'large_pike',
+      'zander',
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'wels_catfish',
+    ],
+    leaderboardBuckets: ['perch', 'pike', 'zander', 'catfish', 'other'],
+    shorelinePts: bazaleti.shorelinePts,
+    reedZones: bazaleti.reedZones,
+    unfishableZones: [],
+    walkableRects: bazaleti.walkableRects,
+    presetSpots: bazaleti.presetSpots,
+    landmarks: bazaleti.landmarks,
+  },
+  tbilisi_sea: {
+    id: 'tbilisi_sea',
+    name: 'Tbilisi Sea',
+    shortName: 'Tbilisi Sea',
+    subtitle: 'Vast deep reservoir, Chronicles bluff & Samgori Dam (0–45m)',
+    modelFile: 'tbilisi_sea.glb',
+    coords: tbilisi.center,
+    elevationM: tbilisi.elevationM,
+    maxDepthM: tbilisi.maxDepthM,
+    worldHalfX: Math.max(Math.abs(tbilisi.minX), Math.abs(tbilisi.maxX)) + 60,
+    worldHalfZ: Math.max(Math.abs(tbilisi.minZ), Math.abs(tbilisi.maxZ)) + 60,
+    minX: tbilisi.minX,
+    maxX: tbilisi.maxX,
+    minZ: tbilisi.minZ,
+    maxZ: tbilisi.maxZ,
+    fogScale: 0.24,
+    waterDeepHex: '#062642',
+    waterShallowHex: '#1f6e78',
+    allowedSpecies: [
+      'small_perch',
+      'big_perch',
+      'small_pike',
+      'large_pike',
+      'zander',
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'wels_catfish',
+      'common_roach',
+    ],
+    leaderboardBuckets: ['perch', 'pike', 'zander', 'catfish', 'other'],
+    shorelinePts: tbilisi.shorelinePts,
+    reedZones: tbilisi.reedZones,
+    unfishableZones: [],
+    walkableRects: tbilisi.walkableRects,
+    presetSpots: tbilisi.presetSpots,
+    landmarks: [
+      { name: 'Chronicles of Georgia', type: 'monument', x: -977.1, z: -851.4 },
+      ...tbilisi.landmarks,
+    ],
+  },
+  algeti_reservoir: {
+    id: 'algeti_reservoir',
+    name: 'Algeti Reservoir',
+    shortName: 'Algeti',
+    subtitle: 'Trialeti pine gorge, concrete dam & 58m canyon depths (0–58m)',
+    modelFile: 'algeti_reservoir.glb',
+    coords: algeti.center,
+    elevationM: algeti.elevationM,
+    maxDepthM: algeti.maxDepthM,
+    worldHalfX: Math.max(Math.abs(algeti.minX), Math.abs(algeti.maxX)) + 50,
+    worldHalfZ: Math.max(Math.abs(algeti.minZ), Math.abs(algeti.maxZ)) + 50,
+    minX: algeti.minX,
+    maxX: algeti.maxX,
+    minZ: algeti.minZ,
+    maxZ: algeti.maxZ,
+    fogScale: 0.34,
+    waterDeepHex: '#062336',
+    waterShallowHex: '#1c5f60',
+    allowedSpecies: [
+      'small_perch',
+      'big_perch',
+      'zander',
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'wels_catfish',
+      'european_chub',
+    ],
+    leaderboardBuckets: ['perch', 'zander', 'catfish', 'other'],
+    shorelinePts: algeti.shorelinePts,
+    reedZones: algeti.reedZones,
+    unfishableZones: [],
+    walkableRects: algeti.walkableRects,
+    presetSpots: algeti.presetSpots,
+    landmarks: algeti.landmarks,
+  },
+};
+
+export function getLakeConfig(lakeId: LakeId): LakeConfig {
+  return LAKE_REGISTRY_MAP[lakeId] ?? LAKE_REGISTRY_MAP.lisi_lake;
+}
+
+function pointInPoly(x: number, z: number, pts: Array<[number, number]>): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i];
+    const [xj, zj] = pts[j];
+    const intersect = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function signedDistPoly(x: number, z: number, pts: Array<[number, number]>): number {
+  let minDistSq = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const apx = x - ax;
+    const apz = z - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, (apx * abx + apz * abz) / lenSq)) : 0;
+    const cx = ax + abx * t;
+    const cz = az + abz * t;
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq < minDistSq) minDistSq = dSq;
+  }
+  const d = Math.sqrt(minDistSq);
+  return pointInPoly(x, z, pts) ? d : -d;
+}
+
+export function signedDistanceToLakeShore(lakeId: LakeId, x: number, z: number): number {
+  if (lakeId === 'lisi_lake') return signedDistanceToLisiShore(x, z);
+  return signedDistPoly(x, z, getLakeConfig(lakeId).shorelinePts);
+}
+
+export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
+  if (lakeId === 'lisi_lake') return getLisiLakeDepth(x, z);
+  const cfg = getLakeConfig(lakeId);
+  const g = GENERATED_LAKES[lakeId];
+  const sd = signedDistPoly(x, z, cfg.shorelinePts);
+  if (sd <= 0) return 0.25;
+  const soft = cfg.maxDepthM < 10 ? 1600 : Math.max(220, Math.pow(cfg.maxDepthM * 22, 2) * 1.4);
+  let wSum = 0;
+  let dSum = 0;
+  for (const [sx, sz, d] of g.depthPoints) {
+    const dx = x - sx;
+    const dz = z - sz;
+    const w = 1 / (dx * dx + dz * dz + soft);
+    wSum += w;
+    dSum += w * d;
+  }
+  const interp = wSum > 0 ? dSum / wSum : cfg.maxDepthM * 0.45;
+  const taperDist = Math.max(18, Math.min(cfg.maxX - cfg.minX, cfg.maxZ - cfg.minZ) * 0.08);
+  const shoreFade = Math.min(1, Math.pow(sd / taperDist, 0.72));
+  const depth = 0.45 + (interp - 0.45) * shoreFade;
+  return Math.max(0.45, Math.min(cfg.maxDepthM, depth));
+}
+
+export function isInsideLakeFor(lakeId: LakeId, x: number, z: number, marginM = 1.5): boolean {
+  if (lakeId === 'lisi_lake') return isInsideLisiLake(x, z, marginM);
+  return signedDistanceToLakeShore(lakeId, x, z) >= marginM;
+}
+
+export function isInsideReedBedFor(
+  lakeId: LakeId,
+  x: number,
+  z: number
+): { inReeds: boolean; isHeavyMarsh: boolean } {
+  if (lakeId === 'lisi_lake') return isInsideReedBed(x, z);
+  const cfg = getLakeConfig(lakeId);
+  if (isOnWalkableStructureFor(lakeId, x, z)) return { inReeds: false, isHeavyMarsh: false };
+  const sd = signedDistPoly(x, z, cfg.shorelinePts);
+  if (sd < -1.5 || sd > 14.0) return { inReeds: false, isHeavyMarsh: false };
+  let maxD = 0;
+  for (const rc of cfg.reedZones) {
+    if (Math.hypot(x - rc.x, z - rc.z) <= rc.radius && rc.density > maxD) {
+      maxD = rc.density;
+    }
+  }
+  return { inReeds: maxD >= 0.35, isHeavyMarsh: maxD >= 0.85 };
+}
+
+export function isOnWalkableStructureFor(lakeId: LakeId, x: number, z: number): boolean {
+  if (lakeId === 'lisi_lake') return isOnLisiPier(x, z);
+  const cfg = getLakeConfig(lakeId);
+  for (const r of cfg.walkableRects) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+  }
+  return false;
+}
+
+export function isValidWalkPositionFor(
+  lakeId: LakeId,
+  x: number,
+  z: number,
+  getTerrainHeight?: (x: number, z: number) => number | null
+): boolean {
+  if (isOnWalkableStructureFor(lakeId, x, z)) return true;
+  if (lakeId === 'lisi_lake' && isInUnfishableReedZone(x, z)) return false;
+  const sd = signedDistanceToLakeShore(lakeId, x, z);
+  if (sd > -0.25 || sd < -18.0) return false;
+  if (getTerrainHeight) {
+    const h = getTerrainHeight(x, z);
+    if (h !== null && h > 5.5) return false;
+  }
+  return true;
+}
+
+export function moveAlongLakeShore(
+  lakeId: LakeId,
+  curX: number,
+  curZ: number,
+  dx: number,
+  dz: number,
+  getTerrainHeight?: (x: number, z: number) => number | null
+): { x: number; z: number; moved: boolean } {
+  if (lakeId === 'lisi_lake') {
+    return moveAlongLisiShore(curX, curZ, dx, dz, getTerrainHeight);
+  }
+  const nx = curX + dx;
+  const nz = curZ + dz;
+  if (isValidWalkPositionFor(lakeId, nx, nz, getTerrainHeight)) {
+    return { x: nx, z: nz, moved: true };
+  }
+  if (Math.abs(dx) > 1e-4 && isValidWalkPositionFor(lakeId, nx, curZ, getTerrainHeight)) {
+    return { x: nx, z: curZ, moved: true };
+  }
+  if (Math.abs(dz) > 1e-4 && isValidWalkPositionFor(lakeId, curX, nz, getTerrainHeight)) {
+    return { x: curX, z: nz, moved: true };
+  }
+  if (isOnWalkableStructureFor(lakeId, curX, curZ)) {
+    return { x: curX, z: curZ, moved: false };
+  }
+  const curSd = signedDistanceToLakeShore(lakeId, curX, curZ);
+  const nextSd = signedDistanceToLakeShore(lakeId, nx, nz);
+  if (curSd > -0.25 && nextSd < curSd) return { x: nx, z: nz, moved: true };
+  if (curSd < -18.0 && nextSd > curSd) return { x: nx, z: nz, moved: true };
+  return { x: curX, z: curZ, moved: false };
+}
+
+export function snapToLakeShore(
+  lakeId: LakeId,
+  x: number,
+  z: number,
+  label?: string
+): FishingSpot | null {
+  if (lakeId === 'lisi_lake') return snapToLisiShore(x, z, label);
+  const cfg = getLakeConfig(lakeId);
+  const pts = cfg.shorelinePts;
+  let bestX = pts[0][0];
+  let bestZ = pts[0][1];
+  let bestDistSq = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % pts.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const apx = x - ax;
+    const apz = z - az;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, (apx * abx + apz * abz) / lenSq)) : 0;
+    const cx = ax + abx * t;
+    const cz = az + abz * t;
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = cx;
+      bestZ = cz;
+    }
+  }
+  const centerX = (cfg.minX + cfg.maxX) * 0.5;
+  const centerZ = (cfg.minZ + cfg.maxZ) * 0.5;
+  const toCx = centerX - bestX;
+  const toCz = centerZ - bestZ;
+  const len = Math.hypot(toCx, toCz) || 1;
+  const sx = Number((bestX - (toCx / len) * 2.5).toFixed(1));
+  const sz = Number((bestZ - (toCz / len) * 2.5).toFixed(1));
+  const facingYaw = Math.atan2(sx - centerX, sz - centerZ);
+  return {
+    id: `${lakeId}_custom_${Math.round(sx)}_${Math.round(sz)}`,
+    label: label ?? `${cfg.shortName} Shore (${Math.round(sx)}m, ${Math.round(sz)}m)`,
+    x: sx,
+    z: sz,
+    facingYaw,
+  };
+}
+
+export function getHiddenHabitatMultiplierFor(
+  lakeId: LakeId,
+  lureX: number,
+  lureZ: number,
+  speciesId: FishSpeciesId,
+  scanner: LisiScannerSnapshot | null
+): number {
+  if (lakeId === 'lisi_lake') {
+    return getHiddenLisiHabitatMultiplier(lureX, lureZ, speciesId, scanner);
+  }
+  if (scanner?.sampleLiveConcentration) {
+    const live = scanner.sampleLiveConcentration(lureX, lureZ, speciesId);
+    if (live !== null && Number.isFinite(live)) {
+      return Number(Math.max(0.35, Math.min(2.15, 0.35 + Math.pow(live, 0.85) * 1.8)).toFixed(2));
+    }
+  }
+  // Depth/cover ecological fallback for deep/reed habitats
+  const cfg = getLakeConfig(lakeId);
+  const depth = getLakeDepthFor(lakeId, lureX, lureZ);
+  if (speciesId === 'zander' || speciesId === 'wels_catfish') {
+    return depth >= cfg.maxDepthM * 0.55 ? 1.45 : depth >= cfg.maxDepthM * 0.35 ? 1.1 : 0.72;
+  }
+  if (speciesId === 'common_carp' || speciesId === 'crucian_carp' || speciesId === 'grass_carp') {
+    const reed = isInsideReedBedFor(lakeId, lureX, lureZ);
+    return reed.inReeds ? 1.38 : 1.0;
+  }
+  return 1.0;
+}

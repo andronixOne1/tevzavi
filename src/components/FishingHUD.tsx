@@ -20,8 +20,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { LisiMapModal } from './LisiMapModal';
-import { MAX_LAKE_DEPTH_M } from '../data/tackle';
 import type { FishingSpot, TackleLoadout } from '../data/tackle';
+import { getLakeConfig, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
@@ -37,6 +37,8 @@ export interface CatchRecord {
 }
 
 export interface FishingHudProps {
+  lakeId?: LakeId;
+  onChangeLake?: (lakeId: LakeId) => void;
   loadout: TackleLoadout;
   spot: FishingSpot;
   castYawRad: number;
@@ -85,6 +87,8 @@ export interface FishingHudProps {
 }
 
 export const FishingHUD: React.FC<FishingHudProps> = ({
+  lakeId = 'lisi_lake',
+  onChangeLake,
   loadout,
   spot,
   castYawRad,
@@ -145,9 +149,10 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   // Compute SVG coordinates for the compact water-column side view using REAL bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
+  const activeMaxDepth = getLakeConfig(lakeId).maxDepthM;
   const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
-  const lureY = 12 + Math.min(1, lureDepthM / MAX_LAKE_DEPTH_M) * 48;
-  const bedYAtLure = 12 + Math.min(1, bottomDepthM / MAX_LAKE_DEPTH_M) * 48;
+  const lureY = 12 + Math.min(1, lureDepthM / activeMaxDepth) * 48;
+  const bedYAtLure = 12 + Math.min(1, bottomDepthM / activeMaxDepth) * 48;
 
   // Sample actual lake-bed depth along the cast ray so the drawn floor matches lure contact pixel-for-pixel!
   const lakeBedPathD = React.useMemo(() => {
@@ -158,13 +163,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
     for (let i = 0; i <= samples; i++) {
       const frac = i / samples;
       const dist = frac * maxViewDist;
-      const d = getLakeDepth(spot.x + fx * dist, spot.z + fz * dist);
+      const d = getLakeDepth(spot.x + fx * dist, spot.z + fz * dist, lakeId);
       const sx = (12 + frac * 176).toFixed(1);
-      const sy = (12 + Math.min(1, d / MAX_LAKE_DEPTH_M) * 48).toFixed(1);
+      const sy = (12 + Math.min(1, d / activeMaxDepth) * 48).toFixed(1);
       pts.push(i === 0 ? `M ${sx} ${sy}` : `L ${sx} ${sy}`);
     }
     return `${pts.join(' ')} L 188 66 L 12 66 Z`;
-  }, [spot.x, spot.z, castYawRad, maxViewDist]);
+  }, [spot.x, spot.z, castYawRad, maxViewDist, lakeId, activeMaxDepth]);
 
   return (
     <div className="hud-layer">
@@ -281,9 +286,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
-      {/* ENLARGEABLE LISI LAKE TELEPORT MAP MODAL */}
+      {/* ENLARGEABLE MULTI-LAKE TELEPORT MAP MODAL */}
       {showMap && (
         <LisiMapModal
+          lakeId={lakeId}
+          onChangeLake={onChangeLake}
           currentSpot={spot}
           onTeleport={onTeleportSpot}
           onClose={() => setShowMap(false)}

@@ -1,4 +1,5 @@
 import type { FishActivityLevel, FishSpeciesId } from '../data/tackle';
+import { getLakeConfig, type LakeId } from '../data/lakesRegistry';
 
 export type WeatherCondition = 'clear' | 'partly_cloudy' | 'overcast' | 'rain' | 'storm';
 export type LightPhase = 'dawn' | 'bright' | 'overcast' | 'dusk' | 'night';
@@ -55,10 +56,11 @@ export const LISI_LAKE_COORDS = {
 
 const SCANNER_BASE_URL = 'https://tbilisi-sea-scanner.onrender.com/js';
 const SCANNER_SCRIPTS = [
-  'lakes_data.js?v=20',
-  'bathymetry.js?v=20',
-  'weather.js?v=20',
-  'ecology.js?v=20',
+  'tbilisi_data.js?v=22',
+  'lakes_data.js?v=22',
+  'bathymetry.js?v=22',
+  'weather.js?v=22',
+  'ecology.js?v=22',
 ];
 
 interface ScannerBathGrid {
@@ -122,7 +124,7 @@ interface ScannerWindow extends Window {
 }
 
 let scannerScriptsPromise: Promise<boolean> | null = null;
-let cachedLisiBath: ScannerBathGrid | null = null;
+const cachedBathByLake: Partial<Record<LakeId, ScannerBathGrid>> = {};
 
 function loadExternalScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -190,13 +192,17 @@ function computeAdditionalSpeciesActivity(params: {
   frontalState: FrontalState;
   volatilityScore: number;
   windSpeedKmh: number;
+  localHour?: number;
 }): Pick<
   Record<FishSpeciesId, number>,
-  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub'
+  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'zander' | 'common_roach' | 'wels_catfish'
 > {
   const { waterTempC, lightPhase, frontalState, volatilityScore, windSpeedKmh } = params;
+  const hour = params.localHour ?? new Date().getHours();
   const isNight = lightPhase === 'night';
   const isTwilight = lightPhase === 'dawn' || lightPhase === 'dusk';
+  const isNightOrMorning = isNight || lightPhase === 'dawn' || hour < 10 || hour >= 20;
+  const isRoachPeak = isTwilight || (hour >= 5 && hour < 10) || (hour >= 17 && hour < 21);
 
   const pressureAdj =
     frontalState === 'pre_frontal' ? 9 : frontalState === 'post_frontal' ? -13 : 3;
@@ -227,11 +233,21 @@ function computeAdditionalSpeciesActivity(params: {
     (windSpeedKmh >= 5 && windSpeedKmh <= 20 ? 5 : windSpeedKmh > 30 ? -9 : 0) +
     (isTwilight ? 12 : lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 7 : -14);
 
+  // Zander & Wels Catfish: ~80% active night (after sundown) up to 10:00 AM!
+  const zanderBase = (isNightOrMorning ? 78 : 22) + Math.round(pressureAdj * 0.6) + Math.round(volAdj * 0.5);
+  const catfishBase = (isNightOrMorning ? 76 : 20) + (waterTempC >= 16 ? 10 : waterTempC < 8 ? -12 : 0) + Math.round(pressureAdj * 0.5);
+
+  // Common Roach: mostly active morning & evening
+  const roachBase = (isRoachPeak ? 74 : 32) + Math.round(pressureAdj * 0.5) + Math.round(volAdj * 0.4);
+
   return {
     common_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
     grass_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
     crucian_carp: Math.round(Math.max(12, Math.min(92, crucianBase))),
     european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
+    zander: Math.round(Math.max(12, Math.min(94, zanderBase))),
+    common_roach: Math.round(Math.max(12, Math.min(94, roachBase))),
+    wels_catfish: Math.round(Math.max(12, Math.min(94, catfishBase))),
   };
 }
 
@@ -393,6 +409,7 @@ function buildSnapshotFromMetrics(params: {
     frontalState,
     volatilityScore,
     windSpeedKmh,
+    localHour,
   });
 
   const speciesActivity: Record<FishSpeciesId, number> = {
@@ -470,23 +487,26 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
  * consensus + 30-day limnology + continuous ecology cloud fields).
  * Falls back cleanly to direct Open-Meteo if the scanner scripts cannot be reached.
  */
-export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
+export async function fetchLiveLisiScanner(
+  lakeId: LakeId = 'lisi_lake'
+): Promise<LisiScannerSnapshot> {
+  const localLakeMeta = getLakeConfig(lakeId);
   try {
     const loaded = await ensureScannerEngineLoaded();
     const sw = window as ScannerWindow;
 
     if (
       loaded &&
-      sw.LAKE_REGISTRY?.lisi_lake &&
+      sw.LAKE_REGISTRY?.[lakeId] &&
       sw.TbilisiBathymetry &&
       sw.TbilisiWeather &&
       sw.TbilisiEcology
     ) {
-      const lakeCfg = sw.LAKE_REGISTRY.lisi_lake;
-      if (!cachedLisiBath) {
-        cachedLisiBath = sw.TbilisiBathymetry.createBathymetryGrid(lakeCfg);
+      const lakeCfg = sw.LAKE_REGISTRY[lakeId];
+      if (!cachedBathByLake[lakeId]) {
+        cachedBathByLake[lakeId] = sw.TbilisiBathymetry.createBathymetryGrid(lakeCfg);
       }
-      const bath = cachedLisiBath;
+      const bath = cachedBathByLake[lakeId]!;
       const weatherData = await sw.TbilisiWeather.fetchLiveWeather(lakeCfg);
       const times = weatherData.hourly?.time ?? [];
       if (times.length > 0) {
@@ -572,6 +592,7 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
             frontalState,
             volatilityScore: limno.weatherVolatilityScore,
             windSpeedKmh: limno.liveWindSpeed,
+            localHour: limno.targetDate ? limno.targetDate.getHours() : new Date().getHours(),
           })
         );
 
@@ -609,10 +630,10 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
             : limno.pressureDelta12h.toFixed(1);
 
         return {
-          lakeName: LISI_LAKE_COORDS.name,
-          lat: LISI_LAKE_COORDS.lat,
-          lon: LISI_LAKE_COORDS.lon,
-          elevationM: LISI_LAKE_COORDS.elevationM,
+          lakeName: localLakeMeta.name,
+          lat: localLakeMeta.coords.lat,
+          lon: localLakeMeta.coords.lon,
+          elevationM: localLakeMeta.elevationM,
           source: 'scanner_live',
           fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           airTempC: Number(limno.curAirTemp.toFixed(1)),
@@ -645,7 +666,7 @@ export async function fetchLiveLisiScanner(): Promise<LisiScannerSnapshot> {
   // Fallback: direct Open-Meteo forecast if scanner site is unavailable
   const url =
     `https://api.open-meteo.com/v1/forecast` +
-    `?latitude=${LISI_LAKE_COORDS.lat}&longitude=${LISI_LAKE_COORDS.lon}` +
+    `?latitude=${localLakeMeta.coords.lat}&longitude=${localLakeMeta.coords.lon}` +
     `&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover,surface_pressure,precipitation,weather_code` +
     `&past_days=2&forecast_days=1&timezone=Asia%2FTbilisi`;
 

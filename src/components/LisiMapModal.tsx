@@ -2,28 +2,26 @@ import React from 'react';
 import { Compass, MapPin, Maximize2, Minimize2, Navigation, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { FishingSpot } from '../data/tackle';
 import {
-  LISI_PRESET_SPOTS,
-  LISI_REED_CLUSTERS,
-  LISI_SHORELINE_PTS,
-  LISI_UNFISHABLE_NW_REEDS,
-  snapToLisiShore,
-} from '../data/lisiMap';
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  snapToLakeShore,
+  type LakeId,
+} from '../data/lakesRegistry';
 
 interface LisiMapModalProps {
+  lakeId?: LakeId;
+  onChangeLake?: (lakeId: LakeId) => void;
   currentSpot: FishingSpot;
   onTeleport: (spot: FishingSpot) => void;
   onClose: () => void;
 }
 
-// Convert world meters (-130..+130, -92..+92) to SVG viewBox (0..320, 0..230)
 const VB_W = 320;
 const VB_H = 230;
-const worldToSvgX = (x: number) => ((x + 132) / 264) * VB_W;
-const worldToSvgY = (z: number) => ((z + 94) / 188) * VB_H;
-const svgToWorldX = (sx: number) => (sx / VB_W) * 264 - 132;
-const svgToWorldZ = (sy: number) => (sy / VB_H) * 188 - 94;
 
 export const LisiMapModal: React.FC<LisiMapModalProps> = ({
+  lakeId = 'lisi_lake',
+  onChangeLake,
   currentSpot,
   onTeleport,
   onClose,
@@ -32,65 +30,58 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
   const [expanded, setExpanded] = React.useState<boolean>(false);
   const [blockedNote, setBlockedNote] = React.useState<string | null>(null);
 
+  const lakeCfg = getLakeConfig(lakeId);
+
+  // Aspect-preserving world -> SVG mapping for ANY lake size!
+  const proj = React.useMemo(() => {
+    const padX = (lakeCfg.maxX - lakeCfg.minX) * 0.14;
+    const padZ = (lakeCfg.maxZ - lakeCfg.minZ) * 0.16;
+    const wSpan = lakeCfg.maxX - lakeCfg.minX + padX * 2;
+    const zSpan = lakeCfg.maxZ - lakeCfg.minZ + padZ * 2;
+    const scale = Math.min(VB_W / Math.max(1, wSpan), VB_H / Math.max(1, zSpan));
+    const cx = (lakeCfg.minX + lakeCfg.maxX) * 0.5;
+    const cz = (lakeCfg.minZ + lakeCfg.maxZ) * 0.5;
+    return {
+      scale,
+      toX: (x: number) => VB_W * 0.5 + (x - cx) * scale,
+      toY: (z: number) => VB_H * 0.5 + (z - cz) * scale,
+      fromX: (sx: number) => cx + (sx - VB_W * 0.5) / scale,
+      fromZ: (sy: number) => cz + (sy - VB_H * 0.5) / scale,
+    };
+  }, [lakeCfg]);
+
   const shorelineD = React.useMemo(() => {
     return (
-      LISI_SHORELINE_PTS.map(
-        ([x, z], idx) =>
-          `${idx === 0 ? 'M' : 'L'} ${worldToSvgX(x).toFixed(1)} ${worldToSvgY(z).toFixed(1)}`
-      ).join(' ') + ' Z'
+      lakeCfg.shorelinePts
+        .map(([x, z], idx) => `${idx === 0 ? 'M' : 'L'} ${proj.toX(x).toFixed(1)} ${proj.toY(z).toFixed(1)}`)
+        .join(' ') + ' Z'
     );
-  }, []);
-
-  const promenadeD = React.useMemo(() => {
-    return (
-      LISI_SHORELINE_PTS.map(([x, z], idx) => {
-        const len = Math.hypot(x, z) || 1;
-        const px = x + (x / len) * 5.2;
-        const pz = z + (z / len) * 5.2;
-        return `${idx === 0 ? 'M' : 'L'} ${worldToSvgX(px).toFixed(1)} ${worldToSvgY(pz).toFixed(1)}`;
-      }).join(' ') + ' Z'
-    );
-  }, []);
-
-  const walkOuterD = React.useMemo(() => {
-    return (
-      LISI_SHORELINE_PTS.map(([x, z], idx) => {
-        const len = Math.hypot(x, z) || 1;
-        const px = x + (x / len) * 14.0;
-        const pz = z + (z / len) * 14.0;
-        return `${idx === 0 ? 'M' : 'L'} ${worldToSvgX(px).toFixed(1)} ${worldToSvgY(pz).toFixed(1)}`;
-      }).join(' ') + ' Z'
-    );
-  }, []);
-
-  const lampDots = React.useMemo(() => {
-    const out: Array<{ cx: number; cy: number }> = [];
-    for (let i = 0; i < LISI_SHORELINE_PTS.length; i += 2) {
-      const [x, z] = LISI_SHORELINE_PTS[i];
-      const len = Math.hypot(x, z) || 1;
-      out.push({
-        cx: worldToSvgX(x + (x / len) * 7.0),
-        cy: worldToSvgY(z + (z / len) * 7.0),
-      });
-    }
-    return out;
-  }, []);
+  }, [lakeCfg.shorelinePts, proj]);
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = ((e.clientX - rect.left) / rect.width) * VB_W;
     const sy = ((e.clientY - rect.top) / rect.height) * VB_H;
-    const wx = svgToWorldX(sx);
-    const wz = svgToWorldZ(sy);
-    const snapped = snapToLisiShore(wx, wz);
+    const wx = proj.fromX(sx);
+    const wz = proj.fromZ(sy);
+    const snapped = snapToLakeShore(lakeId, wx, wz);
     if (!snapped) {
-      setBlockedNote('Heavy NW reed marsh is impassable & not fishable — pick a clear bank.');
+      setBlockedNote('Heavy reed marsh is impassable & not fishable — pick a clear bank.');
       return;
     }
     setBlockedNote(null);
     onTeleport(snapped);
     onClose();
   };
+
+  const bgFill =
+    lakeId === 'tbilisi_sea'
+      ? '#3a3723'
+      : lakeId === 'algeti_reservoir'
+      ? '#213022'
+      : lakeId === 'bazaleti_lake'
+      ? '#233b22'
+      : '#273828';
 
   return (
     <div className="map-modal-backdrop" onClick={onClose}>
@@ -102,8 +93,11 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
           <div className="map-modal-title">
             <Compass size={17} strokeWidth={1.6} className="text-gold" />
             <div>
-              <strong className="display-modal-title">Lisi Lake Map</strong>
-              <span>41.744°N 44.735°E · Tap any shore or pin to teleport</span>
+              <strong className="display-modal-title">{lakeCfg.name} Map</strong>
+              <span>
+                {lakeCfg.coords.lat.toFixed(3)}°N {lakeCfg.coords.lon.toFixed(3)}°E · {lakeCfg.elevationM}m ·
+                Max {lakeCfg.maxDepthM}m
+              </span>
             </div>
           </div>
           <div className="map-modal-actions">
@@ -134,166 +128,94 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
           </div>
         </div>
 
+        {onChangeLake && (
+          <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', padding: '0 10px 6px' }}>
+            {ALL_LAKE_IDS.map((id) => {
+              const c = getLakeConfig(id);
+              return (
+                <button
+                  key={id}
+                  className={`lb-tab ${lakeId === id ? 'active' : ''}`}
+                  style={{ fontSize: '0.62rem', padding: '5px 3px' }}
+                  onClick={() => {
+                    onChangeLake(id);
+                    setBlockedNote(null);
+                  }}
+                >
+                  {c.shortName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="map-viewport-scroll">
-          <div
-            className="map-zoom-inner"
-            style={{ width: `${Math.round(zoom * 100)}%` }}
-          >
-            <svg
-              viewBox={`0 0 ${VB_W} ${VB_H}`}
-              className="lisi-map-svg"
-              onClick={handleSvgClick}
-            >
+          <div className="map-zoom-inner" style={{ width: `${Math.round(zoom * 100)}%` }}>
+            <svg viewBox={`0 0 ${VB_W} ${VB_H}`} className="lisi-map-svg" onClick={handleSvgClick}>
               <defs>
-                <radialGradient id="lisiWaterGrad" cx="56%" cy="54%" r="52%">
-                  <stop offset="0%" stopColor="#0b3a4f" />
-                  <stop offset="62%" stopColor="#165a6e" />
-                  <stop offset="100%" stopColor="#2a7d75" />
+                <radialGradient id={`waterGrad_${lakeId}`} cx="50%" cy="50%" r="55%">
+                  <stop offset="0%" stopColor={lakeCfg.waterDeepHex} />
+                  <stop offset="70%" stopColor={lakeCfg.waterShallowHex} />
+                  <stop offset="100%" stopColor="#2b7e76" />
                 </radialGradient>
               </defs>
 
-              {/* Surrounding Lisi Hills parchment-Valheim topographic terrain */}
-              <rect x="0" y="0" width={VB_W} height={VB_H} rx="12" fill="#273828" />
-              {/* Subtle topographic elevation contours on North/West hills */}
-              <path
-                d="M 0 54 Q 90 22 180 18 Q 250 14 320 40"
-                fill="none"
-                stroke="#3d5239"
-                strokeWidth="1.2"
-                strokeDasharray="4 4"
-              />
-              <path
-                d="M 0 28 Q 105 6 220 8 Q 280 10 320 22"
-                fill="none"
-                stroke="#4a5e42"
-                strokeWidth="1"
-              />
+              <rect x="0" y="0" width={VB_W} height={VB_H} rx="12" fill={bgFill} />
 
-              {/* Outer walkable land boundary (14m from shoreline) */}
-              <path
-                d={walkOuterD}
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="1.3"
-                strokeDasharray="4 3"
-                strokeLinejoin="round"
-                opacity="0.55"
-              />
-
-              {/* Lakeside promenade ring */}
-              <path
-                d={promenadeD}
-                fill="none"
-                stroke="#8b7f6b"
-                strokeWidth="4.2"
-                strokeLinejoin="round"
-                opacity="0.72"
-              />
-
-              {/* Actual Lisi Lake water body */}
               <path
                 d={shorelineD}
-                fill="url(#lisiWaterGrad)"
+                fill={`url(#waterGrad_${lakeId})`}
                 stroke="#b7a480"
-                strokeWidth="2.2"
+                strokeWidth="2.0"
                 strokeLinejoin="round"
               />
 
-              {/* Geographic bathymetry hint (deep central-south basin contour, NO fish zones) */}
-              <ellipse
-                cx={worldToSvgX(16)}
-                cy={worldToSvgY(16)}
-                rx="46"
-                ry="28"
-                fill="none"
-                stroke="rgba(186, 230, 253, 0.22)"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
-
-              {/* Real reedbed fringes */}
-              {LISI_REED_CLUSTERS.map((c, idx) => (
+              {lakeCfg.reedZones.map((c, idx) => (
                 <circle
                   key={idx}
-                  cx={worldToSvgX(c.x)}
-                  cy={worldToSvgY(c.z)}
-                  r={(c.radius / 264) * VB_W * 0.85}
+                  cx={proj.toX(c.x)}
+                  cy={proj.toY(c.z)}
+                  r={Math.max(3, c.radius * proj.scale * 0.72)}
                   fill="rgba(107, 138, 64, 0.34)"
                   stroke="rgba(134, 173, 76, 0.45)"
-                  strokeWidth="0.8"
+                  strokeWidth="0.7"
                 />
               ))}
 
-              {/* Heavy unfishable NW reed marsh zone */}
-              {LISI_UNFISHABLE_NW_REEDS.map((z, idx) => (
+              {lakeCfg.unfishableZones.map((z, idx) => (
                 <ellipse
-                  key={`nw_${idx}`}
-                  cx={worldToSvgX(z.x)}
-                  cy={worldToSvgY(z.z)}
-                  rx={(z.rx / 264) * VB_W}
-                  ry={(z.rz / 188) * VB_H}
+                  key={`u_${idx}`}
+                  cx={proj.toX(z.x)}
+                  cy={proj.toY(z.z)}
+                  rx={z.rx * proj.scale}
+                  ry={z.rz * proj.scale}
                   fill="rgba(74, 102, 42, 0.72)"
                   stroke="rgba(163, 198, 92, 0.65)"
                   strokeWidth="1"
                   strokeDasharray="2 2"
                 />
               ))}
-              <text
-                x={worldToSvgX(-66)}
-                y={worldToSvgY(-32)}
-                textAnchor="middle"
-                fontSize="6.4"
-                fontWeight="700"
-                fill="#d9f99d"
-                stroke="#142312"
-                strokeWidth="1.6"
-                paintOrder="stroke"
-              >
-                HEAVY REEDS (NO ACCESS)
-              </text>
 
-              {/* SE Wooden Pier landmark */}
-              <rect
-                x={worldToSvgX(60)}
-                y={worldToSvgY(54)}
-                width="14"
-                height="5"
-                rx="1"
-                fill="#a67c52"
-                stroke="#3b281a"
-                strokeWidth="0.8"
-                transform={`rotate(-22 ${worldToSvgX(66)} ${worldToSvgY(57)})`}
-              />
-
-              {/* South Bathhouse landmark */}
-              <rect
-                x={worldToSvgX(14)}
-                y={worldToSvgY(60)}
-                width="11"
-                height="7"
-                rx="1.2"
-                fill="#78573b"
-                stroke="#ffd080"
-                strokeWidth="0.8"
-              />
-
-              {/* Lamp posts along promenade */}
-              {lampDots.map((d, i) => (
-                <circle
-                  key={i}
-                  cx={d.cx}
-                  cy={d.cy}
-                  r="1.7"
-                  fill="#ffd27d"
-                  opacity="0.88"
+              {/* Walkable piers & platforms */}
+              {lakeCfg.walkableRects.map((r, idx) => (
+                <rect
+                  key={`wk_${idx}`}
+                  x={proj.toX(r.minX)}
+                  y={proj.toY(r.minZ)}
+                  width={Math.max(4, (r.maxX - r.minX) * proj.scale)}
+                  height={Math.max(3, (r.maxZ - r.minZ) * proj.scale)}
+                  rx="1"
+                  fill="#a67c52"
+                  stroke="#3b281a"
+                  strokeWidth="0.6"
                 />
               ))}
 
               {/* Preset Teleport Pins */}
-              {LISI_PRESET_SPOTS.map((p) => {
-                const px = worldToSvgX(p.x);
-                const py = worldToSvgY(p.z);
-                const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 4;
+              {lakeCfg.presetSpots.map((p, idx) => {
+                const px = proj.toX(p.x);
+                const py = proj.toY(p.z);
+                const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 6;
                 return (
                   <g
                     key={p.id}
@@ -307,72 +229,56 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
                     <circle
                       cx={px}
                       cy={py}
-                      r={isHere ? 6 : 4.2}
+                      r={isHere ? 6.2 : 4.2}
                       fill={isHere ? '#facc15' : '#0f172a'}
-                      stroke={isHere ? '#ffffff' : '#7dd3fc'}
-                      strokeWidth="1.4"
+                      stroke={isHere ? '#fef08a' : '#7dd3fc'}
+                      strokeWidth="1.2"
                     />
                     <text
                       x={px}
-                      y={py - 7}
+                      y={py + 1.8}
                       textAnchor="middle"
-                      fontSize="6.5"
+                      fontSize="4.6"
                       fontWeight="700"
-                      fill="#f8fafc"
-                      stroke="#0f172a"
-                      strokeWidth="2"
-                      paintOrder="stroke"
+                      fill={isHere ? '#0f172a' : '#e0f2fe'}
                     >
-                      {p.shortName}
+                      {idx + 1}
                     </text>
                   </g>
                 );
               })}
 
-              {/* Current Angler Marker (for custom shore spots too) */}
+              {/* Current live player dot */}
               <circle
-                cx={worldToSvgX(currentSpot.x)}
-                cy={worldToSvgY(currentSpot.z)}
-                r="5.5"
+                cx={proj.toX(currentSpot.x)}
+                cy={proj.toY(currentSpot.z)}
+                r="7.5"
                 fill="#facc15"
-                stroke="#0f172a"
-                strokeWidth="1.6"
+                fillOpacity="0.22"
+                pointerEvents="none"
               />
-
-              {/* Compass N indicator */}
-              <text
-                x={VB_W - 16}
-                y="18"
-                textAnchor="middle"
-                fontSize="10"
-                fontWeight="800"
-                fill="#fcd34d"
-              >
-                N ↑
-              </text>
             </svg>
           </div>
         </div>
 
         {blockedNote && <div className="map-blocked-note">{blockedNote}</div>}
 
-        {/* Quick Teleport Buttons */}
-        <div className="map-teleport-grid">
-          {LISI_PRESET_SPOTS.map((p) => {
-            const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 4;
+        <div className="map-spot-chips">
+          {lakeCfg.presetSpots.map((p, idx) => {
+            const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 6;
             return (
               <button
                 key={p.id}
-                className={`select-chip compact ${isHere ? 'active' : ''}`}
+                className={`map-spot-chip ${isHere ? 'active' : ''}`}
                 onClick={() => {
                   onTeleport(p);
                   onClose();
                 }}
               >
-                <div className="chip-title inline-icon">
-                  {isHere ? <Navigation size={11} /> : <MapPin size={11} />} {p.shortName}
-                </div>
-                <div className="chip-sub">{p.environmentNote}</div>
+                {isHere ? <Navigation size={11} /> : <MapPin size={11} />}
+                <span>
+                  {idx + 1}. {p.label}
+                </span>
               </button>
             );
           })}

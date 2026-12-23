@@ -13,7 +13,7 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
-import { isInsideReedBed } from '../data/lisiMap';
+import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
 import {
   LOOTBOX_TIERS,
   MAX_ITEM_UPGRADES,
@@ -113,6 +113,7 @@ export interface PlayerProfile {
   bestPerchCm: number;
   bestPikeKg: number;
   bestPikeCm: number;
+  lastLakeId?: LakeId;
   lastLoadout?: SavedLoadoutIds;
   createdAt: number;
   updatedAt: number;
@@ -681,12 +682,16 @@ export function rollCatchLootDrops(
   const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
 
   const baseKeyChance =
-    speciesId === 'common_carp' || speciesId === 'grass_carp'
+    speciesId === 'wels_catfish'
+      ? 0.72 + sizeFrac * 0.23
+      : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.50 + sizeFrac * 0.35
       : speciesId === 'crucian_carp'
       ? 0.36 + sizeFrac * 0.34
       : speciesId === 'large_pike'
       ? 0.32 + sizeFrac * 0.36
+      : speciesId === 'zander'
+      ? 0.18 + sizeFrac * 0.26
       : speciesId === 'small_pike'
       ? 0.16 + sizeFrac * 0.20
       : speciesId === 'big_perch'
@@ -696,12 +701,16 @@ export function rollCatchLootDrops(
       : 0.05 + sizeFrac * 0.09;
 
   const baseLureChance =
-    speciesId === 'common_carp' || speciesId === 'grass_carp'
+    speciesId === 'wels_catfish'
+      ? 0.38 + sizeFrac * 0.25
+      : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.24 + sizeFrac * 0.22
       : speciesId === 'crucian_carp'
       ? 0.16 + sizeFrac * 0.18
       : speciesId === 'large_pike'
       ? 0.12 + sizeFrac * 0.18
+      : speciesId === 'zander'
+      ? 0.07 + sizeFrac * 0.12
       : speciesId === 'small_pike'
       ? 0.06 + sizeFrac * 0.09
       : speciesId === 'big_perch'
@@ -714,9 +723,11 @@ export function rollCatchLootDrops(
   let keysFound = 0;
   let bonusLure: CatchDropOutcome['bonusLure'];
 
-  if (Math.random() < Math.min(0.85, baseKeyChance * keyMult)) {
+  if (Math.random() < Math.min(0.95, baseKeyChance * keyMult)) {
     const doubleRollChance =
-      speciesId === 'common_carp' || speciesId === 'grass_carp'
+      speciesId === 'wels_catfish'
+        ? 0.55
+        : speciesId === 'common_carp' || speciesId === 'grass_carp'
         ? sizeFrac >= 0.55
           ? 0.35
           : 0
@@ -733,31 +744,35 @@ export function rollCatchLootDrops(
     working = addLootboxKeys(working, keysFound);
   }
 
-  if (Math.random() < Math.min(0.45, baseLureChance * treasureMult)) {
+  if (Math.random() < Math.min(0.65, baseLureChance * treasureMult)) {
     const lure = LURES[Math.floor(Math.random() * LURES.length)];
     const colors = getColorsForCategory(lure.category);
     const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
     const r = Math.random();
     const uniqueChance =
-      speciesId === 'common_carp' || speciesId === 'grass_carp'
+      speciesId === 'wels_catfish'
+        ? 0.22 + sizeFrac * 0.35
+        : speciesId === 'common_carp' || speciesId === 'grass_carp'
         ? 0.12 + sizeFrac * 0.28
         : speciesId === 'crucian_carp'
         ? 0.06 + sizeFrac * 0.18
         : speciesId === 'large_pike'
         ? 0.08 + sizeFrac * 0.24
-        : speciesId === 'small_pike' || speciesId === 'big_perch'
+        : speciesId === 'zander' || speciesId === 'small_pike' || speciesId === 'big_perch'
         ? 0.02 + sizeFrac * 0.14
         : speciesId === 'european_chub'
         ? 0.015 + sizeFrac * 0.09
         : 0.005 + sizeFrac * 0.045;
     const rareChance =
-      speciesId === 'common_carp' || speciesId === 'grass_carp'
+      speciesId === 'wels_catfish'
+        ? 0.42 + sizeFrac * 0.28
+        : speciesId === 'common_carp' || speciesId === 'grass_carp'
         ? 0.38 + sizeFrac * 0.28
         : speciesId === 'crucian_carp'
         ? 0.30 + sizeFrac * 0.28
         : speciesId === 'large_pike'
         ? 0.32 + sizeFrac * 0.28
-        : speciesId === 'small_pike' || speciesId === 'big_perch'
+        : speciesId === 'zander' || speciesId === 'small_pike' || speciesId === 'big_perch'
         ? 0.20 + sizeFrac * 0.32
         : speciesId === 'european_chub'
         ? 0.16 + sizeFrac * 0.28
@@ -1325,6 +1340,13 @@ export function calculateFishSellPrice(
     base =
       Math.max(40, Math.round(35 + Math.pow(weightKg, 0.9) * 115 + Math.max(0, lengthCm - 15) * 1.1)) *
       2;
+  } else if (speciesId === 'zander') {
+    base = Math.max(45, Math.round(40 + Math.pow(weightKg, 0.85) * 125 + Math.max(0, lengthCm - 28) * 1.2));
+  } else if (speciesId === 'common_roach') {
+    base = Math.max(12, Math.round(10 + weightKg * 65 + Math.max(0, lengthCm - 10) * 0.35));
+  } else if (speciesId === 'wels_catfish') {
+    // Titanic rarest apex jackpot -> huge reward!
+    base = Math.max(600, Math.round(420 + Math.pow(weightKg, 0.86) * 195 + Math.max(0, lengthCm - 65) * 4.5));
   } else {
     // european_chub: normal rewards
     base = Math.max(24, Math.round(22 + Math.pow(weightKg, 0.9) * 95 + Math.max(0, lengthCm - 20) * 0.85));
@@ -1555,7 +1577,8 @@ export function evaluateSnagEvent(
   bottomDepthM: number,
   isMoving: boolean,
   dt: number,
-  rpgBonuses?: AggregatedRpgBonuses
+  rpgBonuses?: AggregatedRpgBonuses,
+  lakeId: LakeId = 'lisi_lake'
 ): { snagged: boolean; reason: 'reeds' | 'bottom' | null } {
   if (!isMoving) return { snagged: false, reason: null };
 
@@ -1564,7 +1587,7 @@ export function evaluateSnagEvent(
     1 - ((rpgBonuses?.snagResistPct ?? 0) + (rpgBonuses?.lureSnagGuardPct ?? 0)) / 100
   );
 
-  const reedCheck = isInsideReedBed(lureX, lureZ);
+  const reedCheck = isInsideReedBedFor(lakeId, lureX, lureZ);
   if (reedCheck.inReeds) {
     let reedRate = reedCheck.isHeavyMarsh ? 0.52 : 0.24;
     if (loadout.rig.id === 'texas') reedRate *= 0.3;

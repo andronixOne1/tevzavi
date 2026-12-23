@@ -305,11 +305,12 @@ export function triggerFishHeadShakeHaptic(
   const sharpScale = 0.5 + sens * 0.5;
   const massFactor = Math.min(1, Math.cbrt(Math.max(0.05, weightKg)) / 2.2);
 
-  if (speciesId === 'perch' || speciesId === 'european_chub') {
+  if (speciesId === 'perch' || speciesId === 'european_chub' || speciesId === 'common_roach') {
     const isChub = speciesId === 'european_chub';
+    const isRoach = speciesId === 'common_roach';
     if (isNative()) {
-      const i1 = ((isChub ? 0.34 : 0.28) + massFactor * 0.46) * sens;
-      const i2 = ((isChub ? 0.26 : 0.22) + massFactor * 0.36) * sens;
+      const i1 = ((isChub ? 0.34 : isRoach ? 0.22 : 0.28) + massFactor * 0.46) * sens;
+      const i2 = ((isChub ? 0.26 : isRoach ? 0.18 : 0.22) + massFactor * 0.36) * sens;
       corePattern(
         [
           { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isChub ? 0.78 : 0.86) * sharpScale },
@@ -326,31 +327,55 @@ export function triggerFishHeadShakeHaptic(
     } else {
       vibrate([18, 28, 16, 26, 22]);
     }
-    playTone((isChub ? 215 : 260) - massFactor * 60, 40, 'triangle', 0.045);
-  } else {
-    const isHeavyCarp = speciesId === 'common_carp' || speciesId === 'grass_carp';
+    playTone((isChub ? 215 : isRoach ? 290 : 260) - massFactor * 60, 40, 'triangle', 0.045);
+  } else if (speciesId === 'zander') {
     if (isNative()) {
-      const i1 = ((isHeavyCarp ? 0.62 : 0.56) + massFactor * 0.42) * sens;
+      const i1 = (0.58 + massFactor * 0.38) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isHeavyCarp ? 0.36 : 0.44) * sharpScale },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: 0.72 * sharpScale },
           {
             type: 'continuous',
-            timeMs: 45,
-            durationMs: isHeavyCarp ? 105 : 75,
-            intensity: i1 * (isHeavyCarp ? 0.82 : 0.72),
-            sharpness: 0.26 * sharpScale,
+            timeMs: 36,
+            durationMs: 70,
+            intensity: i1 * 0.7,
+            sharpness: 0.35 * sharpScale,
           },
         ],
         () => {
           nativeImpact(ImpactStyle.Heavy);
-          setTimeout(() => nativeImpact(ImpactStyle.Medium), isHeavyCarp ? 90 : 75);
+          setTimeout(() => nativeImpact(ImpactStyle.Medium), 60);
         }
       );
     } else {
-      vibrate(isHeavyCarp ? [60, 35, 50] : [45, 40, 35]);
+      vibrate([52, 34, 30]);
     }
-    playTone((isHeavyCarp ? 102 : 125) - massFactor * 35, isHeavyCarp ? 80 : 65, 'triangle', 0.055);
+    playTone(145 - massFactor * 30, 62, 'triangle', 0.055);
+  } else {
+    const isCatfish = speciesId === 'wels_catfish';
+    const isHeavyCarp = speciesId === 'common_carp' || speciesId === 'grass_carp' || isCatfish;
+    if (isNative()) {
+      const i1 = ((isCatfish ? 0.74 : isHeavyCarp ? 0.62 : 0.56) + massFactor * 0.42) * sens;
+      corePattern(
+        [
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isCatfish ? 0.28 : isHeavyCarp ? 0.36 : 0.44) * sharpScale },
+          {
+            type: 'continuous',
+            timeMs: 45,
+            durationMs: isCatfish ? 145 : isHeavyCarp ? 105 : 75,
+            intensity: i1 * (isCatfish ? 0.9 : isHeavyCarp ? 0.82 : 0.72),
+            sharpness: 0.22 * sharpScale,
+          },
+        ],
+        () => {
+          nativeImpact(ImpactStyle.Heavy);
+          setTimeout(() => nativeImpact(isCatfish ? ImpactStyle.Heavy : ImpactStyle.Medium), isCatfish ? 110 : isHeavyCarp ? 90 : 75);
+        }
+      );
+    } else {
+      vibrate(isCatfish ? [80, 35, 70] : isHeavyCarp ? [60, 35, 50] : [45, 40, 35]);
+    }
+    playTone((isCatfish ? 82 : isHeavyCarp ? 102 : 125) - massFactor * 35, isCatfish ? 100 : isHeavyCarp ? 80 : 65, 'triangle', 0.06);
   }
 }
 

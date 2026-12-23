@@ -13,6 +13,12 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import type { PlayerProfile } from '../engine/economy';
+import {
+  getLakeConfig,
+  type LakeId,
+  type LeaderboardSpeciesBucket,
+} from '../data/lakesRegistry';
+export type { LeaderboardSpeciesBucket };
 
 const firebaseConfig = {
   apiKey: 'AIzaSyDmoj_SgfPpACWQVzYn6CAmpGEJa5x9rzs',
@@ -26,13 +32,20 @@ const firebaseConfig = {
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-export type LeaderboardSpeciesBucket = 'perch' | 'pike' | 'other';
+export function makeLeaderboardSpeciesKey(
+  lakeId: string,
+  bucket: LeaderboardSpeciesBucket
+): string {
+  // Preserve existing Lisi Lake records verbatim without needing migration
+  return lakeId === 'lisi_lake' ? bucket : `${lakeId}::${bucket}`;
+}
 
 export interface LeaderboardEntry {
   id?: string;
+  lakeId?: string;
   playerId: string;
   playerName: string;
-  species: LeaderboardSpeciesBucket;
+  species: string;
   speciesLabel: string;
   weightKg: number;
   lengthCm: number;
@@ -173,14 +186,16 @@ export async function submitLeaderboardEntry(
 }
 
 export async function fetchSpeciesLeaderboard(
-  species: LeaderboardSpeciesBucket,
+  bucket: LeaderboardSpeciesBucket,
+  lakeId: string = DEFAULT_LAKE_ID,
   maxResults = LEADERBOARD_TOP_CAP
 ): Promise<LeaderboardEntry[]> {
   try {
     const capped = Math.min(LEADERBOARD_TOP_CAP, Math.max(1, maxResults));
+    const speciesKey = makeLeaderboardSpeciesKey(lakeId, bucket);
     const q = query(
       collection(db, 'leaderboard'),
-      where('species', '==', species),
+      where('species', '==', speciesKey),
       orderBy('weightKg', 'desc'),
       limit(capped)
     );
@@ -251,18 +266,17 @@ export async function fetchLakeLengthLeaderboard(
 }
 
 /**
- * Checks the player's highest ranking across Perch, Pike, and per-lake Total Length
- * Top 3 leaderboards. Returns 1, 2, 3, or null.
+ * Checks the player's highest ranking on THIS LAKE ONLY (its supported species
+ * buckets + its cumulative Total Length board). Top-3 bonuses never carry across lakes!
  */
 export async function fetchPlayerBestRecordRank(
   playerId: string,
   lakeId: string = DEFAULT_LAKE_ID
 ): Promise<1 | 2 | 3 | null> {
   try {
-    const [perch, pike, other, lake] = await Promise.all([
-      fetchSpeciesLeaderboard('perch', 3),
-      fetchSpeciesLeaderboard('pike', 3),
-      fetchSpeciesLeaderboard('other', 3),
+    const buckets = getLakeConfig(lakeId as LakeId).leaderboardBuckets;
+    const [bucketResults, lake] = await Promise.all([
+      Promise.all(buckets.map((b) => fetchSpeciesLeaderboard(b, lakeId, 3))),
       fetchLakeLengthLeaderboard(lakeId, 3),
     ]);
     let bestRank: number | null = null;
@@ -273,9 +287,7 @@ export async function fetchPlayerBestRecordRank(
         if (bestRank === null || rank < bestRank) bestRank = rank;
       }
     };
-    consider(perch);
-    consider(pike);
-    consider(other);
+    for (const res of bucketResults) consider(res);
     consider(lake);
     return bestRank as 1 | 2 | 3 | null;
   } catch {

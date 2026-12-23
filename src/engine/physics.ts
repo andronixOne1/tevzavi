@@ -4,10 +4,12 @@ import {
   MAX_LAKE_DEPTH_M,
 } from '../data/tackle';
 import {
-  getHiddenLisiHabitatMultiplier,
-  getLisiLakeDepth,
-  isInsideLisiLake,
-} from '../data/lisiMap';
+  getHiddenHabitatMultiplierFor,
+  getLakeConfig,
+  getLakeDepthFor,
+  isInsideLakeFor,
+  type LakeId,
+} from '../data/lakesRegistry';
 import { evaluateLureColorMultiplier } from '../data/lureColors';
 import type {
   FishActivityLevel,
@@ -90,12 +92,17 @@ export function computeDistanceHapticFactor(distanceM: number): number {
 /**
  * Real Lisi Lake bathymetry interpolated from scanner sonar points.
  */
-export function getLakeDepth(x: number, z: number): number {
-  return getLisiLakeDepth(x, z);
+export function getLakeDepth(x: number, z: number, lakeId: LakeId = 'lisi_lake'): number {
+  return getLakeDepthFor(lakeId, x, z);
 }
 
-export function isInsideLake(x: number, z: number, marginM = 1.5): boolean {
-  return isInsideLisiLake(x, z, marginM);
+export function isInsideLake(
+  x: number,
+  z: number,
+  marginM = 1.5,
+  lakeId: LakeId = 'lisi_lake'
+): boolean {
+  return isInsideLakeFor(lakeId, x, z, marginM);
 }
 
 /**
@@ -354,7 +361,8 @@ export function evaluateFishBite(
   lureX: number,
   lureZ: number,
   dt: number,
-  rpg?: AggregatedRpgBonuses
+  rpg?: AggregatedRpgBonuses,
+  lakeId: LakeId = 'lisi_lake'
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
 
@@ -456,25 +464,22 @@ export function evaluateFishBite(
     activitySizeWeightFit = bigLureBonus * lureTypeBonus;
   }
 
-  // Evaluate all 8 Lisi Lake ecological groups (Perch, Pike, Common Carp, Crucian Carp, Grass Carp, European Chub)
+  // Evaluate only species residing in the active lake
   const candidates: Array<{ species: FishSpeciesSpec; score: number }> = [];
-  const speciesList: FishSpeciesId[] = [
-    'small_perch',
-    'big_perch',
-    'small_pike',
-    'large_pike',
-    'common_carp',
-    'crucian_carp',
-    'grass_carp',
-    'european_chub',
-  ];
-
-  const isSunUp = scanner
-    ? scanner.lightPhase !== 'night'
-    : (() => {
-        const h = new Date().getHours();
-        return h >= 6 && h < 20;
-      })();
+  const speciesList: FishSpeciesId[] = getLakeConfig(lakeId).allowedSpecies;
+  const localHour = new Date().getHours();
+  const isNightPhase = scanner ? scanner.lightPhase === 'night' : localHour < 6 || localHour >= 20;
+  const isSunUp = !isNightPhase;
+  const isNightOrMorning =
+    isNightPhase ||
+    scanner?.lightPhase === 'dawn' ||
+    localHour < 10 ||
+    localHour >= 20;
+  const isDawnOrDusk =
+    scanner?.lightPhase === 'dawn' ||
+    scanner?.lightPhase === 'dusk' ||
+    (localHour >= 5 && localHour < 10) ||
+    (localHour >= 17 && localHour < 21);
 
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
 
@@ -542,6 +547,27 @@ export function evaluateFishBite(
         (lure.category === 'spoon' || lure.category === 'hardbait') && lure.weightG <= 3.5;
       if (!okSoft && !okHardOrSpoon) continue;
       specialTackleMult = okHardOrSpoon ? 1.25 : sinkerG <= 2.0 ? 1.0 : 0.72;
+    } else if (id === 'zander') {
+      // Zander takes pike & perch lures, peaking at night through 10am in deeper water
+      specialTackleMult = isNightOrMorning ? 1.45 : 0.28;
+      if (lure.category === 'softbait' || (lure.category === 'hardbait' && lure.baseSinkRateMs > 0)) {
+        specialTackleMult *= 1.22;
+      }
+    } else if (id === 'common_roach') {
+      // Common Roach takes the same super-light lures as Crucian Carp; morning & evening active
+      if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
+      specialTackleMult = (sinkerG <= 1.0 ? 1.0 : 0.75) * (isDawnOrDusk ? 1.42 : 0.52);
+      if (isSlowMormish) specialTackleMult *= 1.45;
+    } else if (id === 'wels_catfish') {
+      // Wels Catfish: rarest deep nocturnal giant — sinking hardbaits OR bigger softbaits (>= 62mm)
+      const isSinkingHard =
+        lure.category === 'hardbait' &&
+        (lure.buoyancy === 'sinking' ||
+          lure.buoyancy === 'fast_sinking' ||
+          lure.buoyancy === 'slow_sinking');
+      const isBigSoft = lure.category === 'softbait' && lure.lengthMm >= 62;
+      if (!isSinkingHard && !isBigSoft) continue;
+      specialTackleMult = isNightOrMorning ? 1.55 : 0.32;
     }
 
     const [minD, maxD] = sp.preferredDepthM;
@@ -553,6 +579,16 @@ export function evaluateFishBite(
       else if (depthFrac <= 0.85) depthFit = 0.62;
       else depthFit = 0.25;
       if (distFromBottom < 0.35) depthFit = Math.min(depthFit, 0.25);
+    } else if (id === 'zander') {
+      if (depthFrac >= 0.55 || lureDepthM >= 3.2) depthFit = 1.35;
+      else if (depthFrac >= 0.35) depthFit = 0.85;
+      else depthFit = 0.22;
+      if (distFromBottom <= 1.4) depthFit *= 1.22;
+    } else if (id === 'wels_catfish') {
+      if (depthFrac >= 0.65 || lureDepthM >= 4.0) depthFit = 1.45;
+      else if (depthFrac >= 0.42) depthFit = 0.72;
+      else depthFit = 0.15;
+      if (distFromBottom <= 1.8) depthFit *= 1.25;
     } else {
       if (lureDepthM < minD) {
         depthFit = Math.max(0.12, 1 - (minD - lureDepthM) * 0.34);
@@ -663,8 +699,8 @@ export function evaluateFishBite(
 
     const liveActMult = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;
 
-    // Hidden real Lisi Lake spatial habitat zones from scanner website (never shown visually!)
-    const habitatZoneMult = getHiddenLisiHabitatMultiplier(lureX, lureZ, id, scanner);
+    // Hidden spatial habitat zones (live scanner cloud when available)
+    const habitatZoneMult = getHiddenHabitatMultiplierFor(lakeId, lureX, lureZ, id, scanner);
 
     const lureAff = lure.speciesAffinity[sp.baseSpecies] ?? 1.0;
     const rigAff = rig.speciesBonus[sp.baseSpecies] ?? 1.0;
@@ -793,14 +829,15 @@ export function createHookedFish(
   lureLengthMm: number,
   distanceM: number,
   depthM: number,
-  rpg?: AggregatedRpgBonuses
+  rpg?: AggregatedRpgBonuses,
+  maxDepthCapM: number = MAX_LAKE_DEPTH_M
 ): HookedFish {
   // Bigger fish are exponentially rarer within each species bracket!
   const rpgBigFishBias =
     ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) * 0.018;
   const sizeBias = Math.min(
     0.65,
-    (lureLengthMm / 240) * 0.22 + (depthM / MAX_LAKE_DEPTH_M) * 0.1 + rpgBigFishBias
+    (lureLengthMm / 240) * 0.22 + (depthM / Math.max(3, maxDepthCapM)) * 0.1 + rpgBigFishBias
   );
   const roll = Math.pow(Math.random(), Math.max(0.95, species.rarityExponent - sizeBias));
   const lengthCm = Number(
@@ -829,7 +866,7 @@ export function createHookedFish(
     pullForceKg: weightKg * species.fightPower * 0.85,
     distanceM,
     depthM,
-    targetDepthM: Math.min(MAX_LAKE_DEPTH_M - 0.5, depthM + 0.8),
+    targetDepthM: Math.min(Math.max(0.5, maxDepthCapM - 0.5), depthM + 0.8),
     lateralAngleRad: 0,
     targetLateralAngleRad: (Math.random() > 0.5 ? 1 : -1) * (0.18 + Math.random() * 0.25),
     lateralVelRad: 0,

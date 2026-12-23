@@ -4,7 +4,6 @@ import {
   BRAIDS,
   LEADERS,
   LURES,
-  PRESET_SPOTS,
   REEL_GEAR_RATIOS,
   REELS,
   RIGS,
@@ -27,7 +26,14 @@ import {
   getLakeDepth,
   isInsideLake,
 } from './engine/physics';
-import { isInsideReedBed, isOnLisiPier, moveAlongLisiShore } from './data/lisiMap';
+import {
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  isInsideReedBedFor,
+  isOnWalkableStructureFor,
+  moveAlongLakeShore,
+  type LakeId,
+} from './data/lakesRegistry';
 import type { HookedFish } from './engine/physics';
 import {
   fetchLiveLisiScanner,
@@ -114,12 +120,12 @@ import {
   type StarterBundleId,
 } from './engine/economy';
 import {
-  DEFAULT_LAKE_ID,
   fetchPlayerBestRecordRank,
   findProfileByDeviceId,
   findProfileByUsername,
   loadLocalProfile,
   loadProfileFromCloud,
+  makeLeaderboardSpeciesKey,
   recordLakeCatchLength,
   submitLeaderboardEntry,
   syncProfileToCloud,
@@ -141,21 +147,25 @@ const INITIAL_LOADOUT: TackleLoadout = {
   weight: WEIGHTS[0],
 };
 
-function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number): number {
+function resolveValidLakeId(raw?: string): LakeId {
+  return ALL_LAKE_IDS.includes(raw as LakeId) ? (raw as LakeId) : 'lisi_lake';
+}
+
+function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number, lakeId: LakeId): number {
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   let maxWater = 0;
   let enteredWater = false;
-  const minStartD = isOnLisiPier(spot.x, spot.z) ? 1.5 : 1;
-  for (let d = minStartD; d <= 165; d += 1.5) {
-    const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6);
+  const minStartD = isOnWalkableStructureFor(lakeId, spot.x, spot.z) ? 1.5 : 1;
+  for (let d = minStartD; d <= 200; d += 1.5) {
+    const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6, lakeId);
     if (inside) {
       enteredWater = true;
       maxWater = d;
     } else if (enteredWater) {
       break;
-    } else if (d > 22) {
-      // Never hit water within 22m ahead — facing away from lake!
+    } else if (d > 24) {
+      // Never hit water within 24m ahead — facing away from lake!
       return 0;
     }
   }
@@ -218,7 +228,13 @@ export default function App() {
   const [recordRank, setRecordRank] = useState<1 | 2 | 3 | null>(null);
   const recordRankRef = useRef<1 | 2 | 3 | null>(null);
   recordRankRef.current = recordRank;
-  const [spot, setSpot] = useState<FishingSpot>(PRESET_SPOTS[0]);
+  const [lakeId, setLakeId] = useState<LakeId>(() =>
+    resolveValidLakeId(loadLocalProfile()?.lastLakeId)
+  );
+  const [spot, setSpot] = useState<FishingSpot>(() => {
+    const initLake = resolveValidLakeId(loadLocalProfile()?.lastLakeId);
+    return getLakeConfig(initLake).presetSpots[0];
+  });
   const [scanner, setScanner] = useState<LisiScannerSnapshot>(() => getDefaultLisiSnapshot());
   const [scannerLoading, setScannerLoading] = useState(false);
   const activity = scanner.overallLevel;
@@ -266,7 +282,7 @@ export default function App() {
     biteSpeciesHint: null,
     isPumpingRod: false,
     isPumpAndReelDanger: false,
-    castYawRad: PRESET_SPOTS[0].facingYaw,
+    castYawRad: getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0].facingYaw,
     snagProgress: 0,
     snagOverloadPct: 0,
   });
@@ -395,6 +411,7 @@ export default function App() {
   const latestPropsRef = useRef({
     profile,
     loadout,
+    lakeId,
     spot,
     activity,
     scanner,
@@ -411,6 +428,7 @@ export default function App() {
   latestPropsRef.current = {
     profile,
     loadout,
+    lakeId,
     spot,
     activity,
     scanner,
@@ -488,10 +506,13 @@ export default function App() {
             setRodInstanceId(mig.profile.lastLoadout?.rodInstanceId ?? mig.profile.rodInstances?.[0]?.instanceId);
             setReelInstanceId(mig.profile.lastLoadout?.reelInstanceId ?? mig.profile.reelInstances?.[0]?.instanceId);
             setLureStackKey(mig.profile.lastLoadout?.lureStackKey);
+            const boundLake = resolveValidLakeId(mig.profile.lastLakeId);
+            setLakeId(boundLake);
+            setSpot(getLakeConfig(boundLake).presetSpots[0]);
             setLoadout((cur) => applySavedLoadoutIds(mig.profile, cur, mig.profile.lastLoadout));
             setShowNameModal(false);
             syncProfileToCloud(mig.profile);
-            fetchPlayerBestRecordRank(mig.profile.playerId, DEFAULT_LAKE_ID).then((rank) => {
+            fetchPlayerBestRecordRank(mig.profile.playerId, boundLake).then((rank) => {
               if (active) setRecordRank(rank);
             });
             if (!hasPlayableLoadout(mig.profile).ready) {
@@ -506,7 +527,8 @@ export default function App() {
       }
 
       if (active) setCheckingDeviceAccount(false);
-      fetchPlayerBestRecordRank(local.playerId, DEFAULT_LAKE_ID).then((rank) => {
+      const localLake = resolveValidLakeId(local.lastLakeId);
+      fetchPlayerBestRecordRank(local.playerId, localLake).then((rank) => {
         if (active) setRecordRank(rank);
       });
       const localMig = ensureWeightStockMigrated(local);
@@ -553,21 +575,25 @@ export default function App() {
     };
   }, [showToast]);
 
-  const refreshLiveScanner = useCallback(async () => {
-    setScannerLoading(true);
-    const snap = await fetchLiveLisiScanner();
-    setScanner(snap);
-    setScannerLoading(false);
-  }, []);
+  const refreshLiveScanner = useCallback(
+    async (targetLakeId?: LakeId) => {
+      const activeLake = targetLakeId ?? latestPropsRef.current.lakeId;
+      setScannerLoading(true);
+      const snap = await fetchLiveLisiScanner(activeLake);
+      setScanner(snap);
+      setScannerLoading(false);
+    },
+    []
+  );
 
   useEffect(() => {
-    refreshLiveScanner();
+    refreshLiveScanner(lakeId);
     const intervalId = window.setInterval(() => {
-      refreshLiveScanner();
+      refreshLiveScanner(lakeId);
     }, 5 * 60 * 1000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        refreshLiveScanner();
+        refreshLiveScanner(lakeId);
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -575,7 +601,7 @@ export default function App() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [refreshLiveScanner]);
+  }, [refreshLiveScanner, lakeId]);
 
   const resetToIdle = useCallback(() => {
     const s = simRef.current;
@@ -691,7 +717,8 @@ export default function App() {
       ld.lure.lengthMm,
       Math.max(4, s.lureDistanceM),
       Math.max(0.1, s.lureDepthM),
-      rpg
+      rpg,
+      getLakeConfig(latestPropsRef.current.lakeId).maxDepthM
     );
     s.hookedFish = fish;
     s.phase = 'fight';
@@ -819,10 +846,10 @@ export default function App() {
     };
   }, [screen]);
 
-  // Mount / Unmount Three.js scene when entering/leaving fishing view
+  // Mount / Unmount Three.js scene when entering/leaving fishing view or switching lakes
   useEffect(() => {
     if (screen !== 'fishing' || !sceneContainerRef.current) return;
-    const lakeScene = new LakeScene(sceneContainerRef.current, getSavedGraphicsQuality());
+    const lakeScene = new LakeScene(sceneContainerRef.current, getSavedGraphicsQuality(), lakeId);
     sceneRef.current = lakeScene;
     gyroRef.current?.recenter();
     resetToIdle();
@@ -831,7 +858,7 @@ export default function App() {
       lakeScene.dispose();
       sceneRef.current = null;
     };
-  }, [screen, resetToIdle]);
+  }, [screen, lakeId, resetToIdle]);
 
   const handleRecenterGyro = useCallback(() => {
     gyroRef.current?.recenter();
@@ -897,9 +924,9 @@ export default function App() {
 
     if (s.phase === 'idle') {
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
-      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, latestPropsRef.current.lakeId);
       if (waterAhead < 3.5) {
-        showToast('Turn toward Lisi Lake water to cast!', 'warn', 2000);
+        showToast(`Turn toward ${getLakeConfig(latestPropsRef.current.lakeId).shortName} water to cast!`, 'warn', 2000);
         return;
       }
       s.primaryHeld = true;
@@ -919,9 +946,9 @@ export default function App() {
     s.primaryHeld = false;
 
     if (s.phase === 'aiming') {
-      const { loadout: ld, physics: ph, spot: sp } = latestPropsRef.current;
+      const { loadout: ld, physics: ph, spot: sp, lakeId: activeLakeId } = latestPropsRef.current;
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
-      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId);
       if (waterAhead < 3.5) {
         resetToIdle();
         showToast('Cannot cast onto land — face the water!', 'warn', 2200);
@@ -1030,6 +1057,31 @@ export default function App() {
     [resetToIdle, showToast]
   );
 
+  const handleChangeLake = useCallback(
+    (nextLakeId: LakeId) => {
+      resetToIdle();
+      simRef.current.aimYawOffsetRad = 0;
+      const cfg = getLakeConfig(nextLakeId);
+      setLakeId(nextLakeId);
+      setSpot(cfg.presetSpots[0]);
+      setRecordRank(null);
+      const curProf = latestPropsRef.current.profile;
+      if (curProf) {
+        updateProfile({
+          ...curProf,
+          lastLakeId: nextLakeId,
+          updatedAt: Date.now(),
+        });
+        fetchPlayerBestRecordRank(curProf.playerId, nextLakeId).then((rank) => {
+          setRecordRank(rank);
+        });
+      }
+      refreshLiveScanner(nextLakeId);
+      showToast(`Traveled to ${cfg.name}`, 'success', 2400);
+    },
+    [resetToIdle, updateProfile, refreshLiveScanner, showToast]
+  );
+
   // Keyboard aim/cast helpers (no keyboard jigging — gyroscope is the only way to jig!)
   useEffect(() => {
     if (screen !== 'fishing') return;
@@ -1072,6 +1124,7 @@ export default function App() {
       const s = simRef.current;
       const {
         loadout: ld,
+        lakeId: activeLakeId,
         spot: sp,
         activity: actLvl,
         scanner: scSnap,
@@ -1098,7 +1151,8 @@ export default function App() {
         const walkSpeed = 5.4;
         const dx = (fx * s.moveForward + rx * s.moveStrafe) * walkSpeed * dt;
         const dz = (fz * s.moveForward + rz * s.moveStrafe) * walkSpeed * dt;
-        const moved = moveAlongLisiShore(
+        const moved = moveAlongLakeShore(
+          activeLakeId,
           sp.x,
           sp.z,
           dx,
@@ -1111,10 +1165,11 @@ export default function App() {
           s.walkSyncAccum += dt;
           if (s.walkSyncAccum >= 0.12) {
             s.walkSyncAccum = 0;
+            const shoreName = getLakeConfig(activeLakeId).shortName;
             setSpot((prev) => ({
               ...prev,
-              id: 'lisi_walk',
-              label: `Lisi Shore (${Math.round(sp.x)}m, ${Math.round(sp.z)}m)`,
+              id: `${activeLakeId}_walk`,
+              label: `${shoreName} Shore (${Math.round(sp.x)}m, ${Math.round(sp.z)}m)`,
               x: sp.x,
               z: sp.z,
             }));
@@ -1122,7 +1177,7 @@ export default function App() {
         }
       }
 
-      const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw);
+      const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
       // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
@@ -1159,7 +1214,7 @@ export default function App() {
       s.bottomDepthM =
         meshFloor !== null && meshFloor !== undefined
           ? meshFloor
-          : getLakeDepth(lureWorldX, lureWorldZ);
+          : getLakeDepth(lureWorldX, lureWorldZ, activeLakeId);
 
       let lureWorldY = -s.lureDepthM;
       let lureVisible = false;
@@ -1179,7 +1234,7 @@ export default function App() {
         s.rodBendLoad = Math.min(0.45, ph.totalWeightG / (ld.rod.maxTestG * 1.4));
         const aimX = sp.x + fx * s.crosshairDistanceM;
         const aimZ = sp.z + fz * s.crosshairDistanceM;
-        s.bottomDepthM = getLakeDepth(aimX, aimZ);
+        s.bottomDepthM = getLakeDepth(aimX, aimZ, activeLakeId);
       } else if (s.phase === 'casting') {
         lureVisible = true;
         const flightDuration = Math.max(0.45, Math.min(1.5, s.castTargetDist / 38));
@@ -1193,7 +1248,7 @@ export default function App() {
           triggerSplashHaptic(ph.totalWeightG, computeDistanceHapticFactor(s.castTargetDist));
           const landX = sp.x + lfx * s.castTargetDist;
           const landZ = sp.z + lfz * s.castTargetDist;
-          const reedHit = isInsideReedBed(landX, landZ);
+          const reedHit = isInsideReedBedFor(activeLakeId, landX, landZ);
           if (reedHit.inReeds && evaluateReedCastSnag(ld, reedHit.isHeavyMarsh)) {
             s.phase = 'snagged';
             s.snagReason = 'reeds';
@@ -1342,7 +1397,8 @@ export default function App() {
                   s.bottomDepthM,
                   isMovingLure,
                   dt,
-                  rpgCur
+                  rpgCur,
+                  activeLakeId
                 )
               : { snagged: false, reason: null as 'reeds' | 'bottom' | null };
           if (snagRes.snagged) {
@@ -1411,7 +1467,8 @@ export default function App() {
                     lureWorldX,
                     lureWorldZ,
                     dt,
-                    rpgCur
+                    rpgCur,
+                    activeLakeId
                   )
                 : null;
             if (struck) {
@@ -1684,9 +1741,12 @@ export default function App() {
         const isBigCarp = spId === 'common_carp' || spId === 'grass_carp';
         const isCrucian = spId === 'crucian_carp';
         const isChub = spId === 'european_chub';
-        const staminaDrainMult = isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0;
+        const isZander = spId === 'zander';
+        const isCatfish = spId === 'wels_catfish';
+        const isRoach = spId === 'common_roach';
+        const staminaDrainMult = isCatfish ? 0.42 : isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0;
         fish.fightElapsedS += dt;
-        fish.headShakePhase += dt * (spId === 'perch' ? 28 : isChub ? 20 : isCrucian ? 14 : 10);
+        fish.headShakePhase += dt * (spId === 'perch' ? 28 : isRoach ? 24 : isChub ? 20 : isCrucian ? 14 : isZander ? 13 : isCatfish ? 8 : 10);
 
         // Species-specific realistic swimming & fight behaviour with fatigue cycles:
         // - Perch: rapid erratic darting + frequent sharp head shakes
@@ -1717,15 +1777,17 @@ export default function App() {
             fish.isBursting = rallyBurst;
             fish.isFatigued = false;
             const staminaScale = 0.45 + 0.55 * fish.stamina;
-            if (spId === 'perch') {
+            if (spId === 'perch' || isRoach) {
               fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale;
+            } else if (isCatfish) {
+              fish.burstTimer = (2.4 + Math.random() * 1.9) * staminaScale;
             } else if (isBigCarp) {
               fish.burstTimer = (2.0 + Math.random() * 1.6) * staminaScale;
             } else if (isCrucian) {
               fish.burstTimer = (1.1 + Math.random() * 1.0) * staminaScale;
             } else if (isChub) {
               fish.burstTimer = (0.9 + Math.random() * 0.9) * staminaScale;
-            } else if (spId === 'pike') {
+            } else if (spId === 'pike' || isZander) {
               fish.burstTimer = (1.5 + Math.random() * 1.3) * staminaScale;
             } else {
               fish.burstTimer = (1.0 + Math.random() * 1.0) * staminaScale;
@@ -1744,9 +1806,11 @@ export default function App() {
               fish.isFatigued = false;
               const staminaScale = 0.5 + 0.5 * fish.stamina;
               fish.burstTimer =
-                (isBigCarp
+                (isCatfish
+                  ? 2.4 + Math.random() * 1.9
+                  : isBigCarp
                   ? 2.0 + Math.random() * 1.6
-                  : spId === 'pike'
+                  : spId === 'pike' || isZander
                   ? 1.6 + Math.random() * 1.3
                   : isCrucian
                   ? 1.1 + Math.random() * 1.0
@@ -1801,10 +1865,18 @@ export default function App() {
         const staminaMult = 0.28 + 0.72 * fish.stamina;
         const burstMult = fish.isFatigued
           ? 0.24
+          : isCatfish
+          ? fish.isBursting
+            ? 1.68
+            : 0.95
           : isBigCarp
           ? fish.isBursting
             ? 1.58
             : 0.88
+          : isZander
+          ? fish.isBursting
+            ? 1.42
+            : 0.76
           : isCrucian
           ? fish.isBursting
             ? 1.38
@@ -1813,6 +1885,10 @@ export default function App() {
           ? fish.isBursting
             ? 1.36
             : 0.65
+          : isRoach
+          ? fish.isBursting
+            ? 1.18
+            : 0.58
           : spId === 'pike'
           ? fish.isBursting
             ? 1.48
@@ -1958,7 +2034,7 @@ export default function App() {
         if (s.nextHeadShakeTimer <= 0) {
           if (fish.isFatigued) {
             s.nextHeadShakeTimer = 0.85;
-          } else if (spId === 'perch') {
+          } else if (spId === 'perch' || isRoach) {
             s.nextHeadShakeTimer = 0.36 + Math.random() * 0.48;
             s.headShakeActiveTimer = 0.26;
             triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
@@ -1966,11 +2042,15 @@ export default function App() {
             s.nextHeadShakeTimer = 0.55 + Math.random() * 0.55;
             s.headShakeActiveTimer = 0.24;
             triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
+          } else if (isZander) {
+            s.nextHeadShakeTimer = 1.25 + Math.random() * 0.9;
+            s.headShakeActiveTimer = 0.24;
+            triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
           } else if (isCrucian) {
             s.nextHeadShakeTimer = 1.4 + Math.random() * 1.0;
             s.headShakeActiveTimer = 0.22;
             triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
-          } else if (isBigCarp) {
+          } else if (isBigCarp || isCatfish) {
             s.nextHeadShakeTimer = 2.2 + Math.random() * 1.6;
             s.headShakeActiveTimer = 0.26;
             triggerFishHeadShakeHaptic(spId, fish.weightKg, effFightSens);
@@ -1982,8 +2062,8 @@ export default function App() {
           }
         }
 
-        // 2) Continuous ultra-soft dragging haptics during pulls (Pike & Carp primary feel)
-        if (!fish.isFatigued && (spId === 'pike' || isBigCarp || isCrucian) && (isPullingHard || s.tensionKg > 0.35)) {
+        // 2) Continuous ultra-soft dragging haptics during pulls (Pike, Carp, Zander & Catfish primary feel)
+        if (!fish.isFatigued && (spId === 'pike' || isBigCarp || isCrucian || isZander || isCatfish) && (isPullingHard || s.tensionKg > 0.35)) {
           const pullCadenceMs = 56;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
@@ -2143,6 +2223,8 @@ export default function App() {
           const isTrophySpecies =
             fish.species.id === 'big_perch' ||
             fish.species.id === 'large_pike' ||
+            fish.species.id === 'zander' ||
+            fish.species.id === 'wels_catfish' ||
             fish.species.id === 'common_carp' ||
             fish.species.id === 'grass_carp';
           const trophyBonusMult =
@@ -2242,16 +2324,21 @@ export default function App() {
             }
 
             // Submit catch to Firebase species Leaderboard & per-lake cumulative length leaderboard
-            const lbSpecies: LeaderboardSpeciesBucket =
+            const lbBucket: LeaderboardSpeciesBucket =
               fish.species.baseSpecies === 'perch'
                 ? 'perch'
                 : fish.species.baseSpecies === 'pike'
                 ? 'pike'
+                : fish.species.baseSpecies === 'zander'
+                ? 'zander'
+                : fish.species.baseSpecies === 'wels_catfish'
+                ? 'catfish'
                 : 'other';
             submitLeaderboardEntry({
+              lakeId: activeLakeId,
               playerId: updatedProf.playerId,
               playerName: updatedProf.name,
-              species: lbSpecies,
+              species: makeLeaderboardSpeciesKey(activeLakeId, lbBucket),
               speciesLabel: fish.species.name,
               weightKg: fish.weightKg,
               lengthCm: fish.lengthCm,
@@ -2264,9 +2351,9 @@ export default function App() {
               updatedProf.playerId,
               updatedProf.name,
               fish.lengthCm,
-              DEFAULT_LAKE_ID
+              activeLakeId
             ).then(() => {
-              fetchPlayerBestRecordRank(updatedProf.playerId, DEFAULT_LAKE_ID).then((r) =>
+              fetchPlayerBestRecordRank(updatedProf.playerId, activeLakeId).then((r) =>
                 setRecordRank(r)
               );
             });
@@ -2664,9 +2751,12 @@ export default function App() {
           setRodInstanceId(restored.lastLoadout?.rodInstanceId ?? restored.rodInstances?.[0]?.instanceId);
           setReelInstanceId(restored.lastLoadout?.reelInstanceId ?? restored.reelInstances?.[0]?.instanceId);
           setLureStackKey(restored.lastLoadout?.lureStackKey);
+          const restoredLake = resolveValidLakeId(restored.lastLakeId);
+          setLakeId(restoredLake);
+          setSpot(getLakeConfig(restoredLake).presetSpots[0]);
           setLoadout((cur) => applySavedLoadoutIds(restored, cur, restored.lastLoadout));
           syncProfileToCloud(restored);
-          fetchPlayerBestRecordRank(restored.playerId, DEFAULT_LAKE_ID).then((rank) => {
+          fetchPlayerBestRecordRank(restored.playerId, restoredLake).then((rank) => {
             setRecordRank(rank);
           });
           setShowNameModal(false);
@@ -2815,6 +2905,8 @@ export default function App() {
     return (
       <>
         <TackleSetup
+          lakeId={lakeId}
+          onChangeLake={handleChangeLake}
           profile={profile}
           loadout={loadout}
           spot={spot}
@@ -2879,6 +2971,7 @@ export default function App() {
         {showLeaderboard && (
           <LeaderboardModal
             currentPlayerId={profile.playerId}
+            lakeId={lakeId}
             onClose={() => setShowLeaderboard(false)}
           />
         )}
@@ -2902,6 +2995,8 @@ export default function App() {
         onPointerCancel={handleCanvasPointerUp}
       />
       <FishingHUD
+        lakeId={lakeId}
+        onChangeLake={handleChangeLake}
         loadout={loadout}
         spot={spot}
         castYawRad={hudState.castYawRad}
@@ -2951,7 +3046,7 @@ export default function App() {
         onRecenterGyro={handleRecenterGyro}
         onShowScannerTip={() => {
           showToast(
-            `Lisi Lake (${scanner.weatherLabel}, ${scanner.waterTempC}°C, ${scanner.overallActivityScore}% act): ${scanner.tacticsSummary}`,
+            `${getLakeConfig(lakeId).name} (${scanner.weatherLabel}, ${scanner.waterTempC}°C, ${scanner.overallActivityScore}% act): ${scanner.tacticsSummary}`,
             'info',
             4500
           );
@@ -2982,6 +3077,7 @@ export default function App() {
       {showLeaderboard && (
         <LeaderboardModal
           currentPlayerId={profile.playerId}
+          lakeId={lakeId}
           onClose={() => setShowLeaderboard(false)}
         />
       )}

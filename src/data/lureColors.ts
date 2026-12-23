@@ -280,6 +280,31 @@ export function evaluateLureColorMultiplier(
   ) {
     mult += 0.08;
   }
+  if (
+    species === 'zander' &&
+    (color.id === 'chartreuse_acid' ||
+      color.id === 'violet_lox' ||
+      color.id === 'pearl_white' ||
+      color.id === 'firetiger' ||
+      color.id === 'wakasagi')
+  ) {
+    mult += 0.1;
+  }
+  if (
+    species === 'common_roach' &&
+    (color.id === 'watermelon_gp' || color.id === 'motor_oil' || color.id === 'pearl_white')
+  ) {
+    mult += 0.08;
+  }
+  if (
+    species === 'wels_catfish' &&
+    (color.id === 'cola_pepper' ||
+      color.id === 'gold_black' ||
+      color.id === 'firetiger' ||
+      color.id === 'chartreuse_acid')
+  ) {
+    mult += 0.12;
+  }
 
   // All-Weather Edge softens unfavorable color/weather penalties (< 1.0)
   if (mult < 1.0 && opts?.allWeatherEdgePct && opts.allWeatherEdgePct > 0) {

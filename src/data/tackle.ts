@@ -141,23 +141,29 @@ export type BuoyancyType =
   | 'sinking'
   | 'fast_sinking';
 
-// Lisi Lake ecology: Perch, Pike, Common Carp, Crucian Carp, Grass Carp & European Chub
+// Full multi-lake species roster
 export type BaseSpeciesId =
   | 'perch'
   | 'pike'
+  | 'zander'
   | 'common_carp'
   | 'crucian_carp'
   | 'grass_carp'
-  | 'european_chub';
+  | 'european_chub'
+  | 'common_roach'
+  | 'wels_catfish';
 export type FishSpeciesId =
   | 'small_perch'
   | 'big_perch'
   | 'small_pike'
   | 'large_pike'
+  | 'zander'
   | 'common_carp'
   | 'crucian_carp'
   | 'grass_carp'
-  | 'european_chub';
+  | 'european_chub'
+  | 'common_roach'
+  | 'wels_catfish';
 
 export interface LureSpec {
   id: string;
@@ -3617,6 +3623,63 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     fightPower: 1.38,
     biteStyle: 'strike',
     colorHex: '#94a3b8',
+  },
+  zander: {
+    id: 'zander',
+    baseSpecies: 'zander',
+    name: 'Zander',
+    minLengthCm: 28,
+    maxLengthCm: 98,
+    minWeightKg: 0.25,
+    maxWeightKg: 10.5,
+    abundanceWeight: 0.22,
+    rarityExponent: 2.3,
+    schoolingLabel: 'Nocturnal Deep Predator (Night–10AM)',
+    preferredDepthM: [2.2, 45.0],
+    preferredLureMm: [40, 145],
+    hasRazorTeeth: false,
+    leaderShyness: 0.72,
+    fightPower: 1.48,
+    biteStyle: 'thump',
+    colorHex: '#64748b',
+  },
+  common_roach: {
+    id: 'common_roach',
+    baseSpecies: 'common_roach',
+    name: 'Common Roach',
+    minLengthCm: 10,
+    maxLengthCm: 36,
+    minWeightKg: 0.03,
+    maxWeightKg: 1.25,
+    abundanceWeight: 0.14,
+    rarityExponent: 2.15,
+    schoolingLabel: 'Dawn/Dusk Finesse Schooler',
+    preferredDepthM: [0.4, 4.5],
+    preferredLureMm: [18, 39],
+    hasRazorTeeth: false,
+    leaderShyness: 0.94,
+    fightPower: 1.05,
+    biteStyle: 'nibble',
+    colorHex: '#cbd5e1',
+  },
+  wels_catfish: {
+    id: 'wels_catfish',
+    baseSpecies: 'wels_catfish',
+    name: 'Wels Catfish',
+    minLengthCm: 65,
+    maxLengthCm: 230,
+    minWeightKg: 2.4,
+    maxWeightKg: 78.0,
+    abundanceWeight: 0.0045,
+    rarityExponent: 2.5,
+    schoolingLabel: 'Apex Deep Nocturnal Giant (Rarest)',
+    preferredDepthM: [3.2, 58.0],
+    preferredLureMm: [50, 220],
+    hasRazorTeeth: false,
+    leaderShyness: 0.4,
+    fightPower: 2.25,
+    biteStyle: 'strike',
+    colorHex: '#3f4a3c',
   },
 };
 

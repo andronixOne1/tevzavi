@@ -14,11 +14,11 @@ import {
 } from '../data/tackle';
 import type { OwnedGearInstance } from '../data/rpgItems';
 import {
-  LISI_WORLD_HALF_X,
-  LISI_WORLD_HALF_Z,
-  getLisiLakeDepth,
-  signedDistanceToLisiShore,
-} from '../data/lisiMap';
+  getLakeConfig,
+  getLakeDepthFor,
+  signedDistanceToLakeShore,
+  type LakeId,
+} from '../data/lakesRegistry';
 import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import {
   createMistWispTexture,
@@ -524,17 +524,23 @@ export class LakeScene {
   private lastAnimTime = 0;
 
   private currentQuality: GraphicsQuality;
+  private lakeId: LakeId;
 
-  constructor(container: HTMLElement, quality: GraphicsQuality = getSavedGraphicsQuality()) {
+  constructor(
+    container: HTMLElement,
+    quality: GraphicsQuality = getSavedGraphicsQuality(),
+    lakeId: LakeId = 'lisi_lake'
+  ) {
     this.container = container;
     this.currentQuality = quality;
+    this.lakeId = lakeId;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2('#96b5c4', 0.0034);
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.04, 720);
+    this.camera = new THREE.PerspectiveCamera(82, width / height, 0.04, 4800);
     preloadFishModels();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -563,7 +569,7 @@ export class LakeScene {
       uTime: { value: 0 },
     };
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(560, 32, 20),
+      new THREE.SphereGeometry(3800, 32, 20),
       new THREE.ShaderMaterial({
         vertexShader: SKY_VERTEX_SHADER,
         fragmentShader: SKY_FRAGMENT_SHADER,
@@ -804,7 +810,8 @@ export class LakeScene {
     // 3km asphalt loop, hero L-pier, cafes, octagonal rotunda, Valheim pines/oaks,
     // marsh reeds, coastal pebbles/rocks, and 34 lakeside light posts).
     const loader = new GLTFLoader();
-    const modelUrl = `${import.meta.env.BASE_URL}models/lisi_lake_valheim.glb`;
+    const lakeCfg = getLakeConfig(this.lakeId);
+    const modelUrl = `${import.meta.env.BASE_URL}models/${lakeCfg.modelFile}`;
 
     loader.load(
       modelUrl,
@@ -812,8 +819,6 @@ export class LakeScene {
         if (this.disposed) return;
         const root = gltf.scene;
 
-        // The rebuilt Blender Lisi Lake GLB is already aligned 1:1 in gameplay
-        // coordinates (X: -106..+107, Z: -70..+66, water Y = 0.0, pier Y = +0.28..+0.32m).
         root.scale.set(1, 1, 1);
         root.position.set(0, 0, 0);
         root.updateMatrixWorld(true);
@@ -829,11 +834,16 @@ export class LakeScene {
               name.includes('Terrain') ||
               name.includes('Track') ||
               name.includes('Pier') ||
+              name.includes('Landmarks_Wood') ||
               name.includes('Pebbles') ||
               name.includes('Rocks') ||
               name.includes('RipRap');
 
-            if (name === 'Lisi_Terrain' || name === 'Lisi_Pier') {
+            if (
+              name.includes('Terrain') ||
+              name.includes('Pier') ||
+              (this.lakeId === 'turtle_lake' && name.includes('Landmarks_Wood'))
+            ) {
               this.terrainMeshes.push(child);
             }
 
@@ -1193,6 +1203,9 @@ export class LakeScene {
           crucian_carp: { body: '#c8a33a', fin: '#b45309', stretchZ: 0.4 },
           grass_carp: { body: '#6b8e5e', fin: '#5f6858', stretchZ: 0.5 },
           european_chub: { body: '#94a3b8', fin: '#dc4f26', stretchZ: 0.48 },
+          zander: { body: '#6c7557', fin: '#8b836a', stretchZ: 0.49 },
+          common_roach: { body: '#9ca3af', fin: '#c2410c', stretchZ: 0.42 },
+          wels_catfish: { body: '#3f3b33', fin: '#2c2924', stretchZ: 0.56 },
         };
         const fc = fallbackColors[speciesId] ?? fallbackColors.perch;
         const bodyMat = new THREE.MeshStandardMaterial({ color: fc.body, roughness: 0.35, metalness: 0.2, flatShading: true });
@@ -1318,13 +1331,19 @@ export class LakeScene {
       lampGlow = 0.14;
     }
 
+    const lakeCfg = getLakeConfig(this.lakeId);
+    const effFogDensity = fogDensity * lakeCfg.fogScale;
     this.skyUniforms.uNightFactor.value = nightFactor;
     this.waterUniforms.uNightFactor.value = nightFactor;
     this.waterUniforms.uHorizonColor.value.copy(this.skyUniforms.uHorizonColor.value);
     this.waterUniforms.uSunDir.value.copy(this.skyUniforms.uSunDir.value);
-    this.scene.fog = new THREE.FogExp2(fogHex, fogDensity);
+    if (this.lakeId !== 'lisi_lake') {
+      this.waterUniforms.uDeepColor.value.lerp(new THREE.Color(lakeCfg.waterDeepHex), 0.55);
+      this.waterUniforms.uShallowColor.value.lerp(new THREE.Color(lakeCfg.waterShallowHex), 0.55);
+    }
+    this.scene.fog = new THREE.FogExp2(fogHex, effFogDensity);
     this.waterUniforms.uFogColor.value.set(fogHex);
-    this.waterUniforms.uFogDensity.value = fogDensity;
+    this.waterUniforms.uFogDensity.value = effFogDensity;
 
     // Update all Lisi Lake lamp posts & dock lantern warmth dynamically
     const glassCol = new THREE.Color().lerpColors(
@@ -1352,10 +1371,10 @@ export class LakeScene {
         : 0;
   }
 
-  /** Fast downward raycast against the rebuilt Lisi_Terrain and Lisi_Pier meshes. */
+  /** Fast downward raycast against the active lake's Terrain and Pier meshes. */
   public getGroundHeight(x: number, z: number): number | null {
     if (this.terrainMeshes.length === 0) return null;
-    this.downOrigin.set(x, 28, z);
+    this.downOrigin.set(x, 320, z);
     this.downRaycaster.set(this.downOrigin, this.downDir);
     const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
     if (hits.length === 0) return null;
@@ -1935,7 +1954,7 @@ export class LakeScene {
             const bowOffset = Math.sin(Math.PI * t) * this.lineLateralBow;
             targetPos.x += rightX * bowOffset;
             targetPos.z += rightZ * bowOffset;
-            const floorMin = -Math.max(0.1, getLisiLakeDepth(targetPos.x, targetPos.z)) + 0.03;
+            const floorMin = -Math.max(0.1, getLakeDepthFor(this.lakeId, targetPos.x, targetPos.z)) + 0.03;
             if (targetPos.y < floorMin) targetPos.y = floorMin;
 
             if (snapReset || i === 0 || i === this.lineSegments) {
@@ -2027,24 +2046,29 @@ export class LakeScene {
   };
 
   private buildWaterGeometry(segX: number, segZ: number): THREE.PlaneGeometry {
-    const waterW = LISI_WORLD_HALF_X * 2 + 24;
-    const waterD = LISI_WORLD_HALF_Z * 2 + 24;
+    const lakeCfg = getLakeConfig(this.lakeId);
+    const pad = this.lakeId === 'lisi_lake' ? 24 : 48;
+    const waterW = lakeCfg.maxX - lakeCfg.minX + pad * 2;
+    const waterD = lakeCfg.maxZ - lakeCfg.minZ + pad * 2;
+    const cx = (lakeCfg.minX + lakeCfg.maxX) * 0.5;
+    const cz = (lakeCfg.minZ + lakeCfg.maxZ) * 0.5;
     const waterGeo = new THREE.PlaneGeometry(waterW, waterD, segX, segZ);
     waterGeo.rotateX(-Math.PI / 2);
+    waterGeo.translate(cx, 0, cz);
     const wPos = waterGeo.attributes.position;
     const shoreDists = new Float32Array(wPos.count);
     const waterDepths = new Float32Array(wPos.count);
     for (let i = 0; i < wPos.count; i++) {
       const wx = wPos.getX(i);
       const wz = wPos.getZ(i);
-      const sd = signedDistanceToLisiShore(wx, wz);
+      const sd = signedDistanceToLakeShore(this.lakeId, wx, wz);
       shoreDists[i] = sd;
       if (sd <= 0) {
         waterDepths[i] = 0;
       } else {
         const t = Math.min(1, sd / 2.2);
         const edgeSmooth = t * t * (3 - 2 * t);
-        waterDepths[i] = Math.max(0, getLisiLakeDepth(wx, wz) * edgeSmooth);
+        waterDepths[i] = Math.max(0, getLakeDepthFor(this.lakeId, wx, wz) * edgeSmooth);
       }
     }
     waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));

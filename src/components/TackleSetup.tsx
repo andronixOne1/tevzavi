@@ -27,7 +27,6 @@ import {
   FISH_SPECIES,
   LEADERS,
   LURES,
-  PRESET_SPOTS,
   REEL_GEAR_RATIOS,
   REELS,
   RIGS,
@@ -35,10 +34,11 @@ import {
   WEIGHTS,
 } from '../data/tackle';
 import {
-  LISI_SHORELINE_PTS,
-  LISI_UNFISHABLE_NW_REEDS,
-  snapToLisiShore,
-} from '../data/lisiMap';
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  snapToLakeShore,
+  type LakeId,
+} from '../data/lakesRegistry';
 import {
   evaluateLureColorMultiplier,
   getLureColorById,
@@ -83,6 +83,8 @@ import {
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
 
 interface TackleSetupProps {
+  lakeId?: LakeId;
+  onChangeLake?: (lakeId: LakeId) => void;
   profile: PlayerProfile;
   loadout: TackleLoadout;
   spot: FishingSpot;
@@ -134,6 +136,8 @@ const TIER_META: Record<GearTier, { label: string; badge: string }> = {
 };
 
 export const TackleSetup: React.FC<TackleSetupProps> = ({
+  lakeId = 'lisi_lake',
+  onChangeLake,
   profile,
   loadout,
   spot,
@@ -264,11 +268,30 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     }
   };
 
+  const lakeCfg = getLakeConfig(lakeId);
+
+  const lakeProj = useMemo(() => {
+    const padX = (lakeCfg.maxX - lakeCfg.minX) * 0.14;
+    const padZ = (lakeCfg.maxZ - lakeCfg.minZ) * 0.16;
+    const wSpan = lakeCfg.maxX - lakeCfg.minX + padX * 2;
+    const zSpan = lakeCfg.maxZ - lakeCfg.minZ + padZ * 2;
+    const scale = Math.min(264 / Math.max(1, wSpan), 188 / Math.max(1, zSpan));
+    const cx = (lakeCfg.minX + lakeCfg.maxX) * 0.5;
+    const cz = (lakeCfg.minZ + lakeCfg.maxZ) * 0.5;
+    return {
+      scale,
+      toX: (x: number) => 132 + (x - cx) * scale,
+      toY: (z: number) => 94 + (z - cz) * scale,
+      fromX: (sx: number) => cx + (sx - 132) / scale,
+      fromZ: (sy: number) => cz + (sy - 94) / scale,
+    };
+  }, [lakeCfg]);
+
   const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const wx = ((e.clientX - rect.left) / rect.width) * 264 - 132;
-    const wz = ((e.clientY - rect.top) / rect.height) * 188 - 94;
-    const snapped = snapToLisiShore(wx, wz);
+    const sx = ((e.clientX - rect.left) / rect.width) * 264;
+    const sy = ((e.clientY - rect.top) / rect.height) * 188;
+    const snapped = snapToLakeShore(lakeId, lakeProj.fromX(sx), lakeProj.fromZ(sy));
     if (snapped) onChangeSpot(snapped);
   };
 
@@ -319,7 +342,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 disabled={!canStartFishing}
                 onClick={onStartFishing}
               >
-                <Play size={14} strokeWidth={1.8} /> CAST LISI LAKE
+                <Play size={14} strokeWidth={1.8} /> CAST {lakeCfg.shortName.toUpperCase()}
               </button>
             </div>
           </header>
@@ -379,7 +402,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           <section className="card telemetry-card dashboard-ring-card" style={{ marginBottom: 14 }}>
             <div className="card-head">
               <h2>
-                <Activity size={14} strokeWidth={1.6} className="inline-mr text-gold" /> LISI LAKE BRIEFING
+                <Activity size={14} strokeWidth={1.6} className="inline-mr text-gold" />{' '}
+                {lakeCfg.name.toUpperCase()} BRIEFING
               </h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="meta-pill">
@@ -1329,29 +1353,43 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </section>
           )}
 
-          {/* LISI LAKE SPOT PICKER (PERCH & RARE PIKE ONLY) */}
+          {/* MULTI-LAKE & SPOT PICKER */}
           {activeFolder === 'lake' && (
             <section className="card">
               <div className="card-head">
                 <h2>
-                  <Compass size={15} className="inline-mr" /> Lisi Lake (41.744°N 44.735°E · 624m)
+                  <Compass size={15} className="inline-mr" /> {lakeCfg.name} (
+                  {lakeCfg.coords.lat.toFixed(3)}°N {lakeCfg.coords.lon.toFixed(3)}°E ·{' '}
+                  {lakeCfg.elevationM}m · Max {lakeCfg.maxDepthM}m)
                 </h2>
                 <span className="meta-pill">{spot.label}</span>
               </div>
 
+              {onChangeLake && (
+                <div className="chip-grid" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }}>
+                  {ALL_LAKE_IDS.map((id) => {
+                    const c = getLakeConfig(id);
+                    const active = id === lakeId;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`select-chip compact ${active ? 'active' : ''}`}
+                        style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '8px 10px' }}
+                        onClick={() => onChangeLake(id)}
+                      >
+                        <strong style={{ fontSize: '0.78rem' }}>{c.shortName}</strong>
+                        <span style={{ fontSize: '0.64rem', opacity: 0.78 }}>
+                          Max {c.maxDepthM}m · {c.presetSpots.length} spots
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
-                {(
-                  [
-                    'small_perch',
-                    'big_perch',
-                    'small_pike',
-                    'large_pike',
-                    'common_carp',
-                    'crucian_carp',
-                    'grass_carp',
-                    'european_chub',
-                  ] as const
-                ).map((spId) => {
+                {lakeCfg.allowedSpecies.map((spId) => {
                   const sp = FISH_SPECIES[spId];
                   const actPct = scanner.speciesActivity[spId];
                   const isNightSleep = actPct === 0;
@@ -1377,12 +1415,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   className="lake-map-svg"
                   onClick={handleMapClick}
                   role="button"
-                  aria-label="Select fishing spot on Lisi Lake perimeter"
+                  aria-label={`Select fishing spot on ${lakeCfg.name} perimeter`}
                 >
                   <defs>
-                    <radialGradient id="lakeDepthGrad" cx="56%" cy="54%" r="52%">
-                      <stop offset="0%" stopColor="#072235" />
-                      <stop offset="60%" stopColor="#145368" />
+                    <radialGradient id="lakeDepthGrad" cx="50%" cy="50%" r="55%">
+                      <stop offset="0%" stopColor={lakeCfg.waterDeepHex} />
+                      <stop offset="65%" stopColor={lakeCfg.waterShallowHex} />
                       <stop offset="100%" stopColor="#2a7d75" />
                     </radialGradient>
                   </defs>
@@ -1392,39 +1430,42 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     width="264"
                     height="188"
                     rx="10"
-                    fill="#223324"
+                    fill={lakeId === 'tbilisi_sea' ? '#3a3723' : '#223324'}
                     stroke="#334155"
                     strokeWidth="2"
                   />
                   <path
                     d={
-                      LISI_SHORELINE_PTS.map(
-                        ([x, z], idx) =>
-                          `${idx === 0 ? 'M' : 'L'} ${(x + 132).toFixed(1)} ${(z + 94).toFixed(1)}`
-                      ).join(' ') + ' Z'
+                      lakeCfg.shorelinePts
+                        .map(
+                          ([x, z], idx) =>
+                            `${idx === 0 ? 'M' : 'L'} ${lakeProj.toX(x).toFixed(1)} ${lakeProj.toY(z).toFixed(1)}`
+                        )
+                        .join(' ') + ' Z'
                     }
                     fill="url(#lakeDepthGrad)"
                     stroke="#b7a480"
-                    strokeWidth="2.5"
+                    strokeWidth="2.2"
                     strokeLinejoin="round"
                   />
                   <text
-                    x="142"
+                    x="132"
                     y="96"
                     textAnchor="middle"
                     fill="#bae6fd"
-                    fontSize="11"
+                    fontSize="10"
                     fontWeight="700"
+                    opacity="0.72"
                   >
-                    LISI LAKE
+                    {lakeCfg.shortName.toUpperCase()}
                   </text>
-                  {LISI_UNFISHABLE_NW_REEDS.map((z, idx) => (
+                  {lakeCfg.unfishableZones.map((z, idx) => (
                     <ellipse
                       key={idx}
-                      cx={z.x + 132}
-                      cy={z.z + 94}
-                      rx={z.rx}
-                      ry={z.rz}
+                      cx={lakeProj.toX(z.x)}
+                      cy={lakeProj.toY(z.z)}
+                      rx={z.rx * lakeProj.scale}
+                      ry={z.rz * lakeProj.scale}
                       fill="rgba(74, 102, 42, 0.72)"
                       stroke="rgba(163, 198, 92, 0.65)"
                       strokeWidth="1"
@@ -1432,12 +1473,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     />
                   ))}
 
-                  {PRESET_SPOTS.map((p) => (
+                  {lakeCfg.walkableRects.map((r, idx) => (
+                    <rect
+                      key={`pw_${idx}`}
+                      x={lakeProj.toX(r.minX)}
+                      y={lakeProj.toY(r.minZ)}
+                      width={Math.max(4, (r.maxX - r.minX) * lakeProj.scale)}
+                      height={Math.max(3, (r.maxZ - r.minZ) * lakeProj.scale)}
+                      fill="#a67c52"
+                      stroke="#3b281a"
+                      strokeWidth="0.6"
+                    />
+                  ))}
+
+                  {lakeCfg.presetSpots.map((p) => (
                     <circle
                       key={p.id}
-                      cx={p.x + 132}
-                      cy={p.z + 94}
-                      r={4.2}
+                      cx={lakeProj.toX(p.x)}
+                      cy={lakeProj.toY(p.z)}
+                      r={3.8}
                       fill="#1e293b"
                       stroke="#7dd3fc"
                       strokeWidth="1.2"
@@ -1446,16 +1500,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
                   <g>
                     <circle
-                      cx={spot.x + 132}
-                      cy={spot.z + 94}
-                      r={9}
+                      cx={lakeProj.toX(spot.x)}
+                      cy={lakeProj.toY(spot.z)}
+                      r={8.5}
                       fill="#facc15"
                       fillOpacity="0.28"
                     />
                     <circle
-                      cx={spot.x + 132}
-                      cy={spot.z + 94}
-                      r={5.2}
+                      cx={lakeProj.toX(spot.x)}
+                      cy={lakeProj.toY(spot.z)}
+                      r={4.8}
                       fill="#facc15"
                       stroke="#0f172a"
                       strokeWidth="1.5"
@@ -1464,7 +1518,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </svg>
 
                 <div className="spot-presets">
-                  {PRESET_SPOTS.map((p) => (
+                  {lakeCfg.presetSpots.map((p) => (
                     <button
                       key={p.id}
                       className={`select-chip compact ${spot.id === p.id ? 'active' : ''}`}
