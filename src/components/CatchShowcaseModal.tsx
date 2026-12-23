@@ -6,6 +6,13 @@ import {
   createAnimatedFishInstance,
   type AnimatedFishInstance,
 } from '../scene/fishAssetLoader';
+import {
+  RARITY_META,
+  formatLureStatLabel,
+  getLureStatDef,
+  type ItemRarity,
+  type RolledLureStat,
+} from '../data/rpgItems';
 
 export interface CaughtFishDetails {
   speciesId: 'small_perch' | 'big_perch' | 'small_pike' | 'large_pike';
@@ -29,6 +36,17 @@ export interface CaughtFishDetails {
   waterTempC: number;
   weatherLabel: string;
   timestamp: string;
+  bonusDrops?: {
+    keysFound: number;
+    doubledPayout?: boolean;
+    bonusLure?: {
+      name: string;
+      colorName: string;
+      qty: number;
+      rarity: ItemRarity;
+      stats: RolledLureStat[];
+    };
+  };
 }
 
 interface CatchShowcaseModalProps {
@@ -140,9 +158,25 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     };
   }, [fish.baseSpecies]);
 
+  const bonus = fish.bonusDrops;
+  const hasBonus = Boolean(
+    bonus && (bonus.keysFound > 0 || bonus.doubledPayout || bonus.bonusLure)
+  );
+  const bonusColor = bonus?.bonusLure
+    ? RARITY_META[bonus.bonusLure.rarity].color
+    : '#f59e0b';
+
   return (
     <div className="catch-modal-backdrop" onClick={onSell}>
-      <div className="catch-modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`catch-modal-card ${hasBonus ? 'has-bonus' : ''}`}
+        style={
+          hasBonus
+            ? ({ '--bonus-accent': bonusColor } as React.CSSProperties)
+            : undefined
+        }
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="catch-modal-head">
           <div>
             <div className="catch-title-row">
@@ -187,6 +221,67 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
               : 'Drag to inspect'}
           </span>
         </div>
+
+        {/* Animated Bonus Loot Drops Received With Catch */}
+        {hasBonus && bonus && (
+          <div className="catch-bonus-card">
+            <div className="catch-bonus-head">✦ BONUS LOOT RECEIVED</div>
+            {(bonus.keysFound > 0 || bonus.doubledPayout) && (
+              <div className="catch-bonus-row">
+                {bonus.keysFound > 0 && (
+                  <span className="catch-bonus-key-pill">
+                    🔑 +{bonus.keysFound} Lootbox Key{bonus.keysFound > 1 ? 's' : ''} added
+                  </span>
+                )}
+                {bonus.doubledPayout && (
+                  <span className="catch-bonus-key-pill">🪙 2× PAYOUT!</span>
+                )}
+              </div>
+            )}
+            {bonus.bonusLure && (
+              <div
+                className="catch-bonus-lure-row"
+                style={{
+                  borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
+                  background: RARITY_META[bonus.bonusLure.rarity].bgTint,
+                }}
+              >
+                <div className="catch-bonus-lure-top">
+                  <span
+                    className="rarity-pill"
+                    style={{
+                      color: RARITY_META[bonus.bonusLure.rarity].color,
+                      borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
+                    }}
+                  >
+                    {RARITY_META[bonus.bonusLure.rarity].label}
+                  </span>
+                  <strong>{bonus.bonusLure.name}</strong>
+                  <span className="catch-bonus-lure-meta">
+                    {bonus.bonusLure.colorName}
+                    {bonus.bonusLure.qty > 1 ? ` · ×${bonus.bonusLure.qty} Pack` : ''}
+                  </span>
+                </div>
+                {bonus.bonusLure.stats.length > 0 && (
+                  <div className="rpg-stat-chips center">
+                    {bonus.bonusLure.stats.map((ls) => {
+                      const def = getLureStatDef(ls.id);
+                      return (
+                        <span
+                          key={ls.id}
+                          className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                        >
+                          {def?.isChase ? '✦ ' : ''}
+                          {formatLureStatLabel(ls)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Key Measurements */}
         <div className="catch-metrics-row">

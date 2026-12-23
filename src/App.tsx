@@ -2073,6 +2073,7 @@ export default function App() {
 
           // Apply softbait durability wear on catch, update catch records & roll RPG loot drops!
           const curProf = latestPropsRef.current.profile;
+          let caughtBonusDrops: CaughtFishDetails['bonusDrops'];
           if (curProf) {
             const wearEvent =
               fish.species.baseSpecies === 'pike' ? 'catch_pike' : 'catch_perch';
@@ -2090,6 +2091,25 @@ export default function App() {
               fish.lengthCm,
               rpgEnd
             );
+            if (
+              dropRes.drops.keysFound > 0 ||
+              doubled ||
+              dropRes.drops.bonusLure
+            ) {
+              caughtBonusDrops = {
+                keysFound: dropRes.drops.keysFound,
+                doubledPayout: doubled,
+                bonusLure: dropRes.drops.bonusLure
+                  ? {
+                      name: dropRes.drops.bonusLure.lure.name,
+                      colorName: dropRes.drops.bonusLure.colorName,
+                      qty: dropRes.drops.bonusLure.qty,
+                      rarity: dropRes.drops.bonusLure.rarity,
+                      stats: dropRes.drops.bonusLure.stats,
+                    }
+                  : undefined,
+              };
+            }
             const updatedProf: PlayerProfile = {
               ...dropRes.profile,
               totalCatches: dropRes.profile.totalCatches + 1,
@@ -2167,6 +2187,7 @@ export default function App() {
             recordBonusPct,
             recordRank: activeRank,
             isTrophy,
+            bonusDrops: caughtBonusDrops,
             lureName: ld.lure.name,
             colorName: colorSpec.name,
             rigName: ld.rig.name,
