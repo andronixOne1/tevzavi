@@ -686,8 +686,8 @@ export default function App() {
     triggerBiteHaptic('strike', effSens);
     showToast(
       strikeCheck.secondChance
-        ? `Second-Chance Strike! ${fish.species.name} hooked!`
-        : `Fish on! ${fish.species.name} hooked — manage your drag!`,
+        ? 'Second-Chance Strike! Fish hooked!'
+        : 'Fish on! Manage your drag!',
       'warn',
       2400
     );
@@ -1982,7 +1982,6 @@ export default function App() {
           const shakeMult = s.headShakeActiveTimer > 0 ? 2.2 : 1.0;
           if (Math.random() < baseThrowRatePerSec * shakeMult * dt) {
             triggerJigFlickHaptic(0.45, effFightSens);
-            const thrownSpecies = fish.species.name;
             const wasSlack = !reeling && !isPullingRod;
             s.phase = 'in_water';
             s.lureDistanceM = fish.distanceM;
@@ -1997,7 +1996,7 @@ export default function App() {
             showToast(
               wasSlack
                 ? 'FISH CAME OFF! Slack line let the fish shake the hook free — keep steady tension!'
-                : `FISH CAME OFF! The ${thrownSpecies} threw the hook mid-fight.`,
+                : 'FISH CAME OFF! The fish threw the hook mid-fight.',
               'warn',
               3600
             );

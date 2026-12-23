@@ -56,10 +56,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       list.push(r);
       map.set(r.modelGroup, list);
     }
-    return Array.from(map.entries()).map(([modelGroup, variants]) => ({
-      modelGroup,
-      variants,
-    }));
+    return Array.from(map.entries())
+      .map(([modelGroup, variants]) => ({
+        modelGroup,
+        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc),
+      }))
+      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
   }, []);
 
   const reelGroups = React.useMemo(() => {
@@ -69,10 +71,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       list.push(r);
       map.set(r.modelGroup, list);
     }
-    return Array.from(map.entries()).map(([modelGroup, variants]) => ({
-      modelGroup,
-      variants,
-    }));
+    return Array.from(map.entries())
+      .map(([modelGroup, variants]) => ({
+        modelGroup,
+        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc),
+      }))
+      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
   }, []);
 
   const showNotice = (msg: string) => {
@@ -195,7 +199,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
-    const items = LURES.filter((l) => l.category === category);
+    const items = LURES.filter((l) => l.category === category).sort(
+      (a, b) => a.priceFc - b.priceFc
+    );
     const colors = getColorsForCategory(category);
     return (
       <div className="shop-items-grid">
@@ -472,7 +478,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {tab === 'braids' && (
             <div className="shop-items-grid">
-              {BRAIDS.map((b) => {
+              {[...BRAIDS]
+                .sort((a, b) => a.priceFc - b.priceFc)
+                .map((b) => {
                 const owned = profile.ownedBraids.includes(b.id);
                 const canAfford = profile.coins >= b.priceFc;
                 return (
@@ -515,7 +523,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {tab === 'leaders' && (
             <div className="shop-items-grid">
-              {LEADERS.map((l) => {
+              {[...LEADERS]
+                .sort((a, b) => a.priceFc - b.priceFc)
+                .map((l) => {
                 const owned = profile.ownedLeaders.includes(l.id);
                 const canAfford = profile.coins >= l.priceFc;
                 return (
@@ -567,7 +577,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="shop-terminal-wrap">
               <h4 className="shop-subhead">Softbait Rigs</h4>
               <div className="shop-items-grid">
-                {RIGS.filter((r) => r.priceFc > 0).map((r) => {
+                {RIGS.filter((r) => r.priceFc > 0)
+                  .sort((a, b) => a.priceFc - b.priceFc)
+                  .map((r) => {
                   const owned = profile.ownedRigs.includes(r.id);
                   const canAfford = profile.coins >= r.priceFc;
                   return (
@@ -600,7 +612,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 Jig Weights &amp; Sinkers ({SINKER_PACK_SIZE}-pack · Replenishable)
               </h4>
               <div className="shop-weights-grid">
-                {WEIGHTS.filter((w) => w.priceFc > 0).map((w) => {
+                {WEIGHTS.filter((w) => w.priceFc > 0)
+                  .sort((a, b) => a.priceFc - b.priceFc || a.grams - b.grams)
+                  .map((w) => {
                   const qty = getWeightStockQty(profile, w.id);
                   const selected = selectedWeightId === w.id;
                   return (

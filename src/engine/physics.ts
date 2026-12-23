@@ -656,13 +656,9 @@ export function evaluateHooksetSuccess(
     return { hooked: true, missMessage: '', secondChance: true };
   }
 
-  const sp = species.baseSpecies;
-  const missMessage =
-    sp === 'perch'
-      ? isTwoHalfOrBigger
-        ? 'Short strike! A small perch nipped the tail of your large bait without taking the hook.'
-        : 'Short strike! Perch nipped the bait without hooking.'
-      : 'Short strike! Pike slashed at the lure and missed the hooks.';
+  const missMessage = isTwoHalfOrBigger
+    ? 'Short strike! A fish nipped the tail of your large bait without taking the hook.'
+    : 'Short strike! A fish hit the lure without hooking.';
 
   return { hooked: false, missMessage };
 }

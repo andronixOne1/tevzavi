@@ -108,7 +108,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   hookedFish,
   isPumpingRod,
   isPumpAndReelDanger,
-  biteSpeciesHint,
+  biteSpeciesHint: _biteSpeciesHint,
   soundEnabled,
   toastMessage,
   catches,
@@ -325,7 +325,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {/* SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
       {phase === 'bite' && (
         <div className="bite-alert">
-          <Activity size={16} /> BITE! ({biteSpeciesHint ?? 'Strike'}) — FLICK PHONE TO HOOK!
+          <Activity size={16} /> BITE! — FLICK PHONE TO HOOK!
         </div>
       )}
 
@@ -453,7 +453,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               <div className="sonar-foot">
                 <span>
                   {phase === 'fight' && hookedFish
-                    ? `${hookedFish.species.name} · ${hookedFish.distanceM.toFixed(1)}m`
+                    ? `Fish On · ${hookedFish.distanceM.toFixed(1)}m`
                     : onBottom
                     ? '● On Bottom'
                     : phase === 'in_water'
