@@ -91,7 +91,10 @@ interface TackleSetupProps {
   scannerLoading: boolean;
   rodBroken: boolean;
   reelDurability: Record<string, number>;
-  onChangeLoadout: (next: TackleLoadout) => void;
+  onChangeLoadout: (
+    next: TackleLoadout,
+    meta?: { rodInstanceId?: string; reelInstanceId?: string; lureStackKey?: string }
+  ) => void;
   onChangeSpot: (spot: FishingSpot) => void;
   onRefreshScanner: () => void;
   onRepairGear: () => void;
@@ -110,9 +113,6 @@ interface TackleSetupProps {
   rodInstanceId?: string;
   reelInstanceId?: string;
   lureStackKey?: string;
-  onSelectRodInstance?: (instanceId: string) => void;
-  onSelectReelInstance?: (instanceId: string) => void;
-  onSelectLureStack?: (stackKey: string) => void;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   onStartFishing: () => void;
@@ -156,9 +156,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   rodInstanceId,
   reelInstanceId,
   lureStackKey,
-  onSelectRodInstance,
-  onSelectReelInstance,
-  onSelectLureStack,
   graphicsQuality,
   onChangeGraphicsQuality,
   onStartFishing,
@@ -226,15 +223,23 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   );
 
   const activeStack =
-    profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)];
+    (lureStackKey ? profile.ownedLures[lureStackKey] : undefined) ??
+    profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)] ??
+    ownedStacks.find(
+      (s) => s.lureId === loadout.lure.id && s.colorId === loadout.lureColorId
+    );
 
-  const handleSelectOwnedLure = (lureId: string, colorId: string) => {
+  const handleSelectOwnedLure = (lureId: string, colorId: string, stackKey?: string) => {
     const lure = LURES.find((l) => l.id === lureId);
     if (!lure) return;
+    const meta = stackKey ? { lureStackKey: stackKey } : undefined;
     if (!lure.supportsRig) {
       const directRig = RIGS.find((r) => r.id === 'direct')!;
       const zeroW = WEIGHTS.find((w) => w.grams === 0)!;
-      onChangeLoadout({ ...loadout, lure, lureColorId: colorId, rig: directRig, weight: zeroW });
+      onChangeLoadout(
+        { ...loadout, lure, lureColorId: colorId, rig: directRig, weight: zeroW },
+        meta
+      );
     } else {
       const ownedSoftRigs = ownedRigs.filter((r) => r.requiresSoftbait);
       const nextRig =
@@ -246,13 +251,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         loadout.weight.grams === 0 || !profile.ownedWeights.includes(loadout.weight.id)
           ? nonZeroOwnedW[0] ?? WEIGHTS[0]
           : loadout.weight;
-      onChangeLoadout({
-        ...loadout,
-        lure,
-        lureColorId: colorId,
-        rig: nextRig,
-        weight: nextWeight,
-      });
+      onChangeLoadout(
+        {
+          ...loadout,
+          lure,
+          lureColorId: colorId,
+          rig: nextRig,
+          weight: nextWeight,
+        },
+        meta
+      );
     }
   };
 
@@ -661,8 +669,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
                                   style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                                   onClick={() => {
-                                    onChangeLoadout({ ...loadout, rod: r });
-                                    if (inst && onSelectRodInstance) onSelectRodInstance(inst.instanceId);
+                                    onChangeLoadout(
+                                      { ...loadout, rod: r },
+                                      inst ? { rodInstanceId: inst.instanceId } : undefined
+                                    );
                                   }}
                                 >
                                   <div className="lure-chip-top">
@@ -702,8 +712,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       type="button"
                                       className="btn-ws-chip"
                                       onClick={() => {
-                                        onChangeLoadout({ ...loadout, rod: r });
-                                        onSelectRodInstance?.(inst.instanceId);
+                                        onChangeLoadout(
+                                          { ...loadout, rod: r },
+                                          { rodInstanceId: inst.instanceId }
+                                        );
                                         onOpenCustomize('rod');
                                       }}
                                     >
@@ -815,8 +827,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''} rarity-${inst?.rarity ?? 'basic'}`}
                                   style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                                   onClick={() => {
-                                    onChangeLoadout({ ...loadout, reel: rl });
-                                    if (inst && onSelectReelInstance) onSelectReelInstance(inst.instanceId);
+                                    onChangeLoadout(
+                                      { ...loadout, reel: rl },
+                                      inst ? { reelInstanceId: inst.instanceId } : undefined
+                                    );
                                   }}
                                 >
                                   <div className="lure-chip-top">
@@ -855,8 +869,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       type="button"
                                       className="btn-ws-chip"
                                       onClick={() => {
-                                        onChangeLoadout({ ...loadout, reel: rl });
-                                        onSelectReelInstance?.(inst.instanceId);
+                                        onChangeLoadout(
+                                          { ...loadout, reel: rl },
+                                          { reelInstanceId: inst.instanceId }
+                                        );
                                         onOpenCustomize('reel');
                                       }}
                                     >
@@ -1030,8 +1046,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           className={`select-chip ${active ? 'active' : ''} rarity-${stack.rarity ?? 'basic'}`}
                           style={active ? { borderColor: rm.color } : stack.rarity && stack.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                           onClick={() => {
-                            handleSelectOwnedLure(lure.id, stack.colorId);
-                            onSelectLureStack?.(sKey);
+                            handleSelectOwnedLure(lure.id, stack.colorId, sKey);
                           }}
                         >
                           <div className="lure-chip-top">

@@ -1592,18 +1592,22 @@ export function applySavedLoadoutIds(
   const lure = LURES.find((l) => l.id === ids.lureId) ?? base.lure;
   const rig = RIGS.find((r) => r.id === ids.rigId) ?? base.rig;
   const weight = WEIGHTS.find((w) => w.id === ids.weightId) ?? base.weight;
-  return resolveOwnedLoadout(profile, {
-    ...base,
-    rod,
-    reel,
-    gearRatio,
-    braid,
-    leader,
-    lure,
-    lureColorId: ids.lureColorId || lure.defaultColorId,
-    rig,
-    weight,
-  });
+  return resolveOwnedLoadout(
+    profile,
+    {
+      ...base,
+      rod,
+      reel,
+      gearRatio,
+      braid,
+      leader,
+      lure,
+      lureColorId: ids.lureColorId || lure.defaultColorId,
+      rig,
+      weight,
+    },
+    ids.lureStackKey
+  );
 }
 
 /**
@@ -1636,10 +1640,16 @@ export function resolveOwnedLoadout(
 
   const ownedStacks = getOwnedLureStacks(profile);
   const prefStack = preferredLureStackKey ? profile.ownedLures[preferredLureStackKey] : undefined;
+  const basicStack = profile.ownedLures[makeLureStackKey(current.lure.id, current.lureColorId)];
+  const matchedSpecialStack = ownedStacks.find(
+    (s) => s.lureId === current.lure.id && s.colorId === current.lureColorId
+  );
   const curStack =
     prefStack && prefStack.qty > 0
       ? prefStack
-      : profile.ownedLures[makeLureStackKey(current.lure.id, current.lureColorId)];
+      : basicStack && basicStack.qty > 0
+      ? basicStack
+      : matchedSpecialStack;
   const chosenStack = curStack && curStack.qty > 0 ? curStack : ownedStacks[0];
 
   const lure =

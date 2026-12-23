@@ -424,7 +424,9 @@ export default function App() {
 
   const updateProfile = useCallback((next: PlayerProfile) => {
     setProfile(next);
-    setLoadout((cur) => resolveOwnedLoadout(next, cur));
+    const preferredLureKey =
+      next.lastLoadout?.lureStackKey ?? latestPropsRef.current.activeLureStackKey;
+    setLoadout((cur) => resolveOwnedLoadout(next, cur, preferredLureKey));
     syncProfileToCloud(next);
   }, []);
 
@@ -480,6 +482,9 @@ export default function App() {
               nameLower: bound.name.trim().toLowerCase(),
             });
             setProfile(mig.profile);
+            setRodInstanceId(mig.profile.lastLoadout?.rodInstanceId ?? mig.profile.rodInstances?.[0]?.instanceId);
+            setReelInstanceId(mig.profile.lastLoadout?.reelInstanceId ?? mig.profile.reelInstances?.[0]?.instanceId);
+            setLureStackKey(mig.profile.lastLoadout?.lureStackKey);
             setLoadout((cur) => applySavedLoadoutIds(mig.profile, cur, mig.profile.lastLoadout));
             setShowNameModal(false);
             syncProfileToCloud(mig.profile);
@@ -514,6 +519,9 @@ export default function App() {
       }
       if (needsSync) {
         setProfile(workingLocal);
+        setRodInstanceId(workingLocal.lastLoadout?.rodInstanceId ?? workingLocal.rodInstances?.[0]?.instanceId);
+        setReelInstanceId(workingLocal.lastLoadout?.reelInstanceId ?? workingLocal.reelInstances?.[0]?.instanceId);
+        setLureStackKey(workingLocal.lastLoadout?.lureStackKey);
         setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
         syncProfileToCloud(workingLocal);
       }
@@ -526,6 +534,9 @@ export default function App() {
         });
         if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
           setProfile(cloudMig.profile);
+          setRodInstanceId(cloudMig.profile.lastLoadout?.rodInstanceId ?? cloudMig.profile.rodInstances?.[0]?.instanceId);
+          setReelInstanceId(cloudMig.profile.lastLoadout?.reelInstanceId ?? cloudMig.profile.reelInstances?.[0]?.instanceId);
+          setLureStackKey(cloudMig.profile.lastLoadout?.lureStackKey);
           setLoadout((cur) => applySavedLoadoutIds(cloudMig.profile, cur, cloudMig.profile.lastLoadout));
           if (cloudMig.migrated || cloud.deviceId !== deviceId) {
             syncProfileToCloud(cloudMig.profile);
@@ -2500,6 +2511,9 @@ export default function App() {
             updatedAt: Date.now(),
           }).profile;
           setProfile(restored);
+          setRodInstanceId(restored.lastLoadout?.rodInstanceId ?? restored.rodInstances?.[0]?.instanceId);
+          setReelInstanceId(restored.lastLoadout?.reelInstanceId ?? restored.reelInstances?.[0]?.instanceId);
+          setLureStackKey(restored.lastLoadout?.lureStackKey);
           setLoadout((cur) => applySavedLoadoutIds(restored, cur, restored.lastLoadout));
           syncProfileToCloud(restored);
           fetchPlayerBestRecordRank(restored.playerId, DEFAULT_LAKE_ID).then((rank) => {
@@ -2662,51 +2676,21 @@ export default function App() {
           rodInstanceId={activeRodInstance?.instanceId}
           reelInstanceId={activeReelInstance?.instanceId}
           lureStackKey={activeLureStackObj?.stackKey}
-          onSelectRodInstance={(id) => {
-            setRodInstanceId(id);
-            updateProfile({
-              ...profile,
-              lastLoadout: extractLoadoutIds(loadout, {
-                rodInstanceId: id,
-                reelInstanceId: activeReelInstance?.instanceId,
-                lureStackKey: activeLureStackObj?.stackKey,
-              }),
-              updatedAt: Date.now(),
-            });
-          }}
-          onSelectReelInstance={(id) => {
-            setReelInstanceId(id);
-            updateProfile({
-              ...profile,
-              lastLoadout: extractLoadoutIds(loadout, {
-                rodInstanceId: activeRodInstance?.instanceId,
-                reelInstanceId: id,
-                lureStackKey: activeLureStackObj?.stackKey,
-              }),
-              updatedAt: Date.now(),
-            });
-          }}
-          onSelectLureStack={(sk) => {
-            setLureStackKey(sk);
-            updateProfile({
-              ...profile,
-              lastLoadout: extractLoadoutIds(loadout, {
-                rodInstanceId: activeRodInstance?.instanceId,
-                reelInstanceId: activeReelInstance?.instanceId,
-                lureStackKey: sk,
-              }),
-              updatedAt: Date.now(),
-            });
-          }}
-          onChangeLoadout={(next) => {
+          onChangeLoadout={(next, meta) => {
+            const nextRodInstId = meta?.rodInstanceId ?? activeRodInstance?.instanceId;
+            const nextReelInstId = meta?.reelInstanceId ?? activeReelInstance?.instanceId;
+            const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
+            if (meta?.rodInstanceId) setRodInstanceId(meta.rodInstanceId);
+            if (meta?.reelInstanceId) setReelInstanceId(meta.reelInstanceId);
+            if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
             updateProfile({
               ...profile,
               lastLoadout: extractLoadoutIds(next, {
-                rodInstanceId: activeRodInstance?.instanceId,
-                reelInstanceId: activeReelInstance?.instanceId,
-                lureStackKey: activeLureStackObj?.stackKey,
+                rodInstanceId: nextRodInstId,
+                reelInstanceId: nextReelInstId,
+                lureStackKey: nextLureKey,
               }),
               updatedAt: Date.now(),
             });
