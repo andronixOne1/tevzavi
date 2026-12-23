@@ -1,15 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { ANDROID_APK_DOWNLOAD_URL } from './appInstall';
-import {
-  downloadAndInstallAndroidApk,
-  getNativeAppInfo,
-  type ApkDownloadProgress,
-} from './haptics';
+import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const REQUIRED_ANDROID_VERSION_CODE = 2;
-export const REQUIRED_ANDROID_VERSION_NAME = '1.2.0';
+export const REQUIRED_ANDROID_VERSION_CODE = 3;
+export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
 const DEVICE_ID_STORAGE_KEY = 'tevzavi_device_id_v1';
 
@@ -21,7 +17,6 @@ interface RemoteVersionJson {
 
 export interface UpdateRequirement {
   kind: 'android_apk' | 'web_reload';
-  canNativeAutoInstall: boolean;
   currentVersion: string;
   latestVersion: string;
   apkUrl: string;
@@ -114,7 +109,6 @@ export async function checkAppUpdateStatus(): Promise<UpdateRequirement | null> 
     if (installedCode < requiredAndroidCode) {
       return {
         kind: 'android_apk',
-        canNativeAutoInstall: installedCode >= 2,
         currentVersion: info?.nativeVersionName ?? info?.versionName ?? '1.0.0',
         latestVersion: requiredAndroidName,
         apkUrl: ANDROID_APK_DOWNLOAD_URL,
@@ -131,7 +125,6 @@ export async function checkAppUpdateStatus(): Promise<UpdateRequirement | null> 
   ) {
     return {
       kind: 'web_reload',
-      canNativeAutoInstall: true,
       currentVersion: localBuildId,
       latestVersion: requiredAndroidName,
       apkUrl: ANDROID_APK_DOWNLOAD_URL,
@@ -142,9 +135,8 @@ export async function checkAppUpdateStatus(): Promise<UpdateRequirement | null> 
 }
 
 export async function runAutoUpdate(
-  req: UpdateRequirement,
-  onProgress?: (progress: ApkDownloadProgress) => void
-): Promise<{ status: 'reloading' | 'installer_launched' | 'needs_permission' | 'opened_browser' | 'error'; error?: string }> {
+  req: UpdateRequirement
+): Promise<{ status: 'reloading' | 'opened_browser' }> {
   if (req.kind === 'web_reload') {
     try {
       if (typeof caches !== 'undefined') {
@@ -162,19 +154,17 @@ export async function runAutoUpdate(
     return { status: 'reloading' };
   }
 
-  // Android APK update
-  if (req.canNativeAutoInstall) {
-    return await downloadAndInstallAndroidApk(req.apkUrl, onProgress);
-  }
-
-  // Legacy APK (v1): open APK download directly in system browser
-  try {
-    const win = window.open(req.apkUrl, '_system');
-    if (!win) {
+  // Android APK update: open download in the system browser (no REQUEST_INSTALL_PACKAGES needed!)
+  const openedNative = await openExternalUrlNative(req.apkUrl);
+  if (!openedNative) {
+    try {
+      const win = window.open(req.apkUrl, '_system');
+      if (!win) {
+        window.location.href = req.apkUrl;
+      }
+    } catch {
       window.location.href = req.apkUrl;
     }
-  } catch {
-    window.location.href = req.apkUrl;
   }
   return { status: 'opened_browser' };
 }

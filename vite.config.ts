@@ -3,8 +3,8 @@ import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const REQUIRED_ANDROID_VERSION_CODE = 2
-const REQUIRED_ANDROID_VERSION_NAME = '1.2.0'
+const REQUIRED_ANDROID_VERSION_CODE = 3
+const REQUIRED_ANDROID_VERSION_NAME = '1.2.1'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {

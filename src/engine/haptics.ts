@@ -25,17 +25,7 @@ interface CoreHapticsPluginInterface {
     versionName?: string;
     androidId?: string;
   }>;
-  downloadAndInstallApk(opts: {
-    url: string;
-  }): Promise<{ status: 'installer_launched' | 'needs_permission' | 'error'; error?: string }>;
-  addListener(
-    eventName: 'apkDownloadProgress',
-    listenerFunc: (data: {
-      percent: number;
-      downloadedBytes: number;
-      totalBytes: number;
-    }) => void
-  ): Promise<{ remove: () => Promise<void> }>;
+  openExternalUrl(opts: { url: string }): Promise<{ opened: boolean; error?: string }>;
   transient(opts: { intensity: number; sharpness: number }): Promise<{ played: boolean; error?: string }>;
   playTransient(opts: {
     intensity: number;
@@ -562,35 +552,13 @@ export async function getNativeAppInfo(): Promise<NativeAppInfo | null> {
   }
 }
 
-export interface ApkDownloadProgress {
-  percent: number;
-  downloadedBytes: number;
-  totalBytes: number;
-}
-
-export async function downloadAndInstallAndroidApk(
-  url: string,
-  onProgress?: (progress: ApkDownloadProgress) => void
-): Promise<{ status: 'installer_launched' | 'needs_permission' | 'error'; error?: string }> {
-  if (!isNative()) {
-    return { status: 'error', error: 'Not running inside native app' };
-  }
-  let handle: { remove: () => Promise<void> } | null = null;
+export async function openExternalUrlNative(url: string): Promise<boolean> {
+  if (!isNative()) return false;
   try {
-    if (onProgress) {
-      handle = await CoreHaptics.addListener('apkDownloadProgress', onProgress);
-    }
-    const res = await CoreHaptics.downloadAndInstallApk({ url });
-    return res ?? { status: 'error', error: 'Empty updater response' };
-  } catch (err) {
-    return {
-      status: 'error',
-      error: err instanceof Error ? err.message : String(err),
-    };
-  } finally {
-    if (handle) {
-      handle.remove().catch(() => {});
-    }
+    const res = await CoreHaptics.openExternalUrl({ url });
+    return Boolean(res?.opened);
+  } catch {
+    return false;
   }
 }
 
