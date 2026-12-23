@@ -475,12 +475,49 @@ export interface LootboxReward {
   lureStats?: RolledLureStat[];
 }
 
+export interface LootboxKeyPackSpec {
+  id: 'key_1' | 'key_5' | 'key_10';
+  qty: number;
+  priceFc: number;
+  label: string;
+  badge?: string;
+}
+
+export const LOOTBOX_KEY_PACKS: LootboxKeyPackSpec[] = [
+  { id: 'key_1', qty: 1, priceFc: 1250, label: '1 Key' },
+  { id: 'key_5', qty: 5, priceFc: 5750, label: '5 Keys', badge: '8% OFF' },
+  { id: 'key_10', qty: 10, priceFc: 10900, label: '10 Keys', badge: '13% OFF' },
+];
+
 export function addLootboxKeys(profile: PlayerProfile, count: number): PlayerProfile {
   return {
     ...profile,
     lootboxKeys: Math.max(0, (profile.lootboxKeys ?? 0) + Math.max(0, count)),
     updatedAt: Date.now(),
   };
+}
+
+export function purchaseLootboxKeys(
+  profile: PlayerProfile,
+  packId: string
+): { profile: PlayerProfile; addedKeys: number; costFc: number; error?: string } {
+  const pack = LOOTBOX_KEY_PACKS.find((p) => p.id === packId);
+  if (!pack) {
+    return { profile, addedKeys: 0, costFc: 0, error: 'Key pack not found.' };
+  }
+  if (profile.coins < pack.priceFc) {
+    return {
+      profile,
+      addedKeys: 0,
+      costFc: pack.priceFc,
+      error: `Need ${(pack.priceFc - profile.coins).toLocaleString()} more FC!`,
+    };
+  }
+  const next = addLootboxKeys(
+    { ...profile, coins: profile.coins - pack.priceFc },
+    pack.qty
+  );
+  return { profile: next, addedKeys: pack.qty, costFc: pack.priceFc };
 }
 
 /**

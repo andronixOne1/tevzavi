@@ -102,6 +102,7 @@ import {
   hasPlayableLoadout,
   makeLureStackKey,
   openLootbox,
+  purchaseLootboxKeys,
   purchaseStarterBundle,
   resolveOwnedLoadout,
   rollCatchLootDrops,
@@ -2281,6 +2282,25 @@ export default function App() {
     [profile, showToast, updateProfile]
   );
 
+  const handleBuyKeys = useCallback(
+    (packId: string): { ok: boolean; error?: string; addedKeys?: number } => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const res = purchaseLootboxKeys(profile, packId);
+      if (res.error) {
+        return { ok: false, error: res.error };
+      }
+      updateProfile(res.profile);
+      triggerJigFlickHaptic(0.5, 0.85);
+      showToast(
+        `Bought ${res.addedKeys}× Lootbox Key${res.addedKeys === 1 ? '' : 's'}!`,
+        'success',
+        2400
+      );
+      return { ok: true, addedKeys: res.addedKeys };
+    },
+    [profile, showToast, updateProfile]
+  );
+
   const handleOpenLootbox = useCallback(
     (tierId: LootboxTierId): { reward?: LootboxReward; error?: string } => {
       if (!profile) return { error: 'Profile not loaded.' };
@@ -2608,6 +2628,7 @@ export default function App() {
       <LootboxPage
         profile={profile}
         onOpenBox={handleOpenLootbox}
+        onBuyKeys={handleBuyKeys}
         onEquipReward={handleEquipLootboxReward}
         onBack={() => setScreen('setup')}
       />

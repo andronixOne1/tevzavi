@@ -12,6 +12,7 @@ import {
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import {
+  LOOTBOX_KEY_PACKS,
   SINKER_PACK_SIZE,
   STARTER_BUNDLES,
   addGearInstance,
@@ -21,11 +22,12 @@ import {
   getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
+  purchaseLootboxKeys,
   type PlayerProfile,
   type StarterBundleId,
 } from '../engine/economy';
 
-type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal';
+type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
 
 interface ShopModalProps {
   profile: PlayerProfile;
@@ -200,6 +202,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     showNotice(`Bought ${SINKER_PACK_SIZE}× ${label} sinkers! (In bag: ×${total})`);
   };
 
+  const buyKeyPack = (packId: string) => {
+    const res = purchaseLootboxKeys(profile, packId);
+    if (res.error) {
+      showNotice(res.error);
+      return;
+    }
+    onUpdateProfile(res.profile);
+    const total = res.profile.lootboxKeys ?? 0;
+    showNotice(`Bought ${res.addedKeys}× Lootbox Key${res.addedKeys === 1 ? '' : 's'}! (Total: 🔑 ${total})`);
+  };
+
   const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
     const items = LURES.filter((l) => l.category === category).sort(
       (a, b) => a.priceFc - b.priceFc
@@ -338,6 +351,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               ['hardbaits', 'Hardbaits'],
               ['spoons', 'Spoons'],
               ['terminal', 'Rigs & Sinkers'],
+              ['keys', 'Keys 🔑'],
             ] as Array<[ShopTab, string]>
           ).map(([id, label]) => (
             <button
@@ -658,6 +672,45 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </div>
                 );
               })()}
+            </div>
+          )}
+
+          {tab === 'keys' && (
+            <div className="shop-terminal-wrap">
+              <div className="shop-subhead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Lootbox Keys</span>
+                <span className="key-pill">🔑 {profile.lootboxKeys ?? 0}</span>
+              </div>
+              <div className="shop-items-grid">
+                {[...LOOTBOX_KEY_PACKS]
+                  .sort((a, b) => a.priceFc - b.priceFc)
+                  .map((pack) => {
+                    const canAfford = profile.coins >= pack.priceFc;
+                    const perKey = Math.round(pack.priceFc / pack.qty);
+                    return (
+                      <div key={pack.id} className="shop-item-card">
+                        <div className="shop-item-top">
+                          <div>
+                            <div className="shop-item-title">
+                              <strong>🔑 {pack.label}</strong>
+                              {pack.badge && <span className="key-pack-badge inline">{pack.badge}</span>}
+                            </div>
+                            <div className="shop-item-meta">
+                              {perKey.toLocaleString()} FC / key · Opens any crate tier
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          className={`btn-buy ${canAfford ? '' : 'disabled'}`}
+                          disabled={!canAfford}
+                          onClick={() => buyKeyPack(pack.id)}
+                        >
+                          <Coins size={14} /> Buy {pack.label} · {pack.priceFc.toLocaleString()} FC
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
             </div>
           )}
         </div>

@@ -4491,3 +4491,93 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* ==================== BUYABLE LOOTBOX KEY PACKS ==================== */
+.rpg-header-currencies {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.loot-key-shop-strip {
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loot-key-shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.03em;
+}
+
+.loot-key-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.loot-key-pack-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.loot-key-pack-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.loot-key-pack-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.key-pack-qty {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.key-pack-price {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.key-pack-badge {
+  position: absolute;
+  top: -7px;
+  right: 5px;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #22c55e;
+  color: #052e16;
+  letter-spacing: 0.03em;
+}
+
+.key-pack-badge.inline {
+  position: static;
+  margin-left: 4px;
+}

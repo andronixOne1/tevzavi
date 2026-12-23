@@ -9,11 +9,16 @@ import {
   getLureStatDef,
   type LootboxTierId,
 } from '../data/rpgItems';
-import type { LootboxReward, PlayerProfile } from '../engine/economy';
+import {
+  LOOTBOX_KEY_PACKS,
+  type LootboxReward,
+  type PlayerProfile,
+} from '../engine/economy';
 
 interface LootboxPageProps {
   profile: PlayerProfile;
   onOpenBox: (tierId: LootboxTierId) => { reward?: LootboxReward; error?: string };
+  onBuyKeys: (packId: string) => { ok: boolean; error?: string; addedKeys?: number };
   onEquipReward: (reward: LootboxReward) => void;
   onBack: () => void;
 }
@@ -23,6 +28,7 @@ const ROULETTE_COLORS = ['#94a3b8', '#4ade80', '#38bdf8', '#f59e0b'];
 export function LootboxPage({
   profile,
   onOpenBox,
+  onBuyKeys,
   onEquipReward,
   onBack,
 }: LootboxPageProps) {
@@ -30,6 +36,7 @@ export function LootboxPage({
   const [rouletteIdx, setRouletteIdx] = useState(0);
   const [reward, setReward] = useState<LootboxReward | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [buyNotice, setBuyNotice] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -78,6 +85,7 @@ export function LootboxPage({
           <span>Open with Fishing Keys Only</span>
         </div>
         <div className="rpg-header-currencies">
+          <span className="coin-pill">🪙 {profile.coins.toLocaleString()} FC</span>
           <span className="key-pill">🔑 {keys}</span>
         </div>
       </div>
@@ -91,6 +99,43 @@ export function LootboxPage({
         </div>
 
         {error && <div className="rpg-feedback err">{error}</div>}
+        {buyNotice && <div className="rpg-feedback ok">{buyNotice}</div>}
+
+        {/* Buy Keys Strip */}
+        <div className="loot-key-shop-strip">
+          <div className="loot-key-shop-head">
+            <span>Buy Lootbox Keys</span>
+            <span className="rpg-muted">Packs save up to 13%</span>
+          </div>
+          <div className="loot-key-pack-grid">
+            {LOOTBOX_KEY_PACKS.map((pack) => {
+              const canAfford = profile.coins >= pack.priceFc;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  className="loot-key-pack-btn"
+                  disabled={!canAfford}
+                  onClick={() => {
+                    setError(null);
+                    const res = onBuyKeys(pack.id);
+                    if (!res.ok) {
+                      setError(res.error ?? 'Could not buy keys.');
+                      setBuyNotice(null);
+                    } else {
+                      setBuyNotice(`Bought ${pack.label}! (+${pack.qty} 🔑)`);
+                      window.setTimeout(() => setBuyNotice(null), 2400);
+                    }
+                  }}
+                >
+                  {pack.badge && <span className="key-pack-badge">{pack.badge}</span>}
+                  <span className="key-pack-qty">🔑 {pack.label}</span>
+                  <span className="key-pack-price">{pack.priceFc.toLocaleString()} FC</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Animated Reveal / Roulette */}
         {(openingTier || reward) && (
