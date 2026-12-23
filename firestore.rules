@@ -6,7 +6,7 @@ service cloud.firestore {
       allow create, update: if request.resource.data.keys().hasAll(['name', 'coins', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
-        && request.resource.data.name.size() <= 24
+        && request.resource.data.name.size() <= 32
         && request.resource.data.coins is number
         && request.resource.data.coins >= 0
         && request.resource.data.coins <= 5000000;

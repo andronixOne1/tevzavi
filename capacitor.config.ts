@@ -18,7 +18,8 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    // Keep false so Android WebView uses Chromium's real InputConnection (required for Georgian/IME keyboards!)
+    captureInput: false,
     webContentsDebuggingEnabled: false,
   },
 };

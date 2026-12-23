@@ -524,7 +524,7 @@ export function createStarterProfile(name: string): PlayerProfile {
   const now = Date.now();
   return {
     playerId: generatePlayerId(),
-    name: name.trim().slice(0, 24),
+    name: name.trim().slice(0, 32),
     coins: STARTING_FISHCOINS,
     totalEarnedCoins: 0,
     totalCatches: 0,

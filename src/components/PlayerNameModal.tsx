@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Coins, Fish, User } from 'lucide-react';
 import { STARTING_FISHCOINS } from '../engine/economy';
 
@@ -22,13 +22,32 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
   onClose,
 }) => {
   const [name, setName] = useState(initialName);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isComposingRef = useRef(false);
   const trimmed = name.trim();
-  const valid = trimmed.length >= 2 && trimmed.length <= 24;
+  const valid = trimmed.length >= 2 && trimmed.length <= 32;
+
+  const submitCurrentValue = () => {
+    const liveVal = (inputRef.current?.value ?? name).trim();
+    setName(liveVal);
+    if (liveVal.length < 2 || liveVal.length > 32 || busy) return;
+    onConfirm(liveVal);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!valid || busy) return;
-    onConfirm(trimmed);
+    if (busy) return;
+    const wasComposing = isComposingRef.current;
+    // Blur flushes any uncommitted Android IME / Georgian composing characters into input.value
+    inputRef.current?.blur();
+    if (wasComposing) {
+      window.setTimeout(() => {
+        isComposingRef.current = false;
+        submitCurrentValue();
+      }, 20);
+    } else {
+      submitCurrentValue();
+    }
   };
 
   return (
@@ -79,12 +98,25 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             <User size={12} strokeWidth={1.6} /> ANGLER NAME
           </label>
           <input
+            ref={inputRef}
             type="text"
             className="text-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              setName(e.currentTarget.value);
+            }}
             placeholder="e.g. LisiSpinner"
-            maxLength={24}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="done"
+            maxLength={32}
             disabled={busy}
             autoFocus
           />
