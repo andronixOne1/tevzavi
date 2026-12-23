@@ -78,20 +78,19 @@ export function saveLocalProfile(profile: PlayerProfile): void {
 }
 
 export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> {
+  const now = Date.now();
   const normalized: PlayerProfile = {
     ...profile,
     nameLower: profile.name.trim().toLowerCase(),
+    updatedAt: now,
   };
   saveLocalProfile(normalized);
   try {
     const ref = doc(db, 'players', normalized.playerId);
-    const sanitized = JSON.parse(
-      JSON.stringify({
-        ...normalized,
-        updatedAt: Date.now(),
-      })
-    );
-    await setDoc(ref, sanitized, { merge: true });
+    const sanitized = JSON.parse(JSON.stringify(normalized));
+    // Full replace (no merge:true) so deleted map keys in ownedLures / weightStock
+    // are actually removed in Firestore instead of resurrecting on next reload.
+    await setDoc(ref, sanitized);
   } catch (err) {
     console.warn('[Tevzavi Firebase] Profile sync skipped:', err);
   }
