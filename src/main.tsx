@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import './index.css'
 import App from './App.tsx'
 import { HapticsDiagnosticPage } from './components/HapticsDiagnosticPage.tsx'
+import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 
 const isHapticsDiagRoute =
   typeof window !== 'undefined' &&
@@ -40,6 +41,8 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isHapticsDiagRoute ? <HapticsDiagnosticPage /> : <App />}
+    <AppErrorBoundary>
+      {isHapticsDiagRoute ? <HapticsDiagnosticPage /> : <App />}
+    </AppErrorBoundary>
   </StrictMode>,
 )

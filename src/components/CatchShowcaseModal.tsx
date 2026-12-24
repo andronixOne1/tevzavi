@@ -1,11 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
 import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
 import type { BaseSpeciesId, FishSpeciesId } from '../data/tackle';
-import {
-  createAnimatedFishInstance,
-  type AnimatedFishInstance,
-} from '../scene/fishAssetLoader';
+import type { LakeScene } from '../scene/LakeScene';
 import {
   RARITY_META,
   formatLureStatLabel,
@@ -60,6 +56,7 @@ export interface CaughtFishDetails {
 
 interface CatchShowcaseModalProps {
   fish: CaughtFishDetails;
+  sceneRef: React.RefObject<LakeScene | null>;
   onSell: () => void;
   onRelease: () => void;
 }
@@ -76,147 +73,45 @@ const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   wels_catfish: 'Silurus glanis',
 };
 
-const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
-  wels_catfish: 3.35,
-  pike: 3.1,
-  grass_carp: 3.0,
-  zander: 2.95,
-  common_carp: 2.8,
-  european_chub: 2.65,
-  perch: 2.5,
-  crucian_carp: 2.45,
-  common_roach: 2.35,
-};
-
 export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   fish,
+  sceneRef,
   onSell,
   onRelease,
 }) => {
-  const mountRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragYawRef = useRef(0);
   const pointerDownRef = useRef<number | null>(null);
   const lastXRef = useRef(0);
   const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
-    const width = Math.max(240, container.clientWidth);
-    const height = Math.max(210, container.clientHeight);
-
-    const hasPrey = Boolean(fish.ambushPrey);
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    camera.position.set(0, hasPrey ? 0.28 : 0.3, hasPrey ? 4.95 : 4.3);
-    camera.lookAt(0, 0, 0);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
-    container.appendChild(renderer.domElement);
-
-    // Rich 3-point studio lighting to highlight wet scales & bump relief
-    const hemi = new THREE.HemisphereLight('#e0f2fe', '#1e293b', 1.2);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight('#fff4dd', 2.6);
-    keyLight.position.set(3.8, 4.5, 4.5);
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight('#38bdf8', 1.65);
-    rimLight.position.set(-4.2, 1.8, -3.5);
-    scene.add(rimLight);
-
-    const fillLight = new THREE.DirectionalLight('#fde68a', 0.85);
-    fillLight.position.set(-2.5, -2.0, 2.8);
-    scene.add(fillLight);
-
-    const showcaseGroup = new THREE.Group();
-    scene.add(showcaseGroup);
-
-    let realFish: AnimatedFishInstance | null = null;
-    let preyFish: AnimatedFishInstance | null = null;
-    let disposed = false;
-    setModelStatus('loading');
-
-    const targetShowcaseLen = SHOWCASE_LEN_BY_SPECIES[fish.baseSpecies] ?? 2.6;
-    if (fish.ambushPrey) {
-      const preyLen = Math.max(
-        0.85,
-        Math.min(1.55, targetShowcaseLen * (fish.ambushPrey.lengthCm / Math.max(1, fish.lengthCm)))
-      );
-      Promise.all([
-        createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true),
-        createAnimatedFishInstance(fish.ambushPrey.baseSpecies, preyLen, true),
-      ])
-        .then(([predInst, preyInst]) => {
-          if (disposed) {
-            predInst.dispose();
-            preyInst.dispose();
-            return;
-          }
-          realFish = predInst;
-          preyFish = preyInst;
-          predInst.root.position.set(0.08, 0.36, -0.15);
-          preyInst.root.position.set(-0.18, -0.46, 0.22);
-          predInst.playMode('idle', 1.0);
-          preyInst.playMode('idle', 1.15);
-          showcaseGroup.add(predInst.root, preyInst.root);
-          setModelStatus('ready');
-        })
-        .catch((err) => {
-          console.error('[Tevzavi] Failed to load double-catch FBX fish models:', err);
-          if (!disposed) setModelStatus('error');
-        });
-    } else {
-      createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
-        .then((inst) => {
-          if (disposed) {
-            inst.dispose();
-            return;
-          }
-          realFish = inst;
-          inst.playMode('idle', 1.0);
-          showcaseGroup.add(inst.root);
-          setModelStatus('ready');
-        })
-        .catch((err) => {
-          console.error('[Tevzavi] Failed to load FBX fish model:', err);
-          if (!disposed) setModelStatus('error');
-        });
+    dragYawRef.current = 0;
+    const scene = sceneRef.current;
+    const canvas = canvasRef.current;
+    if (!scene || !canvas) {
+      setModelStatus('error');
+      return;
     }
 
-    let rafId = 0;
-    const clock = new THREE.Clock();
-
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, clock.getDelta());
-      const t = clock.elapsedTime;
-      showcaseGroup.rotation.y = t * 0.55 + dragYawRef.current;
-      showcaseGroup.rotation.z = Math.sin(t * 1.4) * 0.04;
-      showcaseGroup.position.y = Math.sin(t * 2.0) * 0.05;
-      if (realFish) realFish.update(dt);
-      if (preyFish) preyFish.update(dt);
-      renderer.render(scene, camera);
-    };
-    animate();
+    setModelStatus('loading');
+    scene.startCatchShowcase(
+      canvas,
+      fish.baseSpecies,
+      fish.lengthCm,
+      fish.ambushPrey
+        ? {
+            baseSpecies: fish.ambushPrey.baseSpecies,
+            lengthCm: fish.ambushPrey.lengthCm,
+          }
+        : undefined,
+      setModelStatus
+    );
 
     return () => {
-      disposed = true;
-      cancelAnimationFrame(rafId);
-      realFish?.dispose();
-      preyFish?.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
+      scene.stopCatchShowcase();
     };
-  }, [fish.baseSpecies, fish.ambushPrey?.baseSpecies, fish.lengthCm, fish.ambushPrey?.lengthCm]);
+  }, [sceneRef, fish.baseSpecies, fish.ambushPrey?.baseSpecies, fish.lengthCm, fish.ambushPrey?.lengthCm]);
 
   const bonus = fish.bonusDrops;
   const prey = fish.ambushPrey;
@@ -272,9 +167,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           </div>
         )}
 
-        {/* High-Quality Auto-Rotating 3D Fish Viewer with Golden Eclipse Halo */}
+        {/* High-Quality Auto-Rotating 3D Fish Viewer (rendered via shared single WebGL context) */}
         <div
-          ref={mountRef}
           className="catch-3d-stage"
           onPointerDown={(e) => {
             pointerDownRef.current = e.pointerId;
@@ -284,6 +178,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             if (pointerDownRef.current !== e.pointerId) return;
             dragYawRef.current += (e.clientX - lastXRef.current) * 0.012;
             lastXRef.current = e.clientX;
+            sceneRef.current?.setCatchShowcaseYaw(dragYawRef.current);
           }}
           onPointerUp={() => {
             pointerDownRef.current = null;
@@ -292,6 +187,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             pointerDownRef.current = null;
           }}
         >
+          <canvas ref={canvasRef} className="catch-3d-canvas" />
           <div className="stage-eclipse-halo" aria-hidden="true" />
           <span className="catch-3d-hint">
             {modelStatus === 'loading'

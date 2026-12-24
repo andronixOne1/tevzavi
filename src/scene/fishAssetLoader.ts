@@ -25,21 +25,40 @@ const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
  * Creates a fresh PBR material + Texture instances for the calling WebGLRenderer context
  * (never shares GPU texture handles across separate WebGL contexts!).
  */
-function createFishPbrMaterial(species: BaseSpeciesId): {
+function createFishPbrMaterial(
+  species: BaseSpeciesId,
+  maxAnisotropy = 1
+): {
   material: THREE.MeshStandardMaterial;
   textures: THREE.Texture[];
 } {
   const texLoader = new THREE.TextureLoader();
+  const safeAniso = Math.max(1, Math.min(4, Math.floor(maxAnisotropy || 1)));
 
-  const baseColor = texLoader.load(`/models/textures/${species}_basecolor.jpg`);
+  const baseColor = texLoader.load(
+    `/models/textures/${species}_basecolor.jpg`,
+    undefined,
+    undefined,
+    () => {}
+  );
   baseColor.colorSpace = THREE.SRGBColorSpace;
-  baseColor.anisotropy = 8;
+  baseColor.anisotropy = safeAniso;
 
-  const normalMap = texLoader.load(`/models/textures/${species}_normal.jpg`);
-  normalMap.anisotropy = 4;
+  const normalMap = texLoader.load(
+    `/models/textures/${species}_normal.jpg`,
+    undefined,
+    undefined,
+    () => {}
+  );
+  normalMap.anisotropy = Math.min(2, safeAniso);
 
-  const roughnessMap = texLoader.load(`/models/textures/${species}_roughness.jpg`);
-  roughnessMap.anisotropy = 4;
+  const roughnessMap = texLoader.load(
+    `/models/textures/${species}_roughness.jpg`,
+    undefined,
+    undefined,
+    () => {}
+  );
+  roughnessMap.anisotropy = Math.min(2, safeAniso);
 
   const material = new THREE.MeshStandardMaterial({
     map: baseColor,
@@ -107,11 +126,12 @@ export function preloadFishModels(): void {
 export async function createAnimatedFishInstance(
   species: BaseSpeciesId,
   targetLengthWorld = 2.4,
-  sideProfileOrientation = false
+  sideProfileOrientation = false,
+  maxAnisotropy = 1
 ): Promise<AnimatedFishInstance> {
   const asset = await loadFishAsset(species);
   const cloned = SkeletonUtils.clone(asset.template) as THREE.Group;
-  const { material: pbrMat, textures } = createFishPbrMaterial(species);
+  const { material: pbrMat, textures } = createFishPbrMaterial(species, maxAnisotropy);
 
   cloned.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {

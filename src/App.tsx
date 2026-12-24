@@ -3334,6 +3334,7 @@ export default function App() {
       {caughtShowcase && (
         <CatchShowcaseModal
           fish={caughtShowcase}
+          sceneRef={sceneRef}
           onSell={handleSellCaughtFish}
           onRelease={handleReleaseCaughtFish}
         />

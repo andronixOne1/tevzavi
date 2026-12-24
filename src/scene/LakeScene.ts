@@ -47,6 +47,18 @@ const GFX_WATER_SEGS: Record<GraphicsQuality, [number, number]> = {
   high: [220, 165],
 };
 
+const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
+  wels_catfish: 3.35,
+  pike: 3.1,
+  grass_carp: 3.0,
+  zander: 2.95,
+  common_carp: 2.8,
+  european_chub: 2.65,
+  perch: 2.5,
+  crucian_carp: 2.45,
+  common_roach: 2.35,
+};
+
 export function getSavedGraphicsQuality(): GraphicsQuality {
   if (typeof window === 'undefined') return 'high';
   try {
@@ -499,6 +511,21 @@ export class LakeScene {
   private reelRotorPivot: THREE.Group | null = null;
   private animatedFish: AnimatedFishInstance | null = null;
   private fishLoadSeq = 0;
+  private contextLost = false;
+  private catchShowcase: {
+    seq: number;
+    targetCanvas: HTMLCanvasElement;
+    ctx2d: CanvasRenderingContext2D | null;
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    group: THREE.Group;
+    realFish: AnimatedFishInstance | null;
+    preyFish: AnimatedFishInstance | null;
+    dragYaw: number;
+    elapsed: number;
+    onStatus?: (status: 'loading' | 'ready' | 'error') => void;
+  } | null = null;
+  private catchShowcaseSeq = 0;
 
   // Fishing line
   private fishingLine: THREE.Line;
@@ -1233,6 +1260,134 @@ export class LakeScene {
     }
   }
 
+  private getSafeAnisotropy(): number {
+    return this.currentQuality === 'low'
+      ? 1
+      : Math.min(4, this.renderer.capabilities.getMaxAnisotropy() || 1);
+  }
+
+  public startCatchShowcase(
+    targetCanvas: HTMLCanvasElement,
+    baseSpecies: BaseSpeciesId,
+    lengthCm: number,
+    ambushPrey?: { baseSpecies: BaseSpeciesId; lengthCm: number },
+    onStatus?: (status: 'loading' | 'ready' | 'error') => void
+  ): void {
+    this.stopCatchShowcase();
+    const seq = ++this.catchShowcaseSeq;
+
+    const showcaseScene = new THREE.Scene();
+    const hasPrey = Boolean(ambushPrey);
+    const camera = new THREE.PerspectiveCamera(36, 1.5, 0.1, 50);
+    camera.position.set(0, hasPrey ? 0.28 : 0.3, hasPrey ? 4.95 : 4.3);
+    camera.lookAt(0, 0, 0);
+
+    // Rich 3-point studio lighting to highlight wet scales & bump relief
+    const hemi = new THREE.HemisphereLight('#e0f2fe', '#1e293b', 1.2);
+    showcaseScene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight('#fff4dd', 2.6);
+    keyLight.position.set(3.8, 4.5, 4.5);
+    showcaseScene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 1.65);
+    rimLight.position.set(-4.2, 1.8, -3.5);
+    showcaseScene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight('#fde68a', 0.85);
+    fillLight.position.set(-2.5, -2.0, 2.8);
+    showcaseScene.add(fillLight);
+
+    const showcaseGroup = new THREE.Group();
+    showcaseScene.add(showcaseGroup);
+
+    const ctx2d = targetCanvas.getContext('2d');
+    const state = {
+      seq,
+      targetCanvas,
+      ctx2d,
+      scene: showcaseScene,
+      camera,
+      group: showcaseGroup,
+      realFish: null as AnimatedFishInstance | null,
+      preyFish: null as AnimatedFishInstance | null,
+      dragYaw: 0,
+      elapsed: 0,
+      onStatus,
+    };
+    this.catchShowcase = state;
+    onStatus?.('loading');
+
+    const safeAniso = this.getSafeAnisotropy();
+    const targetShowcaseLen = SHOWCASE_LEN_BY_SPECIES[baseSpecies] ?? 2.6;
+
+    if (ambushPrey) {
+      const preyLen = Math.max(
+        0.85,
+        Math.min(1.55, targetShowcaseLen * (ambushPrey.lengthCm / Math.max(1, lengthCm)))
+      );
+      Promise.all([
+        createAnimatedFishInstance(baseSpecies, targetShowcaseLen, true, safeAniso),
+        createAnimatedFishInstance(ambushPrey.baseSpecies, preyLen, true, safeAniso),
+      ])
+        .then(([predInst, preyInst]) => {
+          if (seq !== this.catchShowcaseSeq || this.disposed) {
+            predInst.dispose();
+            preyInst.dispose();
+            return;
+          }
+          state.realFish = predInst;
+          state.preyFish = preyInst;
+          predInst.root.position.set(0.08, 0.36, -0.15);
+          preyInst.root.position.set(-0.18, -0.46, 0.22);
+          predInst.playMode('idle', 1.0);
+          preyInst.playMode('idle', 1.15);
+          showcaseGroup.add(predInst.root, preyInst.root);
+          onStatus?.('ready');
+        })
+        .catch((err) => {
+          console.error('[Tevzavi] Failed to load double-catch FBX fish models:', err);
+          if (seq === this.catchShowcaseSeq && !this.disposed) {
+            onStatus?.('error');
+          }
+        });
+    } else {
+      createAnimatedFishInstance(baseSpecies, targetShowcaseLen, true, safeAniso)
+        .then((inst) => {
+          if (seq !== this.catchShowcaseSeq || this.disposed) {
+            inst.dispose();
+            return;
+          }
+          state.realFish = inst;
+          inst.playMode('idle', 1.0);
+          showcaseGroup.add(inst.root);
+          onStatus?.('ready');
+        })
+        .catch((err) => {
+          console.error('[Tevzavi] Failed to load FBX fish model:', err);
+          if (seq === this.catchShowcaseSeq && !this.disposed) {
+            onStatus?.('error');
+          }
+        });
+    }
+  }
+
+  public setCatchShowcaseYaw(dragYaw: number): void {
+    if (this.catchShowcase) {
+      this.catchShowcase.dragYaw = dragYaw;
+    }
+  }
+
+  public stopCatchShowcase(): void {
+    this.catchShowcaseSeq++;
+    const sc = this.catchShowcase;
+    this.catchShowcase = null;
+    if (sc) {
+      sc.realFish?.dispose();
+      sc.preyFish?.dispose();
+    }
+  }
+
   private buildHookedFishMesh(speciesId: BaseSpeciesId, lengthCm: number, weightKg: number): void {
     const seq = ++this.fishLoadSeq;
     if (this.animatedFish) {
@@ -1248,7 +1403,7 @@ export class LakeScene {
     const targetLen = Math.max(0.12, Math.min(1.6, lengthCm / 100));
 
     // Load the real PBR-textured, skeletally animated FBX fish model!
-    createAnimatedFishInstance(speciesId, targetLen, false)
+    createAnimatedFishInstance(speciesId, targetLen, false, this.getSafeAnisotropy())
       .then((inst) => {
         if (seq !== this.fishLoadSeq) {
           inst.dispose();
@@ -1489,15 +1644,21 @@ export class LakeScene {
 
   private handleContextLost = (e: Event): void => {
     e.preventDefault();
+    this.contextLost = true;
     this.renderer.shadowMap.enabled = false;
     this.sunLight.castShadow = false;
   };
 
   private handleContextRestored = (): void => {
     if (this.disposed) return;
+    this.contextLost = false;
     this.setGraphicsQuality('low');
     this.handleResize();
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } catch {
+      // ignore transient GPU error; next animation frame will retry
+    }
   };
 
   private handleResize = (): void => {
@@ -1652,10 +1813,95 @@ export class LakeScene {
   private animate = (): void => {
     if (this.disposed) return;
     this.animFrameId = requestAnimationFrame(this.animate);
+    if (this.contextLost) return;
 
     const elapsed = this.clock.getElapsedTime();
     const dt = Math.min(0.05, Math.max(0.001, elapsed - this.lastAnimTime));
     this.lastAnimTime = elapsed;
+
+    // Single-context Catch Showcase mode: pause lake scene rendering & blit showcase fish to 2D canvas
+    const sc = this.catchShowcase;
+    if (sc) {
+      sc.elapsed += dt;
+      sc.group.rotation.y = sc.elapsed * 0.55 + sc.dragYaw;
+      sc.group.rotation.z = Math.sin(sc.elapsed * 1.4) * 0.04;
+      sc.group.position.y = Math.sin(sc.elapsed * 2.0) * 0.05;
+      if (sc.realFish) sc.realFish.update(dt);
+      if (sc.preyFish) sc.preyFish.update(dt);
+
+      const dpr = this.renderer.getPixelRatio();
+      const fullBufW = this.renderer.domElement.width;
+      const fullBufH = this.renderer.domElement.height;
+      if (fullBufW > 0 && fullBufH > 0) {
+        const maxCssW = Math.max(1, Math.floor(fullBufW / dpr));
+        const maxCssH = Math.max(1, Math.floor(fullBufH / dpr));
+        const cssW = Math.max(1, Math.min(maxCssW, Math.round(sc.targetCanvas.clientWidth || 320)));
+        const cssH = Math.max(1, Math.min(maxCssH, Math.round(sc.targetCanvas.clientHeight || 220)));
+        const physW = Math.max(1, Math.min(fullBufW, Math.round(cssW * dpr)));
+        const physH = Math.max(1, Math.min(fullBufH, Math.round(cssH * dpr)));
+
+        if (sc.targetCanvas.width !== physW || sc.targetCanvas.height !== physH) {
+          sc.targetCanvas.width = physW;
+          sc.targetCanvas.height = physH;
+        }
+        if (Math.abs(sc.camera.aspect - cssW / cssH) > 0.001) {
+          sc.camera.aspect = cssW / cssH;
+          sc.camera.updateProjectionMatrix();
+        }
+
+        const prevToneMapping = this.renderer.toneMapping;
+        const prevExposure = this.renderer.toneMappingExposure;
+        const prevClearColor = new THREE.Color();
+        this.renderer.getClearColor(prevClearColor);
+        const prevClearAlpha = this.renderer.getClearAlpha();
+        const prevShadowEnabled = this.renderer.shadowMap.enabled;
+
+        try {
+          this.renderer.shadowMap.enabled = false;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.25;
+          this.renderer.setClearColor(0x090b10, 1);
+          this.renderer.setScissorTest(true);
+          this.renderer.setViewport(0, 0, cssW, cssH);
+          this.renderer.setScissor(0, 0, cssW, cssH);
+          this.renderer.clear(true, true, false);
+          this.renderer.render(sc.scene, sc.camera);
+
+          if (sc.ctx2d) {
+            const srcY = Math.max(0, fullBufH - physH);
+            sc.ctx2d.clearRect(0, 0, sc.targetCanvas.width, sc.targetCanvas.height);
+            sc.ctx2d.drawImage(
+              this.renderer.domElement,
+              0,
+              srcY,
+              physW,
+              physH,
+              0,
+              0,
+              sc.targetCanvas.width,
+              sc.targetCanvas.height
+            );
+          }
+        } catch (err) {
+          console.error('[Tevzavi] Showcase render failed:', err);
+          sc.onStatus?.('error');
+          this.stopCatchShowcase();
+        } finally {
+          this.renderer.setScissorTest(false);
+          this.renderer.setViewport(
+            0,
+            0,
+            Math.max(1, this.container.clientWidth),
+            Math.max(1, this.container.clientHeight)
+          );
+          this.renderer.setClearColor(prevClearColor, prevClearAlpha);
+          this.renderer.toneMapping = prevToneMapping;
+          this.renderer.toneMappingExposure = prevExposure;
+          this.renderer.shadowMap.enabled = prevShadowEnabled;
+        }
+      }
+      return;
+    }
 
     this.skyUniforms.uTime.value = elapsed;
     this.waterUniforms.uTime.value = elapsed;
@@ -2146,7 +2392,11 @@ export class LakeScene {
       }
     }
 
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } catch {
+      // ignore transient GPU glitch so the animation loop stays alive
+    }
   };
 
   private buildWaterGeometry(segX: number, segZ: number): THREE.PlaneGeometry {
@@ -2212,6 +2462,9 @@ export class LakeScene {
 
   public dispose(): void {
     this.disposed = true;
+    this.stopCatchShowcase();
+    this.animatedFish?.dispose();
+    this.animatedFish = null;
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
