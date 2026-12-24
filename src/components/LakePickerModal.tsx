@@ -1,6 +1,11 @@
 import React from 'react';
 import { ArrowRight, Check, Compass, MapPin, X } from 'lucide-react';
-import { ALL_LAKE_IDS, getLakeConfig, type LakeId } from '../data/lakesRegistry';
+import {
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  getLakeMaxDepthM,
+  type LakeId,
+} from '../data/lakesRegistry';
 import type { FishSpeciesId } from '../data/tackle';
 
 interface LakePickerModalProps {
@@ -80,7 +85,7 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
                   />
                   <div className="lake-pick-thumb-scrim" />
                   <div className="lake-pick-badges">
-                    <span className="lake-pick-pill">0–{cfg.maxDepthM}m</span>
+                    <span className="lake-pick-pill">0–{getLakeMaxDepthM(id)}m</span>
                     <span className="lake-pick-pill">
                       <MapPin size={10} strokeWidth={2} /> {cfg.presetSpots.length} spots
                     </span>

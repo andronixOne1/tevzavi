@@ -4,6 +4,7 @@ import type { FishingSpot } from '../data/tackle';
 import {
   ALL_LAKE_IDS,
   getLakeConfig,
+  getLakeMaxDepthM,
   snapToLakeShore,
   type LakeId,
 } from '../data/lakesRegistry';
@@ -96,7 +97,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
               <strong className="display-modal-title">{lakeCfg.name} Map</strong>
               <span>
                 {lakeCfg.coords.lat.toFixed(3)}°N {lakeCfg.coords.lon.toFixed(3)}°E · {lakeCfg.elevationM}m ·
-                Max {lakeCfg.maxDepthM}m
+                Max {getLakeMaxDepthM(lakeId)}m
               </span>
             </div>
           </div>

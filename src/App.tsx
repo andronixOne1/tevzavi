@@ -30,6 +30,7 @@ import {
   ALL_LAKE_IDS,
   MAX_SPOT_WALK_RADIUS_M,
   getLakeConfig,
+  getLakeMaxDepthM,
   isInsideReedBedFor,
   isOnWalkableStructureFor,
   moveAlongLakeShore,
@@ -731,7 +732,7 @@ export default function App() {
       Math.max(4, s.lureDistanceM),
       Math.max(0.1, s.lureDepthM),
       rpg,
-      getLakeConfig(latestPropsRef.current.lakeId).maxDepthM
+      scSnap.maxDepthM ?? getLakeMaxDepthM(latestPropsRef.current.lakeId)
     );
     s.hookedFish = fish;
     s.phase = 'fight';
@@ -1261,10 +1262,13 @@ export default function App() {
       const lfz = -Math.cos(lureYaw);
       const lureWorldX = sp.x + lfx * s.lureDistanceM;
       const lureWorldZ = sp.z + lfz * s.lureDistanceM;
-      const meshFloor = sceneRef.current?.getUnderwaterFloorDepth(lureWorldX, lureWorldZ);
+      const liveScannerDepth = scSnap.sampleLiveDepth?.(lureWorldX, lureWorldZ);
+      const fallbackMeshFloor = sceneRef.current?.getUnderwaterFloorDepth(lureWorldX, lureWorldZ);
       s.bottomDepthM =
-        meshFloor !== null && meshFloor !== undefined
-          ? meshFloor
+        liveScannerDepth !== null && liveScannerDepth !== undefined
+          ? liveScannerDepth
+          : fallbackMeshFloor !== null && fallbackMeshFloor !== undefined
+          ? fallbackMeshFloor
           : getLakeDepth(lureWorldX, lureWorldZ, activeLakeId);
 
       let lureWorldY = -s.lureDepthM;
@@ -2467,7 +2471,14 @@ export default function App() {
           isReeling: s.primaryHeld && (s.phase === 'in_water' || s.phase === 'fight'),
           retrieveSpeed: retSpd,
           crosshairDistanceM: s.crosshairDistanceM,
-          lureWorldPos: { x: lureWorldX, y: lureWorldY, z: lureWorldZ },
+          lureWorldPos: {
+            x: lureWorldX,
+            y:
+              lureWorldY < 0 && fallbackMeshFloor !== null && fallbackMeshFloor !== undefined
+                ? Math.max(lureWorldY, -(fallbackMeshFloor - 0.04))
+                : lureWorldY,
+            z: lureWorldZ,
+          },
           lureVisible,
           rodBendLoad: s.rodBendLoad,
           rodLateralLoad: s.rodLateralLoad,

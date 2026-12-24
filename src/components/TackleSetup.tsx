@@ -36,6 +36,7 @@ import {
 import {
   ALL_LAKE_IDS,
   getLakeConfig,
+  getLakeMaxDepthM,
   snapToLakeShore,
   type LakeId,
 } from '../data/lakesRegistry';
@@ -1437,7 +1438,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <h2>
                   <Compass size={15} className="inline-mr" /> {lakeCfg.name} (
                   {lakeCfg.coords.lat.toFixed(3)}°N {lakeCfg.coords.lon.toFixed(3)}°E ·{' '}
-                  {lakeCfg.elevationM}m · Max {lakeCfg.maxDepthM}m)
+                  {lakeCfg.elevationM}m · Max {scanner.maxDepthM ?? getLakeMaxDepthM(lakeId)}m)
                 </h2>
                 <span className="meta-pill">{spot.label}</span>
               </div>
@@ -1457,7 +1458,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       >
                         <strong style={{ fontSize: '0.78rem' }}>{c.shortName}</strong>
                         <span style={{ fontSize: '0.64rem', opacity: 0.78 }}>
-                          Max {c.maxDepthM}m · {c.presetSpots.length} spots
+                          Max {getLakeMaxDepthM(id)}m · {c.presetSpots.length} spots
                         </span>
                       </button>
                     );

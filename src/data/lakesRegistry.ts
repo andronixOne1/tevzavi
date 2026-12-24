@@ -325,7 +325,36 @@ export function signedDistanceToLakeShore(lakeId: LakeId, x: number, z: number):
   return signedDistPoly(x, z, getLakeConfig(lakeId).shorelinePts);
 }
 
+export interface LiveLakeBathymetryProvider {
+  maxDepthM: number;
+  sampleDepthM?: (x: number, z: number) => number | null;
+}
+
+const liveBathymetryByLake: Partial<Record<LakeId, LiveLakeBathymetryProvider>> = {};
+
+export function registerLiveLakeBathymetry(
+  lakeId: LakeId,
+  provider: LiveLakeBathymetryProvider
+): void {
+  const prev = liveBathymetryByLake[lakeId];
+  liveBathymetryByLake[lakeId] = {
+    maxDepthM: provider.maxDepthM,
+    sampleDepthM: provider.sampleDepthM ?? prev?.sampleDepthM,
+  };
+}
+
+export function getLakeMaxDepthM(lakeId: LakeId): number {
+  return liveBathymetryByLake[lakeId]?.maxDepthM ?? getLakeConfig(lakeId).maxDepthM;
+}
+
 export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
+  const live = liveBathymetryByLake[lakeId];
+  if (live?.sampleDepthM) {
+    const d = live.sampleDepthM(x, z);
+    if (d !== null && Number.isFinite(d)) {
+      return Math.max(0.25, Math.min(live.maxDepthM, d));
+    }
+  }
   if (lakeId === 'lisi_lake') return getLisiLakeDepth(x, z);
   const cfg = getLakeConfig(lakeId);
   const g = GENERATED_LAKES[lakeId];
@@ -552,10 +581,10 @@ export function getHiddenHabitatMultiplierFor(
     }
   }
   // Depth/cover ecological fallback for deep/reed habitats
-  const cfg = getLakeConfig(lakeId);
+  const maxDepth = getLakeMaxDepthM(lakeId);
   const depth = getLakeDepthFor(lakeId, lureX, lureZ);
   if (speciesId === 'zander' || speciesId === 'wels_catfish') {
-    return depth >= cfg.maxDepthM * 0.55 ? 1.45 : depth >= cfg.maxDepthM * 0.35 ? 1.1 : 0.72;
+    return depth >= maxDepth * 0.55 ? 1.45 : depth >= maxDepth * 0.35 ? 1.1 : 0.72;
   }
   if (speciesId === 'common_carp' || speciesId === 'crucian_carp' || speciesId === 'grass_carp') {
     const reed = isInsideReedBedFor(lakeId, lureX, lureZ);

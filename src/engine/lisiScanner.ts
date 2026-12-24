@@ -1,5 +1,10 @@
 import type { FishActivityLevel, FishSpeciesId } from '../data/tackle';
-import { getLakeConfig, type LakeId } from '../data/lakesRegistry';
+import {
+  ALL_LAKE_IDS,
+  getLakeConfig,
+  registerLiveLakeBathymetry,
+  type LakeId,
+} from '../data/lakesRegistry';
 
 export type WeatherCondition = 'clear' | 'partly_cloudy' | 'overcast' | 'rain' | 'storm';
 export type LightPhase = 'dawn' | 'bright' | 'overcast' | 'dusk' | 'night';
@@ -33,12 +38,20 @@ export interface LisiScannerSnapshot {
   activityLabel: string;
   /** Live weather/model source descriptor */
   weatherSourceLabel?: string;
+  /** Official lake max depth in meters synced from scanner bathymetry */
+  maxDepthM?: number;
   /** Species whose activity & hotspot cloud were produced directly by tbilisi-sea-scanner */
   scannerNativeSpecies?: FishSpeciesId[];
   /** Recommended lure categories & finesse tactics from scanner model */
   recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'>;
   tacticsSummary: string;
   rationale: string;
+  /**
+   * Samples the LIVE water depth in meters directly from tbilisi-sea-scanner's
+   * bathymetry grid at Tevzavi world (lureX, lureZ).
+   * Returns null if running on offline fallback.
+   */
+  sampleLiveDepth?: (lureX: number, lureZ: number) => number | null;
   /**
    * Samples the LIVE hidden fish concentration cloud (0..1) computed directly
    * by tbilisi-sea-scanner.onrender.com at Tevzavi world (lureX, lureZ).
@@ -662,6 +675,9 @@ function buildSnapshotFromMetrics(params: {
     lat: lakeMeta.lat,
     lon: lakeMeta.lon,
     elevationM: lakeMeta.elevationM,
+    maxDepthM: getLakeConfig(
+      ALL_LAKE_IDS.find((id) => getLakeConfig(id).name === lakeMeta.name) ?? 'lisi_lake'
+    ).maxDepthM,
     source,
     weatherSourceLabel: source === 'live' ? 'Open-Meteo Fallback' : 'Offline Baseline',
     fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -724,11 +740,81 @@ export async function fetchLiveLisiScanner(
       sw.TbilisiWeather &&
       sw.TbilisiEcology
     ) {
+      // Sync official maxDepthCap from scanner registry for every available lake
+      for (const id of ALL_LAKE_IDS) {
+        const reg = sw.LAKE_REGISTRY[id];
+        if (reg && typeof reg.maxDepthCap === 'number' && reg.maxDepthCap > 0) {
+          registerLiveLakeBathymetry(id, {
+            maxDepthM: Number(reg.maxDepthCap.toFixed(1)),
+          });
+        }
+      }
+
       const lakeCfg = sw.LAKE_REGISTRY[lakeId];
       if (!cachedBathByLake[lakeId]) {
         cachedBathByLake[lakeId] = sw.TbilisiBathymetry.createBathymetryGrid(lakeCfg);
       }
       const bath = cachedBathByLake[lakeId]!;
+      const liveMaxDepthM =
+        typeof bath.maxDepthCap === 'number' && bath.maxDepthCap > 0
+          ? Number(bath.maxDepthCap.toFixed(1))
+          : localLakeMeta.maxDepthM;
+
+      // Live scanner bathymetry depth sampler (weighted 3x3 smoothing with shoreline ring fallback)
+      const sampleLiveDepth = (lureX: number, lureZ: number): number | null => {
+        const dArr = bath.depth;
+        if (!dArr) return null;
+        const [mx, my] = worldToScannerMeters(lakeId, lureX, lureZ, bath);
+        const [c0, r0] = bath.metersToGrid(mx, my);
+        let dSum = 0;
+        let wSum = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const c = c0 + dc;
+            const r = r0 + dr;
+            if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+            const idx = r * bath.cols + c;
+            if (!bath.inside[idx]) continue;
+            const dVal = dArr[idx];
+            if (!Number.isFinite(dVal)) continue;
+            const w = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
+            dSum += dVal * w;
+            wSum += w;
+          }
+        }
+        if (wSum > 0) {
+          return Number(Math.max(0.25, Math.min(liveMaxDepthM, dSum / wSum)).toFixed(2));
+        }
+        // Edge-of-bank fallback: nearest inside cell within radius 2
+        let bestDistSq = Infinity;
+        let nearestDepth: number | null = null;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const c = c0 + dc;
+            const r = r0 + dr;
+            if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+            const idx = r * bath.cols + c;
+            if (!bath.inside[idx]) continue;
+            const dVal = dArr[idx];
+            if (!Number.isFinite(dVal)) continue;
+            const distSq = dr * dr + dc * dc;
+            if (distSq < bestDistSq) {
+              bestDistSq = distSq;
+              nearestDepth = dVal;
+            }
+          }
+        }
+        if (nearestDepth !== null) {
+          return Number(Math.max(0.25, Math.min(1.2, nearestDepth * 0.65)).toFixed(2));
+        }
+        return null;
+      };
+
+      registerLiveLakeBathymetry(lakeId, {
+        maxDepthM: liveMaxDepthM,
+        sampleDepthM: sampleLiveDepth,
+      });
+
       const weatherData = await sw.TbilisiWeather.fetchLiveWeather(lakeCfg);
       const times = weatherData.hourly?.time ?? [];
       if (times.length > 0) {
@@ -880,6 +966,7 @@ export async function fetchLiveLisiScanner(
           lat: localLakeMeta.coords.lat,
           lon: localLakeMeta.coords.lon,
           elevationM: localLakeMeta.elevationM,
+          maxDepthM: liveMaxDepthM,
           source: 'scanner_live',
           weatherSourceLabel:
             typeof weatherData.source === 'string' && weatherData.source
@@ -906,6 +993,7 @@ export async function fetchLiveLisiScanner(
           rationale:
             primaryDriverNote ||
             `Live Tbilisi Sea Scanner sync (${pSign} hPa/12h, ${limno.estSurfTemp.toFixed(1)}°C water, ${weatherLabel}).`,
+          sampleLiveDepth,
           sampleLiveConcentration,
         };
       }

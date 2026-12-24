@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { LisiMapModal } from './LisiMapModal';
 import type { FishingSpot, TackleLoadout } from '../data/tackle';
-import { getLakeConfig, type LakeId } from '../data/lakesRegistry';
+import { getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
@@ -146,30 +146,56 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
 
-  // Compute SVG coordinates for the compact water-column side view using REAL bathymetry
+  // Compute SVG coordinates for the compact water-column side view using LIVE scanner bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
-  const activeMaxDepth = getLakeConfig(lakeId).maxDepthM;
-  const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
-  const lureY = 12 + Math.min(1, lureDepthM / activeMaxDepth) * 48;
-  const bedYAtLure = 12 + Math.min(1, bottomDepthM / activeMaxDepth) * 48;
+  const activeMaxDepth = scanner.maxDepthM ?? getLakeMaxDepthM(lakeId);
 
   // Sample actual lake-bed depth along the cast ray so the drawn floor matches lure contact pixel-for-pixel!
-  const lakeBedPathD = React.useMemo(() => {
+  const { lakeBedPathD, viewMaxDepth } = React.useMemo(() => {
     const fx = -Math.sin(castYawRad);
     const fz = -Math.cos(castYawRad);
     const samples = 24;
-    const pts: string[] = [];
+    const depths: number[] = [];
+    let maxRayDepth = 0;
     for (let i = 0; i <= samples; i++) {
       const frac = i / samples;
       const dist = frac * maxViewDist;
       const d = getLakeDepth(spot.x + fx * dist, spot.z + fz * dist, lakeId);
+      depths.push(d);
+      if (d > maxRayDepth) maxRayDepth = d;
+    }
+    const vMax = Math.max(
+      2.5,
+      Math.min(activeMaxDepth, Math.max(maxRayDepth * 1.2, bottomDepthM * 1.18, lureDepthM * 1.15))
+    );
+    const pts: string[] = [];
+    for (let i = 0; i <= samples; i++) {
+      const frac = i / samples;
       const sx = (12 + frac * 176).toFixed(1);
-      const sy = (12 + Math.min(1, d / activeMaxDepth) * 48).toFixed(1);
+      const sy = (12 + Math.min(1, depths[i] / vMax) * 48).toFixed(1);
       pts.push(i === 0 ? `M ${sx} ${sy}` : `L ${sx} ${sy}`);
     }
-    return `${pts.join(' ')} L 188 66 L 12 66 Z`;
-  }, [spot.x, spot.z, castYawRad, maxViewDist, lakeId, activeMaxDepth]);
+    return {
+      lakeBedPathD: `${pts.join(' ')} L 188 66 L 12 66 Z`,
+      viewMaxDepth: vMax,
+    };
+  }, [
+    spot.x,
+    spot.z,
+    castYawRad,
+    maxViewDist,
+    lakeId,
+    activeMaxDepth,
+    bottomDepthM,
+    lureDepthM,
+    scanner.source,
+    scanner.fetchedAt,
+  ]);
+
+  const lureX = 12 + Math.min(1, activeDist / maxViewDist) * 176;
+  const lureY = 12 + Math.min(1, lureDepthM / viewMaxDepth) * 48;
+  const bedYAtLure = 12 + Math.min(1, bottomDepthM / viewMaxDepth) * 48;
 
   return (
     <div className="hud-layer">
