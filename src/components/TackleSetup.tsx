@@ -1082,7 +1082,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <div className="chip-title">{ld.name}</div>
                         <div className="chip-sub">
                           {ld.category === 'string_steel'
-                            ? 'Spooks passive/small'
+                            ? 'Spooks small / very passive'
                             : `Bites ×${ld.stealthFactor.toFixed(2)}`}{' '}
                           · Pike cut {Math.round(ld.pikeBiteOffChance * 100)}%
                         </div>

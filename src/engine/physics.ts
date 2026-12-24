@@ -498,7 +498,8 @@ export function evaluateFishBite(
     const isCarpBig = id === 'common_carp' || id === 'grass_carp';
     const isCrucian = id === 'crucian_carp';
     const isChub = id === 'european_chub';
-    const isCyprinid = isCarpBig || isCrucian || isChub;
+    const isRoach = id === 'common_roach';
+    const isCyprinid = isCarpBig || isCrucian || isChub || isRoach;
 
     // Species-specific sun-up & super-light tackle gates
     const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
@@ -685,21 +686,48 @@ export function evaluateFishBite(
     const rawSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
     const liveSpScore = Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
     const isSmallFish =
-      id === 'small_perch' || id === 'small_pike' || isCrucian || isChub;
+      id === 'small_perch' || id === 'small_pike' || isCrucian || isChub || isRoach;
+    const isBigPredator =
+      id === 'big_perch' ||
+      id === 'large_pike' ||
+      id === 'zander' ||
+      id === 'wels_catfish';
     const isPassive = activity === 'passive' || liveSpScore < 38;
+    const isVeryPassive =
+      liveSpScore < 24 || (activity === 'passive' && liveSpScore < 30);
+    const isThickFluoro =
+      leader.category === 'fluorocarbon' && leader.diameterMm >= 0.35;
 
     let leaderImpact: number;
     const stealthSoften = Math.max(0.4, 1 - (rpg?.stealthRigPct ?? 0) / 100);
     if (leader.category === 'string_steel') {
-      // Metal wire leaders scare away passive, smaller fish, and all leader-shy cyprinids (carp/chub);
-      // active/moderate larger predators (Big Perch, Big Pike) ignore wire completely.
-      if (!isSmallFish && !isPassive && !isCyprinid) {
-        leaderImpact = 1.0;
+      const wirePenaltyBase = (1 - leader.stealthFactor) * stealthSoften;
+      if (isBigPredator) {
+        // Thick wire/titanium leaders do NOT scare away bigger predators unless they are very passive.
+        if (!isVeryPassive) {
+          leaderImpact = 1.0;
+        } else {
+          const veryPassiveMult =
+            sp.baseSpecies === 'perch' || sp.baseSpecies === 'zander' ? 0.85 : 0.55;
+          leaderImpact = Math.max(0.45, 1 - wirePenaltyBase * veryPassiveMult);
+        }
       } else {
-        const wirePenaltyBase = (1 - leader.stealthFactor) * stealthSoften;
+        // Small fish and leader-shy cyprinids remain sensitive to metal wire leaders.
         const smallMult = isSmallFish ? (id === 'small_perch' ? 1.15 : 0.95) : isCyprinid ? 1.1 : 0;
         const passiveMult = isPassive ? (sp.baseSpecies === 'perch' || isCyprinid ? 1.05 : 0.65) : 0;
         leaderImpact = Math.max(0.28, 1 - wirePenaltyBase * (smallMult + passiveMult));
+      }
+    } else if (isThickFluoro && isBigPredator) {
+      // Thick fluorocarbon (e.g. 0.55mm) does not scare away bigger predators unless they are very passive.
+      if (!isVeryPassive) {
+        const effectiveStealth = Math.max(leader.stealthFactor, 1.24);
+        leaderImpact = 1 + (effectiveStealth - 1) * act.leaderScrutiny;
+      } else {
+        const thickFluoroPenalty =
+          0.16 *
+          stealthSoften *
+          (sp.baseSpecies === 'perch' || sp.baseSpecies === 'zander' ? 1.1 : 0.75);
+        leaderImpact = Math.max(0.75, 1.05 - thickFluoroPenalty);
       }
     } else {
       const rawImpact = 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;

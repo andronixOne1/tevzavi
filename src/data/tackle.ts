@@ -2847,7 +2847,7 @@ export const LEADERS: LeaderSpec[] = [
     stealthFactor: 1.05,
     pikeBiteOffChance: 0.14,
     finessePenalty: 0.82,
-    description: 'Thick shock-leader fluoro that resists many pike teeth while keeping stretch.',
+    description: 'Thick shock-leader fluoro that resists many pike teeth. Big predators ignore it unless very passive.',
   },
   {
     id: 'string_light',
@@ -2860,7 +2860,7 @@ export const LEADERS: LeaderSpec[] = [
     stealthFactor: 0.72,
     pikeBiteOffChance: 0.0,
     finessePenalty: 0.88,
-    description: '100% Pike bite-proof wire string. Only spooks passive & smaller fish.',
+    description: '100% Pike bite-proof wire string. Spooks small/shy fish; big predators ignore unless very passive.',
   },
   {
     id: 'string_heavy',
@@ -2873,7 +2873,7 @@ export const LEADERS: LeaderSpec[] = [
     stealthFactor: 0.62,
     pikeBiteOffChance: 0.0,
     finessePenalty: 0.74,
-    description: 'Heavy bite-proof titanium leader for trophy pike. Only spooks passive & smaller fish.',
+    description: 'Heavy bite-proof titanium leader for trophy predators. Spooks small/shy fish; big predators ignore unless very passive.',
   },
 ];
 
