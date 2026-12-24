@@ -83,6 +83,7 @@ export interface FishingHudProps {
   onMoveInput: (forward: number, strafe: number) => void;
   onPrimaryDown: () => void;
   onPrimaryUp: () => void;
+  onFightReelBoostChange?: (boost01: number) => void;
   onRepairGear: () => void;
 }
 
@@ -133,6 +134,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onMoveInput,
   onPrimaryDown,
   onPrimaryUp,
+  onFightReelBoostChange,
   onRepairGear,
 }) => {
   const [showLog, setShowLog] = React.useState(false);
@@ -140,6 +142,43 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const [showMoreMenu, setShowMoreMenu] = React.useState(false);
   const [showSonarChart, setShowSonarChart] = React.useState(true);
   const [showDragDrawer, setShowDragDrawer] = React.useState(false);
+  const [fightBoost, setFightBoost] = React.useState(0);
+  const [isReelSliding, setIsReelSliding] = React.useState(false);
+  const reelPointerIdRef = React.useRef<number | null>(null);
+  const reelStartYRef = React.useRef<number>(0);
+
+  const REEL_SLIDE_DEADZONE_PX = 10;
+  const REEL_SLIDE_MAX_PX = 104;
+  const REEL_VISUAL_TRAVEL_PX = 86;
+
+  React.useEffect(() => {
+    if (phase !== 'fight' && (fightBoost !== 0 || isReelSliding)) {
+      setFightBoost(0);
+      setIsReelSliding(false);
+      onFightReelBoostChange?.(0);
+    }
+  }, [phase, fightBoost, isReelSliding, onFightReelBoostChange]);
+
+  const handleEndPrimaryPointer = React.useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (reelPointerIdRef.current !== null && e.pointerId !== reelPointerIdRef.current) {
+        return;
+      }
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore release errors on detached pointers
+      }
+      reelPointerIdRef.current = null;
+      setFightBoost(0);
+      setIsReelSliding(false);
+      onFightReelBoostChange?.(0);
+      onPrimaryUp();
+    },
+    [onFightReelBoostChange, onPrimaryUp]
+  );
 
   const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
@@ -695,47 +734,101 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           )}
         </div>
 
-        {/* Right: Main Press-and-Hold Cast/Reel Button (Gyroscope is the only way to jig/twitch!) */}
+        {/* Right: Main Press-and-Hold Cast/Reel Button (slide up during fight to boost retrieve speed & tension!) */}
         <div className="hud-right-controls">
-          <button
-            className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${
-              phase === 'bite' || phase === 'snagged' ? 'pulse-bite' : ''
-            }`}
-            disabled={gearDisabled || phase === 'casting'}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onPrimaryDown();
-            }}
-            onPointerUp={(e) => {
-              e.preventDefault();
-              onPrimaryUp();
-            }}
-            onPointerCancel={() => onPrimaryUp()}
-            onPointerLeave={() => {
-              if (!isCastPhase) onPrimaryUp();
-            }}
-          >
-            <span className="action-main">
-              {phase === 'snagged'
-                ? 'PULL!'
-                : phase === 'aiming'
-                ? 'RELEASE'
-                : isCastPhase
-                ? 'CAST'
-                : phase === 'fight'
-                ? 'REEL!'
-                : 'REEL'}
-            </span>
-            <span className="action-sub">
-              {phase === 'snagged'
-                ? 'Free snag'
-                : phase === 'aiming'
-                ? `${crosshairDistanceM.toFixed(0)}m`
-                : isCastPhase
-                ? 'Hold to aim'
-                : 'Hold to retrieve'}
-            </span>
-          </button>
+          <div className={`reel-slider-wrap ${phase === 'fight' ? 'is-fight' : ''}`}>
+            {phase === 'fight' && (
+              <div
+                className={`reel-boost-rail ${
+                  fightBoost > 0.72 ? 'tier-max' : fightBoost > 0.35 ? 'tier-high' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <div className="reel-boost-top-hint">
+                  {fightBoost > 0.04 ? `${(1 + fightBoost * 1.15).toFixed(1)}×` : '▲ FAST'}
+                </div>
+                <div
+                  className="reel-boost-fill"
+                  style={{ height: `${Math.round(fightBoost * 100)}%` }}
+                />
+              </div>
+            )}
+            <button
+              className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${
+                phase === 'bite' || phase === 'snagged' ? 'pulse-bite' : ''
+              } ${phase === 'fight' ? 'is-fight-slider' : ''} ${
+                fightBoost > 0.72 ? 'boost-danger' : fightBoost > 0.32 ? 'boost-warm' : ''
+              }`}
+              style={
+                phase === 'fight'
+                  ? { transform: `translateY(${-Math.round(fightBoost * REEL_VISUAL_TRAVEL_PX)}px)` }
+                  : undefined
+              }
+              disabled={gearDisabled || phase === 'casting'}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                reelPointerIdRef.current = e.pointerId;
+                reelStartYRef.current = e.clientY;
+                setFightBoost(0);
+                setIsReelSliding(false);
+                onFightReelBoostChange?.(0);
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore capture errors on unsupported devices
+                }
+                onPrimaryDown();
+              }}
+              onPointerMove={(e) => {
+                if (phase !== 'fight' || reelPointerIdRef.current !== e.pointerId) return;
+                const dy = Math.max(0, reelStartYRef.current - e.clientY);
+                const nextBoost = Math.max(
+                  0,
+                  Math.min(1, (dy - REEL_SLIDE_DEADZONE_PX) / REEL_SLIDE_MAX_PX)
+                );
+                setFightBoost(nextBoost);
+                setIsReelSliding(nextBoost > 0.02);
+                onFightReelBoostChange?.(nextBoost);
+              }}
+              onPointerUp={(e) => {
+                e.preventDefault();
+                handleEndPrimaryPointer(e);
+              }}
+              onPointerCancel={handleEndPrimaryPointer}
+              onLostPointerCapture={handleEndPrimaryPointer}
+            >
+              <span className="action-main">
+                {phase === 'snagged'
+                  ? 'PULL!'
+                  : phase === 'aiming'
+                  ? 'RELEASE'
+                  : isCastPhase
+                  ? 'CAST'
+                  : phase === 'fight'
+                  ? fightBoost > 0.72
+                    ? 'MAX!'
+                    : fightBoost > 0.12
+                    ? `${(1 + fightBoost * 1.15).toFixed(1)}×`
+                    : 'REEL!'
+                  : 'REEL'}
+              </span>
+              <span className="action-sub">
+                {phase === 'snagged'
+                  ? 'Free snag'
+                  : phase === 'aiming'
+                  ? `${crosshairDistanceM.toFixed(0)}m`
+                  : isCastPhase
+                  ? 'Hold to aim'
+                  : phase === 'fight'
+                  ? fightBoost > 0.72
+                    ? 'High tension!'
+                    : fightBoost > 0.12
+                    ? '+Tension'
+                    : 'Slide ▲ faster'
+                  : 'Hold to retrieve'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

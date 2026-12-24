@@ -107,6 +107,7 @@ export interface SceneVisualState {
   phase: 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight' | 'snagged';
   isReeling: boolean;
   retrieveSpeed: 1 | 2 | 3;
+  fightReelBoost?: number;
   crosshairDistanceM: number;
   lureWorldPos: { x: number; y: number; z: number };
   lureVisible: boolean;
@@ -2216,7 +2217,9 @@ export class LakeScene {
       }
 
       if (st.isReeling && this.reelHandlePivot && this.reelRotorPivot) {
-        const spinRate = 0.16 * st.retrieveSpeed * st.loadout.gearRatio.retrieveMultiplier;
+        const fightBoostMult = st.phase === 'fight' ? 1 + (st.fightReelBoost ?? 0) * 1.15 : 1;
+        const spinRate =
+          0.16 * st.retrieveSpeed * st.loadout.gearRatio.retrieveMultiplier * fightBoostMult;
         this.reelHandlePivot.rotation.x -= spinRate;
         this.reelRotorPivot.rotation.z += spinRate * st.loadout.gearRatio.ratio * 0.35;
       }

@@ -403,6 +403,7 @@ export default function App() {
     aimYawOffsetRad: 0,
     castGyroYaw: 0,
     primaryHeld: false,
+    fightReelBoost: 0,
     crosshairDistanceM: 6,
     crosshairDir: 1,
     castStartDist: 0,
@@ -726,6 +727,7 @@ export default function App() {
     const s = simRef.current;
     s.phase = 'idle';
     s.primaryHeld = false;
+    s.fightReelBoost = 0;
     s.lureDistanceM = 0;
     s.lureDepthM = 0;
     s.lureVelY = 0;
@@ -1106,6 +1108,7 @@ export default function App() {
   const handlePrimaryUp = useCallback(() => {
     const s = simRef.current;
     s.primaryHeld = false;
+    s.fightReelBoost = 0;
 
     if (s.phase === 'aiming') {
       const { loadout: ld, physics: ph, spot: sp, lakeId: activeLakeId } = latestPropsRef.current;
@@ -1209,6 +1212,10 @@ export default function App() {
     simRef.current.moveStrafe = strafe;
   }, []);
 
+  const handleFightReelBoostChange = useCallback((boost01: number) => {
+    simRef.current.fightReelBoost = Math.max(0, Math.min(1, boost01));
+  }, []);
+
   const handleTeleportSpot = useCallback(
     (nextSpot: FishingSpot) => {
       resetToIdle();
@@ -1299,6 +1306,9 @@ export default function App() {
       lastTime = now;
 
       const s = simRef.current;
+      if (s.phase !== 'fight' || !s.primaryHeld) {
+        s.fightReelBoost = 0;
+      }
       const {
         loadout: ld,
         lakeId: activeLakeId,
@@ -1847,6 +1857,7 @@ export default function App() {
         const resistanceKg = obj.dragForceKg * (0.85 + 0.28 * Math.sin(obj.swayPhase));
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
         const reeling = s.primaryHeld;
+        const reelBoost = reeling ? Math.max(0, Math.min(1, s.fightReelBoost)) : 0;
         const isPullingRod = s.rodLiftPower > 0.28;
         s.isPumpingRod = isPullingRod && !reeling;
         s.isPumpAndReelDanger = false;
@@ -1854,16 +1865,22 @@ export default function App() {
         const targetTension =
           reeling || isPullingRod
             ? Math.min(
-                dragKg * 0.85,
-                resistanceKg * (reeling && isPullingRod ? 1.35 : reeling ? 1.15 : 1.05)
+                Math.min(
+                  ph.effectiveFightBreakKg * 1.08,
+                  dragKg * (0.85 + reelBoost * 0.45)
+                ),
+                resistanceKg *
+                  (reeling && isPullingRod ? 1.35 : reeling ? 1.15 : 1.05) *
+                  (1 + reelBoost * 0.48)
               )
             : Math.max(0.06, resistanceKg * 0.45);
-        s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.0);
+        s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * (7.0 + reelBoost * 3.0));
 
         if (reeling) {
           const gain =
             (ph.effectiveRetrieveCmPerTurn / 100) *
             1.45 *
+            (1 + reelBoost * 1.15) *
             Math.max(0.55, 1 - resistanceKg / Math.max(0.8, dragKg * 2.5));
           obj.distanceM = Math.max(0, obj.distanceM - gain * dt);
         }
@@ -2131,6 +2148,7 @@ export default function App() {
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
         const reeling = s.primaryHeld;
+        const reelBoost = reeling ? Math.max(0, Math.min(1, s.fightReelBoost)) : 0;
         const isPullingRod = s.rodLiftPower > 0.28;
         const isPumpAndReel = reeling && isPullingRod;
         s.isPumpingRod = isPullingRod && !reeling;
@@ -2142,7 +2160,7 @@ export default function App() {
 
         if (isPumpAndReel) {
           // DANGER: Pulling up the rod WHILE reeling spikes line tension — eased through rod taper first!
-          const spikeMult = (1.38 + s.rodLiftPower * 0.48) * shockDamp;
+          const spikeMult = (1.38 + s.rodLiftPower * 0.48 + reelBoost * 0.25) * shockDamp;
           const targetTension = Math.min(
             ph.effectiveFightBreakKg * 1.42,
             (fish.pullForceKg * 0.85 + dragKg * 0.65) * spikeMult
@@ -2182,19 +2200,56 @@ export default function App() {
             s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 1.8);
           }
         } else if (reeling) {
-          s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
           // Proper wind phase: reeling while keeping rod steady/lowering (bonus if right after a pump!)
+          // Slide-up boost speeds up retrieve gain up to 2.15× while raising tension up to +62%
+          const boostSpeedMult = 1 + reelBoost * 1.15;
+          const boostForceMult = 1 + reelBoost * 0.42;
+          const boostTensionMult = 1 + reelBoost * 0.62;
+          const boostStaminaMult = 1 + reelBoost * 0.28;
           const postPumpBonus = s.pumpSlackTimer > 0 ? 1.45 : 1.0;
           const postPumpRelief = s.pumpSlackTimer > 0 ? 0.84 : 1.0;
-          const reelForce = dragKg * (fish.isFatigued ? 1.35 : 1.0) * postPumpBonus;
+          const reelForce = dragKg * (fish.isFatigued ? 1.35 : 1.0) * postPumpBonus * boostForceMult;
           const rpgFight = latestPropsRef.current.rpgBonuses;
           const dragSmoothMult = Math.max(0.75, 1 - rpgFight.dragSmoothPct / 100);
           const fatigueMult = 1 + rpgFight.fatiguePct / 100;
-          const rawTargetTension = Math.min(
-            dragKg * 1.08,
-            (fish.pullForceKg * 0.72 + dragKg * 0.38) * postPumpRelief * shockDamp * dragSmoothMult
+          const boostedTensionCap = Math.min(
+            ph.effectiveFightBreakKg * 1.18,
+            dragKg * (1.08 + reelBoost * 0.58)
           );
-          s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * 8);
+          const rawTargetTension = Math.min(
+            boostedTensionCap,
+            (fish.pullForceKg * 0.72 + dragKg * 0.38) *
+              postPumpRelief *
+              shockDamp *
+              dragSmoothMult *
+              boostTensionMult
+          );
+          s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (8 + reelBoost * 3.5));
+
+          // Sustained reckless full-boost into near-limit tension can snap the line
+          if (reelBoost > 0.25 && s.tensionKg > ph.effectiveFightBreakKg * 0.88) {
+            s.overloadDurationS += dt * (0.55 + reelBoost * 0.75);
+            const boostGraceS = 0.65 * ph.shockCushionMultiplier;
+            if (
+              s.overloadDurationS > boostGraceS &&
+              s.tensionKg > ph.effectiveFightBreakKg * 0.90
+            ) {
+              const overFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg) - 0.88;
+              const snapProbThisTick = Math.min(0.45, (0.5 + overFrac * 3.4) * dt);
+              if (Math.random() < snapProbThisTick) {
+                triggerSnapHaptic();
+                resetToIdle();
+                showToast(
+                  'LINE SNAPPED! Too much boosted reel tension — ease off the slide-up boost when the fish surges!',
+                  'danger',
+                  5200
+                );
+                return;
+              }
+            }
+          } else {
+            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
+          }
 
           if (reelForce >= fish.pullForceKg * 0.82 || fish.isFatigued) {
             const fatigueGainBoost = fish.isFatigued ? 1.45 : 1.0;
@@ -2204,14 +2259,21 @@ export default function App() {
               ld.gearRatio.torqueBonus *
               postPumpBonus *
               fatigueGainBoost *
+              boostSpeedMult *
               Math.max(0.28, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * fatigueMult * staminaDrainMult);
+            fish.stamina = Math.max(
+              0.05,
+              fish.stamina - dt * 0.14 * fatigueMult * staminaDrainMult * boostStaminaMult
+            );
             isPullingHard = fish.isBursting;
           } else {
             const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.13 * staminaDrainMult);
+            fish.stamina = Math.max(
+              0.05,
+              fish.stamina - dt * 0.13 * staminaDrainMult * boostStaminaMult
+            );
             isPullingHard = true;
             // Subtle drag clicker/buzz micro-feedback: ONLY while reeling AND fish peels drag!
             if (peelSpeed > 0.15 && now - s.lastDragAudioMs > Math.max(125, 235 - peelSpeed * 32)) {
@@ -2219,6 +2281,9 @@ export default function App() {
               const effDragSens = ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM);
               triggerDragMicroFeedback(peelSpeed, effDragSens);
             }
+          }
+          if (fish.isBursting && reelBoost > 0.2) {
+            isPullingHard = true;
           }
         } else if (isPullingRod) {
           // Proper PUMP phase (reeling paused, pulling rod up!):
@@ -2762,6 +2827,7 @@ export default function App() {
           phase: s.phase,
           isReeling: s.primaryHeld && (s.phase === 'in_water' || s.phase === 'fight'),
           retrieveSpeed: retSpd,
+          fightReelBoost: s.phase === 'fight' && s.primaryHeld ? s.fightReelBoost : 0,
           crosshairDistanceM: s.crosshairDistanceM,
           lureWorldPos: {
             x: lureWorldX,
@@ -3443,6 +3509,7 @@ export default function App() {
         onMoveInput={handleMoveInput}
         onPrimaryDown={handlePrimaryDown}
         onPrimaryUp={handlePrimaryUp}
+        onFightReelBoostChange={handleFightReelBoostChange}
         onRepairGear={handleRepairGear}
       />
       {caughtShowcase && (
