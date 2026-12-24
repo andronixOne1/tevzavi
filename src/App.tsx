@@ -879,23 +879,38 @@ export default function App() {
       if (mounted) setMapLoading({ active: false, progressPct: 100 });
     }, 15000);
 
-    const lakeScene = new LakeScene(
-      sceneContainerRef.current,
-      getSavedGraphicsQuality(),
-      lakeId,
-      (status) => {
-        if (!mounted) return;
-        if (status.loaded) {
-          window.clearTimeout(safetyTimer);
-          setMapLoading({ active: false, progressPct: 100 });
-        } else {
-          setMapLoading((prev) => ({
-            active: true,
-            progressPct: Math.max(prev.progressPct, status.progressPct),
-          }));
+    let lakeScene: LakeScene;
+    try {
+      lakeScene = new LakeScene(
+        sceneContainerRef.current,
+        getSavedGraphicsQuality(),
+        lakeId,
+        (status) => {
+          if (!mounted) return;
+          if (status.loaded) {
+            window.clearTimeout(safetyTimer);
+            setMapLoading({ active: false, progressPct: 100 });
+          } else {
+            setMapLoading((prev) => ({
+              active: true,
+              progressPct: Math.max(prev.progressPct, status.progressPct),
+            }));
+          }
         }
-      }
-    );
+      );
+    } catch (err) {
+      console.error('[Tevzavi] WebGL init failed:', err);
+      window.clearTimeout(safetyTimer);
+      setMapLoading({ active: false, progressPct: 0 });
+      showToast(
+        '3D WebGL renderer failed to start on this device — try switching Graphics Quality to Low or using Chrome.',
+        'danger',
+        6000
+      );
+      return () => {
+        mounted = false;
+      };
+    }
     sceneRef.current = lakeScene;
     gyroRef.current?.recenter();
     resetToIdle();
@@ -907,13 +922,15 @@ export default function App() {
       lakeScene.dispose();
       sceneRef.current = null;
     };
-  }, [screen, lakeId, resetToIdle]);
+  }, [screen, lakeId, resetToIdle, showToast]);
 
   const handleRecenterGyro = useCallback(() => {
     gyroRef.current?.recenter();
     simRef.current.gyroYaw = 0;
     simRef.current.gyroPitch = 0;
     simRef.current.gyroRoll = 0;
+    simRef.current.castGyroYaw = 0;
+    sceneRef.current?.recenterView();
     showToast('Gyroscope view recentered', 'info', 1400);
   }, [showToast]);
 
@@ -1100,7 +1117,13 @@ export default function App() {
   const handleTeleportSpot = useCallback(
     (nextSpot: FishingSpot) => {
       resetToIdle();
+      gyroRef.current?.recenter();
       simRef.current.aimYawOffsetRad = 0;
+      simRef.current.gyroYaw = 0;
+      simRef.current.gyroPitch = 0;
+      simRef.current.gyroRoll = 0;
+      simRef.current.castGyroYaw = 0;
+      sceneRef.current?.recenterView();
       spotAnchorRef.current = { x: nextSpot.x, z: nextSpot.z };
       setSpot(nextSpot);
       showToast(`Teleported to ${nextSpot.label}`, 'success', 2200);
@@ -1111,7 +1134,13 @@ export default function App() {
   const handleChangeLake = useCallback(
     (nextLakeId: LakeId) => {
       resetToIdle();
+      gyroRef.current?.recenter();
       simRef.current.aimYawOffsetRad = 0;
+      simRef.current.gyroYaw = 0;
+      simRef.current.gyroPitch = 0;
+      simRef.current.gyroRoll = 0;
+      simRef.current.castGyroYaw = 0;
+      sceneRef.current?.recenterView();
       const cfg = getLakeConfig(nextLakeId);
       const firstSpot = cfg.presetSpots[0];
       setLakeId(nextLakeId);
