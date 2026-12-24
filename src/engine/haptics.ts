@@ -421,6 +421,41 @@ export function triggerDragMicroFeedback(peelSpeedMs: number, sensitivityFactor 
   }
 }
 
+export function triggerCastCancelHaptic(): void {
+  if (isNative()) {
+    coreTransient(0.28, 0.55, ImpactStyle.Light);
+  } else {
+    vibrate([16, 28, 12]);
+  }
+  playTone(240, 45, 'sine', 0.04, 150);
+}
+
+/**
+ * Gentle underwater vibration feedback when reeling in hardbaits and spoons.
+ * Deliberately much softer than fish bites (0.34–1.0) and bottom taps (0.12–0.62)
+ * so strikes and structure contact always stand out clearly.
+ */
+export function triggerLureVibrationHaptic(
+  category: 'hardbait' | 'spoon',
+  intensity01: number,
+  sharpness01: number,
+  sensitivityFactor = 0.8
+): void {
+  const sens = Math.max(0.22, Math.min(1.0, sensitivityFactor));
+  const i01 = clamp01(intensity01);
+  const s01 = clamp01(sharpness01);
+  if (canUseCoreHaptics()) {
+    const intensity = (0.045 + i01 * 0.115) * sens;
+    const sharpness = 0.18 + s01 * 0.44;
+    const durationMs = category === 'spoon' ? 58 : 42;
+    coreContinuous(intensity, sharpness, durationMs);
+  } else if (isNative()) {
+    Haptics.selectionChanged().catch(() => {});
+  } else {
+    vibrate(Math.max(4, Math.min(11, Math.round((4 + i01 * 7) * sens))));
+  }
+}
+
 export function triggerJigFlickHaptic(strength: number, sensitivityFactor = 0.8): void {
   const s = Math.max(0.2, Math.min(1.5, strength));
   const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));

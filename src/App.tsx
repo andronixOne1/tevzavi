@@ -47,11 +47,13 @@ import {
   setSoundEnabled,
   triggerBiteHaptic,
   triggerBottomTapHaptic,
+  triggerCastCancelHaptic,
   triggerCatchHaptic,
   triggerDragMicroFeedback,
   triggerFishHeadShakeHaptic,
   triggerFishPullDragHaptic,
   triggerJigFlickHaptic,
+  triggerLureVibrationHaptic,
   triggerSnapHaptic,
   triggerSplashHaptic,
   unlockAudioAndHaptics,
@@ -447,6 +449,7 @@ export default function App() {
     prevLureZ: 0,
     lastDragAudioMs: 0,
     lastPullHapticMs: 0,
+    lastLureVibMs: 0,
     nextHeadShakeTimer: 0.45,
     headShakeActiveTimer: 0,
     gyroPitch: 0,
@@ -752,6 +755,7 @@ export default function App() {
     s.snagProgress = 0;
     s.snagOverloadS = 0;
     s.snagGraceS = 0;
+    s.lastLureVibMs = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -1216,6 +1220,13 @@ export default function App() {
     simRef.current.fightReelBoost = Math.max(0, Math.min(1, boost01));
   }, []);
 
+  const handleCancelCast = useCallback(() => {
+    if (simRef.current.phase !== 'aiming') return;
+    resetToIdle();
+    triggerCastCancelHaptic();
+    showToast('Cast cancelled', 'info', 1400);
+  }, [resetToIdle, showToast]);
+
   const handleTeleportSpot = useCallback(
     (nextSpot: FishingSpot) => {
       resetToIdle();
@@ -1539,6 +1550,56 @@ export default function App() {
           const bendRate = Math.max(2.5, Math.min(18.0, 9.5 * ph.rodTipResponsiveness));
           s.rodBendLoad += (targetReelBend - s.rodBendLoad) * Math.min(1, dt * bendRate);
           lineSlack = 0.04;
+
+          // Subtle underwater wobble/flutter vibration when reeling hardbaits & spoons
+          if (
+            (ld.lure.category === 'hardbait' || ld.lure.category === 'spoon') &&
+            s.lureDistanceM > 1.3
+          ) {
+            const weightNorm = Math.min(1, Math.sqrt(Math.max(1, ld.lure.weightG)) / 8.5);
+            const isTopwater = (ld.lure.targetRunDepthM ?? 1) <= 0.08;
+            const isVib =
+              /tn60|tn70|trigon|vib|ratlin/i.test(ld.lure.name) ||
+              /tn60|tn70|vib/i.test(ld.lure.id);
+            const isCrank =
+              /chubby|deep|magnum|crank/i.test(ld.lure.name) ||
+              (ld.lure.targetRunDepthM ?? 0) >= 2.0;
+            let vibProfile: number;
+            let sharpness: number;
+            let vibIntervalMs: number;
+            if (ld.lure.category === 'spoon') {
+              vibProfile = 0.46 + weightNorm * 0.44;
+              sharpness = 0.30;
+              vibIntervalMs = retSpd === 1 ? 260 : retSpd === 2 ? 185 : 135;
+            } else if (isTopwater) {
+              vibProfile = 0.28 + weightNorm * 0.16;
+              sharpness = 0.38;
+              vibIntervalMs = retSpd === 1 ? 260 : retSpd === 2 ? 190 : 145;
+            } else if (isVib) {
+              vibProfile = 0.78 + weightNorm * 0.22;
+              sharpness = 0.84;
+              vibIntervalMs = retSpd === 1 ? 175 : retSpd === 2 ? 120 : 88;
+            } else if (isCrank) {
+              vibProfile = 0.68 + weightNorm * 0.26;
+              sharpness = 0.58;
+              vibIntervalMs = retSpd === 1 ? 195 : retSpd === 2 ? 135 : 98;
+            } else {
+              vibProfile = 0.44 + weightNorm * 0.34;
+              sharpness = 0.50;
+              vibIntervalMs = retSpd === 1 ? 235 : retSpd === 2 ? 165 : 120;
+            }
+            if (now - s.lastLureVibMs >= vibIntervalMs) {
+              s.lastLureVibMs = now;
+              const speedStrength = retSpd === 1 ? 0.56 : retSpd === 2 ? 0.8 : 1.0;
+              const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+              triggerLureVibrationHaptic(
+                ld.lure.category,
+                vibProfile * speedStrength,
+                sharpness,
+                effSens
+              );
+            }
+          }
         } else {
           s.pauseDurationS += dt;
           // Paused: continuous weight-differentiated vertical acceleration
@@ -3509,6 +3570,7 @@ export default function App() {
         onMoveInput={handleMoveInput}
         onPrimaryDown={handlePrimaryDown}
         onPrimaryUp={handlePrimaryUp}
+        onCancelCast={handleCancelCast}
         onFightReelBoostChange={handleFightReelBoostChange}
         onRepairGear={handleRepairGear}
       />

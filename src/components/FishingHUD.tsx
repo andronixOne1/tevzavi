@@ -87,6 +87,7 @@ export interface FishingHudProps {
   onMoveInput: (forward: number, strafe: number) => void;
   onPrimaryDown: () => void;
   onPrimaryUp: () => void;
+  onCancelCast?: () => void;
   onFightReelBoostChange?: (boost01: number) => void;
   onRepairGear: () => void;
 }
@@ -138,6 +139,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onMoveInput,
   onPrimaryDown,
   onPrimaryUp,
+  onCancelCast,
   onFightReelBoostChange,
   onRepairGear,
 }) => {
@@ -148,12 +150,20 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const [showDragDrawer, setShowDragDrawer] = React.useState(false);
   const [fightBoost, setFightBoost] = React.useState(0);
   const [isReelSliding, setIsReelSliding] = React.useState(false);
+  const [castCancelSlide, setCastCancelSlide] = React.useState(0);
+  const [inCastCancelZone, setInCastCancelZone] = React.useState(false);
+  const [castCancelProgress, setCastCancelProgress] = React.useState(0);
   const reelPointerIdRef = React.useRef<number | null>(null);
   const reelStartYRef = React.useRef<number>(0);
+  const castCancelledRef = React.useRef<boolean>(false);
+  const cancelZoneStartMsRef = React.useRef<number | null>(null);
 
   const REEL_SLIDE_DEADZONE_PX = 10;
   const REEL_SLIDE_MAX_PX = 104;
   const REEL_VISUAL_TRAVEL_PX = 86;
+  const CAST_CANCEL_THRESHOLD_PX = 42;
+  const CAST_CANCEL_HOLD_MS = 1000;
+  const CAST_CANCEL_TRAVEL_PX = 54;
 
   React.useEffect(() => {
     if (phase !== 'fight' && (fightBoost !== 0 || isReelSliding)) {
@@ -162,6 +172,41 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       onFightReelBoostChange?.(0);
     }
   }, [phase, fightBoost, isReelSliding, onFightReelBoostChange]);
+
+  React.useEffect(() => {
+    if (phase !== 'aiming') {
+      cancelZoneStartMsRef.current = null;
+      if (castCancelSlide !== 0 || inCastCancelZone || castCancelProgress !== 0) {
+        setCastCancelSlide(0);
+        setInCastCancelZone(false);
+        setCastCancelProgress(0);
+      }
+    }
+  }, [phase, castCancelSlide, inCastCancelZone, castCancelProgress]);
+
+  React.useEffect(() => {
+    if (phase !== 'aiming' || !inCastCancelZone) return;
+    let rafId = 0;
+    const step = () => {
+      const startedAt = cancelZoneStartMsRef.current;
+      if (startedAt === null) return;
+      const elapsed = performance.now() - startedAt;
+      const progress = Math.min(1, elapsed / CAST_CANCEL_HOLD_MS);
+      setCastCancelProgress(progress);
+      if (elapsed >= CAST_CANCEL_HOLD_MS) {
+        castCancelledRef.current = true;
+        cancelZoneStartMsRef.current = null;
+        setInCastCancelZone(false);
+        setCastCancelSlide(0);
+        setCastCancelProgress(0);
+        onCancelCast?.();
+        return;
+      }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [phase, inCastCancelZone, onCancelCast]);
 
   const handleEndPrimaryPointer = React.useCallback(
     (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -176,9 +221,17 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         // ignore release errors on detached pointers
       }
       reelPointerIdRef.current = null;
+      cancelZoneStartMsRef.current = null;
+      setInCastCancelZone(false);
+      setCastCancelSlide(0);
+      setCastCancelProgress(0);
       setFightBoost(0);
       setIsReelSliding(false);
       onFightReelBoostChange?.(0);
+      if (castCancelledRef.current) {
+        castCancelledRef.current = false;
+        return;
+      }
       onPrimaryUp();
     },
     [onFightReelBoostChange, onPrimaryUp]
@@ -771,9 +824,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           )}
         </div>
 
-        {/* Right: Main Press-and-Hold Cast/Reel Button (slide up during fight to boost retrieve speed & tension!) */}
+        {/* Right: Main Press-and-Hold Cast/Reel Button (slide up to boost during fight, or slide up & hold 1s to cancel cast) */}
         <div className="hud-right-controls">
-          <div className={`reel-slider-wrap ${phase === 'fight' ? 'is-fight' : ''}`}>
+          <div className={`reel-slider-wrap ${phase === 'fight' ? 'is-fight' : phase === 'aiming' ? 'is-aiming' : ''}`}>
             {phase === 'fight' && (
               <div
                 className={`reel-boost-rail ${
@@ -790,15 +843,30 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 />
               </div>
             )}
+            {phase === 'aiming' && (
+              <div className={`cast-cancel-rail ${inCastCancelZone ? 'active' : ''}`} aria-hidden="true">
+                <div className="cast-cancel-top-hint">
+                  {inCastCancelZone ? 'HOLD' : '▲ CANCEL'}
+                </div>
+                <div
+                  className="cast-cancel-fill"
+                  style={{ height: `${Math.round(castCancelProgress * 100)}%` }}
+                />
+              </div>
+            )}
             <button
               className={`primary-action-btn ${isCastPhase ? 'mode-cast' : 'mode-reel'} ${
                 phase === 'bite' || phase === 'snagged' ? 'pulse-bite' : ''
               } ${phase === 'fight' ? 'is-fight-slider' : ''} ${
+                phase === 'aiming' ? 'is-aim-slider' : ''
+              } ${phase === 'aiming' && inCastCancelZone ? 'cast-canceling' : ''} ${
                 fightBoost > 0.72 ? 'boost-danger' : fightBoost > 0.32 ? 'boost-warm' : ''
               }`}
               style={
                 phase === 'fight'
                   ? { transform: `translateY(${-Math.round(fightBoost * REEL_VISUAL_TRAVEL_PX)}px)` }
+                  : phase === 'aiming' && castCancelSlide > 0.01
+                  ? { transform: `translateY(${-Math.round(castCancelSlide * CAST_CANCEL_TRAVEL_PX)}px)` }
                   : undefined
               }
               disabled={gearDisabled || phase === 'casting'}
@@ -806,6 +874,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 e.preventDefault();
                 reelPointerIdRef.current = e.pointerId;
                 reelStartYRef.current = e.clientY;
+                castCancelledRef.current = false;
+                cancelZoneStartMsRef.current = null;
+                setCastCancelSlide(0);
+                setInCastCancelZone(false);
+                setCastCancelProgress(0);
                 setFightBoost(0);
                 setIsReelSliding(false);
                 onFightReelBoostChange?.(0);
@@ -817,15 +890,34 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 onPrimaryDown();
               }}
               onPointerMove={(e) => {
-                if (phase !== 'fight' || reelPointerIdRef.current !== e.pointerId) return;
-                const dy = Math.max(0, reelStartYRef.current - e.clientY);
-                const nextBoost = Math.max(
-                  0,
-                  Math.min(1, (dy - REEL_SLIDE_DEADZONE_PX) / REEL_SLIDE_MAX_PX)
-                );
-                setFightBoost(nextBoost);
-                setIsReelSliding(nextBoost > 0.02);
-                onFightReelBoostChange?.(nextBoost);
+                if (reelPointerIdRef.current !== e.pointerId) return;
+                if (phase === 'fight') {
+                  const dy = Math.max(0, reelStartYRef.current - e.clientY);
+                  const nextBoost = Math.max(
+                    0,
+                    Math.min(1, (dy - REEL_SLIDE_DEADZONE_PX) / REEL_SLIDE_MAX_PX)
+                  );
+                  setFightBoost(nextBoost);
+                  setIsReelSliding(nextBoost > 0.02);
+                  onFightReelBoostChange?.(nextBoost);
+                } else if (phase === 'aiming' && !castCancelledRef.current) {
+                  const dy = Math.max(0, reelStartYRef.current - e.clientY);
+                  const slide01 = Math.max(
+                    0,
+                    Math.min(1, (dy - 8) / (CAST_CANCEL_THRESHOLD_PX + 24))
+                  );
+                  setCastCancelSlide(slide01);
+                  if (dy >= CAST_CANCEL_THRESHOLD_PX) {
+                    if (cancelZoneStartMsRef.current === null) {
+                      cancelZoneStartMsRef.current = performance.now();
+                    }
+                    setInCastCancelZone(true);
+                  } else {
+                    cancelZoneStartMsRef.current = null;
+                    setInCastCancelZone(false);
+                    setCastCancelProgress(0);
+                  }
+                }
               }}
               onPointerUp={(e) => {
                 e.preventDefault();
@@ -838,7 +930,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 {phase === 'snagged'
                   ? 'PULL!'
                   : phase === 'aiming'
-                  ? 'RELEASE'
+                  ? inCastCancelZone
+                    ? 'CANCEL'
+                    : 'RELEASE'
                   : isCastPhase
                   ? 'CAST'
                   : phase === 'fight'
@@ -853,7 +947,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 {phase === 'snagged'
                   ? 'Free snag'
                   : phase === 'aiming'
-                  ? `${crosshairDistanceM.toFixed(0)}m`
+                  ? inCastCancelZone
+                    ? `Hold ${Math.max(0.1, 1 - castCancelProgress).toFixed(1)}s`
+                    : `${crosshairDistanceM.toFixed(0)}m · ▲ Cancel`
                   : isCastPhase
                   ? 'Hold to aim'
                   : phase === 'fight'
