@@ -436,11 +436,28 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   className="btn-icon-sm"
                   onClick={onRefreshScanner}
                   disabled={scannerLoading}
-                  title="Refresh live Lisi Lake weather & activity"
+                  title={`Refresh live ${lakeCfg.name} scanner weather & activity`}
                 >
                   <RefreshCw size={12} strokeWidth={1.6} className={scannerLoading ? 'spin' : ''} />
                 </button>
               </div>
+            </div>
+            <div className="scanner-meta-strip">
+              <span className={`scanner-live-badge ${scanner.source}`}>
+                <span className="scanner-live-dot" />
+                {scanner.source === 'scanner_live'
+                  ? 'Scanner Live'
+                  : scanner.source === 'live'
+                  ? 'Weather Live'
+                  : 'Baseline'}
+              </span>
+              <span className="scanner-meta-item">
+                Air {scanner.airTempC}°C · Water {scanner.waterTempC}°C
+              </span>
+              <span className="scanner-meta-item">
+                {scanner.pressureHpa} hPa ({scanner.pressureDelta12h >= 0 ? `+${scanner.pressureDelta12h}` : scanner.pressureDelta12h})
+              </span>
+              <span className="scanner-meta-item">Synced {scanner.fetchedAt}</span>
             </div>
             <div className="gfx-toggle-row setup-gfx-bar">
               <span className="gfx-toggle-label">Graphics Quality</span>
@@ -562,6 +579,52 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
             {showScannerDetails && (
               <>
+                <div className="species-activity-strip" aria-label="Live species activity">
+                  {lakeCfg.allowedSpecies.map((spId) => {
+                    const score = scanner.speciesActivity[spId] ?? 0;
+                    const spMeta = FISH_SPECIES[spId];
+                    const shortLabel =
+                      spId === 'small_perch'
+                        ? 'Perch (S)'
+                        : spId === 'big_perch'
+                        ? 'Big Perch'
+                        : spId === 'small_pike'
+                        ? 'Pike (S)'
+                        : spId === 'large_pike'
+                        ? 'Big Pike'
+                        : spId === 'common_carp'
+                        ? 'Carp'
+                        : spId === 'crucian_carp'
+                        ? 'Crucian'
+                        : spId === 'grass_carp'
+                        ? 'Grass Carp'
+                        : spId === 'european_chub'
+                        ? 'Chub'
+                        : spId === 'common_roach'
+                        ? 'Roach'
+                        : spId === 'wels_catfish'
+                        ? 'Catfish'
+                        : spMeta?.name ?? spId;
+                    const tone =
+                      score === 0 ? 'off' : score >= 65 ? 'high' : score <= 38 ? 'low' : 'mid';
+                    const isNative = Boolean(scanner.scannerNativeSpecies?.includes(spId));
+                    return (
+                      <span
+                        key={spId}
+                        className={`species-act-pill ${tone}`}
+                        title={
+                          isNative
+                            ? 'Live from tbilisi-sea-scanner ecology model'
+                            : 'Derived from live scanner bathymetry & weather'
+                        }
+                      >
+                        <span className="species-act-name">{shortLabel}</span>
+                        <strong className="species-act-pct">{score}%</strong>
+                      </span>
+                    );
+                  })}
+                </div>
+
                 <p className="card-desc" style={{ marginTop: 8 }}>
                   <strong>Tactic:</strong> {scanner.tacticsSummary}
                 </p>
@@ -619,7 +682,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
                     : 'Shop',
                 },
-                { id: 'lake', label: 'Lisi Lake', sub: spot.label },
+                { id: 'lake', label: lakeCfg.shortName, sub: spot.label },
               ] as Array<{ id: InventoryFolder; label: string; sub: string }>
             ).map((f) => (
               <button

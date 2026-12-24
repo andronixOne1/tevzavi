@@ -5054,3 +5054,95 @@
   color: #f3d28c;
   font-variant-numeric: tabular-nums;
 }
+
+/* ==================== LIVE SCANNER STATUS & SPECIES ACTIVITY ==================== */
+.scanner-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.scanner-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+}
+
+.scanner-live-badge.scanner_live {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.scanner-live-badge.live {
+  border-color: rgba(212, 168, 83, 0.45);
+  background: rgba(212, 168, 83, 0.14);
+  color: #f3d28c;
+}
+
+.scanner-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.scanner-meta-item {
+  font-variant-numeric: tabular-nums;
+}
+
+.species-activity-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.species-act-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+}
+
+.species-act-pill.high {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.species-act-pill.high .species-act-pct {
+  color: #6ee7b7;
+}
+
+.species-act-pill.mid .species-act-pct {
+  color: #f3d28c;
+}
+
+.species-act-pill.low .species-act-pct {
+  color: #fca5a5;
+}
+
+.species-act-pill.off {
+  opacity: 0.55;
+}
+
+.species-act-pct {
+  font-variant-numeric: tabular-nums;
+}

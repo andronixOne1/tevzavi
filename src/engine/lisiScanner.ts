@@ -31,6 +31,10 @@ export interface LisiScannerSnapshot {
   overallActivityScore: number;
   overallLevel: FishActivityLevel;
   activityLabel: string;
+  /** Live weather/model source descriptor */
+  weatherSourceLabel?: string;
+  /** Species whose activity & hotspot cloud were produced directly by tbilisi-sea-scanner */
+  scannerNativeSpecies?: FishSpeciesId[];
   /** Recommended lure categories & finesse tactics from scanner model */
   recommendedCategories: Array<'softbait' | 'hardbait' | 'spoon'>;
   tacticsSummary: string;
@@ -63,12 +67,38 @@ const SCANNER_SCRIPTS = [
   'ecology.js?v=22',
 ];
 
+const WORLD_TO_SCANNER_METER_SCALE: Record<LakeId, number> = {
+  lisi_lake: 1.0, // uses worldToLisiLonLat -> bath.toMeters
+  turtle_lake: 1.0,
+  bazaleti_lake: 1.8,
+  tbilisi_sea: 3.5,
+  algeti_reservoir: 2.5,
+};
+
 interface ScannerBathGrid {
   cols: number;
   rows: number;
+  maxDepthCap?: number;
   inside: Uint8Array;
+  depth?: Float32Array;
+  slope?: Float32Array;
+  weedDensity?: Float32Array;
+  weedEdgeScore?: Float32Array;
+  reedDensity?: Float32Array;
+  hardBottom?: Float32Array;
+  pierProximity?: Float32Array;
+  shoreDist?: Float32Array;
+  inflowWeight?: Float32Array;
+  sandyFloor?: Float32Array;
   toMeters: (lon: number, lat: number) => [number, number];
   metersToGrid: (mx: number, my: number) => [number, number];
+}
+
+interface ScannerWindFields {
+  waveResuspension?: Float32Array;
+  wx?: number;
+  wy?: number;
+  [k: string]: unknown;
 }
 
 interface ScannerWindow extends Window {
@@ -78,7 +108,10 @@ interface ScannerWindow extends Window {
   };
   TbilisiWeather?: {
     fetchLiveWeather: (lakeCfg: Record<string, unknown>) => Promise<{
-      hourly?: { time?: string[] };
+      currentIndex?: number;
+      current?: { precipitation?: number; [k: string]: unknown };
+      hourly?: { time?: string[]; precipitation?: number[]; [k: string]: unknown };
+      source?: string;
       [k: string]: unknown;
     }>;
     computeLimnologyModel: (
@@ -98,6 +131,7 @@ interface ScannerWindow extends Window {
       weatherVolatilityScore: number;
       frontalState: string;
       targetDate: Date;
+      lunar?: { solunarScore?: number; [k: string]: unknown };
       [k: string]: unknown;
     };
   };
@@ -109,6 +143,15 @@ interface ScannerWindow extends Window {
       options?: Record<string, unknown>
     ) => {
       cloudField: Float32Array;
+      turbidityField?: Float32Array;
+      windFields?: ScannerWindFields;
+      suggestions?: Array<{
+        rank?: number;
+        name?: string;
+        score?: number;
+        depthLabel?: string;
+        [k: string]: unknown;
+      }>;
       activity?: {
         activityScore?: number;
         score?: number;
@@ -146,7 +189,13 @@ function loadExternalScript(src: string): Promise<void> {
 async function ensureScannerEngineLoaded(): Promise<boolean> {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
   const sw = window as ScannerWindow;
-  if (sw.LAKE_REGISTRY?.lisi_lake && sw.TbilisiBathymetry && sw.TbilisiWeather && sw.TbilisiEcology) {
+  if (
+    sw.LAKE_REGISTRY?.lisi_lake &&
+    sw.LAKE_REGISTRY?.tbilisi_sea &&
+    sw.TbilisiBathymetry &&
+    sw.TbilisiWeather &&
+    sw.TbilisiEcology
+  ) {
     return true;
   }
   if (!scannerScriptsPromise) {
@@ -157,6 +206,7 @@ async function ensureScannerEngineLoaded(): Promise<boolean> {
         }
         return Boolean(
           sw.LAKE_REGISTRY?.lisi_lake &&
+            sw.LAKE_REGISTRY?.tbilisi_sea &&
             sw.TbilisiBathymetry &&
             sw.TbilisiWeather &&
             sw.TbilisiEcology
@@ -181,6 +231,157 @@ function worldToLisiLonLat(lureX: number, lureZ: number): [number, number] {
   return [lon, lat];
 }
 
+function worldToScannerMeters(
+  lakeId: LakeId,
+  lureX: number,
+  lureZ: number,
+  bath: ScannerBathGrid
+): [number, number] {
+  if (lakeId === 'lisi_lake') {
+    const [lon, lat] = worldToLisiLonLat(lureX, lureZ);
+    return bath.toMeters(lon, lat);
+  }
+  const s = WORLD_TO_SCANNER_METER_SCALE[lakeId];
+  return [lureX * s, -lureZ * s];
+}
+
+function gauss(x: number, mu: number, sigma: number): number {
+  const z = (x - mu) / Math.max(0.05, sigma);
+  return Math.exp(-0.5 * z * z);
+}
+
+function normalizeInsideField(field: Float32Array, inside: Uint8Array): Float32Array {
+  const vals: number[] = [];
+  let maxV = 0;
+  for (let i = 0; i < field.length; i++) {
+    if (!inside[i]) {
+      field[i] = 0;
+      continue;
+    }
+    const v = field[i];
+    if (v > maxV) maxV = v;
+    if (v > 1e-4 && (i & 3) === 0) vals.push(v);
+  }
+  let denom = maxV;
+  if (vals.length >= 25) {
+    vals.sort((a, b) => a - b);
+    const p98 = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.98))];
+    if (p98 > 1e-4) denom = p98;
+  }
+  if (denom > 1e-4) {
+    for (let i = 0; i < field.length; i++) {
+      if (!inside[i]) continue;
+      const n = field[i] / denom;
+      field[i] = n < 0 ? 0 : n > 1 ? 1 : n;
+    }
+  }
+  return field;
+}
+
+/**
+ * Generates live spatial hotspot clouds on the scanner's own bathymetry grid
+ * for game-exclusive species (carps, chub, roach, wels catfish) using live
+ * scanner depth/cover/inflow/wave layers and native predator cloud fields.
+ */
+function buildScannerDerivedCloudFields(
+  bath: ScannerBathGrid,
+  limno: { estSurfTemp: number; liveWindSpeed: number },
+  nativeClouds: Partial<Record<FishSpeciesId, Float32Array>>,
+  windFields?: ScannerWindFields
+): Partial<Record<FishSpeciesId, Float32Array>> {
+  const n = bath.cols * bath.rows;
+  const inside = bath.inside;
+  const depth = bath.depth;
+  const slope = bath.slope;
+  const weed = bath.weedDensity;
+  const weedEdge = bath.weedEdgeScore;
+  const reed = bath.reedDensity;
+  const hard = bath.hardBottom;
+  const pier = bath.pierProximity;
+  const shoreDist = bath.shoreDist;
+  const inflow = bath.inflowWeight;
+  const waveResusp = windFields?.waveResuspension;
+  const maxDepth = Math.max(2.5, bath.maxDepthCap ?? 8.0);
+  const warmBias = limno.estSurfTemp >= 18 ? 1.15 : limno.estSurfTemp < 10 ? 0.85 : 1.0;
+
+  const smallPerchCloud = nativeClouds.small_perch;
+  const bigPerchCloud = nativeClouds.big_perch;
+  const zanderCloud = nativeClouds.zander;
+
+  const commonCarp = new Float32Array(n);
+  const grassCarp = new Float32Array(n);
+  const crucianCarp = new Float32Array(n);
+  const europeanChub = new Float32Array(n);
+  const commonRoach = new Float32Array(n);
+  const welsCatfish = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    if (!inside[i]) continue;
+    const d = depth ? depth[i] : 2.0;
+    const sl = slope ? slope[i] : 0.0;
+    const wd = weed ? weed[i] : 0.0;
+    const we = weedEdge ? weedEdge[i] : 0.0;
+    const rd = reed ? reed[i] : 0.0;
+    const hb = hard ? hard[i] : 0.25;
+    const pr = pier ? pier[i] : 0.0;
+    const sd = shoreDist ? shoreDist[i] : 30.0;
+    const inf = inflow ? inflow[i] : 0.0;
+    const wave = waveResusp ? waveResusp[i] : 0.0;
+    const spC = smallPerchCloud ? smallPerchCloud[i] : 0.35;
+    const bpC = bigPerchCloud ? bigPerchCloud[i] : 0.35;
+    const zanC = zanderCloud ? zanderCloud[i] : 0.25;
+
+    const shoreWarm = sd <= 55 ? 1.0 : Math.max(0.25, Math.exp(-(sd - 55) / 140));
+    const softBottom = 1.0 - Math.min(1, hb) * 0.45;
+    const windwardDrift = Math.min(0.25, wave * 0.25 + (limno.liveWindSpeed > 12 ? 0.08 : 0));
+
+    // Common Carp: shallow-to-mid warm flats, reed/weed edges, inflows & soft/sandy bottom
+    commonCarp[i] =
+      gauss(d, 2.4, 1.8) *
+      (0.32 + rd * 0.38 + we * 0.32 + inf * 0.26 + windwardDrift) *
+      softBottom *
+      warmBias;
+
+    // Grass Carp: warm shallow weed & reed belts near shoreline
+    grassCarp[i] =
+      gauss(d, 1.5, 1.3) *
+      (0.25 + wd * 0.55 + rd * 0.48 + we * 0.15) *
+      shoreWarm *
+      warmBias;
+
+    // Crucian Carp: sheltered shallow coves with dense reed/weed cover
+    const shelter = Math.max(0.35, 1.0 - Math.min(1, wave) * 0.6);
+    crucianCarp[i] =
+      gauss(d, 1.3, 1.1) *
+      (0.24 + rd * 0.52 + wd * 0.42 + pr * 0.16) *
+      shelter;
+
+    // European Chub: shoreline banks, hard/gravel points, piers & inflows blended with perch clouds
+    const chubShore = sd <= 50 ? 1.0 : Math.max(0.18, Math.exp(-(sd - 50) / 95));
+    const chubEco = chubShore * (0.28 + hb * 0.38 + pr * 0.3 + inf * 0.35);
+    europeanChub[i] = chubEco * 0.65 + (spC * 0.5 + bpC * 0.5) * 0.35;
+
+    // Common Roach: shallow-to-mid reed/weed edges & piers blended with live Small Perch cloud
+    const roachEco = gauss(d, 2.2, 1.8) * (0.26 + we * 0.38 + rd * 0.34 + pr * 0.28);
+    commonRoach[i] = roachEco * 0.55 + spC * 0.45;
+
+    // Wels Catfish: deep channels, steep drop-off bases & inflows blended with live Zander cloud
+    const deepFrac = d / maxDepth;
+    const catDepth = deepFrac >= 0.42 ? Math.min(1, 0.35 + (deepFrac - 0.42) * 1.4) : 0.15;
+    const catEco = catDepth * (0.35 + Math.min(0.45, sl * 2.2) + inf * 0.35);
+    welsCatfish[i] = catEco * 0.5 + zanC * 0.5;
+  }
+
+  return {
+    common_carp: normalizeInsideField(commonCarp, inside),
+    grass_carp: normalizeInsideField(grassCarp, inside),
+    crucian_carp: normalizeInsideField(crucianCarp, inside),
+    european_chub: normalizeInsideField(europeanChub, inside),
+    common_roach: normalizeInsideField(commonRoach, inside),
+    wels_catfish: normalizeInsideField(welsCatfish, inside),
+  };
+}
+
 function clampActivity(score: number): number {
   // Crucial rule: NEVER allow activity to drop to 0 — minimum floor is 12%
   return Math.round(Math.max(12, Math.min(96, score)));
@@ -193,9 +394,10 @@ function computeAdditionalSpeciesActivity(params: {
   volatilityScore: number;
   windSpeedKmh: number;
   localHour?: number;
+  solunarScore?: number;
 }): Pick<
   Record<FishSpeciesId, number>,
-  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'zander' | 'common_roach' | 'wels_catfish'
+  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'common_roach' | 'wels_catfish'
 > {
   const { waterTempC, lightPhase, frontalState, volatilityScore, windSpeedKmh } = params;
   const hour = params.localHour ?? new Date().getHours();
@@ -209,43 +411,52 @@ function computeAdditionalSpeciesActivity(params: {
   const volAdj = volatilityScore >= 62 ? -18 : volatilityScore >= 42 ? -9 : volatilityScore <= 24 ? 8 : 0;
   const windAdj = windSpeedKmh >= 4 && windSpeedKmh <= 18 ? 6 : windSpeedKmh > 28 ? -10 : 0;
   const warmCarpAdj = waterTempC >= 18 ? 14 : waterTempC >= 15 ? 8 : waterTempC < 9 ? -14 : 0;
+  const solunarAdj =
+    typeof params.solunarScore === 'number'
+      ? Math.round((params.solunarScore - 0.5) * 14)
+      : 0;
 
   // Common Carp & Grass Carp: strictly active only when the sun is up (0 at night!)
-  const commonBase = 56 + warmCarpAdj + pressureAdj + volAdj + windAdj + (lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 4 : isTwilight ? 2 : 0);
-  const grassBase = 54 + warmCarpAdj + (waterTempC >= 19 ? 4 : 0) + pressureAdj + volAdj + (lightPhase === 'bright' ? 10 : lightPhase === 'overcast' ? 3 : isTwilight ? 1 : 0);
+  const commonBase =
+    56 + warmCarpAdj + pressureAdj + volAdj + windAdj + solunarAdj +
+    (lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 4 : isTwilight ? 2 : 0);
+  const grassBase =
+    54 + warmCarpAdj + (waterTempC >= 19 ? 4 : 0) + pressureAdj + volAdj + solunarAdj +
+    (lightPhase === 'bright' ? 10 : lightPhase === 'overcast' ? 3 : isTwilight ? 1 : 0);
 
   // Crucian Carp: active all day & night (never 0)
   const crucianWindAdj = windSpeedKmh <= 14 ? 8 : windSpeedKmh > 24 ? -12 : 0;
   const crucianBase =
-    54 +
-    warmCarpAdj +
-    pressureAdj +
-    volAdj +
-    crucianWindAdj +
+    54 + warmCarpAdj + pressureAdj + volAdj + crucianWindAdj + solunarAdj +
     (isTwilight ? 10 : isNight ? -6 : lightPhase === 'overcast' ? 5 : 4);
 
   // European Chub: active all day (strongest bright/dawn/dusk/overcast, slightly lower at night, never 0)
   const chubBase =
     60 +
     (waterTempC >= 11 && waterTempC <= 21 ? 8 : waterTempC < 7 ? -10 : 0) +
-    pressureAdj +
-    volAdj +
+    pressureAdj + volAdj + solunarAdj +
     (windSpeedKmh >= 5 && windSpeedKmh <= 20 ? 5 : windSpeedKmh > 30 ? -9 : 0) +
     (isTwilight ? 12 : lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 7 : -14);
 
-  // Zander & Wels Catfish: ~80% active night (after sundown) up to 10:00 AM!
-  const zanderBase = (isNightOrMorning ? 78 : 22) + Math.round(pressureAdj * 0.6) + Math.round(volAdj * 0.5);
-  const catfishBase = (isNightOrMorning ? 76 : 20) + (waterTempC >= 16 ? 10 : waterTempC < 8 ? -12 : 0) + Math.round(pressureAdj * 0.5);
+  // Wels Catfish: ~80% active night (after sundown) up to 10:00 AM!
+  const catfishBase =
+    (isNightOrMorning ? 76 : 20) +
+    (waterTempC >= 16 ? 10 : waterTempC < 8 ? -12 : 0) +
+    Math.round(pressureAdj * 0.5) +
+    solunarAdj;
 
   // Common Roach: mostly active morning & evening
-  const roachBase = (isRoachPeak ? 74 : 32) + Math.round(pressureAdj * 0.5) + Math.round(volAdj * 0.4);
+  const roachBase =
+    (isRoachPeak ? 74 : 32) +
+    Math.round(pressureAdj * 0.5) +
+    Math.round(volAdj * 0.4) +
+    solunarAdj;
 
   return {
     common_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
     grass_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
     crucian_carp: Math.round(Math.max(12, Math.min(92, crucianBase))),
     european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
-    zander: Math.round(Math.max(12, Math.min(94, zanderBase))),
     common_roach: Math.round(Math.max(12, Math.min(94, roachBase))),
     wels_catfish: Math.round(Math.max(12, Math.min(94, catfishBase))),
   };
@@ -314,6 +525,7 @@ function deriveTacticsFromScore(overallActivityScore: number): {
 
 function buildSnapshotFromMetrics(params: {
   source: 'live' | 'fallback';
+  lakeMeta?: { name: string; lat: number; lon: number; elevationM: number };
   airTempC: number;
   waterTempC: number;
   pressureHpa: number;
@@ -328,6 +540,7 @@ function buildSnapshotFromMetrics(params: {
 }): LisiScannerSnapshot {
   const {
     source,
+    lakeMeta = LISI_LAKE_COORDS,
     airTempC,
     waterTempC,
     pressureHpa,
@@ -412,11 +625,19 @@ function buildSnapshotFromMetrics(params: {
     localHour,
   });
 
+  const isNightOrMorning = isNight || lightPhase === 'dawn' || localHour < 10 || localHour >= 20;
+  const zanderFallback = clampActivity(
+    (isNightOrMorning ? 78 : 24) +
+      (frontalState === 'pre_frontal' ? 6 : frontalState === 'post_frontal' ? -8 : 2) +
+      (volatilityScore >= 62 ? -10 : volatilityScore <= 24 ? 5 : 0)
+  );
+
   const speciesActivity: Record<FishSpeciesId, number> = {
     small_perch: computeSpeciesScore('small_perch'),
     big_perch: computeSpeciesScore('big_perch'),
     small_pike: computeSpeciesScore('small_pike'),
     large_pike: computeSpeciesScore('large_pike'),
+    zander: zanderFallback,
     ...additionalActivity,
   };
 
@@ -431,17 +652,18 @@ function buildSnapshotFromMetrics(params: {
   const pSign = pressureDelta12h >= 0 ? `+${pressureDelta12h.toFixed(1)}` : pressureDelta12h.toFixed(1);
   const rationale =
     frontalState === 'pre_frontal'
-      ? `Pre-frontal falling barometer (${pSign} hPa/12h), ${Math.round(cloudCoverPct)}% cloud & ${Math.round(windSpeedKmh)} km/h wind boost Lisi Lake feeding.`
+      ? `Pre-frontal falling barometer (${pSign} hPa/12h), ${Math.round(cloudCoverPct)}% cloud & ${Math.round(windSpeedKmh)} km/h wind boost ${lakeMeta.name} feeding.`
       : frontalState === 'post_frontal'
       ? `Post-frontal rising pressure (${pSign} hPa/12h) induces cold-front passivity — downsize weights & slow down to finesse pauses.`
       : `Steady barometer (${pSign} hPa/12h) at ${waterTempC.toFixed(1)}°C water (${weatherLabel}, ${Math.round(windSpeedKmh)} km/h wind).`;
 
   return {
-    lakeName: LISI_LAKE_COORDS.name,
-    lat: LISI_LAKE_COORDS.lat,
-    lon: LISI_LAKE_COORDS.lon,
-    elevationM: LISI_LAKE_COORDS.elevationM,
+    lakeName: lakeMeta.name,
+    lat: lakeMeta.lat,
+    lon: lakeMeta.lon,
+    elevationM: lakeMeta.elevationM,
     source,
+    weatherSourceLabel: source === 'live' ? 'Open-Meteo Fallback' : 'Offline Baseline',
     fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     airTempC: Number(airTempC.toFixed(1)),
     waterTempC: Number(waterTempC.toFixed(1)),
@@ -511,22 +733,29 @@ export async function fetchLiveLisiScanner(
       const times = weatherData.hourly?.time ?? [];
       if (times.length > 0) {
         const nowMs = Date.now();
-        let targetIdx = times.length - 1;
+        let fallbackIdx = times.length - 1;
         let bestDiff = Infinity;
         for (let i = 0; i < times.length; i++) {
           const diff = Math.abs(new Date(times[i]).getTime() - nowMs);
           if (diff < bestDiff) {
             bestDiff = diff;
-            targetIdx = i;
+            fallbackIdx = i;
           }
         }
+        const targetIdx =
+          typeof weatherData.currentIndex === 'number' &&
+          weatherData.currentIndex >= 0 &&
+          weatherData.currentIndex < times.length
+            ? weatherData.currentIndex
+            : fallbackIdx;
 
         const limno = sw.TbilisiWeather.computeLimnologyModel(weatherData, targetIdx, {}, lakeCfg);
-        const speciesIds: FishSpeciesId[] = [
+        const nativeScannerSpecies: FishSpeciesId[] = [
           'small_perch',
           'big_perch',
           'small_pike',
           'large_pike',
+          'zander',
         ];
 
         const cloudFields: Partial<Record<FishSpeciesId, Float32Array>> = {};
@@ -534,8 +763,9 @@ export async function fetchLiveLisiScanner(
         let primaryDriverNote = '';
         let primaryCadenceAdvice = '';
         let scannerLightPhase: LightPhase = 'bright';
+        let capturedWindFields: ScannerWindFields | undefined;
 
-        for (const spId of speciesIds) {
+        for (const spId of nativeScannerSpecies) {
           const res = sw.TbilisiEcology.evaluateSpeciesCloudField(bath, limno, spId, {
             lightOverride: 'auto',
             fieldLogs: [],
@@ -549,6 +779,7 @@ export async function fetchLiveLisiScanner(
               : 25;
           speciesActivity[spId] = clampActivity(rawScore);
           if (spId === 'big_perch') {
+            capturedWindFields = res.windFields;
             primaryDriverNote =
               res.activity?.weatherRationale || res.keyDriverNote || '';
             primaryCadenceAdvice = res.activity?.cadenceAdvice || '';
@@ -562,14 +793,22 @@ export async function fetchLiveLisiScanner(
           }
         }
 
-        // Exact Lisi Lake headline activity matching tbilisi-sea-scanner (Big Perch is Lisi's primary species!)
+        // Exact lake headline activity matching tbilisi-sea-scanner (Big Perch is the scanner's primary species!)
         const overallActivityScore = speciesActivity.big_perch;
         const tactics = deriveTacticsFromScore(overallActivityScore);
         if (primaryCadenceAdvice) {
           tactics.tacticsSummary = primaryCadenceAdvice;
         }
 
-        const precipMmH = Number((limno.rain24h / 24).toFixed(2));
+        const hourlyPrecip = weatherData.hourly?.precipitation?.[targetIdx];
+        const currentPrecip = weatherData.current?.precipitation;
+        const rawPrecip =
+          typeof hourlyPrecip === 'number' && Number.isFinite(hourlyPrecip)
+            ? hourlyPrecip
+            : typeof currentPrecip === 'number' && Number.isFinite(currentPrecip)
+            ? currentPrecip
+            : limno.rain24h / 24;
+        const precipMmH = Number(Math.max(0, rawPrecip).toFixed(2));
         const { condition: weatherCondition, label: weatherLabel } = classifyWeather(
           limno.liveCloud,
           precipMmH,
@@ -584,6 +823,8 @@ export async function fetchLiveLisiScanner(
             ? 'post_frontal'
             : 'steady';
 
+        // Derive live activity & spatial hotspot clouds for game-exclusive species
+        // without ever overwriting the 5 scanner-native species (including Zander!).
         Object.assign(
           speciesActivity,
           computeAdditionalSpeciesActivity({
@@ -593,10 +834,16 @@ export async function fetchLiveLisiScanner(
             volatilityScore: limno.weatherVolatilityScore,
             windSpeedKmh: limno.liveWindSpeed,
             localHour: limno.targetDate ? limno.targetDate.getHours() : new Date().getHours(),
+            solunarScore: limno.lunar?.solunarScore,
           })
         );
+        Object.assign(
+          cloudFields,
+          buildScannerDerivedCloudFields(bath, limno, cloudFields, capturedWindFields)
+        );
 
-        // Hidden live concentration sampler backed directly by scanner's Float32Array cloudField!
+        // Hidden live concentration sampler backed directly by scanner's Float32Array cloudFields
+        // across ALL 5 lakes & ALL 11 fish species!
         const sampleLiveConcentration = (
           lureX: number,
           lureZ: number,
@@ -604,8 +851,7 @@ export async function fetchLiveLisiScanner(
         ): number | null => {
           const field = cloudFields[speciesId];
           if (!field) return null;
-          const [lon, lat] = worldToLisiLonLat(lureX, lureZ);
-          const [mx, my] = bath.toMeters(lon, lat);
+          const [mx, my] = worldToScannerMeters(lakeId, lureX, lureZ, bath);
           const [c0, r0] = bath.metersToGrid(mx, my);
           let sum = 0;
           let count = 0;
@@ -635,6 +881,11 @@ export async function fetchLiveLisiScanner(
           lon: localLakeMeta.coords.lon,
           elevationM: localLakeMeta.elevationM,
           source: 'scanner_live',
+          weatherSourceLabel:
+            typeof weatherData.source === 'string' && weatherData.source
+              ? weatherData.source
+              : 'Tbilisi Sea Scanner (ECMWF/ICON-EU/UKMO)',
+          scannerNativeSpecies: nativeScannerSpecies,
           fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           airTempC: Number(limno.curAirTemp.toFixed(1)),
           waterTempC: Number(limno.estSurfTemp.toFixed(1)),
@@ -743,6 +994,12 @@ export async function fetchLiveLisiScanner(
 
     return buildSnapshotFromMetrics({
       source: 'live',
+      lakeMeta: {
+        name: localLakeMeta.name,
+        lat: localLakeMeta.coords.lat,
+        lon: localLakeMeta.coords.lon,
+        elevationM: localLakeMeta.elevationM,
+      },
       airTempC,
       waterTempC,
       pressureHpa,
