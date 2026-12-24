@@ -2385,25 +2385,27 @@ export default function App() {
                 : fish.species.baseSpecies === 'wels_catfish'
                 ? 'catfish'
                 : 'other';
-            submitLeaderboardEntry({
-              lakeId: activeLakeId,
-              playerId: updatedProf.playerId,
-              playerName: updatedProf.name,
-              species: makeLeaderboardSpeciesKey(activeLakeId, lbBucket),
-              speciesLabel: fish.species.name,
-              weightKg: fish.weightKg,
-              lengthCm: fish.lengthCm,
-              lureName: ld.lure.name,
-              colorName: colorSpec.shortName,
-              spotLabel: sp.label,
-              caughtAt: Date.now(),
-            });
-            recordLakeCatchLength(
-              updatedProf.playerId,
-              updatedProf.name,
-              fish.lengthCm,
-              activeLakeId
-            ).then(() => {
+            Promise.all([
+              submitLeaderboardEntry({
+                lakeId: activeLakeId,
+                playerId: updatedProf.playerId,
+                playerName: updatedProf.name,
+                species: makeLeaderboardSpeciesKey(activeLakeId, lbBucket),
+                speciesLabel: fish.species.name,
+                weightKg: fish.weightKg,
+                lengthCm: fish.lengthCm,
+                lureName: ld.lure.name,
+                colorName: colorSpec.shortName,
+                spotLabel: sp.label,
+                caughtAt: Date.now(),
+              }),
+              recordLakeCatchLength(
+                updatedProf.playerId,
+                updatedProf.name,
+                fish.lengthCm,
+                activeLakeId
+              ),
+            ]).then(() => {
               fetchPlayerBestRecordRank(updatedProf.playerId, activeLakeId).then((r) =>
                 setRecordRank(r)
               );

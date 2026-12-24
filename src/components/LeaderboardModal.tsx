@@ -42,6 +42,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const [lakeEntries, setLakeEntries] = useState<LakeLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  useEffect(() => {
+    setSelectedLake(lakeId);
+  }, [lakeId]);
+
   const lakeCfg = getLakeConfig(selectedLake);
 
   useEffect(() => {
@@ -105,9 +109,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           })}
         </div>
 
-        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))' }}>
+        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))', gap: 6 }}>
           <button
             className={`lb-tab ${tab === 'total_length' ? 'active' : ''}`}
+            style={{ fontSize: '0.68rem', padding: '7px 6px' }}
             onClick={() => setTab('total_length')}
           >
             <Ruler size={13} strokeWidth={1.6} /> Total Length
@@ -116,9 +121,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             <button
               key={bucket}
               className={`lb-tab ${tab === bucket ? 'active' : ''}`}
+              style={{ fontSize: '0.68rem', padding: '7px 6px' }}
               onClick={() => setTab(bucket)}
             >
-              {bucket === 'pike' || bucket === 'catfish' ? (
+              {bucket === 'pike' || bucket === 'zander' || bucket === 'catfish' ? (
                 <Award size={13} strokeWidth={1.6} />
               ) : (
                 <Fish size={13} strokeWidth={1.6} />

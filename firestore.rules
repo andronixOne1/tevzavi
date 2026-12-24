@@ -14,10 +14,11 @@ service cloud.firestore {
     match /leaderboard/{entryId} {
       allow read: if true;
       allow create, update: if request.resource.data.keys().hasAll(['playerId', 'playerName', 'species', 'weightKg', 'lengthCm', 'caughtAt'])
-        && request.resource.data.species in ['perch', 'pike']
+        && request.resource.data.species is string
+        && request.resource.data.species.matches('^(perch|pike|zander|catfish|other|[a-z0-9_]+::(perch|pike|zander|catfish|other))$')
         && request.resource.data.weightKg is number
         && request.resource.data.weightKg > 0
-        && request.resource.data.weightKg <= 30;
+        && request.resource.data.weightKg <= 120;
     }
     match /lake_leaderboards/{docId} {
       allow read: if true;
