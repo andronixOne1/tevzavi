@@ -5,6 +5,10 @@ import {
   registerLiveLakeBathymetry,
   type LakeId,
 } from '../data/lakesRegistry';
+import {
+  computeSolarLightCondition,
+  type SolarLightCondition,
+} from './solarLight';
 
 export type WeatherCondition = 'clear' | 'partly_cloudy' | 'overcast' | 'rain' | 'storm';
 export type LightPhase = 'dawn' | 'bright' | 'overcast' | 'dusk' | 'night';
@@ -30,6 +34,8 @@ export interface LisiScannerSnapshot {
   weatherCondition: WeatherCondition;
   weatherLabel: string;
   lightPhase: LightPhase;
+  /** Real seasonal sunrise/sunset & light-driven nocturnal flags */
+  solar?: SolarLightCondition;
   /** Real-time activity score 12..96 per species (NEVER 0!) */
   speciesActivity: Record<FishSpeciesId, number>;
   /** Overall Lisi Lake activity score 12..96 (NEVER 0!) */
@@ -400,24 +406,74 @@ function clampActivity(score: number): number {
   return Math.round(Math.max(12, Math.min(96, score)));
 }
 
+function computeNocturnalZanderActivity(params: {
+  solar: SolarLightCondition;
+  cloudCoverPct: number;
+  weatherCondition: WeatherCondition;
+  frontalState: FrontalState;
+  volatilityScore: number;
+  solunarScore?: number;
+  scannerRawScore?: number;
+}): number {
+  const {
+    solar,
+    cloudCoverPct,
+    weatherCondition,
+    frontalState,
+    volatilityScore,
+    solunarScore,
+    scannerRawScore,
+  } = params;
+  const frontalAdj =
+    frontalState === 'pre_frontal' ? 6 : frontalState === 'post_frontal' ? -8 : 2;
+  const volAdj = volatilityScore >= 62 ? -10 : volatilityScore <= 24 ? 5 : 0;
+  const solunarAdj =
+    typeof solunarScore === 'number' ? Math.round((solunarScore - 0.5) * 10) : 0;
+  const scannerDelta =
+    typeof scannerRawScore === 'number' ? Math.round((scannerRawScore - 50) * 0.25) : 0;
+
+  if (solar.isNocturnalActive) {
+    return Math.round(
+      Math.max(12, Math.min(94, 76 + frontalAdj + volAdj + solunarAdj + scannerDelta))
+    );
+  }
+  const dimBoost =
+    weatherCondition === 'storm' || weatherCondition === 'rain'
+      ? 8
+      : cloudCoverPct >= 80
+      ? 5
+      : 0;
+  return Math.round(
+    Math.max(12, Math.min(38, 20 + dimBoost + Math.round((frontalAdj + volAdj) * 0.5)))
+  );
+}
+
 function computeAdditionalSpeciesActivity(params: {
   waterTempC: number;
   lightPhase: LightPhase;
+  solar: SolarLightCondition;
+  cloudCoverPct: number;
+  weatherCondition: WeatherCondition;
   frontalState: FrontalState;
   volatilityScore: number;
   windSpeedKmh: number;
-  localHour?: number;
   solunarScore?: number;
 }): Pick<
   Record<FishSpeciesId, number>,
   'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'common_roach' | 'wels_catfish'
 > {
-  const { waterTempC, lightPhase, frontalState, volatilityScore, windSpeedKmh } = params;
-  const hour = params.localHour ?? new Date().getHours();
+  const {
+    waterTempC,
+    lightPhase,
+    solar,
+    cloudCoverPct,
+    weatherCondition,
+    frontalState,
+    volatilityScore,
+    windSpeedKmh,
+  } = params;
   const isNight = lightPhase === 'night';
   const isTwilight = lightPhase === 'dawn' || lightPhase === 'dusk';
-  const isNightOrMorning = isNight || lightPhase === 'dawn' || hour < 10 || hour >= 20;
-  const isRoachPeak = isTwilight || (hour >= 5 && hour < 10) || (hour >= 17 && hour < 21);
 
   const pressureAdj =
     frontalState === 'pre_frontal' ? 9 : frontalState === 'post_frontal' ? -13 : 3;
@@ -429,7 +485,7 @@ function computeAdditionalSpeciesActivity(params: {
       ? Math.round((params.solunarScore - 0.5) * 14)
       : 0;
 
-  // Common Carp & Grass Carp: strictly active only when the sun is up (0 at night!)
+  // Common Carp & Grass Carp: strictly active only when the sun is up (0 after sunset / before sunrise!)
   const commonBase =
     56 + warmCarpAdj + pressureAdj + volAdj + windAdj + solunarAdj +
     (lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 4 : isTwilight ? 2 : 0);
@@ -451,27 +507,44 @@ function computeAdditionalSpeciesActivity(params: {
     (windSpeedKmh >= 5 && windSpeedKmh <= 20 ? 5 : windSpeedKmh > 30 ? -9 : 0) +
     (isTwilight ? 12 : lightPhase === 'bright' ? 8 : lightPhase === 'overcast' ? 7 : -14);
 
-  // Wels Catfish: ~80% active night (after sundown) up to 10:00 AM!
-  const catfishBase =
-    (isNightOrMorning ? 76 : 20) +
-    (waterTempC >= 16 ? 10 : waterTempC < 8 ? -12 : 0) +
-    Math.round(pressureAdj * 0.5) +
-    solunarAdj;
+  // Wels Catfish: active from sunset through 1h after sunrise; passive in daylight!
+  const tempCatAdj = waterTempC >= 16 ? 10 : waterTempC < 8 ? -12 : 0;
+  const catfishScore = solar.isNocturnalActive
+    ? Math.round(
+        Math.max(12, Math.min(94, 76 + tempCatAdj + Math.round(pressureAdj * 0.5) + solunarAdj))
+      )
+    : (() => {
+        const dimBoost =
+          weatherCondition === 'storm' || weatherCondition === 'rain'
+            ? 7
+            : cloudCoverPct >= 80
+            ? 5
+            : 0;
+        return Math.round(
+          Math.max(
+            12,
+            Math.min(
+              36,
+              18 + dimBoost + Math.round(tempCatAdj * 0.4 + pressureAdj * 0.3 + solunarAdj * 0.4)
+            )
+          )
+        );
+      })();
 
-  // Common Roach: mostly active morning & evening
+  // Common Roach: peaks during seasonal dawn/dusk twilight windows
   const roachBase =
-    (isRoachPeak ? 74 : 32) +
+    (solar.isTwilightWindow ? 74 : 32) +
     Math.round(pressureAdj * 0.5) +
     Math.round(volAdj * 0.4) +
     solunarAdj;
 
   return {
-    common_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
-    grass_carp: isNight ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
+    common_carp: !solar.isSunUp ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
+    grass_carp: !solar.isSunUp ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
     crucian_carp: Math.round(Math.max(12, Math.min(92, crucianBase))),
     european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
     common_roach: Math.round(Math.max(12, Math.min(94, roachBase))),
-    wels_catfish: Math.round(Math.max(12, Math.min(94, catfishBase))),
+    wels_catfish: catfishScore,
   };
 }
 
@@ -494,13 +567,6 @@ function classifyWeather(
     return { condition: 'partly_cloudy', label: 'Partly Cloudy' };
   }
   return { condition: 'clear', label: 'Clear Sky' };
-}
-
-function computeLightPhase(hour: number, cloudPct: number): LightPhase {
-  if (hour < 6 || hour >= 20) return 'night';
-  if (hour >= 6 && hour < 8) return 'dawn';
-  if (hour >= 18 && hour < 20) return 'dusk';
-  return cloudPct >= 65 ? 'overcast' : 'bright';
 }
 
 function deriveTacticsFromScore(overallActivityScore: number): {
@@ -549,7 +615,7 @@ function buildSnapshotFromMetrics(params: {
   precipMmH: number;
   volatilityScore: number;
   weatherCode: number;
-  localHour: number;
+  targetDate?: Date;
 }): LisiScannerSnapshot {
   const {
     source,
@@ -564,7 +630,7 @@ function buildSnapshotFromMetrics(params: {
     precipMmH,
     volatilityScore,
     weatherCode,
-    localHour,
+    targetDate,
   } = params;
 
   const frontalState: FrontalState =
@@ -580,7 +646,13 @@ function buildSnapshotFromMetrics(params: {
     windSpeedKmh,
     weatherCode
   );
-  const lightPhase = computeLightPhase(localHour, cloudCoverPct);
+  const solar = computeSolarLightCondition(
+    targetDate ?? new Date(),
+    lakeMeta.lat,
+    lakeMeta.lon,
+    cloudCoverPct
+  );
+  const lightPhase = solar.lightPhase;
   const isTwilight = lightPhase === 'dawn' || lightPhase === 'dusk';
   const isNight = lightPhase === 'night';
   const isWinter = waterTempC < 9.5;
@@ -632,17 +704,22 @@ function buildSnapshotFromMetrics(params: {
   const additionalActivity = computeAdditionalSpeciesActivity({
     waterTempC,
     lightPhase,
+    solar,
+    cloudCoverPct,
+    weatherCondition,
     frontalState,
     volatilityScore,
     windSpeedKmh,
-    localHour,
   });
 
-  const isNightOrMorning = isNight || lightPhase === 'dawn' || localHour < 10 || localHour >= 20;
   const zanderFallback = clampActivity(
-    (isNightOrMorning ? 78 : 24) +
-      (frontalState === 'pre_frontal' ? 6 : frontalState === 'post_frontal' ? -8 : 2) +
-      (volatilityScore >= 62 ? -10 : volatilityScore <= 24 ? 5 : 0)
+    computeNocturnalZanderActivity({
+      solar,
+      cloudCoverPct,
+      weatherCondition,
+      frontalState,
+      volatilityScore,
+    })
   );
 
   const speciesActivity: Record<FishSpeciesId, number> = {
@@ -694,6 +771,7 @@ function buildSnapshotFromMetrics(params: {
     weatherCondition,
     weatherLabel,
     lightPhase,
+    solar,
     speciesActivity,
     overallActivityScore,
     ...tactics,
@@ -702,7 +780,6 @@ function buildSnapshotFromMetrics(params: {
 }
 
 export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
-  const hour = new Date().getHours();
   return buildSnapshotFromMetrics({
     source: 'fallback',
     airTempC: 11.5,
@@ -715,7 +792,7 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
     precipMmH: 0,
     volatilityScore: 28,
     weatherCode: 2,
-    localHour: hour,
+    targetDate: new Date(),
   });
 }
 
@@ -848,7 +925,14 @@ export async function fetchLiveLisiScanner(
         const speciesActivity = {} as Record<FishSpeciesId, number>;
         let primaryDriverNote = '';
         let primaryCadenceAdvice = '';
-        let scannerLightPhase: LightPhase = 'bright';
+        const targetDate = limno.targetDate ? new Date(limno.targetDate) : new Date();
+        const solar = computeSolarLightCondition(
+          targetDate,
+          localLakeMeta.coords.lat,
+          localLakeMeta.coords.lon,
+          limno.liveCloud
+        );
+        const scannerLightPhase: LightPhase = solar.lightPhase;
         let capturedWindFields: ScannerWindFields | undefined;
 
         for (const spId of nativeScannerSpecies) {
@@ -869,13 +953,6 @@ export async function fetchLiveLisiScanner(
             primaryDriverNote =
               res.activity?.weatherRationale || res.keyDriverNote || '';
             primaryCadenceAdvice = res.activity?.cadenceAdvice || '';
-            const lp = res.light?.phase;
-            if (lp === 'night') scannerLightPhase = 'night';
-            else if (lp === 'lowlight') {
-              const hr = limno.targetDate ? limno.targetDate.getHours() : new Date().getHours();
-              scannerLightPhase = hr < 12 ? 'dawn' : 'dusk';
-            } else if (lp === 'overcast') scannerLightPhase = 'overcast';
-            else scannerLightPhase = 'bright';
           }
         }
 
@@ -909,17 +986,33 @@ export async function fetchLiveLisiScanner(
             ? 'post_frontal'
             : 'steady';
 
+        // Sync nocturnal Zander activity strictly to real seasonal sunset -> sunrise+1h
+        // while still blending the live scanner's weather/pressure delta!
+        speciesActivity.zander = clampActivity(
+          computeNocturnalZanderActivity({
+            solar,
+            cloudCoverPct: limno.liveCloud,
+            weatherCondition,
+            frontalState,
+            volatilityScore: limno.weatherVolatilityScore,
+            solunarScore: limno.lunar?.solunarScore,
+            scannerRawScore: speciesActivity.zander,
+          })
+        );
+
         // Derive live activity & spatial hotspot clouds for game-exclusive species
-        // without ever overwriting the 5 scanner-native species (including Zander!).
+        // without ever overwriting the 4 diurnal scanner-native species (perch/pike).
         Object.assign(
           speciesActivity,
           computeAdditionalSpeciesActivity({
             waterTempC: limno.estSurfTemp,
             lightPhase: scannerLightPhase,
+            solar,
+            cloudCoverPct: limno.liveCloud,
+            weatherCondition,
             frontalState,
             volatilityScore: limno.weatherVolatilityScore,
             windSpeedKmh: limno.liveWindSpeed,
-            localHour: limno.targetDate ? limno.targetDate.getHours() : new Date().getHours(),
             solunarScore: limno.lunar?.solunarScore,
           })
         );
@@ -987,6 +1080,7 @@ export async function fetchLiveLisiScanner(
           weatherCondition,
           weatherLabel,
           lightPhase: scannerLightPhase,
+          solar,
           speciesActivity,
           overallActivityScore,
           ...tactics,
@@ -1077,8 +1171,8 @@ export async function fetchLiveLisiScanner(
     const precipMmH = h.precipitation?.[curIdx] ?? 0;
     const weatherCode = h.weather_code?.[curIdx] ?? 1;
 
-    const hourStr = h.time[curIdx]?.slice(11, 13);
-    const localHour = hourStr ? Number(hourStr) : new Date().getHours();
+    const parsedTarget = h.time[curIdx] ? new Date(h.time[curIdx]) : new Date();
+    const targetDate = Number.isFinite(parsedTarget.getTime()) ? parsedTarget : new Date();
 
     return buildSnapshotFromMetrics({
       source: 'live',
@@ -1098,7 +1192,7 @@ export async function fetchLiveLisiScanner(
       precipMmH,
       volatilityScore,
       weatherCode,
-      localHour,
+      targetDate,
     });
   } catch {
     return getDefaultLisiSnapshot();

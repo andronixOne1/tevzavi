@@ -18,6 +18,7 @@ import type {
   TackleLoadout,
 } from '../data/tackle';
 import type { LisiScannerSnapshot } from './lisiScanner';
+import { computeSolarLightCondition } from './solarLight';
 import type { AggregatedRpgBonuses } from '../data/rpgItems';
 
 export type RodLoadStatus = 'under' | 'optimal' | 'over';
@@ -477,19 +478,23 @@ export function evaluateFishBite(
   // Evaluate only species residing in the active lake
   const candidates: Array<{ species: FishSpeciesSpec; score: number }> = [];
   const speciesList: FishSpeciesId[] = getLakeConfig(lakeId).allowedSpecies;
-  const localHour = new Date().getHours();
-  const isNightPhase = scanner ? scanner.lightPhase === 'night' : localHour < 6 || localHour >= 20;
-  const isSunUp = !isNightPhase;
-  const isNightOrMorning =
-    isNightPhase ||
-    scanner?.lightPhase === 'dawn' ||
-    localHour < 10 ||
-    localHour >= 20;
-  const isDawnOrDusk =
-    scanner?.lightPhase === 'dawn' ||
-    scanner?.lightPhase === 'dusk' ||
-    (localHour >= 5 && localHour < 10) ||
-    (localHour >= 17 && localHour < 21);
+  const lakeCfg = getLakeConfig(lakeId);
+  const solar =
+    scanner?.solar ??
+    computeSolarLightCondition(
+      new Date(),
+      lakeCfg.coords.lat,
+      lakeCfg.coords.lon,
+      scanner?.cloudCoverPct ?? 40
+    );
+  const isSunUp = solar.isSunUp;
+  const isNocturnalActive = solar.isNocturnalActive;
+  const isDawnOrDusk = solar.isTwilightWindow;
+  const isDimDaylight =
+    !isNocturnalActive &&
+    (scanner?.weatherCondition === 'storm' ||
+      scanner?.weatherCondition === 'rain' ||
+      (scanner?.cloudCoverPct ?? 0) >= 80);
 
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
 
@@ -559,8 +564,8 @@ export function evaluateFishBite(
       if (!okSoft && !okHardOrSpoon) continue;
       specialTackleMult = okHardOrSpoon ? 1.25 : sinkerG <= 2.0 ? 1.0 : 0.72;
     } else if (id === 'zander') {
-      // Zander takes pike & perch lures, peaking at night through 10am in deeper water
-      specialTackleMult = isNightOrMorning ? 1.45 : 0.28;
+      // Zander takes pike & perch lures, peaking from sunset through 1h after sunrise in deeper water
+      specialTackleMult = isNocturnalActive ? 1.45 : isDimDaylight ? 0.36 : 0.26;
       if (lure.category === 'softbait' || (lure.category === 'hardbait' && lure.baseSinkRateMs > 0)) {
         specialTackleMult *= 1.22;
       }
@@ -578,7 +583,7 @@ export function evaluateFishBite(
           lure.buoyancy === 'slow_sinking');
       const isBigSoft = lure.category === 'softbait' && lure.lengthMm >= 62;
       if (!isSinkingHard && !isBigSoft) continue;
-      specialTackleMult = isNightOrMorning ? 1.55 : 0.32;
+      specialTackleMult = isNocturnalActive ? 1.55 : isDimDaylight ? 0.4 : 0.3;
     }
 
     const [minD, maxD] = sp.preferredDepthM;

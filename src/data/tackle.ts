@@ -3634,7 +3634,7 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxWeightKg: 10.5,
     abundanceWeight: 0.22,
     rarityExponent: 2.3,
-    schoolingLabel: 'Nocturnal Deep Predator (Night–10AM)',
+    schoolingLabel: 'Nocturnal Deep Predator (Sunset–Sunrise+1h)',
     preferredDepthM: [2.2, 45.0],
     preferredLureMm: [40, 145],
     hasRazorTeeth: false,
