@@ -30,6 +30,13 @@ import {
   preloadFishModels,
   type AnimatedFishInstance,
 } from './fishAssetLoader';
+import {
+  cloneLureModel,
+  cloneReelModel,
+  cloneRodHandleModel,
+  onTackleAssetsReady,
+  preloadTackleModels,
+} from './tackleAssetLoader';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -500,6 +507,9 @@ export class LakeScene {
   private anglerGroup: THREE.Group;
   private rodPivot: THREE.Group;
   private rodButtAccent: THREE.Mesh;
+  private rodSplitShaft!: THREE.Mesh;
+  private rodHandleGroup: THREE.Group;
+  private unsubTackleReady: (() => void) | null = null;
   private rodRearGrip!: THREE.Mesh;
   private rodForeGrip!: THREE.Mesh;
   private rodReelSeat!: THREE.Mesh;
@@ -594,6 +604,13 @@ export class LakeScene {
     // True natural human FOV (58° landscape / 68° portrait) prevents wide-angle shrinking
     this.camera = new THREE.PerspectiveCamera(this.computeCameraFov(width, height), width / height, 0.12, 2600);
     preloadFishModels();
+    preloadTackleModels();
+    this.unsubTackleReady = onTackleAssetsReady(() => {
+      if (this.disposed) return;
+      this.currentRodColor = '';
+      this.currentReelKey = '';
+      this.currentLureKey = '';
+    });
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -768,6 +785,10 @@ export class LakeScene {
     splitShaft.rotation.x = Math.PI / 2;
     splitShaft.position.set(0, 0, 0.12);
     this.rodPivot.add(splitShaft);
+    this.rodSplitShaft = splitShaft;
+
+    this.rodHandleGroup = new THREE.Group();
+    this.rodPivot.add(this.rodHandleGroup);
 
     const foreGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.013, 0.14, 10), corkMat.clone());
     foreGrip.rotation.x = Math.PI / 2;
@@ -1084,6 +1105,34 @@ export class LakeScene {
     }
     const scale = 0.74 + ((size - 1000) / 7000) * 0.78;
     const visual = reelSpec ? getReelVisualProfile(reelSpec, ratioId, reelInstance) : null;
+
+    // Prefer our exported 3D Blender reel model (26 distinct brand/model silhouettes & pure materials)
+    if (reelSpec) {
+      const glbReel = cloneReelModel(reelSpec);
+      if (glbReel) {
+        // Align reel foot cleanly to the underside of the rod reel seat
+        glbReel.position.set(0, 0.042, 0.02);
+        this.reelGroup.add(glbReel);
+        this.reelRotorPivot = null;
+        this.reelHandlePivot = null;
+        if (visual?.rarityRingHex) {
+          const rarityHalo = new THREE.Mesh(
+            new THREE.TorusGeometry(0.0275 * scale, 0.0018 * scale, 8, 18),
+            new THREE.MeshStandardMaterial({
+              color: visual.rarityRingHex,
+              emissive: visual.rarityRingHex,
+              emissiveIntensity: 0.5,
+              metalness: 0.78,
+              roughness: 0.2,
+            })
+          );
+          rarityHalo.position.set(0, -0.015, -0.024 * scale);
+          this.reelGroup.add(rarityHalo);
+        }
+        return;
+      }
+    }
+
     const accentHex = visual?.accentHex ?? RATIO_ACCENT[ratioId] ?? '#cbd5e1';
 
     const bodyMat = new THREE.MeshStandardMaterial({
@@ -1187,6 +1236,37 @@ export class LakeScene {
     // Exact 1:1 metric lure scaling relative to a 1.75m player and real rod length!
     const L = Math.max(0.024, lure.lengthMm / 1000);
     const colHex = getLureColorById(lureColorId, lure.category).primaryHex || lure.colorHex;
+    const leadMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.72, roughness: 0.35 });
+
+    // Prefer our exported 3D Blender lure model (37 distinct pure-material silhouettes!)
+    const glbLure = cloneLureModel(lure, colHex);
+    if (glbLure) {
+      this.lureGroup.add(glbLure);
+      if (lure.category === 'softbait' && weightGrams > 0) {
+        const wRadius = Math.max(0.003, Math.min(0.018, 0.0038 * Math.cbrt(weightGrams)));
+        if (rig.id === 'dropshot') {
+          const dropLine = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.001, 0.001, 0.28, 5),
+            new THREE.MeshBasicMaterial({ color: '#cbd5e1' })
+          );
+          dropLine.position.set(0, -0.14, 0);
+          const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.2, 8), leadMat);
+          dropSinker.position.set(0, -0.29, 0);
+          this.lureGroup.add(dropLine, dropSinker);
+        } else if (rig.id === 'texas' || rig.id === 'carolina') {
+          const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
+          bullet.rotation.x = -Math.PI / 2;
+          bullet.position.set(0, 0, -(L * 0.5 + wRadius * 1.1));
+          this.lureGroup.add(bullet);
+        } else {
+          const head = new THREE.Mesh(new THREE.SphereGeometry(wRadius, 10, 10), leadMat);
+          head.position.set(0, 0, -(L * 0.48 + wRadius * 0.7));
+          this.lureGroup.add(head);
+        }
+      }
+      return;
+    }
+
     const lureMat = new THREE.MeshStandardMaterial({
       color: colHex,
       emissive: colHex,
@@ -1194,7 +1274,6 @@ export class LakeScene {
       roughness: 0.22,
       metalness: lure.category === 'spoon' ? 0.88 : 0.15,
     });
-    const leadMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.72, roughness: 0.35 });
     const hookMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.9, roughness: 0.2 });
 
     if (lure.category === 'spoon') {
@@ -2071,6 +2150,21 @@ export class LakeScene {
       const rodVisKey = `${st.loadout.rod.id}_${st.rodInstance?.instanceId ?? 'b'}_${st.rodInstance?.rarity ?? 'basic'}_${Object.values(st.rodInstance?.upgrades ?? {}).join(',')}`;
       if (this.currentRodColor !== rodVisKey) {
         const rv = getRodVisualProfile(st.loadout.rod, st.rodInstance);
+        // Swap in the exported 3D Blender rod handle (5 distinct handle architectures & brand liveries)
+        while (this.rodHandleGroup.children.length > 0) {
+          this.rodHandleGroup.remove(this.rodHandleGroup.children[0]);
+        }
+        const glbHandle = cloneRodHandleModel(st.loadout.rod);
+        const hasGlbHandle = glbHandle !== null;
+        if (glbHandle) {
+          this.rodHandleGroup.add(glbHandle);
+        }
+        this.rodRearGrip.visible = !hasGlbHandle;
+        this.rodSplitShaft.visible = !hasGlbHandle;
+        this.rodForeGrip.visible = !hasGlbHandle;
+        this.rodReelSeat.visible = !hasGlbHandle;
+        this.rodButtAccent.visible = !hasGlbHandle;
+
         (this.rodButtAccent.material as THREE.MeshStandardMaterial).color.set(rv.accentHex);
         (this.rodRearGrip.material as THREE.MeshStandardMaterial).color.set(rv.gripHex);
         (this.rodForeGrip.material as THREE.MeshStandardMaterial).color.set(rv.gripHex);
@@ -2472,6 +2566,8 @@ export class LakeScene {
 
   public dispose(): void {
     this.disposed = true;
+    this.unsubTackleReady?.();
+    this.unsubTackleReady = null;
     this.stopCatchShowcase();
     this.animatedFish?.dispose();
     this.animatedFish = null;
