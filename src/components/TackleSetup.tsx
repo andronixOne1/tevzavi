@@ -29,6 +29,7 @@ import {
   Sparkles,
   Sun,
   Trophy,
+  Users,
   Vibrate,
   Waves,
   Wind,
@@ -67,6 +68,7 @@ import type {
 import { evaluateSetup } from '../engine/physics';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import type { GraphicsQuality } from '../scene/LakeScene';
+import type { PartyDoc } from '../services/partyService';
 import { ANDROID_APK_DOWNLOAD_URL, getAppInstallPlatform } from '../engine/appInstall';
 import {
   STARTER_BUNDLES,
@@ -119,6 +121,8 @@ interface TackleSetupProps {
   onOpenCustomize: (initialKind?: 'rod' | 'reel') => void;
   onOpenLootbox: () => void;
   onOpenLeaderboard: () => void;
+  activeParty?: PartyDoc | null;
+  onOpenPartyLobby?: () => void;
   onEditName: () => void;
   onBuyStarterBundle: (bundleId: StarterBundleId) => void;
   onSellItem: (
@@ -170,6 +174,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onOpenCustomize,
   onOpenLootbox,
   onOpenLeaderboard,
+  activeParty,
+  onOpenPartyLobby,
   onEditName,
   onBuyStarterBundle,
   onSellItem,
@@ -757,6 +763,38 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
             </button>
           </div>
+
+          {onOpenPartyLobby && (
+            <button
+              type="button"
+              className={`party-hub-card ${activeParty ? 'in-party' : ''}`}
+              onClick={onOpenPartyLobby}
+            >
+              <div className="quick-hub-left">
+                <span className="quick-hub-icon cyan">
+                  <Users size={15} strokeWidth={1.9} />
+                </span>
+                <div className="quick-hub-text">
+                  <strong>{activeParty ? activeParty.name : 'Party Lobby'}</strong>
+                  <span>
+                    {activeParty
+                      ? `${activeParty.memberIds.length}/4 anglers · ${getLakeConfig(activeParty.lakeId).shortName} · Code ${activeParty.code}`
+                      : '4-player co-op & coin-bet challenges'}
+                  </span>
+                </div>
+              </div>
+              <div className="quick-hub-right">
+                {activeParty ? (
+                  <span className="quick-hub-badge cyan">
+                    {activeParty.status === 'in_game' ? 'LIVE' : 'LOBBY'} · {activeParty.memberIds.length}/4
+                  </span>
+                ) : (
+                  <span className="quick-hub-badge">Join / Host</span>
+                )}
+                <ChevronRight size={14} />
+              </div>
+            </button>
+          )}
 
           {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
           <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">

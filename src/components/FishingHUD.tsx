@@ -16,7 +16,9 @@ import {
   Sliders,
   SlidersHorizontal,
   Smartphone,
+  Swords,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   Waves,
@@ -29,7 +31,12 @@ import { getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
-import type { GraphicsQuality } from '../scene/LakeScene';
+import type { GraphicsQuality, LakeScene } from '../scene/LakeScene';
+import {
+  PARTY_COLOR_SCHEMES,
+  rankChallengeContenders,
+  type PartyDoc,
+} from '../services/partyService';
 
 export interface CatchRecord {
   id: string;
@@ -90,6 +97,13 @@ export interface FishingHudProps {
   onCancelCast?: () => void;
   onFightReelBoostChange?: (boost01: number) => void;
   onRepairGear: () => void;
+  activeParty?: PartyDoc | null;
+  myPlayerId?: string;
+  onOpenPartyModal?: () => void;
+  partyCatchToast?: { text: string; colorSlot: number } | null;
+  challengeCountdownSec?: number | null;
+  challengeRemainingMs?: number | null;
+  sceneRef?: React.RefObject<LakeScene | null>;
 }
 
 export const FishingHUD: React.FC<FishingHudProps> = ({
@@ -142,6 +156,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onCancelCast,
   onFightReelBoostChange,
   onRepairGear,
+  activeParty = null,
+  myPlayerId,
+  onOpenPartyModal,
+  partyCatchToast = null,
+  challengeCountdownSec = null,
+  challengeRemainingMs = null,
+  sceneRef,
 }) => {
   const [showLog, setShowLog] = React.useState(false);
   const [showMap, setShowMap] = React.useState(false);
@@ -157,6 +178,46 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const reelStartYRef = React.useRef<number>(0);
   const castCancelledRef = React.useRef<boolean>(false);
   const cancelZoneStartMsRef = React.useRef<number | null>(null);
+  const nameplateRefs = React.useRef<Array<HTMLDivElement | null>>([null, null, null]);
+
+  // Lightweight 60fps screen-space projection for up to 3 teammates (zero React re-renders!)
+  React.useEffect(() => {
+    if (!activeParty || !sceneRef) {
+      for (const el of nameplateRefs.current) {
+        if (el) el.style.display = 'none';
+      }
+      return;
+    }
+    let rafId = 0;
+    const syncNames = () => {
+      const markers = sceneRef.current?.getProjectedPartyMarkers() ?? [];
+      for (let i = 0; i < 3; i++) {
+        const el = nameplateRefs.current[i];
+        if (!el) continue;
+        const m = markers[i];
+        if (!m || !m.visible) {
+          el.style.display = 'none';
+          continue;
+        }
+        const scheme = PARTY_COLOR_SCHEMES[m.colorSlot] ?? PARTY_COLOR_SCHEMES[0];
+        el.style.display = 'flex';
+        el.style.transform = `translate3d(${Math.round(m.screenX)}px, ${Math.round(m.screenY)}px, 0) translate(-50%, -100%)`;
+        el.classList.toggle('far', m.isFar);
+        const dot = el.firstElementChild as HTMLSpanElement | null;
+        const txt = el.lastElementChild as HTMLSpanElement | null;
+        if (dot) {
+          dot.style.background = scheme.jacketHex;
+          dot.style.borderColor = scheme.capHex;
+        }
+        if (txt) {
+          txt.textContent = m.isFar ? `${m.name} · ${m.distanceM}m` : m.name;
+        }
+      }
+      rafId = requestAnimationFrame(syncNames);
+    };
+    rafId = requestAnimationFrame(syncNames);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeParty, sceneRef]);
 
   const REEL_SLIDE_DEADZONE_PX = 10;
   const REEL_SLIDE_MAX_PX = 104;
@@ -295,6 +356,25 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   return (
     <div className="hud-layer">
+      {/* FLOATING TEAMMATE NAMEPLATES (0 React re-renders; far teammates show name only) */}
+      {activeParty && (
+        <div className="party-nameplates-layer" aria-hidden="true">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="party-nameplate"
+              style={{ display: 'none' }}
+              ref={(el) => {
+                nameplateRefs.current[idx] = el;
+              }}
+            >
+              <span className="party-nameplate-dot" />
+              <span className="party-nameplate-text" />
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* SLEEK SINGLE-ROW TOP BAR */}
       <div className="hud-top">
         <div className="hud-top-left">
@@ -309,6 +389,17 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           >
             <Map size={14} strokeWidth={1.7} /> <span className="hud-btn-label">Map</span>
           </button>
+          {activeParty && onOpenPartyModal && (
+            <button
+              className="hud-btn glass party-pill"
+              onClick={onOpenPartyModal}
+              aria-label="Party"
+              title={`${activeParty.name} (${activeParty.code})`}
+            >
+              <Users size={13} strokeWidth={1.9} className="text-cyan" />{' '}
+              <span>{activeParty.memberIds.length}/4</span>
+            </button>
+          )}
         </div>
 
         <div className="hud-top-right">
@@ -416,6 +507,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <LisiMapModal
           lakeId={lakeId}
           onChangeLake={onChangeLake}
+          lockLakeSwitch={Boolean(activeParty)}
           currentSpot={spot}
           onTeleport={onTeleportSpot}
           onClose={() => setShowMap(false)}
@@ -452,6 +544,70 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {/* TEAMMATE CATCH POPUP */}
+      {partyCatchToast && (
+        <div
+          className="party-catch-toast"
+          style={{
+            borderColor:
+              (PARTY_COLOR_SCHEMES[partyCatchToast.colorSlot as 0 | 1 | 2 | 3] ??
+                PARTY_COLOR_SCHEMES[0]).badgeColor,
+          }}
+        >
+          <Fish size={13} />
+          <span>{partyCatchToast.text}</span>
+        </div>
+      )}
+
+      {/* LIVE CHALLENGE TIMER BAR */}
+      {activeParty?.challenge?.status === 'active' &&
+        challengeRemainingMs !== null && (() => {
+          const ch = activeParty.challenge;
+          const ranked = rankChallengeContenders(ch, activeParty.members);
+          const leader = ranked.standings[0];
+          const mine = ranked.standings.find((s) => s.playerId === myPlayerId);
+          const totalSec = Math.max(0, Math.ceil(challengeRemainingMs / 1000));
+          const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+          const ss = String(totalSec % 60).padStart(2, '0');
+          const scoreTxt = (s: typeof leader) =>
+            !s ? '0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)}cm` : `${s.totalCm.toFixed(1)}cm`;
+          return (
+            <div className="challenge-hud-bar">
+              <div className="ch-hud-left">
+                <Swords size={13} className="text-amber" />
+                <strong>{mm}:{ss}</strong>
+                <span className="ch-hud-rule">
+                  {ch.ruleMode === 'species' ? ch.targetSpeciesLabel ?? 'Species' : 'Total cm'}
+                </span>
+              </div>
+              <div className="ch-hud-right">
+                <span className="ch-hud-pot">
+                  <Coins size={11} /> {ch.potFc.toLocaleString()}
+                </span>
+                {leader && (
+                  <span className="ch-hud-lead">
+                    #1 {leader.name.slice(0, 10)} {scoreTxt(leader)}
+                  </span>
+                )}
+                {mine && mine.playerId !== leader?.playerId && (
+                  <span className="ch-hud-mine">You {scoreTxt(mine)}</span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* 3-SECOND CHALLENGE COUNTDOWN OVERLAY (CAST LOCKED!) */}
+      {challengeCountdownSec !== null && challengeCountdownSec > 0 && (
+        <div className="challenge-countdown-overlay" role="alert">
+          <div className="challenge-countdown-card">
+            <span className="ch-cd-kicker">CHALLENGE STARTING</span>
+            <strong className="ch-cd-num">{challengeCountdownSec}</strong>
+            <span className="ch-cd-sub">Get ready — casting unlocked at GO!</span>
+          </div>
         </div>
       )}
 
@@ -869,7 +1025,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                   ? { transform: `translateY(${-Math.round(castCancelSlide * CAST_CANCEL_TRAVEL_PX)}px)` }
                   : undefined
               }
-              disabled={gearDisabled || phase === 'casting'}
+              disabled={
+                gearDisabled ||
+                phase === 'casting' ||
+                Boolean(challengeCountdownSec && challengeCountdownSec > 0)
+              }
               onPointerDown={(e) => {
                 e.preventDefault();
                 reelPointerIdRef.current = e.pointerId;

@@ -12,6 +12,7 @@ import {
 interface LisiMapModalProps {
   lakeId?: LakeId;
   onChangeLake?: (lakeId: LakeId) => void;
+  lockLakeSwitch?: boolean;
   currentSpot: FishingSpot;
   onTeleport: (spot: FishingSpot) => void;
   onClose: () => void;
@@ -23,6 +24,7 @@ const VB_H = 230;
 export const LisiMapModal: React.FC<LisiMapModalProps> = ({
   lakeId = 'lisi_lake',
   onChangeLake,
+  lockLakeSwitch = false,
   currentSpot,
   onTeleport,
   onClose,
@@ -129,7 +131,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
           </div>
         </div>
 
-        {onChangeLake && (
+        {onChangeLake && !lockLakeSwitch ? (
           <div className="modal-pill-strip">
             {ALL_LAKE_IDS.map((id) => {
               const c = getLakeConfig(id);
@@ -147,7 +149,11 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
               );
             })}
           </div>
-        )}
+        ) : lockLakeSwitch ? (
+          <div className="party-map-lock-note">
+            In party on <strong>{lakeCfg.name}</strong> — pick any spot below.
+          </div>
+        ) : null}
 
         <div className="map-viewport-scroll">
           <div className="map-zoom-inner" style={{ width: `${Math.round(zoom * 100)}%` }}>

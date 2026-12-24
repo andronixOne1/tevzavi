@@ -39,5 +39,16 @@ service cloud.firestore {
         && request.resource.data.userAgent.size() <= 1000
         && request.resource.data.tests is map;
     }
+    match /parties/{partyId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['name', 'leaderId', 'lakeId', 'status', 'memberIds', 'members', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() <= 4
+        && request.resource.data.status in ['lobby', 'in_game'];
+      allow delete: if true;
+    }
   }
 }

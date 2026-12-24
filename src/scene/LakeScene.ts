@@ -37,6 +37,30 @@ import {
   onTackleAssetsReady,
   preloadTackleModels,
 } from './tackleAssetLoader';
+import { PARTY_COLOR_SCHEMES, type PartyColorSlot } from '../services/partyService';
+
+export interface ScenePartyMemberVisual {
+  playerId: string;
+  name: string;
+  colorSlot: PartyColorSlot;
+  x: number;
+  z: number;
+  facingYaw: number;
+  spotLabel: string;
+}
+
+export interface ProjectedPartyMarker {
+  playerId: string;
+  name: string;
+  colorSlot: PartyColorSlot;
+  screenX: number;
+  screenY: number;
+  distanceM: number;
+  isFar: boolean;
+  visible: boolean;
+}
+
+const PARTY_FAR_HIDE_MESH_DIST_M = 145;
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -132,6 +156,7 @@ export interface SceneVisualState {
     headingYaw: number;
     isBursting: boolean;
   } | null;
+  partyMembers?: ScenePartyMemberVisual[];
 }
 
 const GUIDE_T_POSITIONS = [0.22, 0.36, 0.5, 0.63, 0.75, 0.87, 0.96];
@@ -524,6 +549,19 @@ export class LakeScene {
   private reelRotorPivot: THREE.Group | null = null;
   private animatedFish: AnimatedFishInstance | null = null;
   private fishLoadSeq = 0;
+  private partyMeshes = new Map<
+    string,
+    {
+      group: THREE.Group;
+      colorSlot: PartyColorSlot;
+      x: number;
+      z: number;
+      facingYaw: number;
+      name: string;
+      groundY: number;
+    }
+  >();
+  private projVec = new THREE.Vector3();
   private contextLost = false;
   private catchShowcase: {
     seq: number;
@@ -1713,6 +1751,206 @@ export class LakeScene {
     this.latestState = state;
   }
 
+  /**
+   * Builds a simple static (un-animated) 1.75 m fisherman model in one of 4 party color schemes.
+   */
+  private buildStaticFishermanMesh(colorSlot: PartyColorSlot): THREE.Group {
+    const scheme = PARTY_COLOR_SCHEMES[colorSlot] ?? PARTY_COLOR_SCHEMES[0];
+    const group = new THREE.Group();
+
+    const jacketMat = new THREE.MeshStandardMaterial({
+      color: scheme.jacketHex,
+      roughness: 0.72,
+      metalness: 0.06,
+    });
+    const waderMat = new THREE.MeshStandardMaterial({
+      color: scheme.wadersHex,
+      roughness: 0.78,
+      metalness: 0.05,
+    });
+    const capMat = new THREE.MeshStandardMaterial({
+      color: scheme.capHex,
+      roughness: 0.65,
+      metalness: 0.05,
+    });
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: '#e5b899',
+      roughness: 0.65,
+      metalness: 0.02,
+    });
+    const bootMat = new THREE.MeshStandardMaterial({
+      color: '#111827',
+      roughness: 0.85,
+    });
+    const rodMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.35,
+      metalness: 0.6,
+    });
+
+    // Boots & legs
+    for (const side of [-1, 1]) {
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.24), bootMat);
+      boot.position.set(side * 0.13, 0.06, -0.04);
+      group.add(boot);
+
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.76, 8), waderMat);
+      leg.position.set(side * 0.13, 0.5, 0);
+      group.add(leg);
+    }
+
+    // Torso / fishing jacket
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.18, 0.56, 10), jacketMat);
+    torso.scale.set(1.12, 1.0, 0.78);
+    torso.position.set(0, 1.15, 0);
+    group.add(torso);
+
+    // Arms holding a simple static rod angled over the water (-Z)
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.48, 7), jacketMat);
+      arm.rotation.x = Math.PI * 0.38;
+      arm.rotation.z = side * 0.18;
+      arm.position.set(side * 0.24, 1.24, -0.18);
+      group.add(arm);
+    }
+
+    // Simple static fishing rod held forward toward water
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.018, 2.25, 6), rodMat);
+    rod.rotation.x = -Math.PI * 0.34;
+    rod.position.set(0.12, 1.62, -1.05);
+    group.add(rod);
+
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.035, 8), capMat);
+    reel.rotation.z = Math.PI / 2;
+    reel.position.set(0.12, 1.22, -0.34);
+    group.add(reel);
+
+    // Head & brimmed cap
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), skinMat);
+    head.position.set(0, 1.59, 0);
+    group.add(head);
+
+    const capDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      capMat
+    );
+    capDome.position.set(0, 1.62, 0);
+    group.add(capDome);
+
+    const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.02, 0.14), capMat);
+    capBrim.position.set(0, 1.625, -0.14);
+    group.add(capBrim);
+
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
+
+    return group;
+  }
+
+  private syncPartyMeshes(members: ScenePartyMemberVisual[]): void {
+    const aliveIds = new Set<string>();
+    for (const m of members) {
+      aliveIds.add(m.playerId);
+      let entry = this.partyMeshes.get(m.playerId);
+      if (entry && entry.colorSlot !== m.colorSlot) {
+        this.scene.remove(entry.group);
+        this.disposeObject3D(entry.group);
+        this.partyMeshes.delete(m.playerId);
+        entry = undefined;
+      }
+      if (!entry) {
+        const group = this.buildStaticFishermanMesh(m.colorSlot);
+        const groundH = this.getGroundHeight(m.x, m.z);
+        const groundY = groundH !== null ? Math.max(0.22, Math.min(3.5, groundH)) : 0.3;
+        group.position.set(m.x, groundY, m.z);
+        group.rotation.y = m.facingYaw;
+        this.scene.add(group);
+        entry = {
+          group,
+          colorSlot: m.colorSlot,
+          x: m.x,
+          z: m.z,
+          facingYaw: m.facingYaw,
+          name: m.name,
+          groundY,
+        };
+        this.partyMeshes.set(m.playerId, entry);
+      } else if (
+        Math.abs(entry.x - m.x) > 0.05 ||
+        Math.abs(entry.z - m.z) > 0.05 ||
+        Math.abs(entry.facingYaw - m.facingYaw) > 0.01
+      ) {
+        const groundH = this.getGroundHeight(m.x, m.z);
+        const groundY = groundH !== null ? Math.max(0.22, Math.min(3.5, groundH)) : 0.3;
+        entry.x = m.x;
+        entry.z = m.z;
+        entry.facingYaw = m.facingYaw;
+        entry.groundY = groundY;
+        entry.group.position.set(m.x, groundY, m.z);
+        entry.group.rotation.y = m.facingYaw;
+      } else {
+        entry.name = m.name;
+      }
+
+      const dist = Math.hypot(m.x - this.camera.position.x, m.z - this.camera.position.z);
+      entry.group.visible = dist <= PARTY_FAR_HIDE_MESH_DIST_M;
+    }
+
+    for (const [id, entry] of this.partyMeshes.entries()) {
+      if (!aliveIds.has(id)) {
+        this.scene.remove(entry.group);
+        this.disposeObject3D(entry.group);
+        this.partyMeshes.delete(id);
+      }
+    }
+  }
+
+  private disposeObject3D(obj: THREE.Object3D): void {
+    obj.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry?.dispose();
+        if (Array.isArray(child.material)) {
+          for (const mat of child.material) mat.dispose();
+        } else {
+          child.material?.dispose();
+        }
+      }
+    });
+  }
+
+  public getProjectedPartyMarkers(): ProjectedPartyMarker[] {
+    if (this.disposed || this.partyMeshes.size === 0) return [];
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const out: ProjectedPartyMarker[] = [];
+
+    for (const [playerId, entry] of this.partyMeshes.entries()) {
+      const dist = Math.hypot(entry.x - this.camera.position.x, entry.z - this.camera.position.z);
+      this.projVec.set(entry.x, entry.groundY + 2.02, entry.z);
+      this.projVec.project(this.camera);
+      const inFront = this.projVec.z >= -1 && this.projVec.z <= 1;
+      const sx = (this.projVec.x * 0.5 + 0.5) * width;
+      const sy = (-this.projVec.y * 0.5 + 0.5) * height;
+      const visible =
+        inFront && sx >= -24 && sx <= width + 24 && sy >= -24 && sy <= height + 24;
+      out.push({
+        playerId,
+        name: entry.name,
+        colorSlot: entry.colorSlot,
+        screenX: sx,
+        screenY: sy,
+        distanceM: Math.round(dist),
+        isFar: dist > PARTY_FAR_HIDE_MESH_DIST_M,
+        visible,
+      });
+    }
+    return out;
+  }
+
   /** Snaps camera & rod back to dead-center after spot teleports or gyro recenter. */
   public recenterView(): void {
     this.smoothCamYaw = null;
@@ -2122,6 +2360,7 @@ export class LakeScene {
       }
 
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
+      this.syncPartyMeshes(st.partyMembers ?? []);
       let camCastDiff = this.smoothCamYaw - castYaw;
       while (camCastDiff > Math.PI) camCastDiff -= Math.PI * 2;
       while (camCastDiff < -Math.PI) camCastDiff += Math.PI * 2;
@@ -2572,6 +2811,11 @@ export class LakeScene {
     this.unsubTackleReady?.();
     this.unsubTackleReady = null;
     this.stopCatchShowcase();
+    for (const [, entry] of this.partyMeshes.entries()) {
+      this.scene.remove(entry.group);
+      this.disposeObject3D(entry.group);
+    }
+    this.partyMeshes.clear();
     this.animatedFish?.dispose();
     this.animatedFish = null;
     cancelAnimationFrame(this.animFrameId);

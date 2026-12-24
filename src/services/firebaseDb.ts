@@ -30,7 +30,7 @@ const firebaseConfig = {
 };
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const db = getFirestore(app);
+export const db = getFirestore(app);
 
 export function makeLeaderboardSpeciesKey(
   lakeId: string,

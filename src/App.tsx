@@ -11,6 +11,7 @@ import {
   WEIGHTS,
 } from './data/tackle';
 import type {
+  BaseSpeciesId,
   FishingSpot,
   FishSpeciesSpec,
   LureSpec,
@@ -64,6 +65,7 @@ import {
   getSavedGraphicsQuality,
   saveGraphicsQuality,
   type GraphicsQuality,
+  type ScenePartyMemberVisual,
   type SceneVisualState,
 } from './scene/LakeScene';
 import {
@@ -88,6 +90,32 @@ import { LeaderboardModal } from './components/LeaderboardModal';
 import { LakePickerModal } from './components/LakePickerModal';
 import { CustomizePage } from './components/CustomizePage';
 import { LootboxPage } from './components/LootboxPage';
+import { PartyLobbyModal } from './components/PartyLobbyModal';
+import { PartyChallengeModal } from './components/PartyChallengeModal';
+import {
+  PARTY_HEARTBEAT_MS,
+  activateChallengeIfReady,
+  claimChallengePayout,
+  clearSettledChallenge,
+  computeStaticPartyMemberPos,
+  createParty,
+  findPartyByCode,
+  joinParty,
+  leaveParty,
+  proposeChallenge,
+  recordPartyCatch,
+  respondToChallenge,
+  sendPartyHeartbeat,
+  settleChallengeIfReady,
+  startPartySession,
+  subscribeOpenParties,
+  subscribeParty,
+  updatePartyLakeInLobby,
+  updatePartyMemberSpot,
+  type ChallengeDurationMin,
+  type ChallengeRuleMode,
+  type PartyDoc,
+} from './services/partyService';
 import { getLureColorById } from './data/lureColors';
 import {
   computeLoadoutRpgBonuses,
@@ -248,6 +276,23 @@ export default function App() {
   const [showShop, setShowShop] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [lakePickerMode, setLakePickerMode] = useState<'launch' | 'switch' | null>(null);
+  const [activePartyId, setActivePartyId] = useState<string | null>(null);
+  const [activeParty, setActiveParty] = useState<PartyDoc | null>(null);
+  const [openParties, setOpenParties] = useState<PartyDoc[]>([]);
+  const [showPartyModal, setShowPartyModal] = useState(false);
+  const [showChallengeCreate, setShowChallengeCreate] = useState(false);
+  const [dismissedResultId, setDismissedResultId] = useState<string | null>(null);
+  const [partyCatchToast, setPartyCatchToast] = useState<{
+    text: string;
+    colorSlot: number;
+  } | null>(null);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
+  const seenCatchIdRef = useRef<string | null>(null);
+  const partyCatchTimeoutRef = useRef<number | null>(null);
+  const paidChallengeIdsRef = useRef<Set<string>>(new Set());
+  const claimedChallengeIdsRef = useRef<Set<string>>(new Set());
+  const autoJoinedPartyRef = useRef<string | null>(null);
+  const challengeLockedRef = useRef<boolean>(false);
   const [mapLoading, setMapLoading] = useState<{ active: boolean; progressPct: number }>({
     active: false,
     progressPct: 0,
@@ -497,7 +542,31 @@ export default function App() {
     retrieveSpeed,
     rodBroken,
     reelDurability,
+    activeParty,
+    partyMembersVisual: [] as ScenePartyMemberVisual[],
   });
+
+  const partyMembersVisual = useMemo<ScenePartyMemberVisual[]>(() => {
+    if (!activeParty || !profile) return [];
+    const out: ScenePartyMemberVisual[] = [];
+    for (const pid of activeParty.memberIds) {
+      if (pid === profile.playerId) continue;
+      const m = activeParty.members[pid];
+      if (!m) continue;
+      const pos = computeStaticPartyMemberPos(activeParty.id, m, activeParty.lakeId);
+      out.push({
+        playerId: m.playerId,
+        name: m.name,
+        colorSlot: m.colorSlot,
+        x: pos.x,
+        z: pos.z,
+        facingYaw: pos.facingYaw,
+        spotLabel: m.spotLabel,
+      });
+    }
+    return out;
+  }, [activeParty, profile?.playerId]);
+
   latestPropsRef.current = {
     profile,
     loadout,
@@ -514,6 +583,8 @@ export default function App() {
     retrieveSpeed,
     rodBroken,
     reelDurability,
+    activeParty,
+    partyMembersVisual,
   };
 
   const updateProfile = useCallback((next: PlayerProfile) => {
@@ -1081,6 +1152,10 @@ export default function App() {
 
   const handlePrimaryDown = useCallback(() => {
     if (mapLoadingRef.current) return;
+    if (challengeLockedRef.current) {
+      showToast('Wait for the countdown to reach GO!', 'warn', 1400);
+      return;
+    }
     const s = simRef.current;
     const {
       rodBroken: broken,
@@ -1239,6 +1314,11 @@ export default function App() {
       sceneRef.current?.recenterView();
       spotAnchorRef.current = { x: nextSpot.x, z: nextSpot.z };
       setSpot(nextSpot);
+      const curParty = latestPropsRef.current.activeParty;
+      const curProf = latestPropsRef.current.profile;
+      if (curParty && curProf) {
+        updatePartyMemberSpot(curParty.id, curProf.playerId, nextSpot);
+      }
       showToast(`Teleported to ${nextSpot.label}`, 'success', 2200);
     },
     [resetToIdle, showToast]
@@ -1276,6 +1356,323 @@ export default function App() {
     },
     [resetToIdle, updateProfile, refreshLiveScanner, showToast]
   );
+
+  // ==================== PARTY & CHALLENGE REAL-TIME SYNC ====================
+  useEffect(() => {
+    if (!showPartyModal || activePartyId) return;
+    const unsub = subscribeOpenParties((rows) => {
+      setOpenParties(rows);
+    });
+    return () => unsub();
+  }, [showPartyModal, activePartyId]);
+
+  useEffect(() => {
+    if (!activePartyId) {
+      setActiveParty(null);
+      return;
+    }
+    const unsub = subscribeParty(activePartyId, (party) => {
+      if (!party) {
+        setActiveParty(null);
+        setActivePartyId(null);
+        showToast('Party was disbanded.', 'info', 2600);
+        return;
+      }
+      setActiveParty(party);
+    });
+    return () => unsub();
+  }, [activePartyId, showToast]);
+
+  // Low-frequency presence heartbeat (60s) — ZERO walking movement writes!
+  useEffect(() => {
+    if (!activePartyId || !profile?.playerId) return;
+    const pid = profile.playerId;
+    const iv = window.setInterval(() => {
+      sendPartyHeartbeat(activePartyId, pid);
+    }, PARTY_HEARTBEAT_MS);
+    return () => window.clearInterval(iv);
+  }, [activePartyId, profile?.playerId]);
+
+  // Auto-launch into party's chosen lake when leader starts session or joining live
+  useEffect(() => {
+    if (!activeParty || activeParty.status !== 'in_game') return;
+    const joinKey = `${activeParty.id}:${activeParty.lakeId}`;
+    if (autoJoinedPartyRef.current !== joinKey) {
+      autoJoinedPartyRef.current = joinKey;
+      if (lakeId !== activeParty.lakeId) {
+        handleChangeLake(activeParty.lakeId);
+      }
+      if (screen === 'setup') {
+        gyroRef.current?.recenter();
+        simRef.current.gyroPitch = 0;
+        simRef.current.gyroRoll = 0;
+        simRef.current.gyroYaw = 0;
+        setShowPartyModal(false);
+        setScreen('fishing');
+        showToast(
+          `Joined ${activeParty.name} on ${getLakeConfig(activeParty.lakeId).name}!`,
+          'success',
+          3000
+        );
+      }
+    }
+  }, [activeParty?.id, activeParty?.status, activeParty?.lakeId, lakeId, screen, handleChangeLake, showToast]);
+
+  // Teammate catch popup: "X caught a Z fish of N centimeters"
+  useEffect(() => {
+    const c = activeParty?.lastCatch;
+    if (!c || !profile?.playerId) return;
+    if (seenCatchIdRef.current === null) {
+      seenCatchIdRef.current = c.id;
+      return;
+    }
+    if (c.id === seenCatchIdRef.current) return;
+    seenCatchIdRef.current = c.id;
+    if (c.playerId === profile.playerId) return;
+    if (partyCatchTimeoutRef.current) {
+      window.clearTimeout(partyCatchTimeoutRef.current);
+    }
+    setPartyCatchToast({
+      text: `${c.playerName} caught a ${c.speciesLabel} of ${c.lengthCm.toFixed(1)} cm`,
+      colorSlot: c.colorSlot,
+    });
+    partyCatchTimeoutRef.current = window.setTimeout(() => {
+      setPartyCatchToast(null);
+    }, 4500);
+  }, [activeParty?.lastCatch?.id, profile?.playerId]);
+
+  // High-resolution local timer only during challenge countdown / active phase
+  const chStatus = activeParty?.challenge?.status;
+  const chId = activeParty?.challenge?.id;
+  useEffect(() => {
+    if (!activeParty || !chStatus || (chStatus !== 'countdown' && chStatus !== 'active')) {
+      challengeLockedRef.current = false;
+      return;
+    }
+    const tick = () => {
+      const now = Date.now();
+      setNowTickMs(now);
+      const ch = activeParty.challenge;
+      if (!ch) return;
+      if (ch.status === 'countdown' && ch.countdownEndsAt) {
+        challengeLockedRef.current = now < ch.countdownEndsAt;
+        if (now >= ch.countdownEndsAt) {
+          activateChallengeIfReady(activeParty.id);
+        }
+      } else {
+        challengeLockedRef.current = false;
+      }
+      if (ch.status === 'active' && ch.endsAt && now >= ch.endsAt) {
+        settleChallengeIfReady(activeParty.id);
+      }
+    };
+    tick();
+    const iv = window.setInterval(tick, 120);
+    return () => {
+      window.clearInterval(iv);
+      challengeLockedRef.current = false;
+    };
+  }, [activeParty?.id, chId, chStatus, activeParty?.challenge?.countdownEndsAt, activeParty?.challenge?.endsAt]);
+
+  // Deduct bet upfront the moment challenge enters countdown (guarantees leave/refresh loses bet!)
+  useEffect(() => {
+    const ch = activeParty?.challenge;
+    if (!ch || !profile) return;
+    if (ch.status !== 'countdown' && ch.status !== 'active') return;
+    if (!ch.participantIds.includes(profile.playerId)) return;
+    if (paidChallengeIdsRef.current.has(ch.id)) return;
+    const lsKey = `tevzavi_ch_bet_${ch.id}_${profile.playerId}`;
+    try {
+      if (window.localStorage.getItem(lsKey) === '1') {
+        paidChallengeIdsRef.current.add(ch.id);
+        return;
+      }
+      window.localStorage.setItem(lsKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+    paidChallengeIdsRef.current.add(ch.id);
+    resetToIdle();
+    const nextCoins = Math.max(0, profile.coins - ch.betFc);
+    updateProfile({
+      ...profile,
+      coins: nextCoins,
+      updatedAt: Date.now(),
+    });
+    showToast(`Challenge bet locked: −${ch.betFc.toLocaleString()} FC`, 'warn', 2400);
+  }, [activeParty?.challenge?.id, activeParty?.challenge?.status, profile, resetToIdle, updateProfile, showToast]);
+
+  // Atomically claim winner payout (or 0-catch refund) once per settled challenge
+  useEffect(() => {
+    const ch = activeParty?.challenge;
+    if (!activeParty || !ch || ch.status !== 'settled' || !profile) return;
+    if (!ch.winnerIds.includes(profile.playerId)) return;
+    if (claimedChallengeIdsRef.current.has(ch.id)) return;
+    if ((ch.claimedByIds ?? []).includes(profile.playerId)) {
+      claimedChallengeIdsRef.current.add(ch.id);
+      return;
+    }
+    claimedChallengeIdsRef.current.add(ch.id);
+    claimChallengePayout(activeParty.id, ch.id, profile.playerId).then((payout) => {
+      if (payout > 0) {
+        const cur = latestPropsRef.current.profile;
+        if (cur) {
+          updateProfile({
+            ...cur,
+            coins: cur.coins + payout,
+            totalEarnedCoins: cur.totalEarnedCoins + (ch.refundedAll ? 0 : payout),
+            updatedAt: Date.now(),
+          });
+          triggerCatchHaptic();
+          showToast(
+            ch.refundedAll
+              ? `Challenge refunded: +${payout.toLocaleString()} FC`
+              : `CHALLENGE WON! +${payout.toLocaleString()} FC!`,
+            'success',
+            4500
+          );
+        }
+      }
+    });
+  }, [activeParty?.id, activeParty?.challenge?.id, activeParty?.challenge?.status, profile?.playerId, updateProfile, showToast]);
+
+  const handleCreateParty = useCallback(
+    async (opts: { name: string; password: string; lakeId: LakeId }): Promise<string | null> => {
+      if (!profile) return 'Profile not ready.';
+      try {
+        const p = await createParty({
+          name: opts.name,
+          password: opts.password,
+          lakeId: opts.lakeId,
+          player: { playerId: profile.playerId, name: profile.name },
+          initialSpot: opts.lakeId === lakeId ? spot : undefined,
+        });
+        seenCatchIdRef.current = null;
+        autoJoinedPartyRef.current = null;
+        setActiveParty(p);
+        setActivePartyId(p.id);
+        showToast(`Party "${p.name}" created · Code ${p.code}`, 'success', 3200);
+        return null;
+      } catch (err) {
+        console.error('[Party] create failed:', err);
+        return 'Could not create party right now.';
+      }
+    },
+    [profile, lakeId, spot, showToast]
+  );
+
+  const handleJoinParty = useCallback(
+    async (partyId: string, password: string): Promise<string | null> => {
+      if (!profile) return 'Profile not ready.';
+      const res = await joinParty({
+        partyId,
+        password,
+        player: { playerId: profile.playerId, name: profile.name },
+        currentLakeId: lakeId,
+        initialSpot: spot,
+      });
+      if (res.error || !res.party) return res.error ?? 'Could not join party.';
+      seenCatchIdRef.current = res.party.lastCatch?.id ?? null;
+      autoJoinedPartyRef.current = null;
+      setActiveParty(res.party);
+      setActivePartyId(res.party.id);
+      if (res.party.status === 'in_game') {
+        handleChangeLake(res.party.lakeId);
+        setShowPartyModal(false);
+        setScreen('fishing');
+      }
+      showToast(`Joined ${res.party.name}!`, 'success', 2600);
+      return null;
+    },
+    [profile, lakeId, spot, handleChangeLake, showToast]
+  );
+
+  const handleJoinPartyByCode = useCallback(
+    async (code: string, password: string): Promise<string | null> => {
+      const found = await findPartyByCode(code);
+      if (!found) return 'No active party found with that code.';
+      return handleJoinParty(found.id, password);
+    },
+    [handleJoinParty]
+  );
+
+  const handleLeaveParty = useCallback(async () => {
+    if (!activePartyId || !profile) return;
+    const pId = activePartyId;
+    const ch = activeParty?.challenge;
+    const forfeited = Boolean(
+      ch && (ch.status === 'countdown' || ch.status === 'active') && ch.participantIds.includes(profile.playerId)
+    );
+    setActivePartyId(null);
+    setActiveParty(null);
+    autoJoinedPartyRef.current = null;
+    setShowPartyModal(false);
+    setShowChallengeCreate(false);
+    await leaveParty(pId, profile.playerId);
+    showToast(
+      forfeited
+        ? `Left party — forfeited ${ch?.betFc.toLocaleString() ?? ''} FC bet.`
+        : 'Left the party.',
+      forfeited ? 'warn' : 'info',
+      3000
+    );
+  }, [activePartyId, activeParty?.challenge, profile, showToast]);
+
+  const handleChangePartyLake = useCallback(
+    async (nextLakeId: LakeId) => {
+      if (!activePartyId || !profile) return;
+      await updatePartyLakeInLobby(activePartyId, profile.playerId, nextLakeId);
+    },
+    [activePartyId, profile]
+  );
+
+  const handleStartPartySession = useCallback(
+    async (targetLakeId: LakeId) => {
+      if (!activePartyId || !profile) return;
+      await startPartySession(activePartyId, profile.playerId, targetLakeId);
+      setShowPartyModal(false);
+    },
+    [activePartyId, profile]
+  );
+
+  const handleProposeChallenge = useCallback(
+    async (opts: {
+      betFc: number;
+      durationMin: ChallengeDurationMin;
+      ruleMode: ChallengeRuleMode;
+      targetSpecies: BaseSpeciesId | null;
+      targetSpeciesLabel: string | null;
+    }): Promise<string | null> => {
+      if (!activePartyId || !profile) return 'Not in a party.';
+      if (profile.coins < opts.betFc) return 'Not enough FC for that bet.';
+      const res = await proposeChallenge(activePartyId, profile.playerId, opts);
+      if (!res.ok) return res.error ?? 'Could not send challenge.';
+      showToast('Challenge invite sent to party!', 'success', 2400);
+      return null;
+    },
+    [activePartyId, profile, showToast]
+  );
+
+  const handleRespondChallenge = useCallback(
+    async (accept: boolean) => {
+      if (!activePartyId || !profile) return;
+      await respondToChallenge(activePartyId, profile.playerId, accept);
+      if (!accept) {
+        showToast('Challenge cancelled.', 'info', 2000);
+      }
+    },
+    [activePartyId, profile, showToast]
+  );
+
+  const challengeCountdownSec =
+    activeParty?.challenge?.status === 'countdown' && activeParty.challenge.countdownEndsAt
+      ? Math.max(0, Math.ceil((activeParty.challenge.countdownEndsAt - nowTickMs) / 1000))
+      : null;
+  const challengeRemainingMs =
+    activeParty?.challenge?.status === 'active' && activeParty.challenge.endsAt
+      ? Math.max(0, activeParty.challenge.endsAt - nowTickMs)
+      : null;
+
 
   // Keyboard aim/cast helpers (no keyboard jigging — gyroscope is the only way to jig!)
   useEffect(() => {
@@ -2810,6 +3207,39 @@ export default function App() {
                 setRecordRank(r)
               );
             });
+
+            // Broadcast catch to party teammates & count toward active challenge!
+            const curParty = latestPropsRef.current.activeParty;
+            if (curParty) {
+              const myMember = curParty.members[updatedProf.playerId];
+              const eligibleLengths: number[] = [];
+              const ch = curParty.challenge;
+              if (ch && ch.status === 'active') {
+                const caughtList = ambushPrey ? [fish, ambushPrey] : [fish];
+                for (const cf of caughtList) {
+                  if (ch.ruleMode === 'total_cm' || cf.species.baseSpecies === ch.targetSpecies) {
+                    eligibleLengths.push(Number(cf.lengthCm.toFixed(1)));
+                  }
+                }
+              }
+              recordPartyCatch(
+                curParty.id,
+                {
+                  id: `pc_${caughtAtNow}_${Math.random().toString(36).slice(2, 6)}`,
+                  playerId: updatedProf.playerId,
+                  playerName: updatedProf.name,
+                  colorSlot: myMember?.colorSlot ?? 0,
+                  speciesBase: fish.species.baseSpecies,
+                  speciesLabel: ambushPrey
+                    ? `${fish.species.name} & ${ambushPrey.species.name}`
+                    : fish.species.name,
+                  lengthCm: Number((fish.lengthCm + (ambushPrey?.lengthCm ?? 0)).toFixed(1)),
+                  weightKg: Number((fish.weightKg + (ambushPrey?.weightKg ?? 0)).toFixed(2)),
+                  caughtAt: caughtAtNow,
+                },
+                eligibleLengths
+              );
+            }
           }
 
           const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
@@ -2919,6 +3349,7 @@ export default function App() {
                 isBursting: s.hookedFish.isBursting,
               }
             : null,
+          partyMembers: latestPropsRef.current.partyMembersVisual,
         };
         sceneRef.current.updateState(visual);
       }
@@ -3436,6 +3867,9 @@ export default function App() {
           onChangeSpot={(nextSpot) => {
             spotAnchorRef.current = { x: nextSpot.x, z: nextSpot.z };
             setSpot(nextSpot);
+            if (activeParty && profile) {
+              updatePartyMemberSpot(activeParty.id, profile.playerId, nextSpot);
+            }
           }}
           onRefreshScanner={refreshLiveScanner}
           onRepairGear={handleRepairGear}
@@ -3446,6 +3880,8 @@ export default function App() {
           }}
           onOpenLootbox={() => setScreen('lootbox')}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
+          activeParty={activeParty}
+          onOpenPartyLobby={() => setShowPartyModal(true)}
           onEditName={() => setShowNameModal(true)}
           onBuyStarterBundle={handleBuyStarterBundle}
           onSellItem={handleSellItem}
@@ -3486,6 +3922,22 @@ export default function App() {
             currentPlayerId={profile.playerId}
             lakeId={lakeId}
             onClose={() => setShowLeaderboard(false)}
+          />
+        )}
+        {showPartyModal && (
+          <PartyLobbyModal
+            profile={profile}
+            activeParty={activeParty}
+            openParties={openParties}
+            currentLakeId={lakeId}
+            onCreateParty={handleCreateParty}
+            onJoinParty={handleJoinParty}
+            onJoinByCode={handleJoinPartyByCode}
+            onLeaveParty={handleLeaveParty}
+            onChangePartyLake={handleChangePartyLake}
+            onStartSession={handleStartPartySession}
+            onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+            onClose={() => setShowPartyModal(false)}
           />
         )}
       </>
@@ -3573,7 +4025,64 @@ export default function App() {
         onCancelCast={handleCancelCast}
         onFightReelBoostChange={handleFightReelBoostChange}
         onRepairGear={handleRepairGear}
+        activeParty={activeParty}
+        myPlayerId={profile.playerId}
+        onOpenPartyModal={() => setShowPartyModal(true)}
+        partyCatchToast={partyCatchToast}
+        challengeCountdownSec={challengeCountdownSec}
+        challengeRemainingMs={challengeRemainingMs}
+        sceneRef={sceneRef}
       />
+      {showPartyModal && (
+        <PartyLobbyModal
+          profile={profile}
+          activeParty={activeParty}
+          openParties={openParties}
+          currentLakeId={lakeId}
+          onCreateParty={handleCreateParty}
+          onJoinParty={handleJoinParty}
+          onJoinByCode={handleJoinPartyByCode}
+          onLeaveParty={handleLeaveParty}
+          onChangePartyLake={handleChangePartyLake}
+          onStartSession={handleStartPartySession}
+          onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+          onClose={() => setShowPartyModal(false)}
+        />
+      )}
+      {activeParty && showChallengeCreate && (
+        <PartyChallengeModal
+          mode="create"
+          profile={profile}
+          party={activeParty}
+          onPropose={handleProposeChallenge}
+          onClose={() => setShowChallengeCreate(false)}
+        />
+      )}
+      {activeParty?.challenge?.status === 'pending' && (
+        <PartyChallengeModal
+          mode="prompt"
+          profile={profile}
+          party={activeParty}
+          onRespond={handleRespondChallenge}
+          onClose={() => {}}
+        />
+      )}
+      {activeParty?.challenge?.status === 'settled' &&
+        dismissedResultId !== activeParty.challenge.id && (
+          <PartyChallengeModal
+            mode="result"
+            profile={profile}
+            party={activeParty}
+            onDismissResult={() => {
+              const cid = activeParty.challenge?.id ?? null;
+              setDismissedResultId(cid);
+              if (activeParty.leaderId === profile.playerId) {
+                clearSettledChallenge(activeParty.id, profile.playerId);
+              }
+            }}
+            onClose={() => setDismissedResultId(activeParty.challenge?.id ?? null)}
+          />
+        )}
       {caughtShowcase && (
         <CatchShowcaseModal
           fish={caughtShowcase}

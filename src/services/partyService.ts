@@ -1,0 +1,1026 @@
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from './firebaseDb';
+import type { BaseSpeciesId, FishingSpot } from '../data/tackle';
+import {
+  getLakeConfig,
+  isValidWalkPositionFor,
+  type LakeId,
+} from '../data/lakesRegistry';
+
+export const PARTY_MAX_MEMBERS = 4;
+export const PARTY_STALE_MS = 10 * 60_000;
+export const PARTY_HEARTBEAT_MS = 60_000;
+export const CHALLENGE_DURATIONS_MIN = [1, 3, 5, 10, 15] as const;
+export const CHALLENGE_COUNTDOWN_MS = 3500;
+
+export type PartyStatus = 'lobby' | 'in_game';
+export type PartyColorSlot = 0 | 1 | 2 | 3;
+export type ChallengeRuleMode = 'total_cm' | 'species';
+export type ChallengeDurationMin = (typeof CHALLENGE_DURATIONS_MIN)[number];
+export type ChallengeStatus = 'pending' | 'countdown' | 'active' | 'settled';
+
+export interface PartyColorScheme {
+  name: string;
+  jacketHex: string;
+  wadersHex: string;
+  capHex: string;
+  badgeColor: string;
+}
+
+export const PARTY_COLOR_SCHEMES: Record<PartyColorSlot, PartyColorScheme> = {
+  0: {
+    name: 'Violet',
+    jacketHex: '#7c5cfc',
+    wadersHex: '#1e293b',
+    capHex: '#22d3ee',
+    badgeColor: '#a78bfa',
+  },
+  1: {
+    name: 'Cyan',
+    jacketHex: '#06b6d4',
+    wadersHex: '#0f172a',
+    capHex: '#f8fafc',
+    badgeColor: '#22d3ee',
+  },
+  2: {
+    name: 'Amber',
+    jacketHex: '#f59e0b',
+    wadersHex: '#1c2b22',
+    capHex: '#fef3c7',
+    badgeColor: '#fbbf24',
+  },
+  3: {
+    name: 'Rose',
+    jacketHex: '#f43f5e',
+    wadersHex: '#18181b',
+    capHex: '#fda4af',
+    badgeColor: '#fb7185',
+  },
+};
+
+export interface PartyMember {
+  playerId: string;
+  name: string;
+  colorSlot: PartyColorSlot;
+  spotId: string;
+  spotLabel: string;
+  x: number;
+  z: number;
+  facingYaw: number;
+  joinedAt: number;
+  lastSeenAt: number;
+}
+
+export interface PartyCatchEvent {
+  id: string;
+  playerId: string;
+  playerName: string;
+  colorSlot: PartyColorSlot;
+  speciesBase: BaseSpeciesId;
+  speciesLabel: string;
+  lengthCm: number;
+  weightKg: number;
+  caughtAt: number;
+}
+
+export interface PartyChallenge {
+  id: string;
+  leaderId: string;
+  ruleMode: ChallengeRuleMode;
+  targetSpecies: BaseSpeciesId | null;
+  targetSpeciesLabel: string | null;
+  durationMin: ChallengeDurationMin;
+  betFc: number;
+  potFc: number;
+  status: ChallengeStatus;
+  participantIds: string[];
+  acceptedIds: string[];
+  forfeitedIds: string[];
+  createdAt: number;
+  countdownEndsAt: number | null;
+  endsAt: number | null;
+  catches: Record<string, number[]>;
+  winnerIds: string[];
+  payoutPerWinnerFc: number;
+  refundedAll: boolean;
+  claimedByIds: string[];
+  summaryText: string | null;
+}
+
+export interface PartyDoc {
+  id: string;
+  code: string;
+  name: string;
+  leaderId: string;
+  leaderName: string;
+  lakeId: LakeId;
+  status: PartyStatus;
+  hasPassword: boolean;
+  passwordHash: string | null;
+  memberIds: string[];
+  members: Record<string, PartyMember>;
+  lastCatch: PartyCatchEvent | null;
+  challenge: PartyChallenge | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChallengeStanding {
+  playerId: string;
+  name: string;
+  colorSlot: PartyColorSlot;
+  totalCm: number;
+  biggestCm: number;
+  catchCount: number;
+  sortedDesc: number[];
+  forfeited: boolean;
+  isWinner: boolean;
+}
+
+export interface ChallengeRankingResult {
+  standings: ChallengeStanding[];
+  winnerIds: string[];
+  payoutPerWinnerFc: number;
+  refundedAll: boolean;
+  summaryText: string;
+}
+
+const PARTIES_COLLECTION = 'parties';
+
+function stableHash(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function generateJoinCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return code;
+}
+
+function generateId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function hashPartyPassword(password: string): Promise<string> {
+  const trimmed = password.trim();
+  if (!trimmed) return '';
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    try {
+      const data = new TextEncoder().encode(`tevzavi_party_pw::${trimmed}`);
+      const buf = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // fall back to deterministic hash on non-secure dev origins
+    }
+  }
+  const h1 = stableHash(`tevzavi_a::${trimmed}`).toString(16).padStart(8, '0');
+  const h2 = stableHash(`tevzavi_b::${trimmed}`).toString(16).padStart(8, '0');
+  return `fb_${h1}${h2}`;
+}
+
+export function isChallengeBlockingJoin(party: PartyDoc): boolean {
+  const ch = party.challenge;
+  return Boolean(ch && (ch.status === 'pending' || ch.status === 'countdown' || ch.status === 'active'));
+}
+
+/**
+ * Deterministic static placement inside the teammate's fishing zone.
+ * Avoids any walking/movement Firestore writes while keeping members on the
+ * same preset spot standing neatly apart on shore.
+ */
+export function computeStaticPartyMemberPos(
+  partyId: string,
+  member: PartyMember,
+  lakeId: LakeId
+): { x: number; z: number; facingYaw: number } {
+  const h = stableHash(`${partyId}:${member.playerId}:${member.spotId}`);
+  const side = (h & 1) === 0 ? 1 : -1;
+  const lateralMag = 2.2 + ((h >>> 1) % 41) / 10; // 2.2 .. 6.2 m
+  const backMag = -1.2 + (((h >>> 8) % 25) / 10); // -1.2 .. +1.2 m
+
+  const fx = -Math.sin(member.facingYaw);
+  const fz = -Math.cos(member.facingYaw);
+  const rx = Math.cos(member.facingYaw);
+  const rz = -Math.sin(member.facingYaw);
+
+  const candidates = [
+    { x: member.x + rx * side * lateralMag + fx * backMag, z: member.z + rz * side * lateralMag + fz * backMag },
+    { x: member.x + rx * -side * lateralMag + fx * backMag, z: member.z + rz * -side * lateralMag + fz * backMag },
+    { x: member.x + rx * side * lateralMag * 0.5, z: member.z + rz * side * lateralMag * 0.5 },
+    { x: member.x + rx * -side * lateralMag * 0.5, z: member.z + rz * -side * lateralMag * 0.5 },
+  ];
+
+  for (const c of candidates) {
+    if (isValidWalkPositionFor(lakeId, c.x, c.z)) {
+      return {
+        x: Number(c.x.toFixed(2)),
+        z: Number(c.z.toFixed(2)),
+        facingYaw: member.facingYaw,
+      };
+    }
+  }
+  return { x: member.x, z: member.z, facingYaw: member.facingYaw };
+}
+
+/**
+ * Compares two descending sorted fish-length arrays lexicographically.
+ * Returns >0 if `a` wins (has a bigger fish at the first differing index),
+ * <0 if `b` wins, 0 if completely tied.
+ */
+export function compareSortedDesc(a: number[], b: number[]): number {
+  const maxLen = Math.max(a.length, b.length);
+  for (let i = 0; i < maxLen; i++) {
+    const va = a[i] ?? 0;
+    const vb = b[i] ?? 0;
+    if (Math.abs(va - vb) > 0.05) {
+      return va - vb;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Exact challenge winner & tiebreaker evaluator:
+ * 1. Forfeited players (who left mid-challenge) lose their bet into the pot.
+ * 2. If only 1 non-forfeited player remains, they take the entire pot.
+ * 3. Primary rule: `total_cm` (sum of landed valid fish) or `species` (biggest fish chain).
+ * 4. Tiebreaker: biggest landed fish, then 2nd biggest, 3rd biggest, and so on.
+ * 5. Exact tie on everything -> split the pot equally among tied winners.
+ * 6. Zero valid catches by all active contenders -> refund every active player's bet.
+ */
+export function rankChallengeContenders(
+  challenge: PartyChallenge,
+  members: Record<string, PartyMember>
+): ChallengeRankingResult {
+  const forfeitedSet = new Set(challenge.forfeitedIds ?? []);
+  const participantIds = challenge.participantIds ?? [];
+  const activeContenders = participantIds.filter((id) => !forfeitedSet.has(id));
+
+  const standings: ChallengeStanding[] = participantIds.map((pid) => {
+    const raw = (challenge.catches?.[pid] ?? []).filter((n) => typeof n === 'number' && n > 0);
+    const sortedDesc = [...raw].sort((x, y) => y - x);
+    const totalCm = Number(sortedDesc.reduce((sum, v) => sum + v, 0).toFixed(1));
+    const m = members[pid];
+    return {
+      playerId: pid,
+      name: m?.name ?? 'Former Member',
+      colorSlot: m?.colorSlot ?? 0,
+      totalCm,
+      biggestCm: sortedDesc[0] ?? 0,
+      catchCount: sortedDesc.length,
+      sortedDesc,
+      forfeited: forfeitedSet.has(pid),
+      isWinner: false,
+    };
+  });
+
+  const compareEntries = (a: ChallengeStanding, b: ChallengeStanding): number => {
+    if (a.forfeited !== b.forfeited) return a.forfeited ? 1 : -1;
+    if (challenge.ruleMode === 'total_cm') {
+      if (Math.abs(a.totalCm - b.totalCm) > 0.05) {
+        return b.totalCm - a.totalCm;
+      }
+    }
+    const chain = compareSortedDesc(b.sortedDesc, a.sortedDesc);
+    if (chain !== 0) return chain;
+    return a.name.localeCompare(b.name);
+  };
+
+  standings.sort(compareEntries);
+
+  if (activeContenders.length === 0) {
+    return {
+      standings,
+      winnerIds: [],
+      payoutPerWinnerFc: 0,
+      refundedAll: false,
+      summaryText: 'Challenge ended — all participants left.',
+    };
+  }
+
+  if (activeContenders.length === 1) {
+    const soleId = activeContenders[0];
+    const s = standings.find((x) => x.playerId === soleId);
+    if (s) s.isWinner = true;
+    return {
+      standings,
+      winnerIds: [soleId],
+      payoutPerWinnerFc: challenge.potFc,
+      refundedAll: false,
+      summaryText: `${s?.name ?? 'Last angler'} wins ${challenge.potFc.toLocaleString()} FC by forfeit!`,
+    };
+  }
+
+  const activeStandings = standings.filter((x) => !x.forfeited);
+  const anyCatch = activeStandings.some((x) => x.catchCount > 0);
+  if (!anyCatch) {
+    return {
+      standings,
+      winnerIds: activeContenders,
+      payoutPerWinnerFc: challenge.betFc,
+      refundedAll: true,
+      summaryText: 'No valid fish landed — all bets refunded.',
+    };
+  }
+
+  const top = activeStandings[0];
+  const winners = activeStandings.filter((entry) => {
+    if (challenge.ruleMode === 'total_cm' && Math.abs(entry.totalCm - top.totalCm) > 0.05) {
+      return false;
+    }
+    return compareSortedDesc(entry.sortedDesc, top.sortedDesc) === 0;
+  });
+
+  const winnerIds = winners.map((w) => w.playerId);
+  const winnerSet = new Set(winnerIds);
+  for (const s of standings) {
+    if (winnerSet.has(s.playerId)) s.isWinner = true;
+  }
+  const payoutPerWinnerFc = Math.floor(challenge.potFc / winnerIds.length);
+  const winnerNames = winners.map((w) => w.name).join(' & ');
+  const summaryText =
+    winnerIds.length > 1
+      ? `Exact tie! ${winnerNames} split the pot (${payoutPerWinnerFc.toLocaleString()} FC each).`
+      : `${top.name} wins ${challenge.potFc.toLocaleString()} FC!`;
+
+  return {
+    standings,
+    winnerIds,
+    payoutPerWinnerFc,
+    refundedAll: false,
+    summaryText,
+  };
+}
+
+function normalizePartyDoc(id: string, data: Record<string, unknown>): PartyDoc {
+  return {
+    ...(data as unknown as Omit<PartyDoc, 'id'>),
+    id,
+    memberIds: Array.isArray(data.memberIds) ? (data.memberIds as string[]) : [],
+    members: (data.members as Record<string, PartyMember>) ?? {},
+    lastCatch: (data.lastCatch as PartyCatchEvent | null) ?? null,
+    challenge: (data.challenge as PartyChallenge | null) ?? null,
+  };
+}
+
+export function subscribeOpenParties(
+  onUpdate: (parties: PartyDoc[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTIES_COLLECTION),
+    orderBy('updatedAt', 'desc'),
+    limit(25)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const rows: PartyDoc[] = [];
+      snap.forEach((docSnap) => {
+        const party = normalizePartyDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+        if (party.memberIds.length > 0 && now - (party.updatedAt || 0) <= PARTY_STALE_MS) {
+          rows.push(party);
+        }
+      });
+      onUpdate(rows);
+    },
+    (err) => {
+      console.error('[Party] Open parties subscription error:', err);
+      onError?.(err);
+    }
+  );
+}
+
+export function subscribeParty(
+  partyId: string,
+  onUpdate: (party: PartyDoc | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>));
+    },
+    (err) => {
+      console.error('[Party] Active party subscription error:', err);
+      onError?.(err);
+    }
+  );
+}
+
+export async function createParty(opts: {
+  name: string;
+  password: string;
+  lakeId: LakeId;
+  player: { playerId: string; name: string };
+  initialSpot?: FishingSpot;
+}): Promise<PartyDoc> {
+  const now = Date.now();
+  const id = generateId('party');
+  const code = generateJoinCode();
+  const trimmedName = opts.name.trim().slice(0, 40) || `${opts.player.name.slice(0, 24)}'s Party`;
+  const trimmedPw = opts.password.trim();
+  const hasPassword = trimmedPw.length > 0;
+  const passwordHash = hasPassword ? await hashPartyPassword(trimmedPw) : null;
+  const spot = opts.initialSpot ?? getLakeConfig(opts.lakeId).presetSpots[0];
+
+  const member: PartyMember = {
+    playerId: opts.player.playerId,
+    name: opts.player.name.slice(0, 32),
+    colorSlot: 0,
+    spotId: spot.id,
+    spotLabel: spot.label,
+    x: spot.x,
+    z: spot.z,
+    facingYaw: spot.facingYaw,
+    joinedAt: now,
+    lastSeenAt: now,
+  };
+
+  const party: PartyDoc = {
+    id,
+    code,
+    name: trimmedName,
+    leaderId: opts.player.playerId,
+    leaderName: opts.player.name.slice(0, 32),
+    lakeId: opts.lakeId,
+    status: 'lobby',
+    hasPassword,
+    passwordHash,
+    memberIds: [opts.player.playerId],
+    members: {
+      [opts.player.playerId]: member,
+    },
+    lastCatch: null,
+    challenge: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await setDoc(doc(db, PARTIES_COLLECTION, id), party);
+  return party;
+}
+
+export async function findPartyByCode(code: string): Promise<PartyDoc | null> {
+  const clean = code.trim().toUpperCase();
+  if (!clean) return null;
+  const q = query(collection(db, PARTIES_COLLECTION), where('code', '==', clean), limit(3));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  return normalizePartyDoc(d.id, d.data() as Record<string, unknown>);
+}
+
+function pickFreeColorSlot(members: Record<string, PartyMember>): PartyColorSlot {
+  const used = new Set<number>(Object.values(members).map((m) => m.colorSlot));
+  for (let i = 0; i < PARTY_MAX_MEMBERS; i++) {
+    if (!used.has(i)) return i as PartyColorSlot;
+  }
+  return 0;
+}
+
+export async function joinParty(opts: {
+  partyId: string;
+  password: string;
+  player: { playerId: string; name: string };
+  initialSpot?: FishingSpot;
+  currentLakeId?: LakeId;
+}): Promise<{ party?: PartyDoc; error?: string }> {
+  const pwHash = opts.password.trim() ? await hashPartyPassword(opts.password.trim()) : '';
+  const ref = doc(db, PARTIES_COLLECTION, opts.partyId);
+
+  try {
+    const joinedParty = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('PARTY_NOT_FOUND');
+      }
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const alreadyIn = party.memberIds.includes(opts.player.playerId);
+
+      if (!alreadyIn) {
+        if (party.memberIds.length >= PARTY_MAX_MEMBERS) {
+          throw new Error('PARTY_FULL');
+        }
+        if (isChallengeBlockingJoin(party)) {
+          throw new Error('CHALLENGE_ACTIVE');
+        }
+        if (party.hasPassword && party.passwordHash && pwHash !== party.passwordHash) {
+          throw new Error('WRONG_PASSWORD');
+        }
+      }
+
+      const now = Date.now();
+      const spot =
+        opts.currentLakeId === party.lakeId && opts.initialSpot
+          ? opts.initialSpot
+          : getLakeConfig(party.lakeId).presetSpots[0];
+
+      const existingMember = party.members[opts.player.playerId];
+      const member: PartyMember = existingMember
+        ? {
+            ...existingMember,
+            name: opts.player.name.slice(0, 32),
+            lastSeenAt: now,
+          }
+        : {
+            playerId: opts.player.playerId,
+            name: opts.player.name.slice(0, 32),
+            colorSlot: pickFreeColorSlot(party.members),
+            spotId: spot.id,
+            spotLabel: spot.label,
+            x: spot.x,
+            z: spot.z,
+            facingYaw: spot.facingYaw,
+            joinedAt: now,
+            lastSeenAt: now,
+          };
+
+      const nextMemberIds = alreadyIn ? party.memberIds : [...party.memberIds, opts.player.playerId];
+      const nextMembers = { ...party.members, [opts.player.playerId]: member };
+
+      tx.update(ref, {
+        memberIds: nextMemberIds,
+        members: nextMembers,
+        updatedAt: now,
+      });
+
+      return {
+        ...party,
+        memberIds: nextMemberIds,
+        members: nextMembers,
+        updatedAt: now,
+      };
+    });
+
+    return { party: joinedParty };
+  } catch (err) {
+    const code = err instanceof Error ? err.message : '';
+    if (code === 'PARTY_NOT_FOUND') return { error: 'Party no longer exists.' };
+    if (code === 'PARTY_FULL') return { error: 'Party is full (4/4).' };
+    if (code === 'CHALLENGE_ACTIVE') return { error: 'Cannot join while a challenge is in progress.' };
+    if (code === 'WRONG_PASSWORD') return { error: 'Incorrect party password.' };
+    console.error('[Party] joinParty error:', err);
+    return { error: 'Could not join party right now.' };
+  }
+}
+
+export async function leaveParty(partyId: string, playerId: string): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const nextMemberIds = party.memberIds.filter((id) => id !== playerId);
+
+      if (nextMemberIds.length === 0) {
+        tx.delete(ref);
+        return;
+      }
+
+      const nextMembers: Record<string, PartyMember> = { ...party.members };
+      const leavingMemberSnapshot = nextMembers[playerId];
+      delete nextMembers[playerId];
+
+      let nextLeaderId = party.leaderId;
+      let nextLeaderName = party.leaderName;
+      if (party.leaderId === playerId) {
+        nextLeaderId = nextMemberIds[0];
+        nextLeaderName = nextMembers[nextLeaderId]?.name ?? 'Angler';
+      }
+
+      let nextChallenge = party.challenge;
+      if (nextChallenge && nextChallenge.participantIds.includes(playerId)) {
+        if (nextChallenge.status === 'pending') {
+          nextChallenge = null;
+        } else if (nextChallenge.status === 'countdown' || nextChallenge.status === 'active') {
+          const forfeitedIds = Array.from(new Set([...(nextChallenge.forfeitedIds ?? []), playerId]));
+          const updatedCh: PartyChallenge = {
+            ...nextChallenge,
+            forfeitedIds,
+          };
+          const remaining = updatedCh.participantIds.filter((id) => !forfeitedIds.includes(id));
+          if (remaining.length <= 1) {
+            const membersWithLeaver = leavingMemberSnapshot
+              ? { ...nextMembers, [playerId]: leavingMemberSnapshot }
+              : nextMembers;
+            const ranked = rankChallengeContenders(updatedCh, membersWithLeaver);
+            nextChallenge = {
+              ...updatedCh,
+              status: 'settled',
+              winnerIds: ranked.winnerIds,
+              payoutPerWinnerFc: ranked.payoutPerWinnerFc,
+              refundedAll: ranked.refundedAll,
+              summaryText: ranked.summaryText,
+            };
+          } else {
+            nextChallenge = updatedCh;
+          }
+        }
+      }
+
+      tx.update(ref, {
+        memberIds: nextMemberIds,
+        members: nextMembers,
+        leaderId: nextLeaderId,
+        leaderName: nextLeaderName,
+        challenge: nextChallenge,
+        updatedAt: Date.now(),
+      });
+    });
+  } catch (err) {
+    // Fallback delete if transaction aborted on deleted doc
+    if (String(err).includes('not found')) {
+      await deleteDoc(ref).catch(() => {});
+    } else {
+      console.error('[Party] leaveParty error:', err);
+    }
+  }
+}
+
+export async function updatePartyLakeInLobby(
+  partyId: string,
+  leaderId: string,
+  lakeId: LakeId
+): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return;
+    const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+    if (party.leaderId !== leaderId || party.status !== 'lobby') return;
+    tx.update(ref, { lakeId, updatedAt: Date.now() });
+  });
+}
+
+export async function startPartySession(
+  partyId: string,
+  leaderId: string,
+  lakeId: LakeId
+): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  const firstSpot = getLakeConfig(lakeId).presetSpots[0];
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return;
+    const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+    if (party.leaderId !== leaderId) return;
+    const now = Date.now();
+    const nextMembers: Record<string, PartyMember> = {};
+    for (const [id, m] of Object.entries(party.members)) {
+      nextMembers[id] = {
+        ...m,
+        spotId: firstSpot.id,
+        spotLabel: firstSpot.label,
+        x: firstSpot.x,
+        z: firstSpot.z,
+        facingYaw: firstSpot.facingYaw,
+        lastSeenAt: now,
+      };
+    }
+    tx.update(ref, {
+      lakeId,
+      status: 'in_game',
+      members: nextMembers,
+      updatedAt: now,
+    });
+  });
+}
+
+/**
+ * Called ONLY when a player chooses/teleports to a fishing spot (NEVER on walking!).
+ */
+export async function updatePartyMemberSpot(
+  partyId: string,
+  playerId: string,
+  spot: FishingSpot
+): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await updateDoc(ref, {
+      [`members.${playerId}.spotId`]: spot.id,
+      [`members.${playerId}.spotLabel`]: spot.label,
+      [`members.${playerId}.x`]: spot.x,
+      [`members.${playerId}.z`]: spot.z,
+      [`members.${playerId}.facingYaw`]: spot.facingYaw,
+      [`members.${playerId}.lastSeenAt`]: Date.now(),
+      updatedAt: Date.now(),
+    });
+  } catch (err) {
+    console.warn('[Party] updatePartyMemberSpot skipped:', err);
+  }
+}
+
+export async function sendPartyHeartbeat(partyId: string, playerId: string): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  const now = Date.now();
+  try {
+    await updateDoc(ref, {
+      [`members.${playerId}.lastSeenAt`]: now,
+      updatedAt: now,
+    });
+  } catch {
+    // ignore transient network failure
+  }
+}
+
+export async function recordPartyCatch(
+  partyId: string,
+  catchEvt: PartyCatchEvent,
+  challengeEligibleLengthsCm: number[] = []
+): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const now = Date.now();
+      let nextChallenge = party.challenge;
+
+      if (
+        nextChallenge &&
+        nextChallenge.status === 'active' &&
+        challengeEligibleLengthsCm.length > 0 &&
+        nextChallenge.participantIds.includes(catchEvt.playerId) &&
+        !(nextChallenge.forfeitedIds ?? []).includes(catchEvt.playerId)
+      ) {
+        const startMs = nextChallenge.countdownEndsAt ?? 0;
+        const endMs = nextChallenge.endsAt ?? Infinity;
+        if (catchEvt.caughtAt >= startMs && catchEvt.caughtAt <= endMs) {
+          const curArr = nextChallenge.catches?.[catchEvt.playerId] ?? [];
+          nextChallenge = {
+            ...nextChallenge,
+            catches: {
+              ...(nextChallenge.catches ?? {}),
+              [catchEvt.playerId]: [...curArr, ...challengeEligibleLengthsCm],
+            },
+          };
+        }
+      }
+
+      tx.update(ref, {
+        lastCatch: catchEvt,
+        challenge: nextChallenge,
+        updatedAt: now,
+      });
+    });
+  } catch (err) {
+    console.warn('[Party] recordPartyCatch failed:', err);
+  }
+}
+
+export async function proposeChallenge(
+  partyId: string,
+  leaderId: string,
+  opts: {
+    betFc: number;
+    durationMin: ChallengeDurationMin;
+    ruleMode: ChallengeRuleMode;
+    targetSpecies: BaseSpeciesId | null;
+    targetSpeciesLabel: string | null;
+  }
+): Promise<{ ok: boolean; error?: string }> {
+  const bet = Math.max(10, Math.floor(opts.betFc));
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('PARTY_MISSING');
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (party.leaderId !== leaderId) throw new Error('NOT_LEADER');
+      if (party.memberIds.length < 2) throw new Error('NEED_TWO');
+      if (isChallengeBlockingJoin(party)) throw new Error('BUSY');
+
+      const ch: PartyChallenge = {
+        id: generateId('ch'),
+        leaderId,
+        ruleMode: opts.ruleMode,
+        targetSpecies: opts.ruleMode === 'species' ? opts.targetSpecies : null,
+        targetSpeciesLabel: opts.ruleMode === 'species' ? opts.targetSpeciesLabel : null,
+        durationMin: opts.durationMin,
+        betFc: bet,
+        potFc: bet * party.memberIds.length,
+        status: 'pending',
+        participantIds: [...party.memberIds],
+        acceptedIds: [leaderId],
+        forfeitedIds: [],
+        createdAt: Date.now(),
+        countdownEndsAt: null,
+        endsAt: null,
+        catches: {},
+        winnerIds: [],
+        payoutPerWinnerFc: 0,
+        refundedAll: false,
+        claimedByIds: [],
+        summaryText: null,
+      };
+
+      tx.update(ref, {
+        challenge: ch,
+        updatedAt: Date.now(),
+      });
+    });
+    return { ok: true };
+  } catch (err) {
+    const code = err instanceof Error ? err.message : '';
+    if (code === 'NEED_TWO') return { ok: false, error: 'Need at least 2 players in the party to start a challenge.' };
+    if (code === 'BUSY') return { ok: false, error: 'A challenge is already pending or active.' };
+    if (code === 'NOT_LEADER') return { ok: false, error: 'Only the party leader can start a challenge.' };
+    console.error('[Party] proposeChallenge error:', err);
+    return { ok: false, error: 'Could not start challenge.' };
+  }
+}
+
+export async function respondToChallenge(
+  partyId: string,
+  playerId: string,
+  accept: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const ch = party.challenge;
+      if (!ch || ch.status !== 'pending') return;
+
+      if (!accept) {
+        tx.update(ref, {
+          challenge: deleteField(),
+          updatedAt: Date.now(),
+        });
+        return;
+      }
+
+      if (!ch.participantIds.includes(playerId)) return;
+      const acceptedIds = Array.from(new Set([...(ch.acceptedIds ?? []), playerId]));
+      const allAccepted = ch.participantIds.every((id) => acceptedIds.includes(id));
+      const now = Date.now();
+
+      const nextCh: PartyChallenge = allAccepted
+        ? {
+            ...ch,
+            acceptedIds,
+            status: 'countdown',
+            countdownEndsAt: now + CHALLENGE_COUNTDOWN_MS,
+            endsAt: now + CHALLENGE_COUNTDOWN_MS + ch.durationMin * 60_000,
+            potFc: ch.participantIds.length * ch.betFc,
+          }
+        : {
+            ...ch,
+            acceptedIds,
+          };
+
+      tx.update(ref, {
+        challenge: nextCh,
+        updatedAt: now,
+      });
+    });
+    return { ok: true };
+  } catch (err) {
+    console.error('[Party] respondToChallenge error:', err);
+    return { ok: false, error: 'Could not respond to challenge.' };
+  }
+}
+
+export async function activateChallengeIfReady(partyId: string): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const ch = party.challenge;
+      if (!ch || ch.status !== 'countdown' || !ch.countdownEndsAt) return;
+      if (Date.now() < ch.countdownEndsAt) return;
+      tx.update(ref, {
+        'challenge.status': 'active',
+        updatedAt: Date.now(),
+      });
+    });
+  } catch {
+    // another client already transitioned it
+  }
+}
+
+export async function settleChallengeIfReady(partyId: string): Promise<PartyChallenge | null> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return null;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const ch = party.challenge;
+      if (!ch) return null;
+      if (ch.status === 'settled') return ch;
+      if (ch.status !== 'active' && ch.status !== 'countdown') return null;
+
+      const activeCount = ch.participantIds.filter(
+        (id) => !(ch.forfeitedIds ?? []).includes(id)
+      ).length;
+      const timedOut = ch.endsAt !== null && Date.now() >= ch.endsAt;
+      if (!timedOut && activeCount > 1) return null;
+
+      const ranked = rankChallengeContenders(ch, party.members);
+      const settled: PartyChallenge = {
+        ...ch,
+        status: 'settled',
+        winnerIds: ranked.winnerIds,
+        payoutPerWinnerFc: ranked.payoutPerWinnerFc,
+        refundedAll: ranked.refundedAll,
+        summaryText: ranked.summaryText,
+      };
+      tx.update(ref, {
+        challenge: settled,
+        updatedAt: Date.now(),
+      });
+      return settled;
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Atomically claims a winner's (or refund's) share once per challengeId.
+ * Returns the exact FC amount to credit (0 if already claimed or not eligible).
+ */
+export async function claimChallengePayout(
+  partyId: string,
+  challengeId: string,
+  playerId: string
+): Promise<number> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return 0;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      const ch = party.challenge;
+      if (!ch || ch.id !== challengeId || ch.status !== 'settled') return 0;
+      if (!ch.winnerIds.includes(playerId)) return 0;
+      const claimed = ch.claimedByIds ?? [];
+      if (claimed.includes(playerId)) return 0;
+      const payout = Math.max(0, Math.floor(ch.payoutPerWinnerFc));
+      tx.update(ref, {
+        'challenge.claimedByIds': [...claimed, playerId],
+        updatedAt: Date.now(),
+      });
+      return payout;
+    });
+  } catch {
+    return 0;
+  }
+}
+
+export async function clearSettledChallenge(partyId: string, leaderId: string): Promise<void> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (party.leaderId !== leaderId) return;
+      if (party.challenge?.status !== 'settled') return;
+      tx.update(ref, {
+        challenge: null,
+        updatedAt: Date.now(),
+      });
+    });
+  } catch {
+    // ignore
+  }
+}
