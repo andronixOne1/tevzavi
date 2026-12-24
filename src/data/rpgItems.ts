@@ -95,6 +95,8 @@ export type LureStatId =
   | 'lure_cast_distance'
   | 'lure_attract_more'
   | 'lure_bigger_fish'
+  | 'lure_deep_runner'
+  | 'lure_predator_strike'
   | 'lure_chameleon'
   | 'lure_cannot_lose';
 
@@ -417,6 +419,22 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     description: 'Attracts heavier, bigger specimens.',
   },
   {
+    id: 'lure_deep_runner',
+    label: 'Deep Diver',
+    shortLabel: 'Deep+',
+    minPct: 10,
+    maxPct: 25,
+    description: 'Sinks faster & holds deeper water for Zander and Wels Catfish.',
+  },
+  {
+    id: 'lure_predator_strike',
+    label: 'Predator Trigger',
+    shortLabel: 'Pred+',
+    minPct: 8,
+    maxPct: 18,
+    description: 'Boosts attraction & strike commitment from Pike, Zander & Catfish.',
+  },
+  {
     id: 'lure_chameleon',
     label: 'Chameleon Coat',
     shortLabel: 'Chameleon',
@@ -666,6 +684,8 @@ export interface AggregatedRpgBonuses {
   lureCastDistPct: number;
   lureAttractPct: number;
   lureBiggerFishPct: number;
+  lureDeepRunnerPct: number;
+  lurePredatorStrikePct: number;
   lureChameleon: boolean;
   lureCannotLose: boolean;
 }
@@ -703,6 +723,8 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   lureCastDistPct: 0,
   lureAttractPct: 0,
   lureBiggerFishPct: 0,
+  lureDeepRunnerPct: 0,
+  lurePredatorStrikePct: 0,
   lureChameleon: false,
   lureCannotLose: false,
 };
@@ -1003,6 +1025,8 @@ export function computeLoadoutRpgBonuses(
       case 'lure_cast_distance': b.lureCastDistPct += ls.value; break;
       case 'lure_attract_more': b.lureAttractPct += ls.value; break;
       case 'lure_bigger_fish': b.lureBiggerFishPct += ls.value; break;
+      case 'lure_deep_runner': b.lureDeepRunnerPct += ls.value; break;
+      case 'lure_predator_strike': b.lurePredatorStrikePct += ls.value; break;
       case 'lure_chameleon': b.lureChameleon = true; break;
       case 'lure_cannot_lose': b.lureCannotLose = true; break;
     }

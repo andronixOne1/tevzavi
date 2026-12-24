@@ -554,6 +554,31 @@ function pickWeightedGear<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
   return finalPool[Math.floor(Math.random() * finalPool.length)];
 }
 
+function pickWeightedLootLure(tierHint: LootboxTierId): LureSpec {
+  const isMidHeavy = (l: LureSpec) =>
+    (l.category === 'softbait' && l.lengthMm >= 75) ||
+    (l.category === 'hardbait' && l.weightG >= 18);
+  const heavyChance =
+    tierHint === 'unique'
+      ? 0.8
+      : tierHint === 'rare'
+      ? 0.65
+      : tierHint === 'uncommon'
+      ? 0.45
+      : 0.3;
+  const heavyPool = LURES.filter(isMidHeavy);
+  const lightPool = LURES.filter((l) => !isMidHeavy(l));
+  const pool =
+    Math.random() < heavyChance
+      ? heavyPool.length > 0
+        ? heavyPool
+        : LURES
+      : lightPool.length > 0
+      ? lightPool
+      : LURES;
+  return pool[Math.floor(Math.random() * pool.length)] ?? LURES[0];
+}
+
 /**
  * Opens a key-only Lootbox: ALWAYS drops a Rod (50%) or Reel (50%) PLUS a
  * complimentary bonus lure (softbaits drop as 10-packs!).
@@ -620,8 +645,8 @@ export function openLootbox(
     };
   }
 
-  // Complimentary bonus lure drop on every single crate!
-  const lure = LURES[Math.floor(Math.random() * LURES.length)];
+  // Complimentary bonus lure drop on every single crate! (Higher crates favor 3–7" softbaits & 20–80g hardbaits)
+  const lure = pickWeightedLootLure(tierId);
   const colors = getColorsForCategory(lure.category);
   const chosenColor =
     colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
@@ -745,7 +770,13 @@ export function rollCatchLootDrops(
   }
 
   if (Math.random() < Math.min(0.65, baseLureChance * treasureMult)) {
-    const lure = LURES[Math.floor(Math.random() * LURES.length)];
+    const lureTierHint: LootboxTierId =
+      speciesId === 'wels_catfish' || speciesId === 'large_pike'
+        ? 'unique'
+        : speciesId === 'zander' || speciesId === 'big_perch'
+        ? 'rare'
+        : 'uncommon';
+    const lure = pickWeightedLootLure(lureTierHint);
     const colors = getColorsForCategory(lure.category);
     const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
     const r = Math.random();
@@ -1654,12 +1685,12 @@ export function rollRandomFoundLure(): {
   colorId: string;
   colorName: string;
 } {
-  // Weight slightly toward common softbaits & spoons, with rare hardbait treasures!
+  // Weight toward softbaits & hardbaits so 3–7" shads and 20–80g hardbaits can also be recovered!
   const roll = Math.random();
   let pool: LureSpec[];
-  if (roll < 0.52) {
+  if (roll < 0.55) {
     pool = LURES.filter((l) => l.category === 'softbait');
-  } else if (roll < 0.78) {
+  } else if (roll < 0.73) {
     pool = LURES.filter((l) => l.category === 'spoon');
   } else {
     pool = LURES.filter((l) => l.category === 'hardbait');

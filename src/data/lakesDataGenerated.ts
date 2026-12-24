@@ -447,84 +447,84 @@ export const GENERATED_LAKES: Record<
         "label": "North Spot #1",
         "x": -8.2,
         "z": -88.2,
-        "facingYaw": -3.0533
+        "facingYaw": -2.933
       },
       {
         "id": "turtle_lake_spot_02",
         "label": "NE Spot #2",
         "x": 69.1,
         "z": -94.7,
-        "facingYaw": 2.5113
+        "facingYaw": 2.9943
       },
       {
         "id": "turtle_lake_spot_03",
         "label": "East Spot #3",
         "x": 140.1,
         "z": -66.8,
-        "facingYaw": 2.0176
+        "facingYaw": 2.6776
       },
       {
         "id": "turtle_lake_spot_04",
         "label": "East Spot #4",
         "x": 185.8,
         "z": -5.6,
-        "facingYaw": 1.6036
+        "facingYaw": 1.0497
       },
       {
         "id": "turtle_lake_spot_05",
         "label": "East Spot #5",
         "x": 122.3,
         "z": 38.4,
-        "facingYaw": 1.2711
+        "facingYaw": 0.5276
       },
       {
         "id": "turtle_lake_spot_06",
         "label": "SE Spot #6",
         "x": 47.1,
         "z": 55.2,
-        "facingYaw": 0.7145
+        "facingYaw": 0.1208
       },
       {
         "id": "turtle_lake_spot_07",
         "label": "South Spot #7",
         "x": -29.2,
         "z": 56.8,
-        "facingYaw": -0.4735
+        "facingYaw": -0.7854
       },
       {
         "id": "turtle_lake_spot_08",
         "label": "SW Spot #8",
         "x": -85.6,
         "z": 88.1,
-        "facingYaw": -0.7718
+        "facingYaw": 0.1357
       },
       {
         "id": "turtle_lake_spot_09",
         "label": "SW Spot #9",
         "x": -160.9,
         "z": 96.5,
-        "facingYaw": -1.0319
+        "facingYaw": 0.0294
       },
       {
         "id": "turtle_lake_west_platform",
         "label": "West Platform",
         "x": -166,
         "z": 44,
-        "facingYaw": -1.314
+        "facingYaw": -1.5708
       },
       {
         "id": "turtle_lake_spot_11",
         "label": "West Spot #11",
         "x": -153,
         "z": -38.6,
-        "facingYaw": -1.8215
+        "facingYaw": -2.5072
       },
       {
         "id": "turtle_lake_spot_12",
         "label": "NW Spot #12",
         "x": -81.9,
         "z": -68.2,
-        "facingYaw": -2.2709
+        "facingYaw": -2.7576
       }
     ]
   },
@@ -554,6 +554,10 @@ export const GENERATED_LAKES: Record<
         -54.1
       ],
       [
+        -351.3,
+        -46.3
+      ],
+      [
         -339.5,
         -48.2
       ],
@@ -566,12 +570,20 @@ export const GENERATED_LAKES: Record<
         -49.1
       ],
       [
+        -326,
+        -43.1
+      ],
+      [
         -315.6,
         -42.5
       ],
       [
         -302.6,
         -33.3
+      ],
+      [
+        -297.9,
+        -38.6
       ],
       [
         -275.5,
@@ -586,6 +598,10 @@ export const GENERATED_LAKES: Record<
         -25.5
       ],
       [
+        -237.9,
+        -8.6
+      ],
+      [
         -233.6,
         -12
       ],
@@ -598,12 +614,20 @@ export const GENERATED_LAKES: Record<
         8.5
       ],
       [
+        -222.8,
+        15.4
+      ],
+      [
         -215.5,
         19.5
       ],
       [
         -217.9,
         27.3
+      ],
+      [
+        -238.2,
+        25.7
       ],
       [
         -243.4,
@@ -618,6 +642,10 @@ export const GENERATED_LAKES: Record<
         44.6
       ],
       [
+        -246,
+        45
+      ],
+      [
         -247.2,
         51.6
       ],
@@ -630,12 +658,20 @@ export const GENERATED_LAKES: Record<
         64.8
       ],
       [
+        -267,
+        63.1
+      ],
+      [
         -273.3,
         95.6
       ],
       [
         -266.4,
         125.9
+      ],
+      [
+        -270.5,
+        140.5
       ],
       [
         -248.9,
@@ -650,12 +686,20 @@ export const GENERATED_LAKES: Record<
         188.1
       ],
       [
+        -212.8,
+        199.8
+      ],
+      [
         -181.4,
         219.1
       ],
       [
         -144.8,
         243.2
+      ],
+      [
+        -127,
+        250.5
       ],
       [
         -114.8,
@@ -670,6 +714,10 @@ export const GENERATED_LAKES: Record<
         270.3
       ],
       [
+        -95.3,
+        267.2
+      ],
+      [
         -79.5,
         281.4
       ],
@@ -682,12 +730,20 @@ export const GENERATED_LAKES: Record<
         289.6
       ],
       [
+        -59.2,
+        283.3
+      ],
+      [
         -55,
         284.2
       ],
       [
         -52.4,
         279.2
+      ],
+      [
+        -46.3,
+        281.5
       ],
       [
         -39.1,
@@ -702,6 +758,10 @@ export const GENERATED_LAKES: Record<
         336.7
       ],
       [
+        28.6,
+        343.1
+      ],
+      [
         26.6,
         351.3
       ],
@@ -714,12 +774,20 @@ export const GENERATED_LAKES: Record<
         351.2
       ],
       [
+        77.7,
+        377.4
+      ],
+      [
         65.2,
         382.9
       ],
       [
         40.8,
         375.7
+      ],
+      [
+        71.2,
+        393.2
       ],
       [
         75.1,
@@ -734,6 +802,10 @@ export const GENERATED_LAKES: Record<
         441.5
       ],
       [
+        179.6,
+        445.8
+      ],
+      [
         194.9,
         451.4
       ],
@@ -746,12 +818,20 @@ export const GENERATED_LAKES: Record<
         483.6
       ],
       [
+        301.9,
+        484.5
+      ],
+      [
         312.7,
         491
       ],
       [
         347.8,
         475.9
+      ],
+      [
+        365,
+        464.5
       ],
       [
         366.1,
@@ -766,12 +846,20 @@ export const GENERATED_LAKES: Record<
         430.2
       ],
       [
+        379.4,
+        337.8
+      ],
+      [
         386.2,
         326.4
       ],
       [
         386.7,
         307
+      ],
+      [
+        376.9,
+        288.7
       ],
       [
         373.1,
@@ -786,6 +874,10 @@ export const GENERATED_LAKES: Record<
         277.1
       ],
       [
+        360.2,
+        267.1
+      ],
+      [
         343.6,
         230.3
       ],
@@ -798,12 +890,20 @@ export const GENERATED_LAKES: Record<
         194.8
       ],
       [
+        297.8,
+        158
+      ],
+      [
         287.3,
         110.9
       ],
       [
         284.6,
         84.3
+      ],
+      [
+        280.7,
+        63.6
       ],
       [
         277.9,
@@ -818,6 +918,10 @@ export const GENERATED_LAKES: Record<
         -67.2
       ],
       [
+        261.3,
+        -112.4
+      ],
+      [
         245.2,
         -145.8
       ],
@@ -830,12 +934,20 @@ export const GENERATED_LAKES: Record<
         -172.8
       ],
       [
+        212,
+        -183.9
+      ],
+      [
         195.3,
         -201.5
       ],
       [
         162,
         -237.9
+      ],
+      [
+        116.9,
+        -312
       ],
       [
         92.8,
@@ -850,6 +962,10 @@ export const GENERATED_LAKES: Record<
         -369.6
       ],
       [
+        75.9,
+        -382.7
+      ],
+      [
         67.6,
         -411.5
       ],
@@ -862,12 +978,20 @@ export const GENERATED_LAKES: Record<
         -432.2
       ],
       [
+        53.9,
+        -439.8
+      ],
+      [
         37.9,
         -453.8
       ],
       [
         40.9,
         -454.8
+      ],
+      [
+        35.3,
+        -463.8
       ],
       [
         27.5,
@@ -882,12 +1006,20 @@ export const GENERATED_LAKES: Record<
         -483
       ],
       [
+        -9.5,
+        -482.2
+      ],
+      [
         -27,
         -473.3
       ],
       [
         -38.7,
         -461.3
+      ],
+      [
+        -36,
+        -446.4
       ],
       [
         -66.8,
@@ -902,6 +1034,10 @@ export const GENERATED_LAKES: Record<
         -403.6
       ],
       [
+        -127.9,
+        -413.1
+      ],
+      [
         -158.6,
         -438.3
       ],
@@ -914,12 +1050,20 @@ export const GENERATED_LAKES: Record<
         -494
       ],
       [
+        -307.9,
+        -482.9
+      ],
+      [
         -321,
         -491.2
       ],
       [
         -336.5,
         -480.9
+      ],
+      [
+        -332.7,
+        -473.2
       ],
       [
         -349.1,
@@ -934,6 +1078,10 @@ export const GENERATED_LAKES: Record<
         -436.2
       ],
       [
+        -375.6,
+        -417.9
+      ],
+      [
         -379.9,
         -407.7
       ],
@@ -946,12 +1094,20 @@ export const GENERATED_LAKES: Record<
         -354.3
       ],
       [
+        -267.1,
+        -313.7
+      ],
+      [
         -257.3,
         -302
       ],
       [
         -252.8,
         -281.7
+      ],
+      [
+        -243.4,
+        -264.7
       ],
       [
         -246.3,
@@ -966,12 +1122,20 @@ export const GENERATED_LAKES: Record<
         -204.9
       ],
       [
+        -262.5,
+        -185.7
+      ],
+      [
         -330.7,
         -151.2
       ],
       [
         -359,
         -130.5
+      ],
+      [
+        -359.7,
+        -116.8
       ]
     ],
     "depthPoints": [
@@ -1152,84 +1316,84 @@ export const GENERATED_LAKES: Record<
         "label": "West Spot #1",
         "x": -272.8,
         "z": -13.1,
-        "facingYaw": -1.6133
+        "facingYaw": -0.4555
       },
       {
         "id": "bazaleti_lake_spot_02",
         "label": "SW Spot #2",
         "x": -274.1,
         "z": 136.7,
-        "facingYaw": -1.1033
+        "facingYaw": -1.8462
       },
       {
         "id": "bazaleti_lake_spot_03",
         "label": "South Spot #3",
         "x": -50.6,
         "z": 285.4,
-        "facingYaw": -0.1734
+        "facingYaw": 1.0956
       },
       {
         "id": "bazaleti_lake_spot_04",
         "label": "South Spot #4",
         "x": 86.8,
         "z": 400.2,
-        "facingYaw": 0.2136
+        "facingYaw": -0.6098
       },
       {
         "id": "bazaleti_lake_spot_05",
         "label": "SE Spot #5",
         "x": 349.2,
         "z": 480.2,
-        "facingYaw": 0.6277
+        "facingYaw": 0.4053
       },
       {
         "id": "bazaleti_lake_spot_06",
         "label": "SE Spot #6",
         "x": 339.7,
         "z": 222.2,
-        "facingYaw": 0.9889
+        "facingYaw": 2.5449
       },
       {
         "id": "bazaleti_lake_spot_07",
         "label": "East Spot #7",
         "x": 277.3,
         "z": -44.2,
-        "facingYaw": 1.7234
+        "facingYaw": 1.6105
       },
       {
         "id": "bazaleti_lake_spot_08",
         "label": "NE Spot #8",
         "x": 138.2,
         "z": -285.7,
-        "facingYaw": 2.688
+        "facingYaw": 2.1174
       },
       {
         "id": "bazaleti_lake_spot_09",
         "label": "North Spot #9",
         "x": 7.4,
         "z": -487.5,
-        "facingYaw": 3.1256
+        "facingYaw": -3.0958
       },
       {
         "id": "bazaleti_lake_spot_10",
         "label": "North Spot #10",
         "x": -214.7,
         "z": -477.4,
-        "facingYaw": -2.7184
+        "facingYaw": 2.5996
       },
       {
         "id": "bazaleti_lake_spot_11",
         "label": "NW Spot #11",
         "x": -340.3,
         "z": -360.8,
-        "facingYaw": -2.3839
+        "facingYaw": -0.6616
       },
       {
         "id": "bazaleti_lake_spot_12",
         "label": "NW Spot #12",
         "x": -304.8,
         "z": -169.3,
-        "facingYaw": -2.0745
+        "facingYaw": -2.6731
       }
     ]
   },
@@ -1241,7 +1405,7 @@ export const GENERATED_LAKES: Record<
     "elevationM": 539,
     "maxDepthM": 45,
     "worldScale": 3.5,
-    "minX": -1008.8,
+    "minX": -1014.4,
     "maxX": 942,
     "minZ": -877,
     "maxZ": 877.1,
@@ -1255,19 +1419,35 @@ export const GENERATED_LAKES: Record<
         -872.4
       ],
       [
+        -759.3,
+        -855.4
+      ],
+      [
         -752.7,
         -862.1
+      ],
+      [
+        -762.7,
+        -871.2
       ],
       [
         -749.4,
         -871.8
       ],
       [
+        -734,
+        -856.4
+      ],
+      [
         -714,
         -854.2
       ],
       [
-        -685.4,
+        -705.8,
+        -833.5
+      ],
+      [
+        -620.6,
         -815.5
       ],
       [
@@ -1279,12 +1459,24 @@ export const GENERATED_LAKES: Record<
         -825.9
       ],
       [
+        -598.5,
+        -812.8
+      ],
+      [
         -592,
         -805.1
       ],
       [
+        -573,
+        -806.5
+      ],
+      [
         -554.6,
         -785.5
+      ],
+      [
+        -558,
+        -775.4
       ],
       [
         -574.4,
@@ -1295,8 +1487,16 @@ export const GENERATED_LAKES: Record<
         -771.3
       ],
       [
+        -540.8,
+        -724.9
+      ],
+      [
         -522.5,
         -713.1
+      ],
+      [
+        -503.4,
+        -711.3
       ],
       [
         -481.2,
@@ -1307,24 +1507,44 @@ export const GENERATED_LAKES: Record<
         -694.1
       ],
       [
+        -441.5,
+        -684.8
+      ],
+      [
         -406.7,
         -671.2
       ],
       [
-        -347.4,
-        -610.7
+        -361.2,
+        -636.8
+      ],
+      [
+        -327,
+        -602.4
       ],
       [
         -319.2,
         -571.3
       ],
       [
+        -304.2,
+        -556.8
+      ],
+      [
         -287.7,
         -519.1
       ],
       [
+        -258.5,
+        -506.5
+      ],
+      [
         -214.4,
         -505.8
+      ],
+      [
+        -170.9,
+        -467.6
       ],
       [
         -133.7,
@@ -1339,16 +1559,32 @@ export const GENERATED_LAKES: Record<
         -452.1
       ],
       [
+        -118.6,
+        -445.1
+      ],
+      [
         -118.4,
         -438.9
+      ],
+      [
+        -130.8,
+        -436.8
       ],
       [
         -132.2,
         -431.1
       ],
       [
+        -122.2,
+        -425.2
+      ],
+      [
         -120.5,
         -401.1
+      ],
+      [
+        -108.3,
+        -381.9
       ],
       [
         -70.8,
@@ -1363,20 +1599,36 @@ export const GENERATED_LAKES: Record<
         -296
       ],
       [
+        31.7,
+        -289.3
+      ],
+      [
         48.5,
         -293.5
+      ],
+      [
+        51,
+        -273.2
       ],
       [
         94.1,
         -236.6
       ],
       [
+        105.2,
+        -198.8
+      ],
+      [
         116.9,
         -196.5
       ],
       [
-        196.6,
-        -133.6
+        130.3,
+        -170.6
+      ],
+      [
+        219.6,
+        -110.3
       ],
       [
         227.6,
@@ -1387,12 +1639,24 @@ export const GENERATED_LAKES: Record<
         -63
       ],
       [
+        265.9,
+        -50
+      ],
+      [
         261.3,
         -28
       ],
       [
+        292.9,
+        -9
+      ],
+      [
         295.8,
         12.8
+      ],
+      [
+        333.1,
+        15.1
       ],
       [
         344.3,
@@ -1403,8 +1667,16 @@ export const GENERATED_LAKES: Record<
         41.3
       ],
       [
+        367.2,
+        49.3
+      ],
+      [
         375.5,
         69.9
+      ],
+      [
+        498.2,
+        129.5
       ],
       [
         523.2,
@@ -1415,24 +1687,44 @@ export const GENERATED_LAKES: Record<
         229.9
       ],
       [
+        602.9,
+        258.5
+      ],
+      [
         629.2,
         266.8
       ],
       [
-        664,
-        320.2
+        657.8,
+        301.4
+      ],
+      [
+        664.2,
+        376
       ],
       [
         647.5,
         407.4
       ],
       [
+        663.2,
+        432.9
+      ],
+      [
         655.4,
         460.9
       ],
       [
+        623.7,
+        493.4
+      ],
+      [
         594.6,
         495.4
+      ],
+      [
+        596,
+        507.2
       ],
       [
         619.9,
@@ -1447,16 +1739,32 @@ export const GENERATED_LAKES: Record<
         512.3
       ],
       [
+        677,
+        539.1
+      ],
+      [
         712.5,
         540.5
+      ],
+      [
+        740.9,
+        556.6
       ],
       [
         810.9,
         575.3
       ],
       [
+        862.2,
+        598.2
+      ],
+      [
         925,
         644.1
+      ],
+      [
+        934.5,
+        663.3
       ],
       [
         934.8,
@@ -1471,20 +1779,36 @@ export const GENERATED_LAKES: Record<
         781.5
       ],
       [
+        926.5,
+        789.9
+      ],
+      [
         937.5,
         837.1
+      ],
+      [
+        930.7,
+        857.3
       ],
       [
         901.7,
         877.1
       ],
       [
+        888.2,
+        866.2
+      ],
+      [
         826.3,
         868.4
       ],
       [
-        708.2,
+        790.7,
         848.8
+      ],
+      [
+        682.7,
+        842
       ],
       [
         648.3,
@@ -1495,12 +1819,24 @@ export const GENERATED_LAKES: Record<
         748.8
       ],
       [
+        605.3,
+        734.8
+      ],
+      [
         612.9,
         710.5
       ],
       [
+        596.2,
+        672.6
+      ],
+      [
         593.3,
         603.3
+      ],
+      [
+        601.8,
+        536.1
       ],
       [
         593,
@@ -1511,8 +1847,16 @@ export const GENERATED_LAKES: Record<
         415.3
       ],
       [
+        457.4,
+        404.5
+      ],
+      [
         415.9,
         375.1
+      ],
+      [
+        341.4,
+        350.5
       ],
       [
         312.3,
@@ -1523,24 +1867,44 @@ export const GENERATED_LAKES: Record<
         306.9
       ],
       [
+        284.2,
+        298.5
+      ],
+      [
         278.8,
         287.1
       ],
       [
-        259.2,
-        220.9
+        288.4,
+        265.2
+      ],
+      [
+        157.6,
+        219.8
       ],
       [
         119.2,
         197
       ],
       [
+        107.8,
+        208.1
+      ],
+      [
         51.3,
         201.6
       ],
       [
+        17,
+        184.3
+      ],
+      [
         16.9,
         175.2
+      ],
+      [
+        25.3,
+        168.7
       ],
       [
         37.3,
@@ -1555,16 +1919,32 @@ export const GENERATED_LAKES: Record<
         151
       ],
       [
+        100.7,
+        143.7
+      ],
+      [
         51.3,
         138.7
+      ],
+      [
+        55,
+        108.6
       ],
       [
         48.7,
         95.3
       ],
       [
+        37,
+        89.3
+      ],
+      [
         -42.3,
         88.3
+      ],
+      [
+        -62.2,
+        99.5
       ],
       [
         -88.5,
@@ -1579,20 +1959,36 @@ export const GENERATED_LAKES: Record<
         43.2
       ],
       [
+        -201.6,
+        42.6
+      ],
+      [
         -219.4,
         53.7
+      ],
+      [
+        -281.8,
+        14.9
       ],
       [
         -324.5,
         6.9
       ],
       [
+        -332.6,
+        -24.8
+      ],
+      [
         -355.6,
         -42.2
       ],
       [
-        -432.8,
-        -49
+        -422.2,
+        -43.3
+      ],
+      [
+        -463.4,
+        -43.4
       ],
       [
         -475.3,
@@ -1603,12 +1999,24 @@ export const GENERATED_LAKES: Record<
         -65.7
       ],
       [
+        -514.2,
+        -98
+      ],
+      [
         -536.3,
         -116.5
       ],
       [
+        -535.2,
+        -127.9
+      ],
+      [
         -519.4,
         -141.6
+      ],
+      [
+        -537.4,
+        -167.8
       ],
       [
         -554.5,
@@ -1619,8 +2027,16 @@ export const GENERATED_LAKES: Record<
         -175.8
       ],
       [
+        -611.6,
+        -202.3
+      ],
+      [
         -631.9,
         -210.5
+      ],
+      [
+        -636.3,
+        -225.8
       ],
       [
         -648.9,
@@ -1631,24 +2047,44 @@ export const GENERATED_LAKES: Record<
         -210.1
       ],
       [
+        -671.7,
+        -210.3
+      ],
+      [
         -700.2,
         -244.6
       ],
       [
-        -719.7,
-        -310.9
+        -696.1,
+        -286
+      ],
+      [
+        -751.3,
+        -318.9
       ],
       [
         -759.5,
         -333.7
       ],
       [
+        -782.6,
+        -351.1
+      ],
+      [
         -817,
         -352.3
       ],
       [
+        -870.9,
+        -370.5
+      ],
+      [
         -950.8,
         -462.2
+      ],
+      [
+        -964.4,
+        -516.7
       ],
       [
         -1002,
@@ -1663,16 +2099,32 @@ export const GENERATED_LAKES: Record<
         -575.5
       ],
       [
+        -1014.4,
+        -603.4
+      ],
+      [
         -997.5,
         -628.4
+      ],
+      [
+        -997.1,
+        -714.1
       ],
       [
         -974.8,
         -750.6
       ],
       [
+        -975.8,
+        -762.5
+      ],
+      [
         -985.9,
         -769.9
+      ],
+      [
+        -976.8,
+        -825.4
       ],
       [
         -963.1,
@@ -2378,105 +2830,105 @@ export const GENERATED_LAKES: Record<
         "label": "NW Spot #1",
         "x": -706.7,
         "z": -848.1,
-        "facingYaw": -2.4706
+        "facingYaw": 1.9496
       },
       {
         "id": "tbilisi_sea_spot_02",
         "label": "NW Spot #2",
         "x": -423.8,
         "z": -682.7,
-        "facingYaw": -2.6222
+        "facingYaw": 2.7691
       },
       {
         "id": "tbilisi_sea_spot_03",
         "label": "North Spot #3",
         "x": -114.1,
         "z": -444,
-        "facingYaw": -2.9618
+        "facingYaw": 1.6165
       },
       {
         "id": "tbilisi_sea_spot_04",
         "label": "East Spot #4",
         "x": 145.9,
         "z": -167.1,
-        "facingYaw": 2.3211
+        "facingYaw": 2.6316
       },
       {
         "id": "tbilisi_sea_spot_05",
         "label": "East Spot #5",
         "x": 420.3,
         "z": 86.7,
-        "facingYaw": 1.3821
+        "facingYaw": 2.6898
       },
       {
         "id": "tbilisi_sea_spot_06",
         "label": "SE Spot #6",
         "x": 652,
         "z": 406,
-        "facingYaw": 1.0361
+        "facingYaw": 2.1231
       },
       {
         "id": "tbilisi_sea_spot_07",
         "label": "SE Spot #7",
         "x": 848.6,
         "z": 587.2,
-        "facingYaw": 0.9835
+        "facingYaw": 2.7218
       },
       {
         "id": "tbilisi_sea_spot_08",
         "label": "SE Spot #8",
         "x": 824,
         "z": 872.3,
-        "facingYaw": 0.7768
+        "facingYaw": -0.5039
       },
       {
         "id": "tbilisi_sea_spot_09",
         "label": "SE Spot #9",
         "x": 591.9,
         "z": 578.6,
-        "facingYaw": 0.8242
+        "facingYaw": -1.6969
       },
       {
         "id": "tbilisi_sea_spot_10",
         "label": "SE Spot #10",
         "x": 296.6,
         "z": 308.4,
-        "facingYaw": 0.8193
+        "facingYaw": -0.3899
       },
       {
         "id": "tbilisi_sea_spot_11",
         "label": "SE Spot #11",
         "x": 74.4,
         "z": 147.1,
-        "facingYaw": 0.6326
+        "facingYaw": -3.1149
       },
       {
         "id": "tbilisi_sea_spot_12",
         "label": "SW Spot #12",
         "x": -241.2,
         "z": 45.5,
-        "facingYaw": -1.3555
+        "facingYaw": -0.5561
       },
       {
         "id": "tbilisi_sea_spot_13",
         "label": "West Spot #13",
         "x": -537,
         "z": -159.2,
-        "facingYaw": -1.8771
+        "facingYaw": -0.9699
       },
       {
         "id": "tbilisi_sea_spot_14",
         "label": "West Spot #14",
         "x": -841.3,
         "z": -355.8,
-        "facingYaw": -1.9857
+        "facingYaw": -0.3245
       },
       {
         "id": "tbilisi_sea_spot_15",
         "label": "NW Spot #15",
         "x": -999.2,
         "z": -719.3,
-        "facingYaw": -2.211
+        "facingYaw": -2.1213
       }
     ]
   },
@@ -2489,9 +2941,9 @@ export const GENERATED_LAKES: Record<
     "maxDepthM": 58,
     "worldScale": 2.5,
     "minX": -819.3,
-    "maxX": 679.7,
+    "maxX": 682.2,
     "minZ": -330.5,
-    "maxZ": 243.3,
+    "maxZ": 244.1,
     "shorelinePts": [
       [
         -819.3,
@@ -2502,12 +2954,20 @@ export const GENERATED_LAKES: Record<
         -307.2
       ],
       [
+        -732.3,
+        -302.5
+      ],
+      [
         -702.6,
         -309.2
       ],
       [
         -671,
         -294.2
+      ],
+      [
+        -666.8,
+        -284.7
       ],
       [
         -673.9,
@@ -2518,12 +2978,20 @@ export const GENERATED_LAKES: Record<
         -248
       ],
       [
+        -695.4,
+        -199.7
+      ],
+      [
         -683.8,
         -201.8
       ],
       [
         -677.5,
         -218.1
+      ],
+      [
+        -611.4,
+        -217.6
       ],
       [
         -590.6,
@@ -2534,12 +3002,20 @@ export const GENERATED_LAKES: Record<
         -163.8
       ],
       [
+        -563.2,
+        -153
+      ],
+      [
         -539,
         -128.6
       ],
       [
         -536.7,
         -108
+      ],
+      [
+        -522.9,
+        -96
       ],
       [
         -504.3,
@@ -2550,12 +3026,20 @@ export const GENERATED_LAKES: Record<
         -53.8
       ],
       [
+        -468.7,
+        -61.1
+      ],
+      [
         -444.1,
         -53
       ],
       [
         -413.9,
         -21.9
+      ],
+      [
+        -395.7,
+        -22.8
       ],
       [
         -333.2,
@@ -2566,11 +3050,19 @@ export const GENERATED_LAKES: Record<
         -65.2
       ],
       [
+        -281.4,
+        -47
+      ],
+      [
         -262.6,
         -45.2
       ],
       [
         -252.6,
+        -37.7
+      ],
+      [
+        -130.2,
         -37.7
       ],
       [
@@ -2582,12 +3074,20 @@ export const GENERATED_LAKES: Record<
         -31
       ],
       [
+        -62.9,
+        -64.3
+      ],
+      [
         -53.7,
         -65.8
       ],
       [
         -24.8,
         -38.1
+      ],
+      [
+        20,
+        -45.5
       ],
       [
         81.7,
@@ -2598,12 +3098,20 @@ export const GENERATED_LAKES: Record<
         -39.3
       ],
       [
+        104.3,
+        -52.1
+      ],
+      [
         125.7,
         -67.4
       ],
       [
         128.2,
         -80.6
+      ],
+      [
+        139.4,
+        -89.6
       ],
       [
         144.9,
@@ -2614,12 +3122,20 @@ export const GENERATED_LAKES: Record<
         -59.1
       ],
       [
+        168.7,
+        -38.7
+      ],
+      [
         178.2,
         -38.1
       ],
       [
         198.1,
         -49.2
+      ],
+      [
+        194.7,
+        -106.5
       ],
       [
         199.6,
@@ -2630,12 +3146,20 @@ export const GENERATED_LAKES: Record<
         -155.9
       ],
       [
+        216.1,
+        -169.1
+      ],
+      [
         232.5,
         -180.4
       ],
       [
         234.2,
         -154.7
+      ],
+      [
+        222.5,
+        -141.7
       ],
       [
         227.7,
@@ -2646,12 +3170,20 @@ export const GENERATED_LAKES: Record<
         -62.2
       ],
       [
+        279.8,
+        -14.8
+      ],
+      [
         298.6,
         -20.6
       ],
       [
         312.5,
         -13.7
+      ],
+      [
+        327,
+        -63.8
       ],
       [
         340.6,
@@ -2662,12 +3194,20 @@ export const GENERATED_LAKES: Record<
         -96.7
       ],
       [
+        375.2,
+        -141.3
+      ],
+      [
         427.3,
         -181.6
       ],
       [
         443.9,
         -186.5
+      ],
+      [
+        471.7,
+        -185
       ],
       [
         470.3,
@@ -2678,12 +3218,20 @@ export const GENERATED_LAKES: Record<
         -160.9
       ],
       [
+        490.5,
+        -131.6
+      ],
+      [
         503.7,
         -122.8
       ],
       [
         532.4,
         -122.3
+      ],
+      [
+        569.2,
+        -134
       ],
       [
         595.2,
@@ -2694,12 +3242,20 @@ export const GENERATED_LAKES: Record<
         -111.5
       ],
       [
+        594.5,
+        -90.3
+      ],
+      [
         621.9,
         -59.1
       ],
       [
         667,
         -56.6
+      ],
+      [
+        682.2,
+        -39.7
       ],
       [
         679.7,
@@ -2710,12 +3266,20 @@ export const GENERATED_LAKES: Record<
         -6.9
       ],
       [
+        667.3,
+        16.5
+      ],
+      [
         657,
         25.3
       ],
       [
         659.5,
         45
+      ],
+      [
+        642.8,
+        97.7
       ],
       [
         618.5,
@@ -2726,11 +3290,19 @@ export const GENERATED_LAKES: Record<
         55.7
       ],
       [
+        558.3,
+        54.8
+      ],
+      [
         506.9,
         89.9
       ],
       [
         466.6,
+        106.3
+      ],
+      [
+        444.2,
         106.3
       ],
       [
@@ -2742,12 +3314,20 @@ export const GENERATED_LAKES: Record<
         173.4
       ],
       [
+        419.5,
+        229.4
+      ],
+      [
         411.6,
         234
       ],
       [
         367.2,
         204.1
+      ],
+      [
+        342.4,
+        219.2
       ],
       [
         319.7,
@@ -2758,12 +3338,20 @@ export const GENERATED_LAKES: Record<
         196.5
       ],
       [
+        282.7,
+        199.2
+      ],
+      [
         262.8,
         187.7
       ],
       [
         237.9,
         199.2
+      ],
+      [
+        210,
+        194.8
       ],
       [
         205.2,
@@ -2774,12 +3362,20 @@ export const GENERATED_LAKES: Record<
         156.3
       ],
       [
+        141.4,
+        151.2
+      ],
+      [
         109,
         160.1
       ],
       [
         99.6,
         170.7
+      ],
+      [
+        69.7,
+        159.2
       ],
       [
         1.4,
@@ -2790,12 +3386,20 @@ export const GENERATED_LAKES: Record<
         172.9
       ],
       [
+        -27.4,
+        182.1
+      ],
+      [
         -26.2,
         193.4
       ],
       [
         -34.1,
         198.5
+      ],
+      [
+        -62.2,
+        184.1
       ],
       [
         -72,
@@ -2806,12 +3410,20 @@ export const GENERATED_LAKES: Record<
         229.9
       ],
       [
+        -69.7,
+        244.1
+      ],
+      [
         -87.5,
         231.6
       ],
       [
         -117.2,
         243.3
+      ],
+      [
+        -120.9,
+        240.2
       ],
       [
         -107.8,
@@ -2822,12 +3434,20 @@ export const GENERATED_LAKES: Record<
         190.2
       ],
       [
+        -117.4,
+        172.6
+      ],
+      [
         -148.9,
         156
       ],
       [
         -169.8,
         118.9
+      ],
+      [
+        -213.3,
+        83.6
       ],
       [
         -239.7,
@@ -2838,12 +3458,20 @@ export const GENERATED_LAKES: Record<
         90.2
       ],
       [
+        -282.5,
+        71.1
+      ],
+      [
         -305.1,
         77.2
       ],
       [
         -312.9,
         67.8
+      ],
+      [
+        -333.5,
+        61.6
       ],
       [
         -355.1,
@@ -2854,12 +3482,20 @@ export const GENERATED_LAKES: Record<
         35.7
       ],
       [
+        -391.6,
+        53.6
+      ],
+      [
         -419.8,
         58.4
       ],
       [
         -431.7,
         50.7
+      ],
+      [
+        -464.8,
+        57.7
       ],
       [
         -485.5,
@@ -2870,12 +3506,20 @@ export const GENERATED_LAKES: Record<
         36.8
       ],
       [
+        -539,
+        16.2
+      ],
+      [
         -552.4,
         12.9
       ],
       [
         -555,
         -4.7
+      ],
+      [
+        -572,
+        -18.4
       ],
       [
         -578.4,
@@ -2886,12 +3530,20 @@ export const GENERATED_LAKES: Record<
         -99.7
       ],
       [
+        -634.6,
+        -184.8
+      ],
+      [
         -661.6,
         -194
       ],
       [
         -664,
         -184.5
+      ],
+      [
+        -654.7,
+        -171.8
       ],
       [
         -691.5,
@@ -2902,12 +3554,20 @@ export const GENERATED_LAKES: Record<
         -167.4
       ],
       [
+        -718.9,
+        -168.3
+      ],
+      [
         -719.6,
         -192.3
       ],
       [
         -706,
         -196.4
+      ],
+      [
+        -704.2,
+        -244.1
       ],
       [
         -682,
@@ -2918,12 +3578,20 @@ export const GENERATED_LAKES: Record<
         -295.8
       ],
       [
+        -695.5,
+        -303.6
+      ],
+      [
         -714.3,
         -304.2
       ],
       [
         -722.7,
         -296.9
+      ],
+      [
+        -788,
+        -295.4
       ]
     ],
     "depthPoints": [
@@ -3150,91 +3818,91 @@ export const GENERATED_LAKES: Record<
         "label": "NW Spot #1",
         "x": -728.4,
         "z": -307.9,
-        "facingYaw": -1.9524
+        "facingYaw": -2.9175
       },
       {
         "id": "algeti_reservoir_spot_02",
         "label": "West Spot #2",
         "x": -545.4,
         "z": -141.4,
-        "facingYaw": -1.7736
+        "facingYaw": 2.3511
       },
       {
         "id": "algeti_reservoir_spot_03",
         "label": "West Spot #3",
         "x": -264.3,
         "z": -49.9,
-        "facingYaw": -1.6032
+        "facingYaw": 3.0426
       },
       {
         "id": "algeti_reservoir_spot_04",
         "label": "East Spot #4",
         "x": 75.6,
         "z": -36.1,
-        "facingYaw": 1.5193
+        "facingYaw": 2.8941
       },
       {
         "id": "algeti_reservoir_spot_05",
         "label": "East Spot #5",
         "x": 233.9,
         "z": -147.7,
-        "facingYaw": 1.901
+        "facingYaw": 0.8409
       },
       {
         "id": "algeti_reservoir_spot_06",
         "label": "East Spot #6",
         "x": 401.1,
         "z": -167,
-        "facingYaw": 1.8271
+        "facingYaw": -2.4826
       },
       {
         "id": "algeti_reservoir_spot_07",
         "label": "East Spot #7",
         "x": 661.2,
         "z": -61.4,
-        "facingYaw": 1.5951
+        "facingYaw": 3.0855
       },
       {
         "id": "algeti_reservoir_spot_08",
         "label": "East Spot #8",
         "x": 474.2,
         "z": 108.1,
-        "facingYaw": 1.2988
+        "facingYaw": 0.3876
       },
       {
         "id": "algeti_reservoir_spot_09",
         "label": "SE Spot #9",
         "x": 242.4,
         "z": 202.1,
-        "facingYaw": 0.904
+        "facingYaw": 0.4347
       },
       {
         "id": "algeti_reservoir_spot_10",
         "label": "South Spot #10",
         "x": -64,
         "z": 199.1,
-        "facingYaw": 0.0239
+        "facingYaw": 1.1513
       },
       {
         "id": "algeti_reservoir_spot_11",
         "label": "SW Spot #11",
         "x": -263.7,
         "z": 92.7,
-        "facingYaw": -0.9581
+        "facingYaw": -0.6962
       },
       {
         "id": "algeti_reservoir_spot_12",
         "label": "West Spot #12",
         "x": -557.6,
         "z": 8.6,
-        "facingYaw": -1.4642
+        "facingYaw": -1.4205
       },
       {
         "id": "algeti_reservoir_spot_13",
         "label": "West Spot #13",
         "x": -719.9,
         "z": -196.9,
-        "facingYaw": -1.8024
+        "facingYaw": -2.8513
       }
     ]
   }

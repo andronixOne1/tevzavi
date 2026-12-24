@@ -254,7 +254,7 @@ const WATER_VERTEX_SHADER = `
     float w2 = cos(wp.z * 0.29 - wp.x * 0.11 + uTime * (1.14 + uWind * 0.85)) * 0.028;
     float w3 = sin((wp.x * 0.42 + wp.z * 0.34) - uTime * (1.85 + uWind * 1.1)) * 0.017;
     float w4 = cos((wp.x * 0.62 - wp.z * 0.54) + uTime * (2.25 + uWind * 1.25)) * 0.011;
-    float ambientWave = (w1 + w2 + w3 + w4) * chop * (0.14 + 0.86 * shoreCalm);
+    float ambientWave = (w1 + w2 + w3 + w4) * chop * (0.14 + 0.86 * shoreCalm) * smoothstep(-1.5, 0.0, aShoreDist);
 
     // Interactive expanding displacement waves from lure hits & fighting fish
     float rippleDisp = 0.0;
@@ -311,7 +311,9 @@ const WATER_FRAGMENT_SHADER = `
   varying float vWaterDepth;
 
   void main() {
-    if (vShoreDist < -0.10) discard;
+    // Let the water plane extend cleanly beneath dry shoreline banks so the GPU depth buffer
+    // cuts the waterline pixel-accurately at y = 0.0 with zero receded shore gaps.
+    if (vShoreDist < -16.0) discard;
 
     vec3 toCam = cameraPosition - vWorldPos;
     float camDist = length(toCam);
@@ -394,11 +396,11 @@ const WATER_FRAGMENT_SHADER = `
     vec3 specular = uSunColor * (crispSpec + broadGlitter) * sunVis;
 
     // Subtle organic animated shoreline lapping foam
-    float shoreEdge = smoothstep(-0.08, 0.38, vShoreDist);
+    float foamEdge = smoothstep(-0.25, 0.38, vShoreDist);
     float lapWave = sin(vShoreDist * 3.8 - uTime * 2.25 + n1.x * 2.6 + n2.y * 1.9);
-    float shoreFoam = (1.0 - smoothstep(0.0, 1.45, vShoreDist))
+    float shoreFoam = (1.0 - smoothstep(0.0, 1.45, max(0.0, vShoreDist)))
       * smoothstep(0.18, 0.82, lapWave)
-      * shoreEdge
+      * foamEdge
       * (0.42 + uWind * 0.24);
 
     // Subtle wind-chop crest highlights + subsurface sunlit wave glow (linear foam color)
@@ -418,10 +420,10 @@ const WATER_FRAGMENT_SHADER = `
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.96));
     col = clamp(col, vec3(0.0), vec3(4.0));
 
-    // Progressive depth-fading transparency + feathered shore contact (zero hard seam!)
-    float depthAlpha = mix(0.16, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
+    // Progressive depth-fading transparency (stays visible right up to exact y=0.0 terrain contact)
+    float depthAlpha = mix(0.32, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
     float finalAlpha = max(depthAlpha, max(fresnel * 0.82, clamp(shoreFoam + rippleFoam * 0.9, 0.0, 0.92)));
-    finalAlpha = clamp(finalAlpha * shoreEdge, 0.0, 0.96);
+    finalAlpha = clamp(finalAlpha, 0.0, 0.96);
 
     gl_FragColor = vec4(col, finalAlpha);
     #include <tonemapping_fragment>
@@ -1962,7 +1964,7 @@ export class LakeScene {
       const freeCamYaw = castYaw + st.lookYawOffsetRad;
       const freePitchY = Math.max(-0.62, Math.min(0.45, -0.18 + st.lookPitchOffsetRad * 0.55));
       const groundH = this.getGroundHeight(st.spot.x, st.spot.z);
-      const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(1.6, groundH)) : 0.3;
+      const bankBaseY = groundH !== null ? Math.max(0.25, Math.min(3.5, groundH)) : 0.3;
       const isFighting = st.phase === 'fight';
       const isSnagged = st.phase === 'snagged';
       const isTargetLocked = isFighting || isSnagged;

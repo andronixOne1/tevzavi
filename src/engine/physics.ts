@@ -263,6 +263,9 @@ export function evaluateSetup(
     const nonRigScale = lure.baseSinkRateMs > 0 ? 1.18 : 1.0;
     sinkRateMs = Number((lure.baseSinkRateMs * nonRigScale * lineWaterDrag).toFixed(2));
   }
+  if (sinkRateMs > 0 && rpg?.lureDeepRunnerPct) {
+    sinkRateMs = Number((sinkRateMs * (1 + rpg.lureDeepRunnerPct / 100)).toFixed(2));
+  }
 
   const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
   const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.24 : 0;
@@ -749,9 +752,16 @@ export function evaluateFishBite(
     const rigAff = rig.speciesBonus[sp.baseSpecies] ?? 1.0;
     const affinity = lureAff * rigAff;
 
+    const isApexPredator =
+      sp.baseSpecies === 'pike' ||
+      sp.baseSpecies === 'zander' ||
+      sp.baseSpecies === 'wels_catfish';
     const speciesRpgMult =
       (sp.baseSpecies === 'pike' ? 1 + (rpg?.pikeHunterPct ?? 0) / 100 : 1) *
       (id === 'big_perch' ? 1 + (rpg?.bigPerchPct ?? 0) / 100 : 1) *
+      (isApexPredator && rpg?.lurePredatorStrikePct
+        ? 1 + rpg.lurePredatorStrikePct / 100
+        : 1) *
       (1 + (rpg?.lureAttractPct ?? 0) / 100) *
       (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1);
 
@@ -840,6 +850,14 @@ export function evaluateHooksetSuccess(
   // Quick reaction during the bite window helps
   hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;
   hookProb += (rpg?.hooksetPct ?? 0) / 100;
+  if (
+    (species.baseSpecies === 'pike' ||
+      species.baseSpecies === 'zander' ||
+      species.baseSpecies === 'wels_catfish') &&
+    rpg?.lurePredatorStrikePct
+  ) {
+    hookProb += (rpg.lurePredatorStrikePct / 100) * 0.25;
+  }
 
   const clamped = Math.max(0.28, Math.min(0.97, hookProb));
   if (Math.random() < clamped) {
