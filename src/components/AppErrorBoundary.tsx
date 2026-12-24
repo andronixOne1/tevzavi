@@ -43,25 +43,26 @@ export class AppErrorBoundary extends React.Component<
         style={{
           position: 'fixed',
           inset: 0,
-          background: 'radial-gradient(circle at 50% 25%, #161b26 0%, #08090b 70%)',
-          color: '#f4efe6',
+          background:
+            'radial-gradient(ellipse at 20% 0%, rgba(124, 92, 252, 0.22), transparent 52%), radial-gradient(ellipse at 85% 95%, rgba(34, 211, 238, 0.14), transparent 50%), #0b0d14',
+          color: '#f8fafc',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           padding: '24px',
           fontFamily:
-            'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            '"Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
           zIndex: 9999,
         }}
       >
         <div
           style={{
             width: 'min(92vw, 420px)',
-            background: '#0d0f13',
-            border: '1px solid rgba(212, 168, 83, 0.45)',
-            borderRadius: '20px',
+            background: '#161a29',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            borderRadius: '22px',
             padding: '24px',
-            boxShadow: '0 24px 64px rgba(0, 0, 0, 0.8)',
+            boxShadow: '0 28px 72px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px',
@@ -70,10 +71,10 @@ export class AppErrorBoundary extends React.Component<
         >
           <div
             style={{
-              fontSize: '0.7rem',
-              letterSpacing: '0.18em',
+              fontSize: '0.68rem',
+              letterSpacing: '0.14em',
               textTransform: 'uppercase',
-              color: '#d4a853',
+              color: '#a78bfa',
               fontWeight: 700,
             }}
           >
@@ -82,8 +83,10 @@ export class AppErrorBoundary extends React.Component<
           <h2
             style={{
               margin: 0,
-              fontSize: '1.25rem',
+              fontFamily: '"Space Grotesk", system-ui, sans-serif',
+              fontSize: '1.3rem',
               fontWeight: 700,
+              letterSpacing: '-0.02em',
               color: '#f8fafc',
             }}
           >
@@ -92,12 +95,12 @@ export class AppErrorBoundary extends React.Component<
           <p
             style={{
               margin: 0,
-              fontSize: '0.84rem',
+              fontSize: '0.82rem',
               lineHeight: 1.5,
-              color: '#94a3b8',
+              color: '#8b95ad',
               wordBreak: 'break-word',
-              background: '#08090b',
-              border: '1px solid rgba(148, 163, 184, 0.16)',
+              background: '#0b0d14',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
               borderRadius: '12px',
               padding: '10px 12px',
             }}
@@ -112,11 +115,11 @@ export class AppErrorBoundary extends React.Component<
                 flex: 1,
                 padding: '11px 16px',
                 borderRadius: '999px',
-                border: '1px solid rgba(212, 168, 83, 0.5)',
-                background: 'rgba(212, 168, 83, 0.14)',
-                color: '#f2c97d',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                background: 'rgba(255, 255, 255, 0.07)',
+                color: '#f8fafc',
                 fontWeight: 700,
-                fontSize: '0.86rem',
+                fontSize: '0.84rem',
                 cursor: 'pointer',
               }}
             >
@@ -130,11 +133,12 @@ export class AppErrorBoundary extends React.Component<
                 padding: '11px 16px',
                 borderRadius: '999px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #e7c070, #b88732)',
-                color: '#08090b',
+                background: '#ffffff',
+                color: '#0b0d14',
                 fontWeight: 800,
-                fontSize: '0.86rem',
+                fontSize: '0.84rem',
                 cursor: 'pointer',
+                boxShadow: '0 8px 22px rgba(124, 92, 252, 0.3)',
               }}
             >
               Reload Game

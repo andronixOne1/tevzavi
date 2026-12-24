@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   Activity,
+  AlertTriangle,
   Anchor,
+  ArrowUp,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -10,14 +12,16 @@ import {
   Fish,
   Map,
   MoreHorizontal,
-  Settings2,
+  Scissors,
   Sliders,
+  SlidersHorizontal,
   Smartphone,
   Trophy,
   Volume2,
   VolumeX,
   Waves,
   Wrench,
+  X,
 } from 'lucide-react';
 import { LisiMapModal } from './LisiMapModal';
 import type { FishingSpot, TackleLoadout } from '../data/tackle';
@@ -241,15 +245,16 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {/* SLEEK SINGLE-ROW TOP BAR */}
       <div className="hud-top">
         <div className="hud-top-left">
-          <button className="hud-btn glass" onClick={onOpenSetup}>
-            <Settings2 size={15} /> Tackle
+          <button className="hud-btn glass" onClick={onOpenSetup} aria-label="Tackle">
+            <SlidersHorizontal size={14} strokeWidth={1.7} /> <span className="hud-btn-label">Tackle</span>
           </button>
           <button
             className="hud-btn glass"
             onClick={() => setShowMap(true)}
-            title="Open Lisi Lake Map & Teleport"
+            aria-label="Map"
+            title="Open Lake Map & Teleport"
           >
-            <Map size={15} /> Map
+            <Map size={14} strokeWidth={1.7} /> <span className="hud-btn-label">Map</span>
           </button>
         </div>
 
@@ -266,7 +271,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             onClick={onShowScannerTip}
             title="Live Lisi Lake Scanner — Tap for weather & finesse tactics"
           >
-            <Activity size={13} strokeWidth={1.6} className="text-gold" /> {scanner.overallActivityScore}%
+            <Activity size={13} strokeWidth={1.9} className="text-cyan" /> {scanner.overallActivityScore}%
           </button>
           <button
             className="hud-btn glass icon-only"
@@ -334,7 +339,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </button>
           </div>
           <div className="gfx-toggle-row">
-            <span className="gfx-toggle-label">Graphics</span>
+            <span className="gfx-toggle-label">
+              <Sliders size={11} strokeWidth={1.7} /> Graphics
+            </span>
             <div className="gfx-toggle-pills">
               {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
                 <button
@@ -367,7 +374,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <div className="catch-log-panel">
           <div className="catch-log-head">
             <strong>Catch Log ({catches.length})</strong>
-            <button onClick={() => setShowLog(false)}>✕</button>
+            <button
+              type="button"
+              className="btn-icon-sm"
+              style={{ width: 24, height: 24 }}
+              onClick={() => setShowLog(false)}
+              aria-label="Close catch log"
+            >
+              <X size={13} strokeWidth={1.8} />
+            </button>
           </div>
           {catches.length === 0 ? (
             <p className="empty-log">No fish landed yet. Cast out and jig/retrieve!</p>
@@ -405,10 +420,10 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {phase === 'snagged' && (
         <div className="snag-alert snag-struggle">
           <div className="snag-head">
-            <Anchor size={16} />
+            <Anchor size={15} />
             <span>SNAGGED! Pull phone &amp; tap/hold REEL to pop free</span>
             <button className="btn-snag-cut" onClick={onCutSnag}>
-              Cut Line
+              <Scissors size={11} /> Cut Line
             </button>
           </div>
           <div className="snag-bars">
@@ -468,7 +483,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             onClick={() => setShowSonarChart((v) => !v)}
           >
             <span className="inline-icon">
-              <Waves size={12} strokeWidth={1.6} className="text-gold" />
+              <Waves size={12} strokeWidth={1.9} className="text-cyan" />
               {phase === 'aiming'
                 ? `${crosshairDistanceM.toFixed(1)}m`
                 : phase === 'idle'
@@ -477,14 +492,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </span>
             <span className="sonar-depth-val">
               {lureDepthM.toFixed(1)}/{bottomDepthM.toFixed(1)}m
+              {showSonarChart ? <ChevronDown size={11} /> : <ChevronUp size={11} />}
             </span>
           </button>
 
           {showSonarChart && (
             <>
             <svg viewBox="0 0 200 68" className="sonar-svg compact">
-              <line x1="8" y1="12" x2="192" y2="12" stroke="#d4a853" strokeWidth="1" strokeOpacity="0.55" />
-              <path d={lakeBedPathD} fill="#14161b" stroke="rgba(212,168,83,0.35)" strokeWidth="1" />
+              <line x1="8" y1="12" x2="192" y2="12" stroke="#22d3ee" strokeWidth="1.2" strokeOpacity="0.65" />
+              <path d={lakeBedPathD} fill="#182036" stroke="rgba(124,92,252,0.45)" strokeWidth="1" />
               {phase !== 'idle' && (
                 <>
                   <line
@@ -492,13 +508,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                     y1="6"
                     x2={lureX}
                     y2={phase === 'aiming' ? 12 : lureY}
-                    stroke="#f3f1eb"
+                    stroke="#f8fafc"
                     strokeWidth="1"
                     strokeDasharray={onBottom ? '3 2' : undefined}
-                    strokeOpacity="0.7"
+                    strokeOpacity="0.72"
                   />
                   {phase === 'aiming' ? (
-                    <circle cx={lureX} cy={12} r="4" fill="none" stroke="#f2c97d" strokeWidth="1.5" />
+                    <circle cx={lureX} cy={12} r="4" fill="none" stroke="#22d3ee" strokeWidth="1.6" />
                   ) : (
                     <>
                       <line
@@ -506,16 +522,37 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                         y1={lureY}
                         x2={lureX}
                         y2={bedYAtLure}
-                        stroke="#d4a853"
-                        strokeWidth="0.8"
+                        stroke="#22d3ee"
+                        strokeWidth="0.9"
                         strokeDasharray="2 2"
-                        strokeOpacity="0.45"
+                        strokeOpacity="0.48"
                       />
+                      {hookedFish ? (
+                        <circle
+                          cx={lureX}
+                          cy={lureY}
+                          r="6.5"
+                          fill="none"
+                          stroke="#f43f5e"
+                          strokeWidth="1.1"
+                          opacity="0.78"
+                        />
+                      ) : phase === 'in_water' ? (
+                        <circle
+                          cx={lureX}
+                          cy={lureY}
+                          r="6"
+                          fill="none"
+                          stroke="#22d3ee"
+                          strokeWidth="1"
+                          opacity="0.52"
+                        />
+                      ) : null}
                       <circle
                         cx={lureX}
                         cy={lureY}
                         r="3.5"
-                        fill={hookedFish ? '#d95c5c' : onBottom ? '#f2c97d' : '#d4a853'}
+                        fill={hookedFish ? '#f43f5e' : onBottom ? '#a78bfa' : '#22d3ee'}
                       />
                     </>
                   )}
@@ -596,11 +633,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 </div>
                 {isPumpAndReelDanger ? (
                   <div className="pump-alert danger">
-                    ⚠ STOP REELING WHILE LIFTING!
+                    <AlertTriangle size={11} /> STOP REELING WHILE LIFTING!
                   </div>
                 ) : isPumpingRod ? (
                   <div className="pump-alert good">
-                    ↑ PUMPING — Lower &amp; Reel
+                    <ArrowUp size={11} /> PUMPING — Lower &amp; Reel
                   </div>
                 ) : null}
               </div>

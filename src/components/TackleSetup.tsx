@@ -4,23 +4,36 @@ import {
   AlertTriangle,
   Anchor,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   Cloud,
   CloudRain,
   Coins,
   Compass,
+  Disc,
   Download,
-  Folder,
+  Fish,
   Gauge,
+  KeyRound,
+  MapPin,
+  Package,
   Play,
   RefreshCw,
+  Settings,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Sliders,
+  Sparkles,
   Sun,
   Trophy,
-  User,
+  Vibrate,
+  Waves,
   Wind,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   BRAIDS,
@@ -171,6 +184,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
   const [showScannerDetails, setShowScannerDetails] = useState(false);
+  const [showSetupSettings, setShowSetupSettings] = useState(false);
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
@@ -305,49 +319,112 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       <div className="setup-scroll-shell">
         <div className="setup-screen">
           <header className="setup-header">
-            <div className="setup-header-brand">
-              <div className="brand-row">
-                <span className="eclipse-dot" aria-hidden="true" />
-                <h1 className="display-brand sm">TEVZAVI</h1>
-              </div>
-              <button className="angler-name-pill" onClick={onEditName} title="Edit angler name">
-                <User size={12} strokeWidth={1.6} /> {profile.name}
-              </button>
-            </div>
-            <div className="header-actions">
-              {!installPlatform.isNativeApp && !installPlatform.isIos && (
-                <a
-                  href={ANDROID_APK_DOWNLOAD_URL}
-                  download="Tevzavi-Android.apk"
-                  className="app-dl-pill"
-                  title="Download Android App (.apk) for native amplitude haptics & full-screen play"
-                >
-                  <Download size={12} strokeWidth={1.8} /> App
-                </a>
-              )}
-              <button className="key-header-btn" onClick={onOpenLootbox} title="Open Lootboxes">
-                🔑 {profile.lootboxKeys ?? 0}
-              </button>
-              <button className="rpg-quick-ws-btn" onClick={() => onOpenCustomize('rod')} title="Customize Rod & Reel">
-                <Wrench size={13} strokeWidth={1.7} /> Workshop
-              </button>
-              <span className="fc-balance-pill">
-                <Coins size={13} strokeWidth={1.6} className="text-gold" />{' '}
-                {profile.coins.toLocaleString()} FC
+            <button
+              type="button"
+              className="setup-profile-trigger"
+              onClick={onEditName}
+              title="Edit angler name"
+            >
+              <span className="player-avatar-badge" aria-hidden="true">
+                {(profile.name.trim()[0] || 'A').toUpperCase()}
               </span>
+              <span className="player-greeting">
+                <span>Welcome back</span>
+                <strong>{profile.name}</strong>
+              </span>
+            </button>
+            <div className="header-actions">
               {(rodBroken || isReelBroken) && (
                 <button className="btn-repair" onClick={onRepairGear}>
-                  <Wrench size={14} strokeWidth={1.6} /> Repair
+                  <Wrench size={13} strokeWidth={1.8} /> Repair
                 </button>
               )}
               <button
-                className="btn-gold-pill desktop-only-cta"
+                type="button"
+                className="fc-balance-pill"
+                onClick={onOpenShop}
+                title="Open Tackle Shop"
+              >
+                <Coins size={13} strokeWidth={1.9} className="text-gold" />{' '}
+                {profile.coins.toLocaleString()}
+              </button>
+              <button
+                type="button"
+                className={`btn-icon-sm ${showSetupSettings ? 'active' : ''}`}
+                onClick={() => setShowSetupSettings((v) => !v)}
+                aria-label="Settings"
+                title="Graphics, Haptics & App"
+              >
+                <Settings size={15} strokeWidth={1.8} />
+              </button>
+              <button
+                className="btn-white-pill desktop-only-cta"
                 disabled={!canStartFishing}
                 onClick={onStartFishing}
               >
-                <Play size={14} strokeWidth={1.8} /> CAST {lakeCfg.shortName.toUpperCase()}
+                <Play size={13} strokeWidth={2.2} fill="currentColor" /> Play {lakeCfg.shortName}
               </button>
             </div>
+
+            {showSetupSettings && (
+              <div className="setup-settings-popover" onClick={(e) => e.stopPropagation()}>
+                <div className="setup-settings-head">
+                  <span>Settings</span>
+                  <button
+                    type="button"
+                    className="btn-icon-sm"
+                    style={{ width: 24, height: 24 }}
+                    onClick={() => setShowSetupSettings(false)}
+                    aria-label="Close settings"
+                  >
+                    <X size={13} strokeWidth={1.8} />
+                  </button>
+                </div>
+                <div className="gfx-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
+                  <span className="gfx-toggle-label">
+                    <Sliders size={11} strokeWidth={1.7} /> Graphics
+                  </span>
+                  <div className="gfx-toggle-pills">
+                    {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
+                        onClick={() => onChangeGraphicsQuality(q)}
+                      >
+                        {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="setup-settings-link"
+                  onClick={() => {
+                    window.location.href = '/haptics-test';
+                  }}
+                >
+                  <span className="setup-settings-link-left">
+                    <Vibrate size={13} strokeWidth={1.7} className="text-gold" />
+                    Haptics Diagnostic
+                  </span>
+                  <ChevronRight size={13} />
+                </button>
+                {!installPlatform.isNativeApp && !installPlatform.isIos && (
+                  <a
+                    href={ANDROID_APK_DOWNLOAD_URL}
+                    download="Tevzavi-Android.apk"
+                    className="setup-settings-link"
+                  >
+                    <span className="setup-settings-link-left">
+                      <Download size={13} strokeWidth={1.7} className="text-gold" />
+                      Android App (.apk)
+                    </span>
+                    <ChevronRight size={13} />
+                  </a>
+                )}
+              </div>
+            )}
           </header>
 
           {!playable.ready && (
@@ -401,110 +478,63 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           )}
 
-          {/* SIGNATURE OBSIDIAN DASHBOARD PROGRESS CARD */}
-          <section className="card telemetry-card dashboard-ring-card" style={{ marginBottom: 14 }}>
-            <div className="card-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h2>
-                  <Activity size={14} strokeWidth={1.6} className="inline-mr text-gold" />{' '}
-                  {lakeCfg.name.toUpperCase()} BRIEFING
-                </h2>
-                {onOpenLakePicker && (
-                  <button
-                    type="button"
-                    className="lake-switch-pill"
-                    onClick={onOpenLakePicker}
-                    title="Choose lake with preview thumbnails"
-                  >
-                    <Compass size={11} strokeWidth={1.8} /> Change Lake
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="meta-pill">
+          {/* CINEMATIC FULL-BLEED HERO LAKE CARD (Arcadia / Nexus Style) */}
+          <section className="hero-lake-card">
+            <img
+              src={lakeCfg.thumbnailUrl}
+              alt={lakeCfg.name}
+              className="hero-lake-bg"
+              loading="eager"
+            />
+            <div className="hero-lake-scrim" aria-hidden="true" />
+
+            <div className="hero-lake-top">
+              <div className="hero-status-group">
+                <span className={`hero-live-pill ${scanner.source}`}>
+                  <span className="scanner-live-dot" />
                   {scanner.weatherCondition === 'rain' || scanner.weatherCondition === 'storm' ? (
-                    <CloudRain size={11} strokeWidth={1.6} style={{ marginRight: 4, verticalAlign: -1 }} />
+                    <CloudRain size={11} strokeWidth={2} />
                   ) : scanner.weatherCondition === 'clear' ? (
-                    <Sun size={11} strokeWidth={1.6} style={{ marginRight: 4, verticalAlign: -1 }} />
+                    <Sun size={11} strokeWidth={2} />
                   ) : (
-                    <Cloud size={11} strokeWidth={1.6} style={{ marginRight: 4, verticalAlign: -1 }} />
+                    <Cloud size={11} strokeWidth={2} />
                   )}
-                  {scanner.weatherLabel} · {scanner.waterTempC}°C ·{' '}
-                  <Wind size={11} strokeWidth={1.6} style={{ margin: '0 2px', verticalAlign: -1 }} />
-                  {scanner.windSpeedKmh} km/h
+                  {scanner.weatherLabel} · {scanner.waterTempC}°C
                 </span>
                 <button
-                  className="btn-icon-sm"
+                  type="button"
+                  className="hero-refresh-btn"
                   onClick={onRefreshScanner}
                   disabled={scannerLoading}
-                  title={`Refresh live ${lakeCfg.name} scanner weather & activity`}
+                  title={`Refresh live ${lakeCfg.name} activity`}
                 >
-                  <RefreshCw size={12} strokeWidth={1.6} className={scannerLoading ? 'spin' : ''} />
+                  <RefreshCw size={12} strokeWidth={2} className={scannerLoading ? 'spin' : ''} />
                 </button>
               </div>
-            </div>
-            <div className="scanner-meta-strip">
-              <span className={`scanner-live-badge ${scanner.source}`}>
-                <span className="scanner-live-dot" />
-                {scanner.source === 'scanner_live'
-                  ? 'Scanner Live'
-                  : scanner.source === 'live'
-                  ? 'Weather Live'
-                  : 'Baseline'}
-              </span>
-              <span className="scanner-meta-item">
-                Air {scanner.airTempC}°C · Water {scanner.waterTempC}°C
-              </span>
-              <span className="scanner-meta-item">
-                {scanner.pressureHpa} hPa ({scanner.pressureDelta12h >= 0 ? `+${scanner.pressureDelta12h}` : scanner.pressureDelta12h})
-              </span>
-              <span className="scanner-meta-item">Synced {scanner.fetchedAt}</span>
-            </div>
-            <div className="gfx-toggle-row setup-gfx-bar">
-              <span className="gfx-toggle-label">Graphics Quality</span>
-              <div className="gfx-toggle-pills">
-                {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
-                    onClick={() => onChangeGraphicsQuality(q)}
-                  >
-                    {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="gfx-pill-btn"
-                  onClick={() => {
-                    window.location.href = '/haptics-test';
-                  }}
-                  title="Run vibration & haptic diagnostics"
-                >
-                  Haptics Test
-                </button>
-              </div>
-            </div>
 
-            <div className="dashboard-ring-layout">
-              {/* Circular Golden Activity Ring */}
-              <div className="activity-ring-wrap">
-                <svg viewBox="0 0 100 100" className="activity-ring-svg">
+              <div className="hero-ring-chip">
+                <svg viewBox="0 0 100 100" className="hero-ring-svg">
+                  <defs>
+                    <linearGradient id="tevzaviRingGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#7c5cfc" />
+                      <stop offset="100%" stopColor="#22d3ee" />
+                    </linearGradient>
+                  </defs>
                   <circle
                     cx="50"
                     cy="50"
                     r="42"
                     fill="none"
-                    stroke="rgba(255,255,255,0.08)"
-                    strokeWidth="6.5"
+                    stroke="rgba(255,255,255,0.14)"
+                    strokeWidth="7.5"
                   />
                   <circle
                     cx="50"
                     cy="50"
                     r="42"
                     fill="none"
-                    stroke="#d4a853"
-                    strokeWidth="6.5"
+                    stroke="url(#tevzaviRingGrad)"
+                    strokeWidth="7.5"
                     strokeLinecap="round"
                     strokeDasharray={`${Math.round(
                       (Math.max(0, Math.min(100, scanner.overallActivityScore)) / 100) * 263.89
@@ -512,74 +542,116 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     transform="rotate(-90 50 50)"
                   />
                 </svg>
-                <div className="activity-ring-center">
+                <div className="hero-ring-val">
                   <strong>{scanner.overallActivityScore}%</strong>
-                  <span>{scanner.overallLevel.toUpperCase()}</span>
-                </div>
-              </div>
-
-              {/* Clean Metric Ledger Lines */}
-              <div className="dashboard-ledger">
-                <div className="ledger-row">
-                  <span className="ledger-label">
-                    <span className="ledger-dot gold" /> Cast / Rig
-                  </span>
-                  <strong className="ledger-val">
-                    {playable.ready ? `${report.maxCastDistanceM} m · ${report.totalWeightG} g` : '—'}
-                  </strong>
-                </div>
-                <div className="ledger-row">
-                  <span className="ledger-label">
-                    <span className="ledger-dot" /> Haptic Feel
-                  </span>
-                  <strong className="ledger-val">
-                    {playable.ready ? `${Math.round(report.tackleSensitivity * 100)}%` : '—'}
-                    {playable.ready && !report.canFeelBottomTap ? ' (Muted)' : ''}
-                  </strong>
-                </div>
-                <div className="ledger-row">
-                  <span className="ledger-label">
-                    <span
-                      className={`ledger-dot ${
-                        report.pikeBiteOffRiskLabel === 'Safe' ? 'ok' : 'danger'
-                      }`}
-                    />{' '}
-                    Pike Risk
-                  </span>
-                  <strong
-                    className={`ledger-val ${
-                      report.pikeBiteOffRiskLabel === 'Safe' ? 'text-emerald-400' : 'text-gold'
-                    }`}
-                  >
-                    {report.pikeBiteOffRiskLabel === 'Safe' ? (
-                      <span className="inline-icon">
-                        <ShieldCheck size={13} strokeWidth={1.6} /> Safe
-                      </span>
-                    ) : (
-                      <span className="inline-icon">
-                        <ShieldAlert size={13} strokeWidth={1.6} /> {report.pikeBiteOffRiskLabel}
-                      </span>
-                    )}
-                  </strong>
+                  <span>{scanner.overallLevel}</span>
                 </div>
               </div>
             </div>
 
-            <div className="scanner-collapse-row">
-              <button
-                type="button"
-                className="scanner-details-toggle"
-                onClick={() => setShowScannerDetails((v) => !v)}
+            <div className="hero-lake-bottom">
+              <div>
+                <h2 className="hero-lake-title">{lakeCfg.name}</h2>
+                <p className="hero-lake-meta">
+                  <span className="inline-icon">
+                    <MapPin size={11} /> {spot.label}
+                  </span>
+                  <span>0–{getLakeMaxDepthM(lakeId)}m</span>
+                  <span className="inline-icon">
+                    <Wind size={11} /> {scanner.windSpeedKmh} km/h
+                  </span>
+                </p>
+              </div>
+
+              <div className="hero-cta-row">
+                <button
+                  type="button"
+                  className="btn-white-pill"
+                  disabled={!canStartFishing}
+                  onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
+                >
+                  <Play size={13} strokeWidth={2.2} fill="currentColor" /> Cast Now
+                </button>
+                {onOpenLakePicker && (
+                  <button
+                    type="button"
+                    className="btn-glass-pill"
+                    onClick={onOpenLakePicker}
+                  >
+                    <Compass size={13} strokeWidth={2} /> Change Lake
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 3-COLUMN BENTO STAT CARDS */}
+          <div className="bento-stats-row">
+            <div className="bento-stat-card cyan">
+              <span className="bento-icon cyan">
+                <Waves size={14} strokeWidth={2} />
+              </span>
+              <strong className="bento-val">
+                {playable.ready ? `${report.maxCastDistanceM}m · ${report.totalWeightG}g` : '—'}
+              </strong>
+              <span className="bento-label">Cast / Rig</span>
+            </div>
+            <div className="bento-stat-card violet">
+              <span className="bento-icon violet">
+                <Activity size={14} strokeWidth={2} />
+              </span>
+              <strong className="bento-val">
+                {playable.ready ? `${Math.round(report.tackleSensitivity * 100)}%` : '—'}
+              </strong>
+              <span className="bento-label">
+                {playable.ready && !report.canFeelBottomTap ? 'Feel (Muted)' : 'Haptic Feel'}
+              </span>
+            </div>
+            <div
+              className={`bento-stat-card ${
+                report.pikeBiteOffRiskLabel === 'Safe' ? 'ok' : 'danger'
+              }`}
+            >
+              <span
+                className={`bento-icon ${
+                  report.pikeBiteOffRiskLabel === 'Safe' ? 'ok' : 'danger'
+                }`}
               >
-                {showScannerDetails ? 'Hide tactics & alerts' : 'Tactics & alerts'}
+                {report.pikeBiteOffRiskLabel === 'Safe' ? (
+                  <ShieldCheck size={14} strokeWidth={2} />
+                ) : (
+                  <ShieldAlert size={14} strokeWidth={2} />
+                )}
+              </span>
+              <strong className="bento-val">{report.pikeBiteOffRiskLabel}</strong>
+              <span className="bento-label">Pike Safety</span>
+            </div>
+          </div>
+
+          {/* COLLAPSIBLE SPECIES & TACTICS BAR */}
+          <div className="intel-bar-wrap">
+            <button
+              type="button"
+              className="intel-toggle-row"
+              onClick={() => setShowScannerDetails((v) => !v)}
+            >
+              <span className="intel-toggle-left">
+                <Sparkles size={12} className="text-cyan" />
+                {scanner.source === 'scanner_live'
+                  ? 'Scanner Live'
+                  : scanner.source === 'live'
+                  ? 'Weather Live'
+                  : 'Baseline'}{' '}
+                · {scanner.pressureHpa} hPa · Species &amp; tactics
                 {playable.ready && report.warnings.length > 0 && (
                   <span className="warn-count-pill">{report.warnings.length}</span>
                 )}
-              </button>
-            </div>
+              </span>
+              {showScannerDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
 
             {showScannerDetails && (
-              <>
+              <div className="intel-drawer">
                 <div className="species-activity-strip" aria-label="Live species activity">
                   {lakeCfg.allowedSpecies.map((spId) => {
                     const score = scanner.speciesActivity[spId] ?? 0;
@@ -626,7 +698,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   })}
                 </div>
 
-                <p className="card-desc" style={{ marginTop: 8 }}>
+                <p className="card-desc">
                   <strong>Tactic:</strong> {scanner.tacticsSummary}
                 </p>
 
@@ -639,9 +711,52 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     ))}
                   </ul>
                 )}
-              </>
+              </div>
             )}
-          </section>
+          </div>
+
+          {/* QUICK ACCESS BENTO STRIP (WORKSHOP & LOOTBOXES) */}
+          <div className="quick-hub-strip">
+            <button
+              type="button"
+              className="quick-hub-card workshop"
+              onClick={() => onOpenCustomize('rod')}
+            >
+              <div className="quick-hub-left">
+                <span className="quick-hub-icon violet">
+                  <Wrench size={15} strokeWidth={1.9} />
+                </span>
+                <div className="quick-hub-text">
+                  <strong>Workshop</strong>
+                  <span>Upgrade rods &amp; reels</span>
+                </div>
+              </div>
+              <div className="quick-hub-right">
+                <ChevronRight size={14} />
+              </div>
+            </button>
+            <button
+              type="button"
+              className="quick-hub-card lootbox"
+              onClick={onOpenLootbox}
+            >
+              <div className="quick-hub-left">
+                <span className="quick-hub-icon">
+                  <Package size={15} strokeWidth={1.9} />
+                </span>
+                <div className="quick-hub-text">
+                  <strong>Lootboxes</strong>
+                  <span>Crates &amp; rare drops</span>
+                </div>
+              </div>
+              <div className="quick-hub-right">
+                <span className="quick-hub-badge">
+                  <KeyRound size={10} strokeWidth={2.2} /> {profile.lootboxKeys ?? 0}
+                </span>
+                <ChevronRight size={14} />
+              </div>
+            </button>
+          </div>
 
           {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
           <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">
@@ -649,11 +764,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               [
                 {
                   id: 'rods',
+                  icon: Sliders,
                   label: `Rods (${ownedRods.length})`,
                   sub: ownedRods.length ? loadout.rod.name : 'Shop',
                 },
                 {
                   id: 'reels',
+                  icon: Disc,
                   label: `Reels (${ownedReels.length})`,
                   sub: ownedReels.length
                     ? `${loadout.reel.name} ${loadout.gearRatio.code}`
@@ -661,16 +778,19 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 },
                 {
                   id: 'lines',
+                  icon: Waves,
                   label: `Lines (${ownedBraids.length})`,
                   sub: ownedBraids.length ? loadout.braid.label : 'Shop',
                 },
                 {
                   id: 'leaders',
+                  icon: Shield,
                   label: `Leaders (${ownedLeaders.length})`,
                   sub: loadout.leader.name,
                 },
                 {
                   id: 'lures',
+                  icon: Fish,
                   label: `Lures (${ownedStacks.length})`,
                   sub: ownedStacks.length
                     ? `${loadout.lure.name} (${activeColor.shortName})`
@@ -678,27 +798,36 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 },
                 {
                   id: 'sinkers',
+                  icon: Anchor,
                   label: `Rigs & Sinkers`,
                   sub: ownedWeights.length
                     ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
                     : 'Shop',
                 },
-                { id: 'lake', label: lakeCfg.shortName, sub: spot.label },
-              ] as Array<{ id: InventoryFolder; label: string; sub: string }>
-            ).map((f) => (
-              <button
-                key={f.id}
-                role="tab"
-                aria-selected={activeFolder === f.id}
-                className={`folder-tab ${activeFolder === f.id ? 'active' : ''}`}
-                onClick={() => setActiveFolder(f.id)}
-              >
-                <span className="folder-tab-top">
-                  <Folder size={13} /> {f.label}
-                </span>
-                <span className="folder-tab-sub">{f.sub}</span>
-              </button>
-            ))}
+                { id: 'lake', icon: MapPin, label: lakeCfg.shortName, sub: spot.label },
+              ] as Array<{
+                id: InventoryFolder;
+                icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+                label: string;
+                sub: string;
+              }>
+            ).map((f) => {
+              const Icon = f.icon;
+              return (
+                <button
+                  key={f.id}
+                  role="tab"
+                  aria-selected={activeFolder === f.id}
+                  className={`folder-tab ${activeFolder === f.id ? 'active' : ''}`}
+                  onClick={() => setActiveFolder(f.id)}
+                >
+                  <span className="folder-tab-top">
+                    <Icon size={13} strokeWidth={1.7} /> {f.label}
+                  </span>
+                  <span className="folder-tab-sub">{f.sub}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* OWNED RODS */}
@@ -800,7 +929,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                             key={st.id}
                                             className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                                           >
-                                            {def?.tier === 'extra_rare' ? '★' : ''}
+                                            {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
                                             {formatStatLabel(st)}
                                           </span>
                                         );
@@ -821,7 +950,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                         onOpenCustomize('rod');
                                       }}
                                     >
-                                      Upgrade ({upCount}/5)
+                                      <Wrench size={10} /> {upCount}/5
                                     </button>
                                   )}
                                   {refund > 0 && (
@@ -830,7 +959,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       className="btn-sell-chip"
                                       onClick={() => onSellItem('rod', r.id, undefined, inst?.instanceId)}
                                     >
-                                      Sell +{refund} FC
+                                      <Coins size={10} /> +{refund}
                                     </button>
                                   )}
                                 </div>
@@ -957,7 +1086,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                             key={st.id}
                                             className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                                           >
-                                            {def?.tier === 'extra_rare' ? '★' : ''}
+                                            {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
                                             {formatStatLabel(st)}
                                           </span>
                                         );
@@ -978,7 +1107,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                         onOpenCustomize('reel');
                                       }}
                                     >
-                                      Upgrade ({upCount}/5)
+                                      <Wrench size={10} /> {upCount}/5
                                     </button>
                                   )}
                                   {refund > 0 && (
@@ -987,7 +1116,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       className="btn-sell-chip"
                                       onClick={() => onSellItem('reel', rl.id, undefined, inst?.instanceId)}
                                     >
-                                      Sell +{refund} FC
+                                      <Coins size={10} /> +{refund}
                                     </button>
                                   )}
                                 </div>
@@ -1620,7 +1749,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           className={`nav-slot ${activeFolder !== 'lake' ? 'active' : ''}`}
           onClick={() => setActiveFolder('rods')}
         >
-          <Folder size={18} strokeWidth={1.6} />
+          <Sliders size={18} strokeWidth={1.6} />
           <span>Tackle</span>
         </button>
         <button type="button" className="nav-slot" onClick={onOpenShop}>
@@ -1640,8 +1769,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               : 'Equip gear in Shop first'
           }
         >
-          <Play size={20} strokeWidth={1.8} />
-          <span>FISH</span>
+          <Play size={14} strokeWidth={2.2} fill="currentColor" />
+          <span>Fish</span>
         </button>
         <button type="button" className="nav-slot" onClick={onOpenLeaderboard}>
           <Trophy size={18} strokeWidth={1.6} />

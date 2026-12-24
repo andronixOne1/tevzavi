@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ArrowLeft, Check, Coins, Disc, Sliders, Sparkles } from 'lucide-react';
 import { REELS, RODS, getReelVisualProfile, getRodVisualProfile } from '../data/tackle';
 import {
   MAX_ITEM_UPGRADES,
@@ -129,14 +130,16 @@ export function CustomizePage({
     <div className="rpg-page-screen">
       <div className="rpg-page-header">
         <button className="rpg-back-btn" onClick={onBack}>
-          ← Back
+          <ArrowLeft size={14} strokeWidth={1.8} /> Back
         </button>
         <div className="rpg-header-title">
           <h2>Workshop</h2>
           <span>Rod &amp; Reel Customization</span>
         </div>
         <div className="rpg-header-currencies">
-          <span className="coin-pill">🪙 {profile.coins.toLocaleString()} FC</span>
+          <span className="coin-pill">
+            <Coins size={12} strokeWidth={1.8} /> {profile.coins.toLocaleString()} FC
+          </span>
         </div>
       </div>
 
@@ -145,13 +148,13 @@ export function CustomizePage({
           className={`rpg-tab-btn ${kind === 'rod' ? 'active' : ''}`}
           onClick={() => switchKind('rod')}
         >
-          🎣 Rods ({profile.rodInstances?.length ?? 0})
+          <Sliders size={14} strokeWidth={1.7} /> Rods ({profile.rodInstances?.length ?? 0})
         </button>
         <button
           className={`rpg-tab-btn ${kind === 'reel' ? 'active' : ''}`}
           onClick={() => switchKind('reel')}
         >
-          ⚙️ Reels ({profile.reelInstances?.length ?? 0})
+          <Disc size={14} strokeWidth={1.7} /> Reels ({profile.reelInstances?.length ?? 0})
         </button>
       </div>
 
@@ -336,12 +339,23 @@ export function CustomizePage({
                             setFeedback(null);
                           }}
                         >
+                          {isSel && (
+                            <circle
+                              cx={slot.svgPos.x}
+                              cy={slot.svgPos.y}
+                              r="8.4"
+                              fill="none"
+                              stroke="#22d3ee"
+                              strokeWidth="1"
+                              className="slot-pin-pulse"
+                            />
+                          )}
                           <circle
                             cx={slot.svgPos.x}
                             cy={slot.svgPos.y}
-                            r={isSel ? 5.6 : 4.2}
-                            fill={installed ? '#4ade80' : isSel ? '#f59e0b' : 'rgba(15,23,42,0.85)'}
-                            stroke={isSel ? '#ffffff' : installed ? '#bbf7d0' : '#94a3b8'}
+                            r={isSel ? 5.4 : 4.1}
+                            fill={installed ? '#22c55e' : isSel ? '#7c5cfc' : 'rgba(11,13,20,0.92)'}
+                            stroke={isSel ? '#ffffff' : installed ? '#86efac' : '#8b95ad'}
                             strokeWidth="1.2"
                           />
                         </g>
@@ -360,7 +374,7 @@ export function CustomizePage({
                             setFeedback(null);
                           }}
                         >
-                          {installed ? '✓ ' : ''}
+                          {installed ? <Check size={11} strokeWidth={2.2} /> : null}
                           {slot.shortLabel}
                         </button>
                       );
@@ -390,7 +404,7 @@ export function CustomizePage({
                             className={`rpg-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                             title={def?.description}
                           >
-                            {def?.tier === 'extra_rare' ? '★ ' : ''}
+                            {def?.tier === 'extra_rare' ? <Sparkles size={10} strokeWidth={2} /> : null}
                             {formatStatLabel(st)}
                           </span>
                         );
@@ -433,7 +447,9 @@ export function CustomizePage({
                             <span className="rpg-part-bonus">{opt.bonusLabel}</span>
                           </div>
                           {isInstalled ? (
-                            <span className="rpg-installed-tag">Fitted ✓</span>
+                            <span className="rpg-installed-tag">
+                              Fitted <Check size={12} strokeWidth={2.2} />
+                            </span>
                           ) : (
                             <button
                               className="rpg-fit-btn"

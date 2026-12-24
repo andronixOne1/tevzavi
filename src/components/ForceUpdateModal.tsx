@@ -33,17 +33,17 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
             <div className="eclipse-ring" />
             <div className="eclipse-core">
               {isApk ? (
-                <Download size={24} strokeWidth={1.7} className="text-gold" />
+                <Download size={24} strokeWidth={1.8} className="text-cyan" />
               ) : (
-                <RefreshCw size={22} strokeWidth={1.7} className="text-gold" />
+                <RefreshCw size={22} strokeWidth={1.8} className="text-cyan" />
               )}
             </div>
           </div>
-          <h2 className="display-brand sm">NEW VERSION AVAILABLE</h2>
+          <h2 className="display-brand sm">New Version Available</h2>
           <p className="brand-motto">
             {isApk
-              ? `ANDROID APP v${requirement.latestVersion} REQUIRED`
-              : `LIVE UPDATE v${requirement.latestVersion} READY`}
+              ? `Android App v${requirement.latestVersion} Required`
+              : `Live Update v${requirement.latestVersion} Ready`}
           </p>
         </div>
 
@@ -61,39 +61,13 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
         </p>
 
         {isApk && (
-          <div
-            style={{
-              fontSize: '0.76rem',
-              lineHeight: 1.45,
-              color: '#fde68a',
-              background: 'rgba(212, 168, 83, 0.12)',
-              border: '1px solid rgba(212, 168, 83, 0.35)',
-              borderRadius: 10,
-              padding: '9px 11px',
-              marginBottom: 12,
-              textAlign: 'left',
-            }}
-          >
+          <div className="modal-notice-warn">
             <strong>Updating from an old version?</strong> If Android shows &ldquo;App not installed&rdquo;, uninstall the old Tevzavi app first, install this APK, then enter your old username to restore your full account automatically.
           </div>
         )}
 
         {statusMessage && (
-          <div
-            style={{
-              fontSize: '0.76rem',
-              lineHeight: 1.45,
-              color: '#bbf7d0',
-              background: 'rgba(34, 197, 94, 0.14)',
-              border: '1px solid rgba(34, 197, 94, 0.38)',
-              borderRadius: 10,
-              padding: '9px 11px',
-              marginBottom: 12,
-              textAlign: 'left',
-            }}
-          >
-            {statusMessage}
-          </div>
+          <div className="modal-notice-ok">{statusMessage}</div>
         )}
 
         <div className="name-modal-actions">

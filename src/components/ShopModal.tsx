@@ -1,5 +1,19 @@
 import React, { useState } from 'react';
-import { Check, Coins, ShoppingBag, Sparkles, X } from 'lucide-react';
+import {
+  Anchor,
+  Check,
+  Coins,
+  Disc,
+  Fish,
+  KeyRound,
+  Layers,
+  Shield,
+  ShoppingBag,
+  Sliders,
+  Sparkles,
+  Waves,
+  X,
+} from 'lucide-react';
 import {
   BRAIDS,
   LEADERS,
@@ -210,7 +224,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     }
     onUpdateProfile(res.profile);
     const total = res.profile.lootboxKeys ?? 0;
-    showNotice(`Bought ${res.addedKeys}× Lootbox Key${res.addedKeys === 1 ? '' : 's'}! (Total: 🔑 ${total})`);
+    showNotice(`Bought ${res.addedKeys}× Lootbox Key${res.addedKeys === 1 ? '' : 's'}! (Total: ${total})`);
   };
 
   const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
@@ -343,23 +357,27 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <div className="shop-tabs-bar">
           {(
             [
-              ['rods', 'Rods'],
-              ['reels', 'Reels'],
-              ['braids', 'Braids'],
-              ['leaders', 'Leaders'],
-              ['softbaits', 'Softbaits (10pk)'],
-              ['hardbaits', 'Hardbaits'],
-              ['spoons', 'Spoons'],
-              ['terminal', 'Rigs & Sinkers'],
-              ['keys', 'Keys 🔑'],
-            ] as Array<[ShopTab, string]>
-          ).map(([id, label]) => (
+              { id: 'rods', label: 'Rods', icon: Sliders },
+              { id: 'reels', label: 'Reels', icon: Disc },
+              { id: 'braids', label: 'Braids', icon: Waves },
+              { id: 'leaders', label: 'Leaders', icon: Shield },
+              { id: 'softbaits', label: 'Softbaits', icon: Fish },
+              { id: 'hardbaits', label: 'Hardbaits', icon: Layers },
+              { id: 'spoons', label: 'Spoons', icon: Sparkles },
+              { id: 'terminal', label: 'Rigs & Sinkers', icon: Anchor },
+              { id: 'keys', label: 'Keys', icon: KeyRound },
+            ] as Array<{
+              id: ShopTab;
+              label: string;
+              icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+            }>
+          ).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               className={`shop-tab-btn ${tab === id ? 'active' : ''}`}
               onClick={() => setTab(id)}
             >
-              {label}
+              <Icon size={12} strokeWidth={1.8} /> {label}
             </button>
           ))}
         </div>
@@ -679,7 +697,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="shop-terminal-wrap">
               <div className="shop-subhead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Lootbox Keys</span>
-                <span className="key-pill">🔑 {profile.lootboxKeys ?? 0}</span>
+                <span className="key-pill">
+                  <KeyRound size={12} strokeWidth={1.8} /> {profile.lootboxKeys ?? 0}
+                </span>
               </div>
               <div className="shop-items-grid">
                 {[...LOOTBOX_KEY_PACKS]
@@ -692,7 +712,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         <div className="shop-item-top">
                           <div>
                             <div className="shop-item-title">
-                              <strong>🔑 {pack.label}</strong>
+                              <strong className="inline-icon">
+                                <KeyRound size={13} strokeWidth={1.9} className="text-gold" /> {pack.label}
+                              </strong>
                               {pack.badge && <span className="key-pack-badge inline">{pack.badge}</span>}
                             </div>
                             <div className="shop-item-meta">

@@ -57,14 +57,14 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
           <div className="eclipse-emblem sm">
             <div className="eclipse-ring" />
             <div className="eclipse-core">
-              <Fish size={24} strokeWidth={1.6} className="text-gold" />
+              <Fish size={24} strokeWidth={1.8} className="text-cyan" />
             </div>
           </div>
           <h2 className="display-brand sm">
-            {isFirstTime ? 'TEVZAVI' : 'ANGLER PROFILE'}
+            {isFirstTime ? 'Tevzavi' : 'Angler Profile'}
           </h2>
           <p className="brand-motto">
-            {isFirstTime ? 'LISI LAKE · TBILISI, GEORGIA' : 'UPDATE YOUR DISPLAY NAME'}
+            {isFirstTime ? 'Lisi Lake · Tbilisi, Georgia' : 'Update your display name'}
           </p>
         </div>
 
@@ -81,14 +81,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
         )}
 
         {checkingDevice && (
-          <div
-            style={{
-              fontSize: '0.76rem',
-              color: '#cbd5e1',
-              textAlign: 'center',
-              marginBottom: 8,
-            }}
-          >
+          <div className="modal-notice-info">
             Checking for an account linked to this phone...
           </div>
         )}
@@ -121,18 +114,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             autoFocus
           />
           {errorMessage && (
-            <div
-              style={{
-                fontSize: '0.76rem',
-                color: '#fecaca',
-                background: 'rgba(239, 68, 68, 0.14)',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
-                borderRadius: 8,
-                padding: '7px 10px',
-              }}
-            >
-              {errorMessage}
-            </div>
+            <div className="modal-notice-err">{errorMessage}</div>
           )}
           <div className="name-modal-actions">
             <button type="submit" className="btn-gold-pill full" disabled={!valid || busy}>

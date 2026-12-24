@@ -1,25 +1,75 @@
 :root {
   color-scheme: dark;
-  --bg-void: #08090b;
-  --bg-card: #101216;
-  --bg-card-elev: #15181e;
-  --border-hair: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --gold: #d4a853;
-  --gold-bright: #f2c97d;
-  --gold-dim: rgba(212, 168, 83, 0.28);
-  --gold-glow: rgba(212, 168, 83, 0.16);
-  --text-primary: #f3f1eb;
-  --text-muted: #8d9099;
-  --text-dim: #5c606b;
-  --ok: #3fb984;
-  --danger: #d95c5c;
-  --font-display: 'Cinzel', Georgia, serif;
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Modern Carbon-Slate Surfaces (Arcadia / Nexus Aesthetic) */
+  --bg-void: #0b0d14;
+  --bg-surface: #10131e;
+  --bg-card: #161a29;
+  --bg-card-elev: #1d2235;
+  --bg-glass: rgba(11, 13, 20, 0.76);
+  --bg-glass-strong: rgba(15, 18, 30, 0.94);
+
+  /* Crisp Hairline Borders */
+  --border-hair: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.2);
+
+  /* Brand Accent — Electric Violet */
+  --accent: #7c5cfc;
+  --accent-bright: #a78bfa;
+  --accent-surface: rgba(124, 92, 252, 0.16);
+  --accent-border: rgba(124, 92, 252, 0.45);
+  --accent-glow: rgba(124, 92, 252, 0.28);
+
+  /* Functional Semantic Accents */
+  --cyan: #22d3ee;
+  --cyan-bg: rgba(34, 211, 238, 0.14);
+  --ok: #22c55e;
+  --ok-bg: rgba(34, 197, 94, 0.14);
+  --amber: #f59e0b;
+  --amber-bright: #fbbf24;
+  --amber-bg: rgba(245, 158, 11, 0.15);
+  --warn: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --danger: #f43f5e;
+  --danger-bg: rgba(244, 63, 94, 0.16);
+  --info: #22d3ee;
+
+  /* Compatibility Aliases for Currency / Key Icons */
+  --gold: #f59e0b;
+  --gold-bright: #fbbf24;
+  --gold-soft: #fcd34d;
+  --gold-dim: rgba(245, 158, 11, 0.34);
+  --gold-glow: rgba(245, 158, 11, 0.2);
+  --gold-surface: rgba(245, 158, 11, 0.14);
+
+  /* Text Hierarchy */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8b95ad;
+  --text-dim: #5c657d;
+
+  /* Radii */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Modern Sans-Serif Typography (Zero Serifs) */
+  --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   font-family: var(--font-sans);
   background-color: var(--bg-void);
   color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 *,
@@ -48,6 +98,13 @@ body,
   user-select: none;
 }
 
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 button,
 canvas,
 .fishing-viewport,
@@ -61,9 +118,25 @@ canvas,
   user-select: none;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
 .three-canvas-host,
 .three-canvas-host canvas,
 .primary-action-btn,
 .move-dpad .ctrl-btn {
   touch-action: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

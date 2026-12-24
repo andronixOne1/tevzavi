@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Coins, KeyRound, Package, Sparkles } from 'lucide-react';
 import {
   LOOTBOX_TIERS,
   RARITY_META,
@@ -78,15 +79,19 @@ export function LootboxPage({
     <div className="rpg-page-screen">
       <div className="rpg-page-header">
         <button className="rpg-back-btn" onClick={onBack}>
-          ← Back
+          <ArrowLeft size={14} strokeWidth={1.8} /> Back
         </button>
         <div className="rpg-header-title">
           <h2>Lootboxes</h2>
           <span>Open with Fishing Keys Only</span>
         </div>
         <div className="rpg-header-currencies">
-          <span className="coin-pill">🪙 {profile.coins.toLocaleString()} FC</span>
-          <span className="key-pill">🔑 {keys}</span>
+          <span className="coin-pill">
+            <Coins size={12} strokeWidth={1.8} /> {profile.coins.toLocaleString()}
+          </span>
+          <span className="key-pill">
+            <KeyRound size={12} strokeWidth={1.8} /> {keys}
+          </span>
         </div>
       </div>
 
@@ -129,7 +134,9 @@ export function LootboxPage({
                   }}
                 >
                   {pack.badge && <span className="key-pack-badge">{pack.badge}</span>}
-                  <span className="key-pack-qty">🔑 {pack.label}</span>
+                  <span className="key-pack-qty">
+                    <KeyRound size={12} strokeWidth={1.9} /> {pack.label}
+                  </span>
                   <span className="key-pack-price">{pack.priceFc.toLocaleString()} FC</span>
                 </button>
               );
@@ -157,7 +164,7 @@ export function LootboxPage({
                     boxShadow: `0 0 28px ${ROULETTE_COLORS[rouletteIdx]}66`,
                   }}
                 >
-                  📦
+                  <Package size={28} strokeWidth={1.6} />
                 </div>
                 <div className="loot-spin-label">Unlocking crate...</div>
               </div>
@@ -189,7 +196,7 @@ export function LootboxPage({
                             key={st.id}
                             className={`rpg-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                           >
-                            {def?.tier === 'extra_rare' ? '★ ' : ''}
+                            {def?.tier === 'extra_rare' ? <Sparkles size={10} strokeWidth={2} /> : null}
                             {formatStatLabel(st)}
                           </span>
                         );
@@ -206,7 +213,7 @@ export function LootboxPage({
                             key={ls.id}
                             className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
                           >
-                            {def?.isChase ? '✦ ' : ''}
+                            {def?.isChase ? <Sparkles size={10} strokeWidth={2} /> : null}
                             {formatLureStatLabel(ls)}
                           </span>
                         );
@@ -224,7 +231,9 @@ export function LootboxPage({
                       style={{ borderColor: RARITY_META[reward.bonusLure.rarity].borderColor }}
                     >
                       <div className="loot-bonus-lure-head">
-                        <span className="loot-bonus-label">+ COMPLIMENTARY BONUS LURE</span>
+                        <span className="loot-bonus-label">
+                          <Sparkles size={10} strokeWidth={2} /> COMPLIMENTARY BONUS LURE
+                        </span>
                         <span
                           className="rarity-pill"
                           style={{
@@ -310,7 +319,7 @@ export function LootboxPage({
                     <p>{tier.subtitle}</p>
                   </div>
                   <div className="loot-key-cost">
-                    🔑 {tier.keyCost}
+                    <KeyRound size={12} strokeWidth={1.9} /> {tier.keyCost}
                   </div>
                 </div>
 

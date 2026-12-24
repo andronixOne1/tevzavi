@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Coins, MapPin, RotateCcw, Ruler, Scale, Thermometer, Waves } from 'lucide-react';
+import {
+  Award,
+  Coins,
+  KeyRound,
+  MapPin,
+  RotateCcw,
+  Ruler,
+  Scale,
+  Sparkles,
+  Thermometer,
+  Waves,
+  Zap,
+} from 'lucide-react';
 import type { BaseSpeciesId, FishSpeciesId } from '../data/tackle';
 import type { LakeScene } from '../scene/LakeScene';
 import {
@@ -139,7 +151,9 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           <div>
             <div className="catch-title-row">
               {prey && (
-                <span className="ambush-badge">⚡ DOUBLE CATCH · PREDATOR AMBUSH</span>
+                <span className="ambush-badge">
+                  <Zap size={10} strokeWidth={2.2} /> DOUBLE CATCH · PREDATOR AMBUSH
+                </span>
               )}
               <h2 className="display-modal-title lg">
                 {prey ? `${fish.speciesName} + ${prey.speciesName}` : fish.speciesName}
@@ -189,6 +203,10 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         >
           <canvas ref={canvasRef} className="catch-3d-canvas" />
           <div className="stage-eclipse-halo" aria-hidden="true" />
+          <span className="stage-reticle tl" aria-hidden="true" />
+          <span className="stage-reticle tr" aria-hidden="true" />
+          <span className="stage-reticle bl" aria-hidden="true" />
+          <span className="stage-reticle br" aria-hidden="true" />
           <span className="catch-3d-hint">
             {modelStatus === 'loading'
               ? 'Loading 3D model...'
@@ -201,16 +219,20 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         {/* Animated Bonus Loot Drops Received With Catch */}
         {hasBonus && bonus && (
           <div className="catch-bonus-card">
-            <div className="catch-bonus-head">✦ BONUS LOOT RECEIVED</div>
+            <div className="catch-bonus-head">
+              <Sparkles size={11} strokeWidth={2} /> BONUS LOOT RECEIVED
+            </div>
             {(bonus.keysFound > 0 || bonus.doubledPayout) && (
               <div className="catch-bonus-row">
                 {bonus.keysFound > 0 && (
                   <span className="catch-bonus-key-pill">
-                    🔑 +{bonus.keysFound} Lootbox Key{bonus.keysFound > 1 ? 's' : ''} added
+                    <KeyRound size={11} strokeWidth={2} /> +{bonus.keysFound} Lootbox Key{bonus.keysFound > 1 ? 's' : ''} added
                   </span>
                 )}
                 {bonus.doubledPayout && (
-                  <span className="catch-bonus-key-pill">🪙 2× PAYOUT!</span>
+                  <span className="catch-bonus-key-pill">
+                    <Coins size={11} strokeWidth={2} /> 2× PAYOUT!
+                  </span>
                 )}
               </div>
             )}
@@ -247,7 +269,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                           key={ls.id}
                           className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
                         >
-                          {def?.isChase ? '✦ ' : ''}
+                          {def?.isChase ? <Sparkles size={9} strokeWidth={2} /> : null}
                           {formatLureStatLabel(ls)}
                         </span>
                       );

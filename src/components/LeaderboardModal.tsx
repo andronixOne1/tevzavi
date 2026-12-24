@@ -95,14 +95,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           </div>
         </div>
 
-        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 6 }}>
+        <div className="modal-pill-strip">
           {ALL_LAKE_IDS.map((id) => {
             const cfg = getLakeConfig(id);
             return (
               <button
                 key={id}
                 className={`lb-tab ${selectedLake === id ? 'active' : ''}`}
-                style={{ fontSize: '0.68rem', padding: '6px 6px' }}
                 onClick={() => setSelectedLake(id)}
               >
                 {cfg.shortName}
@@ -111,25 +110,23 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           })}
         </div>
 
-        <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))', gap: 6 }}>
+        <div className="modal-pill-strip" style={{ paddingTop: 0 }}>
           <button
             className={`lb-tab ${tab === 'total_length' ? 'active' : ''}`}
-            style={{ fontSize: '0.68rem', padding: '7px 6px' }}
             onClick={() => setTab('total_length')}
           >
-            <Ruler size={13} strokeWidth={1.6} /> Total Length
+            <Ruler size={12} strokeWidth={1.7} /> Total Length
           </button>
           {lakeCfg.leaderboardBuckets.map((bucket) => (
             <button
               key={bucket}
               className={`lb-tab ${tab === bucket ? 'active' : ''}`}
-              style={{ fontSize: '0.68rem', padding: '7px 6px' }}
               onClick={() => setTab(bucket)}
             >
               {bucket === 'pike' || bucket === 'zander' || bucket === 'catfish' ? (
-                <Award size={13} strokeWidth={1.6} />
+                <Award size={12} strokeWidth={1.7} />
               ) : (
-                <Fish size={13} strokeWidth={1.6} />
+                <Fish size={12} strokeWidth={1.7} />
               )}{' '}
               {BUCKET_META[bucket].label}
             </button>

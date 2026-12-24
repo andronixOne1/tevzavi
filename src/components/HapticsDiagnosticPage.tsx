@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Copy,
+  Send,
+  Smartphone,
+  Vibrate,
+} from 'lucide-react';
+import {
   probeHapticsCapabilities,
   runRawDiagnosticTest,
   type HapticsCapabilityProbe,
@@ -251,85 +260,27 @@ export const HapticsDiagnosticPage: React.FC = () => {
     }
   };
 
-  const cardStyle: React.CSSProperties = {
-    background: 'rgba(18, 22, 28, 0.94)',
-    border: '1px solid rgba(255, 255, 255, 0.1)',
-    borderRadius: 14,
-    padding: '14px 16px',
-    marginBottom: 12,
-  };
-
-  const pillBtn = (active: boolean, activeColor = '#d4af37'): React.CSSProperties => ({
-    padding: '8px 12px',
-    borderRadius: 999,
-    border: `1px solid ${active ? activeColor : 'rgba(255,255,255,0.16)'}`,
-    background: active ? `${activeColor}28` : 'rgba(255,255,255,0.05)',
-    color: active ? '#fff' : '#cbd5e1',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-    flex: 1,
-    minWidth: 0,
-  });
-
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        overflowY: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        background: '#0a0d12',
-        color: '#f1f5f9',
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        padding:
-          'max(16px, env(safe-area-inset-top)) 14px max(36px, env(safe-area-inset-bottom))',
-        boxSizing: 'border-box',
-        userSelect: 'text',
-        WebkitUserSelect: 'text',
-      }}
-    >
-      <div style={{ maxWidth: 520, margin: '0 auto' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            marginBottom: 14,
-          }}
-        >
-          <div>
-            <h1 style={{ margin: 0, fontSize: 19, color: '#f5d061' }}>
-              Tevzavi — ვიბრაციის დიაგნოსტიკა
-            </h1>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
+    <div className="diag-shell">
+      <div className="diag-container">
+        <div className="diag-header">
+          <div className="diag-header-title">
+            <h1>Tevzavi — ვიბრაციის დიაგნოსტიკა</h1>
+            <p>
               დააჭირე თითოეულ ტესტს, მონიშნე რა იგრძენი და გამოგზავნე რეპორტი.
-            </div>
+            </p>
           </div>
-          <a
-            href="/"
-            style={{
-              padding: '7px 11px',
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.16)',
-              color: '#e2e8f0',
-              textDecoration: 'none',
-              fontSize: 12,
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            ← უკან
+          <a href="/" className="diag-back-link">
+            <ArrowLeft size={13} strokeWidth={1.8} /> უკან
           </a>
         </div>
 
         {/* Auto-detected environment */}
-        <div style={cardStyle}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8 }}>
-            მოწყობილობის ინფორმაცია
+        <div className="diag-card">
+          <div className="diag-card-label">
+            <Smartphone size={13} strokeWidth={1.8} /> მოწყობილობის ინფორმაცია
           </div>
-          <div style={{ fontSize: 13, lineHeight: 1.55, color: '#e2e8f0' }}>
+          <div className="diag-meta-lines">
             <div>
               <b>რეჟიმი:</b>{' '}
               {caps
@@ -340,7 +291,7 @@ export const HapticsDiagnosticPage: React.FC = () => {
                   : `ბრაუზერი (${caps.platform})`
                 : 'მოწმდება...'}
               {inAppBrowser ? (
-                <span style={{ color: '#fbbf24' }}> • გახსნილია {inAppBrowser}-ში</span>
+                <span className="text-gold"> • გახსნილია {inAppBrowser}-ში</span>
               ) : null}
             </div>
             <div>
@@ -366,52 +317,41 @@ export const HapticsDiagnosticPage: React.FC = () => {
             {localProfile && (
               <div>
                 <b>მოთამაშე:</b> {localProfile.name}{' '}
-                <span style={{ color: '#94a3b8', fontSize: 11 }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>
                   (ანკესი: {localProfile.lastLoadout?.rodId ?? 'არ არის'})
                 </span>
               </div>
             )}
-            <div style={{ fontSize: 11, color: '#64748b', marginTop: 6, wordBreak: 'break-word' }}>
-              {ua}
-            </div>
+            <div className="diag-ua">{ua}</div>
           </div>
         </div>
 
         {/* Quick Questions */}
-        <div style={cardStyle}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 8 }}>
-            სწრაფი კითხვები
-          </div>
-          <label style={{ display: 'block', fontSize: 12, color: '#cbd5e1', marginBottom: 4 }}>
+        <div className="diag-card">
+          <div className="diag-card-label">სწრაფი კითხვები</div>
+          <label className="diag-q-label">
             შენი სახელი და ტელეფონის მოდელი
           </label>
           <input
             type="text"
+            className="text-input"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="მაგ: გიო — Samsung A54 / Redmi Note 12"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '10px 12px',
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.16)',
-              background: '#0d1117',
-              color: '#fff',
-              fontSize: 14,
-              marginBottom: 12,
-            }}
+            style={{ marginBottom: 12 }}
           />
 
-          <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
+          <div className="diag-q-label">
             ტელეფონი უხმო (Silent) ან Do Not Disturb რეჟიმზეა?
           </div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+          <div className="diag-pill-row">
             {(['no', 'yes', 'unsure'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
-                style={pillBtn(silentOrDnd === v, v === 'yes' ? '#f59e0b' : '#22c55e')}
+                className={`diag-pill-btn ${
+                  silentOrDnd === v ? (v === 'yes' ? 'active-warn' : 'active-ok') : ''
+                }`}
                 onClick={() => setSilentOrDnd(v)}
               >
                 {v === 'no' ? 'არა' : v === 'yes' ? 'კი' : 'არ ვიცი'}
@@ -419,15 +359,17 @@ export const HapticsDiagnosticPage: React.FC = () => {
             ))}
           </div>
 
-          <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
+          <div className="diag-q-label">
             ბატარეის დაზოგვის რეჟიმი (Battery Saver) ჩართულია?
           </div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+          <div className="diag-pill-row">
             {(['no', 'yes', 'unsure'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
-                style={pillBtn(batterySaver === v, v === 'yes' ? '#f59e0b' : '#22c55e')}
+                className={`diag-pill-btn ${
+                  batterySaver === v ? (v === 'yes' ? 'active-warn' : 'active-ok') : ''
+                }`}
                 onClick={() => setBatterySaver(v)}
               >
                 {v === 'no' ? 'არა' : v === 'yes' ? 'კი' : 'არ ვიცი'}
@@ -435,15 +377,17 @@ export const HapticsDiagnosticPage: React.FC = () => {
             ))}
           </div>
 
-          <div style={{ fontSize: 12, color: '#cbd5e1', marginBottom: 5 }}>
+          <div className="diag-q-label">
             კლავიატურაზე აკრეფისას ან შეტყობინებებზე ტელეფონი ვიბრირებს?
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className="diag-pill-row">
             {(['yes', 'no', 'unsure'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
-                style={pillBtn(keyboardVibrates === v, v === 'no' ? '#ef4444' : '#22c55e')}
+                className={`diag-pill-btn ${
+                  keyboardVibrates === v ? (v === 'no' ? 'active-danger' : 'active-ok') : ''
+                }`}
                 onClick={() => setKeyboardVibrates(v)}
               >
                 {v === 'yes' ? 'კი' : v === 'no' ? 'არა' : 'არ ვიცი'}
@@ -453,7 +397,8 @@ export const HapticsDiagnosticPage: React.FC = () => {
         </div>
 
         {/* Vibration tests */}
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', margin: '14px 2px 8px' }}>
+        <div className="diag-section-title">
+          <Vibrate size={13} strokeWidth={1.8} className="text-gold" />
           ვიბრაციის ტესტები (
           {isNative ? 'აპლიკაცია — ჩაატარე ყველა 8 ტესტი' : 'ბრაუზერი — ჩაატარე ტესტი 1 და 2'})
         </div>
@@ -464,93 +409,61 @@ export const HapticsDiagnosticPage: React.FC = () => {
           return (
             <div
               key={spec.id}
-              style={{
-                ...cardStyle,
-                opacity: disabled ? 0.48 : 1,
-                borderColor:
-                  rec?.feedback === 'felt'
-                    ? 'rgba(34,197,94,0.45)'
-                    : rec?.feedback === 'nothing'
-                      ? 'rgba(239,68,68,0.45)'
-                      : 'rgba(255,255,255,0.1)',
-              }}
+              className={`diag-card ${disabled ? 'is-disabled' : ''} ${
+                rec?.feedback === 'felt'
+                  ? 'is-felt'
+                  : rec?.feedback === 'nothing'
+                  ? 'is-nothing'
+                  : ''
+              }`}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                }}
-              >
+              <div className="diag-test-head">
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
+                  <div className="diag-test-title">
                     {spec.title}
                     {disabled && (
-                      <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 500 }}>
+                      <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)', fontWeight: 500 }}>
                         {' '}
                         (მხოლოდ აპში)
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{spec.desc}</div>
+                  <div className="diag-test-desc">{spec.desc}</div>
                 </div>
                 <button
                   type="button"
+                  className="diag-run-btn"
                   disabled={disabled || runningId === spec.id}
                   onClick={() => handleRunTest(spec.id)}
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: 10,
-                    border: 'none',
-                    background: disabled
-                      ? 'rgba(255,255,255,0.08)'
-                      : 'linear-gradient(135deg, #d4af37, #b5891b)',
-                    color: disabled ? '#64748b' : '#0a0d12',
-                    fontWeight: 700,
-                    fontSize: 13,
-                    whiteSpace: 'nowrap',
-                    cursor: disabled ? 'not-allowed' : 'pointer',
-                  }}
                 >
                   {runningId === spec.id ? '...' : 'გატესტე'}
                 </button>
               </div>
 
               {rec && (
-                <div style={{ marginTop: 10 }}>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                      color: rec.ok ? '#86efac' : '#fca5a5',
-                      background: 'rgba(0,0,0,0.35)',
-                      padding: '6px 8px',
-                      borderRadius: 8,
-                      wordBreak: 'break-word',
-                    }}
-                  >
+                <div style={{ marginTop: 9 }}>
+                  <div className={`diag-log-line ${rec.ok ? 'ok' : 'err'}`}>
                     {rec.result}
                     {rec.error ? ` | ERR: ${rec.error}` : ''} ({rec.durationMs}ms)
                   </div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <div className="diag-pill-row" style={{ marginTop: 8 }}>
                     <button
                       type="button"
-                      style={pillBtn(rec.feedback === 'felt', '#22c55e')}
+                      className={`diag-pill-btn ${rec.feedback === 'felt' ? 'active-ok' : ''}`}
                       onClick={() => handleFeedback(spec.id, 'felt')}
                     >
                       ვიგრძენი
                     </button>
                     <button
                       type="button"
-                      style={pillBtn(rec.feedback === 'weak', '#f59e0b')}
+                      className={`diag-pill-btn ${rec.feedback === 'weak' ? 'active-warn' : ''}`}
                       onClick={() => handleFeedback(spec.id, 'weak')}
                     >
                       ძალიან სუსტად
                     </button>
                     <button
                       type="button"
-                      style={pillBtn(rec.feedback === 'nothing', '#ef4444')}
+                      className={`diag-pill-btn ${rec.feedback === 'nothing' ? 'active-danger' : ''}`}
                       onClick={() => handleFeedback(spec.id, 'nothing')}
                     >
                       საერთოდ არა
@@ -564,17 +477,11 @@ export const HapticsDiagnosticPage: React.FC = () => {
 
         {/* Auto-hints */}
         {summaryHints.length > 0 && (
-          <div
-            style={{
-              ...cardStyle,
-              borderColor: 'rgba(245, 158, 11, 0.45)',
-              background: 'rgba(42, 30, 10, 0.55)',
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#fbbf24', marginBottom: 6 }}>
-              შესაძლო მიზეზები
+          <div className="diag-card is-warn">
+            <div className="diag-card-label">
+              <AlertTriangle size={13} strokeWidth={1.8} /> შესაძლო მიზეზები
             </div>
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.5 }}>
+            <ul className="diag-hints-list">
               {summaryHints.map((h, i) => (
                 <li key={i}>{h}</li>
               ))}
@@ -583,21 +490,11 @@ export const HapticsDiagnosticPage: React.FC = () => {
         )}
 
         {/* Submit / Copy */}
-        <div style={cardStyle}>
+        <div className="diag-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {submittedId ? (
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(34, 197, 94, 0.16)',
-                border: '1px solid rgba(34, 197, 94, 0.45)',
-                color: '#bbf7d0',
-                fontSize: 14,
-                marginBottom: 10,
-              }}
-            >
+            <div className="modal-notice-ok">
               <b>რეპორტი გაიგზავნა!</b>
-              <div style={{ fontSize: 12, marginTop: 4 }}>
+              <div style={{ fontSize: '0.7rem', marginTop: 4 }}>
                 კოდი: <code>{submittedId}</code>
                 <br />
                 შეგიძლია უთხრა დეველოპერს, რომ გაგზავნე.
@@ -606,44 +503,25 @@ export const HapticsDiagnosticPage: React.FC = () => {
           ) : (
             <button
               type="button"
+              className="btn-gold-pill full"
               disabled={submitting}
               onClick={handleSubmit}
-              style={{
-                width: '100%',
-                padding: '14px 16px',
-                borderRadius: 12,
-                border: 'none',
-                background: 'linear-gradient(135deg, #f5d061, #c79a20)',
-                color: '#0a0d12',
-                fontWeight: 800,
-                fontSize: 15,
-                cursor: submitting ? 'wait' : 'pointer',
-                marginBottom: 8,
-              }}
             >
+              <Send size={14} strokeWidth={1.8} />
               {submitting ? 'იგზავნება...' : 'რეპორტის გაგზავნა'}
             </button>
           )}
           {submitErr && (
-            <div style={{ fontSize: 12, color: '#fca5a5', marginBottom: 8 }}>
+            <div className="modal-notice-err">
               გაგზავნა ვერ მოხერხდა: {submitErr}
             </div>
           )}
           <button
             type="button"
+            className="btn-ghost full"
             onClick={handleCopy}
-            style={{
-              width: '100%',
-              padding: '10px 14px',
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.16)',
-              background: 'rgba(255,255,255,0.05)',
-              color: '#e2e8f0',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
           >
+            {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.7} />}
             {copied ? 'დაკოპირდა!' : 'რეპორტის კოპირება (JSON)'}
           </button>
         </div>

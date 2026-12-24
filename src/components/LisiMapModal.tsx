@@ -130,14 +130,13 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
         </div>
 
         {onChangeLake && (
-          <div className="lb-tabs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', padding: '0 10px 6px' }}>
+          <div className="modal-pill-strip">
             {ALL_LAKE_IDS.map((id) => {
               const c = getLakeConfig(id);
               return (
                 <button
                   key={id}
                   className={`lb-tab ${lakeId === id ? 'active' : ''}`}
-                  style={{ fontSize: '0.62rem', padding: '5px 3px' }}
                   onClick={() => {
                     onChangeLake(id);
                     setBlockedNote(null);

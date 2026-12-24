@@ -3075,15 +3075,15 @@ export default function App() {
             <div className="eclipse-ring" />
             <div className="eclipse-core">
               {gyroGate === 'denied' ? (
-                <ShieldAlert size={30} strokeWidth={1.6} className="text-rose-400" />
+                <ShieldAlert size={28} strokeWidth={1.9} className="text-rose-400" />
               ) : (
-                <Smartphone size={30} strokeWidth={1.6} className="text-gold" />
+                <Smartphone size={28} strokeWidth={1.9} className="text-cyan" />
               )}
             </div>
           </div>
 
-          <h1 className="display-brand">TEVZAVI</h1>
-          <p className="brand-motto">PRECISION · FINESSE · LISI LAKE</p>
+          <h1 className="display-brand">Tevzavi</h1>
+          <p className="brand-motto">Precision · Finesse · Lisi Lake</p>
 
           <p className="gyro-gate-sub">
             {gyroGate === 'denied'
@@ -3547,7 +3547,9 @@ export default function App() {
             />
             <div className="map-loading-scrim" />
             <div className="map-loading-card">
-              <div className="map-loading-spinner" />
+              <div className="map-loading-eclipse">
+                <div className="map-loading-spinner" />
+              </div>
               <div className="map-loading-kicker">LOADING WATER</div>
               <h3 className="map-loading-title">{loadingCfg.name}</h3>
               <p className="map-loading-sub">{loadingCfg.subtitle}</p>
