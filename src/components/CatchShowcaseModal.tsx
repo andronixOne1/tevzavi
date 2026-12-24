@@ -21,6 +21,15 @@ export interface CaughtFishDetails {
   lengthCm: number;
   weightKg: number;
   sellPriceFc: number;
+  predatorSellPriceFc?: number;
+  ambushPrey?: {
+    speciesId: FishSpeciesId;
+    speciesName: string;
+    baseSpecies: BaseSpeciesId;
+    lengthCm: number;
+    weightKg: number;
+    sellPriceFc: number;
+  };
   recordBonusPct?: number;
   recordRank?: 1 | 2 | 3 | null;
   isTrophy: boolean;
@@ -97,9 +106,10 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     const width = Math.max(240, container.clientWidth);
     const height = Math.max(210, container.clientHeight);
 
+    const hasPrey = Boolean(fish.ambushPrey);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    camera.position.set(0, 0.3, 4.3);
+    camera.position.set(0, hasPrey ? 0.28 : 0.3, hasPrey ? 4.95 : 4.3);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -129,25 +139,56 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
     scene.add(showcaseGroup);
 
     let realFish: AnimatedFishInstance | null = null;
+    let preyFish: AnimatedFishInstance | null = null;
     let disposed = false;
     setModelStatus('loading');
 
     const targetShowcaseLen = SHOWCASE_LEN_BY_SPECIES[fish.baseSpecies] ?? 2.6;
-    createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
-      .then((inst) => {
-        if (disposed) {
-          inst.dispose();
-          return;
-        }
-        realFish = inst;
-        inst.playMode('idle', 1.0);
-        showcaseGroup.add(inst.root);
-        setModelStatus('ready');
-      })
-      .catch((err) => {
-        console.error('[Tevzavi] Failed to load FBX fish model:', err);
-        if (!disposed) setModelStatus('error');
-      });
+    if (fish.ambushPrey) {
+      const preyLen = Math.max(
+        0.85,
+        Math.min(1.55, targetShowcaseLen * (fish.ambushPrey.lengthCm / Math.max(1, fish.lengthCm)))
+      );
+      Promise.all([
+        createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true),
+        createAnimatedFishInstance(fish.ambushPrey.baseSpecies, preyLen, true),
+      ])
+        .then(([predInst, preyInst]) => {
+          if (disposed) {
+            predInst.dispose();
+            preyInst.dispose();
+            return;
+          }
+          realFish = predInst;
+          preyFish = preyInst;
+          predInst.root.position.set(0.08, 0.36, -0.15);
+          preyInst.root.position.set(-0.18, -0.46, 0.22);
+          predInst.playMode('idle', 1.0);
+          preyInst.playMode('idle', 1.15);
+          showcaseGroup.add(predInst.root, preyInst.root);
+          setModelStatus('ready');
+        })
+        .catch((err) => {
+          console.error('[Tevzavi] Failed to load double-catch FBX fish models:', err);
+          if (!disposed) setModelStatus('error');
+        });
+    } else {
+      createAnimatedFishInstance(fish.baseSpecies, targetShowcaseLen, true)
+        .then((inst) => {
+          if (disposed) {
+            inst.dispose();
+            return;
+          }
+          realFish = inst;
+          inst.playMode('idle', 1.0);
+          showcaseGroup.add(inst.root);
+          setModelStatus('ready');
+        })
+        .catch((err) => {
+          console.error('[Tevzavi] Failed to load FBX fish model:', err);
+          if (!disposed) setModelStatus('error');
+        });
+    }
 
     let rafId = 0;
     const clock = new THREE.Clock();
@@ -159,9 +200,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
       showcaseGroup.rotation.y = t * 0.55 + dragYawRef.current;
       showcaseGroup.rotation.z = Math.sin(t * 1.4) * 0.04;
       showcaseGroup.position.y = Math.sin(t * 2.0) * 0.05;
-      if (realFish) {
-        realFish.update(dt);
-      }
+      if (realFish) realFish.update(dt);
+      if (preyFish) preyFish.update(dt);
       renderer.render(scene, camera);
     };
     animate();
@@ -170,27 +210,31 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
       disposed = true;
       cancelAnimationFrame(rafId);
       realFish?.dispose();
+      preyFish?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [fish.baseSpecies]);
+  }, [fish.baseSpecies, fish.ambushPrey?.baseSpecies, fish.lengthCm, fish.ambushPrey?.lengthCm]);
 
   const bonus = fish.bonusDrops;
+  const prey = fish.ambushPrey;
   const hasBonus = Boolean(
     bonus && (bonus.keysFound > 0 || bonus.doubledPayout || bonus.bonusLure)
   );
   const bonusColor = bonus?.bonusLure
     ? RARITY_META[bonus.bonusLure.rarity].color
+    : prey
+    ? '#f97316'
     : '#f59e0b';
 
   return (
     <div className="catch-modal-backdrop" onClick={onSell}>
       <div
-        className={`catch-modal-card ${hasBonus ? 'has-bonus' : ''}`}
+        className={`catch-modal-card ${hasBonus ? 'has-bonus' : ''} ${prey ? 'double-catch' : ''}`}
         style={
-          hasBonus
+          hasBonus || prey
             ? ({ '--bonus-accent': bonusColor } as React.CSSProperties)
             : undefined
         }
@@ -199,17 +243,34 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         <div className="catch-modal-head">
           <div>
             <div className="catch-title-row">
-              <h2 className="display-modal-title lg">{fish.speciesName}</h2>
+              {prey && (
+                <span className="ambush-badge">⚡ DOUBLE CATCH · PREDATOR AMBUSH</span>
+              )}
+              <h2 className="display-modal-title lg">
+                {prey ? `${fish.speciesName} + ${prey.speciesName}` : fish.speciesName}
+              </h2>
               {fish.isTrophy && (
                 <span className="trophy-badge">
                   <Award size={11} strokeWidth={1.6} /> TROPHY
                 </span>
               )}
             </div>
-            <span className="catch-sci">{SCIENTIFIC_NAME[fish.baseSpecies]}</span>
+            <span className="catch-sci">
+              {prey
+                ? `${SCIENTIFIC_NAME[fish.baseSpecies]} × ${SCIENTIFIC_NAME[prey.baseSpecies]}`
+                : SCIENTIFIC_NAME[fish.baseSpecies]}
+            </span>
           </div>
           <span className="catch-time-pill">{fish.timestamp}</span>
         </div>
+
+        {prey && (
+          <div className="ambush-callout">
+            Ambush on the retrieve! This <strong>{fish.lengthCm.toFixed(1)} cm {fish.speciesName}</strong> clamped
+            onto your hooked <strong>{prey.lengthCm.toFixed(1)} cm {prey.speciesName}</strong> — and you landed
+            <strong> BOTH</strong>!
+          </div>
+        )}
 
         {/* High-Quality Auto-Rotating 3D Fish Viewer with Golden Eclipse Halo */}
         <div
@@ -303,28 +364,57 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         )}
 
         {/* Key Measurements */}
-        <div className="catch-metrics-row">
-          <div className="catch-metric-box">
-            <span className="stat-label inline-icon">
-              <Ruler size={11} /> Length
-            </span>
-            <strong className="catch-metric-val">{fish.lengthCm.toFixed(1)} cm</strong>
+        {prey ? (
+          <div className="double-catch-grid">
+            <div className="double-catch-fish-box pred">
+              <span className="double-catch-role">PREDATOR</span>
+              <strong>{fish.speciesName}</strong>
+              <span className="double-catch-stats">
+                {fish.lengthCm.toFixed(1)} cm · {fish.weightKg.toFixed(2)} kg
+              </span>
+              <span className="double-catch-fc">
+                +{(fish.predatorSellPriceFc ?? fish.sellPriceFc - prey.sellPriceFc)} FC
+              </span>
+            </div>
+            <div className="double-catch-fish-box prey">
+              <span className="double-catch-role">HOOKED PREY</span>
+              <strong>{prey.speciesName}</strong>
+              <span className="double-catch-stats">
+                {prey.lengthCm.toFixed(1)} cm · {prey.weightKg.toFixed(2)} kg
+              </span>
+              <span className="double-catch-fc">+{prey.sellPriceFc} FC</span>
+            </div>
+            <div className="catch-metric-box double-catch-depth">
+              <span className="stat-label inline-icon">
+                <Waves size={11} /> Depth
+              </span>
+              <strong className="catch-metric-val">{fish.depthM.toFixed(1)} m</strong>
+            </div>
           </div>
-          <div className="catch-metric-box">
-            <span className="stat-label inline-icon">
-              <Scale size={11} /> Weight
-            </span>
-            <strong className="catch-metric-val text-emerald-400">
-              {fish.weightKg.toFixed(2)} kg
-            </strong>
+        ) : (
+          <div className="catch-metrics-row">
+            <div className="catch-metric-box">
+              <span className="stat-label inline-icon">
+                <Ruler size={11} /> Length
+              </span>
+              <strong className="catch-metric-val">{fish.lengthCm.toFixed(1)} cm</strong>
+            </div>
+            <div className="catch-metric-box">
+              <span className="stat-label inline-icon">
+                <Scale size={11} /> Weight
+              </span>
+              <strong className="catch-metric-val text-emerald-400">
+                {fish.weightKg.toFixed(2)} kg
+              </strong>
+            </div>
+            <div className="catch-metric-box">
+              <span className="stat-label inline-icon">
+                <Waves size={11} /> Depth
+              </span>
+              <strong className="catch-metric-val">{fish.depthM.toFixed(1)} m</strong>
+            </div>
           </div>
-          <div className="catch-metric-box">
-            <span className="stat-label inline-icon">
-              <Waves size={11} /> Depth
-            </span>
-            <strong className="catch-metric-val">{fish.depthM.toFixed(1)} m</strong>
-          </div>
-        </div>
+        )}
 
         {/* Full Tackle & Lisi Lake Details */}
         <div className="catch-details-grid">
@@ -360,7 +450,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         <div className="catch-action-row">
           <button className="btn-gold-pill catch-sell-btn" onClick={onSell}>
-            <Coins size={15} strokeWidth={1.6} /> SELL +{fish.sellPriceFc} FC
+            <Coins size={15} strokeWidth={1.6} /> {prey ? 'SELL BOTH' : 'SELL'} +{fish.sellPriceFc} FC
             {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
               <span className="catch-bonus-tag">
                 0{fish.recordRank} +{fish.recordBonusPct}%

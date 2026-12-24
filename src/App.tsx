@@ -25,6 +25,7 @@ import {
   evaluateSetup,
   getLakeDepth,
   isInsideLake,
+  rollPredatorAmbush,
 } from './engine/physics';
 import {
   ALL_LAKE_IDS,
@@ -1801,6 +1802,39 @@ export default function App() {
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
         const fish = s.hookedFish;
+        // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm)
+        if (
+          !fish.ambushChecked &&
+          !fish.ambushPrey &&
+          fish.lengthCm <= 45 &&
+          s.primaryHeld &&
+          fish.fightElapsedS >= 1.1 &&
+          fish.distanceM >= 4.5
+        ) {
+          fish.ambushChecked = true;
+          const ambushed = rollPredatorAmbush(
+            fish,
+            activeLakeId,
+            scSnap,
+            scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
+          );
+          if (ambushed) {
+            ambushed.distanceM = Math.min(maxLakeRay, ambushed.distanceM);
+            s.hookedFish = ambushed;
+            s.rodPitchImpulse = 1.0;
+            s.splashPulse = 1.0;
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, ambushed.pullForceKg * 0.7);
+            triggerBiteHaptic('strike', 1.0);
+            triggerFishHeadShakeHaptic(ambushed.species.baseSpecies, ambushed.weightKg, 1.0);
+            showToast(
+              '⚡ PREDATOR AMBUSH! Something huge slammed your hooked fish — keep steady tension to land BOTH!',
+              'danger',
+              4800
+            );
+            return;
+          }
+        }
+
         const spId = fish.species.baseSpecies;
         const isBigCarp = spId === 'common_carp' || spId === 'grass_carp';
         const isCrucian = spId === 'crucian_carp';
@@ -1808,7 +1842,10 @@ export default function App() {
         const isZander = spId === 'zander';
         const isCatfish = spId === 'wels_catfish';
         const isRoach = spId === 'common_roach';
-        const staminaDrainMult = isCatfish ? 0.42 : isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0;
+        const isAmbushFight = Boolean(fish.ambushPrey);
+        const staminaDrainMult =
+          (isCatfish ? 0.42 : isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0) *
+          (isAmbushFight ? 0.72 : 1.0);
         fish.fightElapsedS += dt;
         fish.headShakePhase += dt * (spId === 'perch' ? 28 : isRoach ? 24 : isChub ? 20 : isCrucian ? 14 : isZander ? 13 : isCatfish ? 8 : 10);
 
@@ -1960,7 +1997,12 @@ export default function App() {
           : fish.isBursting
           ? 1.32
           : 0.62;
-        const targetPull = fish.weightKg * fish.species.fightPower * staminaMult * burstMult;
+        const targetPull =
+          fish.weightKg *
+          fish.species.fightPower *
+          staminaMult *
+          burstMult *
+          (isAmbushFight ? 1.24 : 1.0);
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
@@ -2192,7 +2234,8 @@ export default function App() {
         ) {
           fish.biteOffChecksDone += 1;
           const razorMult = Math.max(0.35, 1 - rpgEnd.razorGuardPct / 100);
-          if (Math.random() < ld.leader.pikeBiteOffChance * 0.55 * razorMult) {
+          const ambushBiteOffMult = isAmbushFight ? 0.5 : 1.0;
+          if (Math.random() < ld.leader.pikeBiteOffChance * 0.55 * razorMult * ambushBiteOffMult) {
             triggerSnapHaptic();
             resetToIdle();
             const curProf = latestPropsRef.current.profile;
@@ -2233,6 +2276,48 @@ export default function App() {
             `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${ph.effectiveFightBreakKg}kg). Lower drag or pump during fatigue!`,
             'danger',
             5000
+          );
+          return;
+        }
+
+        // 2a. Ambush predator can let go if line goes slack — reverting to your original hooked fish
+        if (
+          fish.ambushPrey &&
+          !reeling &&
+          !isPullingRod &&
+          fish.fightElapsedS > 1.8 &&
+          Math.random() < 0.055 * dt
+        ) {
+          const prey = fish.ambushPrey;
+          triggerJigFlickHaptic(0.55, effFightSens);
+          s.hookedFish = {
+            species: prey.species,
+            lengthCm: prey.lengthCm,
+            weightKg: prey.weightKg,
+            stamina: 0.35,
+            maxStamina: 1.0,
+            burstTimer: 1.2,
+            isBursting: false,
+            isFatigued: false,
+            energyState: 'steady',
+            pullForceKg: prey.weightKg * prey.species.fightPower * 0.6,
+            distanceM: fish.distanceM,
+            depthM: fish.depthM,
+            targetDepthM: fish.depthM,
+            lateralAngleRad: fish.lateralAngleRad,
+            targetLateralAngleRad: fish.lateralAngleRad,
+            lateralVelRad: 0,
+            headShakePhase: Math.random() * Math.PI * 2,
+            fightElapsedS: 0.5,
+            biteOffChecksDone: 0,
+            ambushChecked: true,
+          };
+          s.tensionKg = Math.max(0.15, prey.weightKg * 0.45);
+          s.rodBendLoad = 0.16;
+          showToast(
+            'The giant predator let go on slack line! Keep reeling to save your original fish!',
+            'warn',
+            3600
           );
           return;
         }
@@ -2298,6 +2383,19 @@ export default function App() {
           const doubled =
             rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
           const sellPriceFc = Math.round(baseSellPriceFc * trophyBonusMult * (doubled ? 2 : 1));
+          const ambushPrey = fish.ambushPrey;
+          const preyBaseSellFc = ambushPrey
+            ? calculateFishSellPrice(
+                ambushPrey.species.id,
+                ambushPrey.weightKg,
+                ambushPrey.lengthCm,
+                activeRank
+              )
+            : 0;
+          const preySellPriceFc = ambushPrey
+            ? Math.round(preyBaseSellFc * (doubled ? 2 : 1))
+            : 0;
+          const totalSellPriceFc = sellPriceFc + preySellPriceFc;
           const rec: CatchRecord = {
             id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             speciesName: fish.species.name,
@@ -2306,7 +2404,19 @@ export default function App() {
             lureName: `${ld.lure.name} (${colorSpec.shortName})`,
             timestamp: ts,
           };
-          setCatches((prev) => [rec, ...prev]);
+          if (ambushPrey) {
+            const preyRec: CatchRecord = {
+              id: `${Date.now()}_p_${Math.random().toString(36).slice(2, 6)}`,
+              speciesName: ambushPrey.species.name,
+              lengthCm: ambushPrey.lengthCm,
+              weightKg: ambushPrey.weightKg,
+              lureName: `${ld.lure.name} (${colorSpec.shortName})`,
+              timestamp: ts,
+            };
+            setCatches((prev) => [rec, preyRec, ...prev]);
+          } else {
+            setCatches((prev) => [rec, ...prev]);
+          }
 
           // Apply softbait durability wear on catch, update catch records & roll RPG loot drops!
           const curProf = latestPropsRef.current.profile;
@@ -2349,23 +2459,27 @@ export default function App() {
             }
             const updatedProf: PlayerProfile = {
               ...dropRes.profile,
-              totalCatches: dropRes.profile.totalCatches + 1,
-              bestPerchKg:
-                fish.species.baseSpecies === 'perch'
-                  ? Math.max(dropRes.profile.bestPerchKg, fish.weightKg)
-                  : dropRes.profile.bestPerchKg,
-              bestPerchCm:
-                fish.species.baseSpecies === 'perch'
-                  ? Math.max(dropRes.profile.bestPerchCm, fish.lengthCm)
-                  : dropRes.profile.bestPerchCm,
-              bestPikeKg:
-                fish.species.baseSpecies === 'pike'
-                  ? Math.max(dropRes.profile.bestPikeKg, fish.weightKg)
-                  : dropRes.profile.bestPikeKg,
-              bestPikeCm:
-                fish.species.baseSpecies === 'pike'
-                  ? Math.max(dropRes.profile.bestPikeCm, fish.lengthCm)
-                  : dropRes.profile.bestPikeCm,
+              totalCatches: dropRes.profile.totalCatches + (ambushPrey ? 2 : 1),
+              bestPerchKg: Math.max(
+                dropRes.profile.bestPerchKg,
+                fish.species.baseSpecies === 'perch' ? fish.weightKg : 0,
+                ambushPrey?.species.baseSpecies === 'perch' ? ambushPrey.weightKg : 0
+              ),
+              bestPerchCm: Math.max(
+                dropRes.profile.bestPerchCm,
+                fish.species.baseSpecies === 'perch' ? fish.lengthCm : 0,
+                ambushPrey?.species.baseSpecies === 'perch' ? ambushPrey.lengthCm : 0
+              ),
+              bestPikeKg: Math.max(
+                dropRes.profile.bestPikeKg,
+                fish.species.baseSpecies === 'pike' ? fish.weightKg : 0,
+                ambushPrey?.species.baseSpecies === 'pike' ? ambushPrey.weightKg : 0
+              ),
+              bestPikeCm: Math.max(
+                dropRes.profile.bestPikeCm,
+                fish.species.baseSpecies === 'pike' ? fish.lengthCm : 0,
+                ambushPrey?.species.baseSpecies === 'pike' ? ambushPrey.lengthCm : 0
+              ),
             };
             updateProfile(updatedProf);
 
@@ -2387,38 +2501,61 @@ export default function App() {
               showToast(`LOOT DROP! ${bonusNotes.join(' · ')}`, 'success', 5200);
             }
 
-            // Submit catch to Firebase species Leaderboard & per-lake cumulative length leaderboard
-            const lbBucket: LeaderboardSpeciesBucket =
-              fish.species.baseSpecies === 'perch'
+            // Submit catch(es) to Firebase species Leaderboard & per-lake cumulative length leaderboard
+            const toLbBucket = (base: FishSpeciesSpec['baseSpecies']): LeaderboardSpeciesBucket =>
+              base === 'perch'
                 ? 'perch'
-                : fish.species.baseSpecies === 'pike'
+                : base === 'pike'
                 ? 'pike'
-                : fish.species.baseSpecies === 'zander'
+                : base === 'zander'
                 ? 'zander'
-                : fish.species.baseSpecies === 'wels_catfish'
+                : base === 'wels_catfish'
                 ? 'catfish'
                 : 'other';
-            Promise.all([
+            const caughtAtNow = Date.now();
+            const lbPromises: Array<Promise<boolean>> = [
               submitLeaderboardEntry({
                 lakeId: activeLakeId,
                 playerId: updatedProf.playerId,
                 playerName: updatedProf.name,
-                species: makeLeaderboardSpeciesKey(activeLakeId, lbBucket),
+                species: makeLeaderboardSpeciesKey(activeLakeId, toLbBucket(fish.species.baseSpecies)),
                 speciesLabel: fish.species.name,
                 weightKg: fish.weightKg,
                 lengthCm: fish.lengthCm,
                 lureName: ld.lure.name,
                 colorName: colorSpec.shortName,
                 spotLabel: sp.label,
-                caughtAt: Date.now(),
+                caughtAt: caughtAtNow,
               }),
               recordLakeCatchLength(
                 updatedProf.playerId,
                 updatedProf.name,
-                fish.lengthCm,
-                activeLakeId
+                Number((fish.lengthCm + (ambushPrey?.lengthCm ?? 0)).toFixed(1)),
+                activeLakeId,
+                ambushPrey ? 2 : 1
               ),
-            ]).then(() => {
+            ];
+            if (ambushPrey) {
+              lbPromises.push(
+                submitLeaderboardEntry({
+                  lakeId: activeLakeId,
+                  playerId: updatedProf.playerId,
+                  playerName: updatedProf.name,
+                  species: makeLeaderboardSpeciesKey(
+                    activeLakeId,
+                    toLbBucket(ambushPrey.species.baseSpecies)
+                  ),
+                  speciesLabel: ambushPrey.species.name,
+                  weightKg: ambushPrey.weightKg,
+                  lengthCm: ambushPrey.lengthCm,
+                  lureName: ld.lure.name,
+                  colorName: colorSpec.shortName,
+                  spotLabel: sp.label,
+                  caughtAt: caughtAtNow + 1,
+                })
+              );
+            }
+            Promise.all(lbPromises).then(() => {
               fetchPlayerBestRecordRank(updatedProf.playerId, activeLakeId).then((r) =>
                 setRecordRank(r)
               );
@@ -2433,7 +2570,18 @@ export default function App() {
             baseSpecies: fish.species.baseSpecies,
             lengthCm: fish.lengthCm,
             weightKg: fish.weightKg,
-            sellPriceFc,
+            sellPriceFc: totalSellPriceFc,
+            predatorSellPriceFc: ambushPrey ? sellPriceFc : undefined,
+            ambushPrey: ambushPrey
+              ? {
+                  speciesId: ambushPrey.species.id,
+                  speciesName: ambushPrey.species.name,
+                  baseSpecies: ambushPrey.species.baseSpecies,
+                  lengthCm: ambushPrey.lengthCm,
+                  weightKg: ambushPrey.weightKg,
+                  sellPriceFc: preySellPriceFc,
+                }
+              : undefined,
             recordBonusPct,
             recordRank: activeRank,
             isTrophy,
@@ -2888,9 +3036,11 @@ export default function App() {
       };
       updateProfile(nextProf);
       showToast(
-        `Sold ${caughtShowcase.speciesName} (${caughtShowcase.weightKg.toFixed(2)}kg) for +${earned} FC!`,
+        caughtShowcase.ambushPrey
+          ? `Sold DOUBLE CATCH: ${caughtShowcase.speciesName} + ${caughtShowcase.ambushPrey.speciesName} for +${earned} FC!`
+          : `Sold ${caughtShowcase.speciesName} (${caughtShowcase.weightKg.toFixed(2)}kg) for +${earned} FC!`,
         'success',
-        3000
+        3400
       );
       if (!hasPlayableLoadout(nextProf).ready) {
         setScreen('setup');

@@ -60,6 +60,12 @@ export interface SetupPhysicsReport {
   warnings: string[];
 }
 
+export interface HookedPreyFish {
+  species: FishSpeciesSpec;
+  lengthCm: number;
+  weightKg: number;
+}
+
 export interface HookedFish {
   species: FishSpeciesSpec;
   lengthCm: number;
@@ -80,6 +86,10 @@ export interface HookedFish {
   headShakePhase: number;
   fightElapsedS: number;
   biteOffChecksDone: number;
+  /** Set when a bigger predator ambushed and clamped onto this smaller hooked fish */
+  ambushPrey?: HookedPreyFish;
+  /** Prevents checking predator ambush more than once per fight */
+  ambushChecked?: boolean;
 }
 
 /**
@@ -873,5 +883,100 @@ export function createHookedFish(
     headShakePhase: Math.random() * Math.PI * 2,
     fightElapsedS: 0,
     biteOffChecksDone: 0,
+  };
+}
+
+/**
+ * Rolls a very small chance for a larger predator (at least 2× the length of the
+ * hooked fish) to ambush a small/medium hooked fish (up to 45 cm) during retrieve.
+ * Returns the ambushing predator HookedFish with `ambushPrey` attached, or null.
+ */
+export function rollPredatorAmbush(
+  prey: HookedFish,
+  lakeId: LakeId,
+  scanner: LisiScannerSnapshot | null,
+  maxDepthCapM: number = MAX_LAKE_DEPTH_M
+): HookedFish | null {
+  if (prey.ambushPrey || prey.ambushChecked || prey.lengthCm > 45 || prey.distanceM < 4.5) {
+    return null;
+  }
+
+  const minPredLen = Number((prey.lengthCm * 2.0).toFixed(1));
+  const allowed = new Set<FishSpeciesId>(getLakeConfig(lakeId).allowedSpecies);
+  const pool: Array<{ id: FishSpeciesId; baseWeight: number }> = [
+    { id: 'large_pike', baseWeight: 1.0 },
+    { id: 'zander', baseWeight: 0.78 },
+    { id: 'small_pike', baseWeight: 0.42 },
+    ...(prey.lengthCm <= 25 ? [{ id: 'big_perch' as FishSpeciesId, baseWeight: 0.24 }] : []),
+    { id: 'wels_catfish', baseWeight: prey.lengthCm >= 26 ? 0.34 : 0.22 },
+  ];
+
+  const eligible = pool.filter(
+    (p) => allowed.has(p.id) && FISH_SPECIES[p.id].maxLengthCm >= minPredLen
+  );
+  if (eligible.length === 0) return null;
+
+  const avgAct =
+    eligible.reduce((sum, e) => sum + (scanner?.speciesActivity[e.id] ?? 45), 0) /
+    eligible.length;
+  const ambushChance = Math.max(
+    0.015,
+    Math.min(0.032, 0.022 * (0.75 + (avgAct / 100) * 0.6))
+  );
+  if (Math.random() >= ambushChance) return null;
+
+  // Weighted pick favoring higher live scanner activity
+  const weighted = eligible.map((e) => ({
+    id: e.id,
+    w: e.baseWeight * (0.5 + (scanner?.speciesActivity[e.id] ?? 45) / 100),
+  }));
+  const totalW = weighted.reduce((s, e) => s + e.w, 0);
+  let r = Math.random() * totalW;
+  let pickedId = weighted[0].id;
+  for (const e of weighted) {
+    r -= e.w;
+    if (r <= 0) {
+      pickedId = e.id;
+      break;
+    }
+  }
+
+  const predSp = FISH_SPECIES[pickedId];
+  const loLen = Math.max(predSp.minLengthCm, minPredLen);
+  const hiLen = Math.max(loLen, predSp.maxLengthCm);
+  const roll = Math.pow(Math.random(), 1.85);
+  const predLengthCm = Number((loLen + (hiLen - loLen) * roll).toFixed(1));
+  const lenFrac =
+    (predLengthCm - predSp.minLengthCm) / Math.max(1, predSp.maxLengthCm - predSp.minLengthCm);
+  const predWeightKg = Number(
+    (predSp.minWeightKg + (predSp.maxWeightKg - predSp.minWeightKg) * Math.pow(lenFrac, 2.35)).toFixed(2)
+  );
+
+  return {
+    species: predSp,
+    lengthCm: predLengthCm,
+    weightKg: predWeightKg,
+    stamina: 1.0,
+    maxStamina: 1.0,
+    burstTimer: 2.2 + Math.random() * 1.4,
+    isBursting: true,
+    isFatigued: false,
+    energyState: 'burst',
+    pullForceKg: (predWeightKg * predSp.fightPower + prey.weightKg * 0.45) * 1.18,
+    distanceM: prey.distanceM + 2.5,
+    depthM: prey.depthM,
+    targetDepthM: Math.min(Math.max(0.6, maxDepthCapM - 0.5), prey.depthM + 1.2),
+    lateralAngleRad: prey.lateralAngleRad,
+    targetLateralAngleRad: (Math.random() > 0.5 ? 1 : -1) * (0.3 + Math.random() * 0.25),
+    lateralVelRad: 0,
+    headShakePhase: Math.random() * Math.PI * 2,
+    fightElapsedS: 0,
+    biteOffChecksDone: 0,
+    ambushPrey: {
+      species: prey.species,
+      lengthCm: prey.lengthCm,
+      weightKg: prey.weightKg,
+    },
+    ambushChecked: true,
   };
 }

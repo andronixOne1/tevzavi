@@ -86,6 +86,7 @@ type PendingLeaderboardItem =
       playerName: string;
       lengthCm: number;
       lakeId: string;
+      catchCountDelta?: number;
     };
 
 let flushingPromise: Promise<number> | null = null;
@@ -135,14 +136,15 @@ async function writeLakeCatchLengthDirect(
   playerId: string,
   playerName: string,
   lengthCm: number,
-  lakeId: string
+  lakeId: string,
+  catchCountDelta = 1
 ): Promise<void> {
   const docId = `${lakeId}_${playerId}`;
   const ref = doc(db, 'lake_leaderboards', docId);
   const snap = await getDoc(ref);
   const prev = snap.exists() ? (snap.data() as Partial<LakeLeaderboardEntry>) : null;
   const nextTotal = Number(((prev?.totalLengthCm ?? 0) + lengthCm).toFixed(1));
-  const nextCount = (prev?.catchCount ?? 0) + 1;
+  const nextCount = (prev?.catchCount ?? 0) + catchCountDelta;
   await setDoc(
     ref,
     {
@@ -173,7 +175,8 @@ export async function flushPendingLeaderboardQueue(): Promise<number> {
             item.playerId,
             item.playerName,
             item.lengthCm,
-            item.lakeId
+            item.lakeId,
+            item.catchCountDelta ?? 1
           );
         }
         succeededIds.add(item.id);
@@ -348,10 +351,11 @@ export async function recordLakeCatchLength(
   playerId: string,
   playerName: string,
   lengthCm: number,
-  lakeId: string = DEFAULT_LAKE_ID
+  lakeId: string = DEFAULT_LAKE_ID,
+  catchCountDelta = 1
 ): Promise<boolean> {
   try {
-    await writeLakeCatchLengthDirect(playerId, playerName, lengthCm, lakeId);
+    await writeLakeCatchLengthDirect(playerId, playerName, lengthCm, lakeId, catchCountDelta);
     flushPendingLeaderboardQueue().catch(() => {});
     return true;
   } catch (err) {
@@ -363,6 +367,7 @@ export async function recordLakeCatchLength(
       playerName,
       lengthCm,
       lakeId,
+      catchCountDelta,
     });
     return false;
   }
