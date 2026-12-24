@@ -140,6 +140,61 @@ import './App.css';
 
 type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight' | 'snagged';
 
+const PENDING_CATCH_STORAGE_KEY = 'tevzavi_pending_catch_v1';
+
+interface PendingCatchPayout {
+  playerId: string;
+  speciesName: string;
+  weightKg: number;
+  sellPriceFc: number;
+  savedAt: number;
+}
+
+function savePendingCatchPayout(entry: PendingCatchPayout): void {
+  try {
+    window.localStorage.setItem(PENDING_CATCH_STORAGE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearPendingCatchPayout(): void {
+  try {
+    window.localStorage.removeItem(PENDING_CATCH_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function consumePendingCatchPayout(playerId: string): PendingCatchPayout | null {
+  try {
+    const raw = window.localStorage.getItem(PENDING_CATCH_STORAGE_KEY);
+    if (!raw) return null;
+    window.localStorage.removeItem(PENDING_CATCH_STORAGE_KEY);
+    const parsed = JSON.parse(raw) as Partial<PendingCatchPayout>;
+    if (
+      parsed &&
+      parsed.playerId === playerId &&
+      typeof parsed.sellPriceFc === 'number' &&
+      Number.isFinite(parsed.sellPriceFc) &&
+      parsed.sellPriceFc > 0 &&
+      typeof parsed.speciesName === 'string' &&
+      typeof parsed.weightKg === 'number'
+    ) {
+      return {
+        playerId: parsed.playerId,
+        speciesName: parsed.speciesName,
+        weightKg: parsed.weightKg,
+        sellPriceFc: Math.round(parsed.sellPriceFc),
+        savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 const INITIAL_LOADOUT: TackleLoadout = {
   rod: RODS[0],
   reel: REELS[0],
@@ -505,6 +560,24 @@ export default function App() {
       if (!active) return;
       deviceIdRef.current = deviceId;
 
+      const applyPendingCatchRecovery = (prof: PlayerProfile): PlayerProfile => {
+        const pending = consumePendingCatchPayout(prof.playerId);
+        if (!pending) return prof;
+        const recovered: PlayerProfile = {
+          ...prof,
+          coins: prof.coins + pending.sellPriceFc,
+          totalEarnedCoins: prof.totalEarnedCoins + pending.sellPriceFc,
+          updatedAt: Math.max(Date.now(), prof.updatedAt + 1000),
+        };
+        syncProfileToCloud(recovered);
+        showToast(
+          `Recovered unsold ${pending.speciesName} (${pending.weightKg.toFixed(2)}kg): +${pending.sellPriceFc} FC credited!`,
+          'success',
+          4800
+        );
+        return recovered;
+      };
+
       const local = loadLocalProfile();
       if (!local) {
         try {
@@ -516,25 +589,26 @@ export default function App() {
               deviceId,
               nameLower: bound.name.trim().toLowerCase(),
             });
-            setProfile(mig.profile);
-            setRodInstanceId(mig.profile.lastLoadout?.rodInstanceId ?? mig.profile.rodInstances?.[0]?.instanceId);
-            setReelInstanceId(mig.profile.lastLoadout?.reelInstanceId ?? mig.profile.reelInstances?.[0]?.instanceId);
-            setLureStackKey(mig.profile.lastLoadout?.lureStackKey);
-            const boundLake = resolveValidLakeId(mig.profile.lastLakeId);
+            const recovered = applyPendingCatchRecovery(mig.profile);
+            setProfile(recovered);
+            setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
+            setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
+            setLureStackKey(recovered.lastLoadout?.lureStackKey);
+            const boundLake = resolveValidLakeId(recovered.lastLakeId);
             const boundSpot = getLakeConfig(boundLake).presetSpots[0];
             setLakeId(boundLake);
             setSpot(boundSpot);
             spotAnchorRef.current = { x: boundSpot.x, z: boundSpot.z };
-            setLoadout((cur) => applySavedLoadoutIds(mig.profile, cur, mig.profile.lastLoadout));
+            setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
             setShowNameModal(false);
-            syncProfileToCloud(mig.profile);
-            fetchPlayerBestRecordRank(mig.profile.playerId, boundLake).then((rank) => {
+            syncProfileToCloud(recovered);
+            fetchPlayerBestRecordRank(recovered.playerId, boundLake).then((rank) => {
               if (active) setRecordRank(rank);
             });
-            if (!hasPlayableLoadout(mig.profile).ready) {
+            if (!hasPlayableLoadout(recovered).ready) {
               setShowShop(true);
             }
-            showToast(`Welcome back, ${mig.profile.name}! Account restored for this phone.`, 'success', 3600);
+            showToast(`Welcome back, ${recovered.name}! Account restored for this phone.`, 'success', 3600);
           }
         } finally {
           if (active) setCheckingDeviceAccount(false);
@@ -566,24 +640,45 @@ export default function App() {
         setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
         syncProfileToCloud(workingLocal);
       }
-      loadProfileFromCloud(local.playerId).then((cloud) => {
-        if (!active || !cloud) return;
-        const cloudMig = ensureWeightStockMigrated({
-          ...cloud,
-          deviceId,
-          nameLower: cloud.name.trim().toLowerCase(),
-        });
-        if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
-          setProfile(cloudMig.profile);
-          setRodInstanceId(cloudMig.profile.lastLoadout?.rodInstanceId ?? cloudMig.profile.rodInstances?.[0]?.instanceId);
-          setReelInstanceId(cloudMig.profile.lastLoadout?.reelInstanceId ?? cloudMig.profile.reelInstances?.[0]?.instanceId);
-          setLureStackKey(cloudMig.profile.lastLoadout?.lureStackKey);
-          setLoadout((cur) => applySavedLoadoutIds(cloudMig.profile, cur, cloudMig.profile.lastLoadout));
-          if (cloudMig.migrated || cloud.deviceId !== deviceId) {
-            syncProfileToCloud(cloudMig.profile);
+      loadProfileFromCloud(local.playerId)
+        .then((cloud) => {
+          if (!active) return;
+          let chosen = workingLocal;
+          let usedCloud = false;
+          let mustSync = false;
+          if (cloud) {
+            const cloudMig = ensureWeightStockMigrated({
+              ...cloud,
+              deviceId,
+              nameLower: cloud.name.trim().toLowerCase(),
+            });
+            if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
+              chosen = cloudMig.profile;
+              usedCloud = true;
+              mustSync = cloudMig.migrated || cloud.deviceId !== deviceId;
+            }
           }
-        }
-      });
+          const recovered = applyPendingCatchRecovery(chosen);
+          const recoveredChanged = recovered !== chosen;
+          if (usedCloud || recoveredChanged) {
+            setProfile(recovered);
+            setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
+            setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
+            setLureStackKey(recovered.lastLoadout?.lureStackKey);
+            setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
+            if (mustSync || recoveredChanged) {
+              syncProfileToCloud(recovered);
+            }
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          const recovered = applyPendingCatchRecovery(workingLocal);
+          if (recovered !== workingLocal) {
+            setProfile(recovered);
+            syncProfileToCloud(recovered);
+          }
+        });
     };
     initAccount();
     return () => {
@@ -2593,6 +2688,17 @@ export default function App() {
 
           const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
           const isTrophy = (fish.lengthCm - fish.species.minLengthCm) / lenSpan >= 0.72;
+          if (curProf && totalSellPriceFc > 0) {
+            savePendingCatchPayout({
+              playerId: curProf.playerId,
+              speciesName: ambushPrey
+                ? `${fish.species.name} + ${ambushPrey.species.name}`
+                : fish.species.name,
+              weightKg: fish.weightKg,
+              sellPriceFc: totalSellPriceFc,
+              savedAt: Date.now(),
+            });
+          }
           setCaughtShowcase({
             speciesId: fish.species.id,
             speciesName: fish.species.name,
@@ -2883,8 +2989,14 @@ export default function App() {
     [profile, loadout, rodInstanceId, reelInstanceId, lureStackKey, updateProfile, showToast]
   );
 
-  // Mandatory App / Web Update Gate — blocks play until user updates!
-  if (updateReq) {
+  // Mandatory App / Web Update Gate — defer during active bite/fight/snag or unsold catch showcase!
+  const isProtectedFishingMoment =
+    Boolean(caughtShowcase) ||
+    (screen === 'fishing' &&
+      (hudState.phase === 'bite' ||
+        hudState.phase === 'fight' ||
+        hudState.phase === 'snagged'));
+  if (updateReq && !isProtectedFishingMoment) {
     return <ForceUpdateModal requirement={updateReq} />;
   }
 
@@ -3054,6 +3166,7 @@ export default function App() {
   };
 
   const handleSellCaughtFish = () => {
+    clearPendingCatchPayout();
     if (!caughtShowcase) return;
     if (profile) {
       const earned = caughtShowcase.sellPriceFc;
@@ -3080,6 +3193,7 @@ export default function App() {
   };
 
   const handleReleaseCaughtFish = () => {
+    clearPendingCatchPayout();
     if (caughtShowcase && profile && !hasPlayableLoadout(profile).ready) {
       setScreen('setup');
       setShowShop(true);
