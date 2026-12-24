@@ -506,11 +506,11 @@ export const GENERATED_LAKES: Record<
         "facingYaw": 0.0294
       },
       {
-        "id": "turtle_lake_west_platform",
-        "label": "West Platform",
-        "x": -166,
-        "z": 44,
-        "facingYaw": -1.5708
+        "id": "turtle_lake_spot_10",
+        "label": "West Spot #10",
+        "x": -185.3,
+        "z": 28.4,
+        "facingYaw": -1.7308
       },
       {
         "id": "turtle_lake_spot_11",
