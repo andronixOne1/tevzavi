@@ -126,6 +126,7 @@ import {
   fetchPlayerBestRecordRank,
   findProfileByDeviceId,
   findProfileByUsername,
+  flushPendingLeaderboardQueue,
   loadLocalProfile,
   loadProfileFromCloud,
   makeLeaderboardSpeciesKey,
@@ -601,18 +602,26 @@ export default function App() {
   );
 
   useEffect(() => {
+    flushPendingLeaderboardQueue().catch(() => {});
     refreshLiveScanner(lakeId);
     const intervalId = window.setInterval(() => {
       refreshLiveScanner(lakeId);
+      flushPendingLeaderboardQueue().catch(() => {});
     }, 5 * 60 * 1000);
+    const onOnline = () => {
+      flushPendingLeaderboardQueue().catch(() => {});
+    };
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         refreshLiveScanner(lakeId);
+        flushPendingLeaderboardQueue().catch(() => {});
       }
     };
+    window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(intervalId);
+      window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refreshLiveScanner, lakeId]);

@@ -11,6 +11,7 @@ import {
   LEADERBOARD_TOP_CAP,
   fetchLakeLengthLeaderboard,
   fetchSpeciesLeaderboard,
+  flushPendingLeaderboardQueue,
   type LakeLeaderboardEntry,
   type LeaderboardEntry,
 } from '../services/firebaseDb';
@@ -56,6 +57,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const load = async (activeLake: LakeId, activeTab: LeaderboardTab) => {
     setLoading(true);
+    await flushPendingLeaderboardQueue().catch(() => {});
     if (activeTab === 'total_length') {
       const data = await fetchLakeLengthLeaderboard(activeLake, LEADERBOARD_TOP_CAP);
       setLakeEntries(data);

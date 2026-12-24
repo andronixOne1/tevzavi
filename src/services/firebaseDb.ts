@@ -69,6 +69,129 @@ export const DEFAULT_LAKE_ID = 'lisi_lake';
 export const LEADERBOARD_TOP_CAP = 20;
 
 const LOCAL_PROFILE_KEY = 'tevzavi_player_profile_v2';
+const PENDING_LB_QUEUE_KEY = 'tevzavi_pending_lb_v1';
+const PENDING_LB_QUEUE_CAP = 100;
+
+type PendingLeaderboardItem =
+  | {
+      id: string;
+      kind: 'species';
+      docId: string;
+      entry: Omit<LeaderboardEntry, 'id'>;
+    }
+  | {
+      id: string;
+      kind: 'lake_length';
+      playerId: string;
+      playerName: string;
+      lengthCm: number;
+      lakeId: string;
+    };
+
+let flushingPromise: Promise<number> | null = null;
+
+function loadPendingQueue(): PendingLeaderboardItem[] {
+  try {
+    const raw = localStorage.getItem(PENDING_LB_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingLeaderboardItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingQueue(items: PendingLeaderboardItem[]): void {
+  try {
+    localStorage.setItem(
+      PENDING_LB_QUEUE_KEY,
+      JSON.stringify(items.slice(-PENDING_LB_QUEUE_CAP))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function enqueuePendingItem(item: PendingLeaderboardItem): void {
+  const queue = loadPendingQueue();
+  if (queue.some((q) => q.id === item.id)) return;
+  queue.push(item);
+  savePendingQueue(queue);
+}
+
+function sanitizeLeaderboardEntry(
+  entry: Omit<LeaderboardEntry, 'id'>
+): Omit<LeaderboardEntry, 'id'> {
+  return {
+    ...entry,
+    playerName: (entry.playerName || 'Angler').trim().slice(0, 32) || 'Angler',
+    weightKg: Number(Math.max(0.01, Math.min(120, entry.weightKg || 0.01)).toFixed(2)),
+    lengthCm: Number(Math.max(1, entry.lengthCm || 1).toFixed(1)),
+    caughtAt: typeof entry.caughtAt === 'number' && entry.caughtAt > 0 ? entry.caughtAt : Date.now(),
+  };
+}
+
+async function writeLakeCatchLengthDirect(
+  playerId: string,
+  playerName: string,
+  lengthCm: number,
+  lakeId: string
+): Promise<void> {
+  const docId = `${lakeId}_${playerId}`;
+  const ref = doc(db, 'lake_leaderboards', docId);
+  const snap = await getDoc(ref);
+  const prev = snap.exists() ? (snap.data() as Partial<LakeLeaderboardEntry>) : null;
+  const nextTotal = Number(((prev?.totalLengthCm ?? 0) + lengthCm).toFixed(1));
+  const nextCount = (prev?.catchCount ?? 0) + 1;
+  await setDoc(
+    ref,
+    {
+      lakeId,
+      playerId,
+      playerName: playerName.trim().slice(0, 24),
+      totalLengthCm: nextTotal,
+      catchCount: nextCount,
+      updatedAt: Date.now(),
+    },
+    { merge: true }
+  );
+}
+
+export async function flushPendingLeaderboardQueue(): Promise<number> {
+  if (flushingPromise) return flushingPromise;
+  const snapshot = loadPendingQueue();
+  if (snapshot.length === 0) return 0;
+
+  flushingPromise = (async () => {
+    const succeededIds = new Set<string>();
+    for (const item of snapshot) {
+      try {
+        if (item.kind === 'species') {
+          await setDoc(doc(db, 'leaderboard', item.docId), item.entry);
+        } else {
+          await writeLakeCatchLengthDirect(
+            item.playerId,
+            item.playerName,
+            item.lengthCm,
+            item.lakeId
+          );
+        }
+        succeededIds.add(item.id);
+      } catch (err) {
+        console.warn('[Tevzavi Firebase] Queued leaderboard retry deferred:', item.id, err);
+      }
+    }
+    if (succeededIds.size > 0) {
+      const remaining = loadPendingQueue().filter((q) => !succeededIds.has(q.id));
+      savePendingQueue(remaining);
+    }
+    return succeededIds.size;
+  })().finally(() => {
+    flushingPromise = null;
+  });
+
+  return flushingPromise;
+}
 
 export function loadLocalProfile(): PlayerProfile | null {
   try {
@@ -176,11 +299,22 @@ export async function loadProfileFromCloud(playerId: string): Promise<PlayerProf
 export async function submitLeaderboardEntry(
   entry: Omit<LeaderboardEntry, 'id'>
 ): Promise<boolean> {
+  const sanitized = sanitizeLeaderboardEntry(entry);
+  const docId = `lb_${sanitized.playerId.slice(0, 12)}_${sanitized.caughtAt}_${Math.round(
+    sanitized.weightKg * 100
+  )}`;
   try {
-    await addDoc(collection(db, 'leaderboard'), entry);
+    await setDoc(doc(db, 'leaderboard', docId), sanitized);
+    flushPendingLeaderboardQueue().catch(() => {});
     return true;
   } catch (err) {
-    console.warn('[Tevzavi Firebase] Leaderboard submit failed:', err);
+    console.warn('[Tevzavi Firebase] Leaderboard submit failed — queued for retry:', err);
+    enqueuePendingItem({
+      id: docId,
+      kind: 'species',
+      docId,
+      entry: sanitized,
+    });
     return false;
   }
 }
@@ -217,27 +351,19 @@ export async function recordLakeCatchLength(
   lakeId: string = DEFAULT_LAKE_ID
 ): Promise<boolean> {
   try {
-    const docId = `${lakeId}_${playerId}`;
-    const ref = doc(db, 'lake_leaderboards', docId);
-    const snap = await getDoc(ref);
-    const prev = snap.exists() ? (snap.data() as Partial<LakeLeaderboardEntry>) : null;
-    const nextTotal = Number(((prev?.totalLengthCm ?? 0) + lengthCm).toFixed(1));
-    const nextCount = (prev?.catchCount ?? 0) + 1;
-    await setDoc(
-      ref,
-      {
-        lakeId,
-        playerId,
-        playerName: playerName.trim().slice(0, 24),
-        totalLengthCm: nextTotal,
-        catchCount: nextCount,
-        updatedAt: Date.now(),
-      },
-      { merge: true }
-    );
+    await writeLakeCatchLengthDirect(playerId, playerName, lengthCm, lakeId);
+    flushPendingLeaderboardQueue().catch(() => {});
     return true;
   } catch (err) {
-    console.warn('[Tevzavi Firebase] Lake total length update failed:', err);
+    console.warn('[Tevzavi Firebase] Lake total length update failed — queued for retry:', err);
+    enqueuePendingItem({
+      id: `len_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'lake_length',
+      playerId,
+      playerName,
+      lengthCm,
+      lakeId,
+    });
     return false;
   }
 }
