@@ -176,13 +176,13 @@ const SKY_FRAGMENT_SHADER = `
     // Atmospheric horizon band blending into deep sky zenith (pow guarded against NaN on mobile GPUs)
     vec3 sky = mix(uHorizonColor, uTopColor, pow(max(h, 0.0001), 0.52));
 
-    // Sun / Moon disk + atmospheric bloom halo
+    // Sun / Moon disk + atmospheric bloom halo (balanced for ACESFilmic + sRGB)
     float sunVis = 1.0 - clamp(uCloudCover * 0.78, 0.0, 0.85);
     float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
-    float wideScatter = pow(sunDot, 4.0) * 0.24 * sunVis * (1.0 - uNightFactor * 0.65);
-    float halo = pow(sunDot, 14.0) * 0.42 * sunVis * (1.0 - uNightFactor * 0.45);
-    float glow = pow(sunDot, 80.0) * 0.85 * sunVis;
-    float core = smoothstep(0.9980, 0.9993, sunDot) * mix(2.1, 1.4, uNightFactor) * sunVis;
+    float wideScatter = pow(sunDot, 4.0) * 0.16 * sunVis * (1.0 - uNightFactor * 0.65);
+    float halo = pow(sunDot, 14.0) * 0.28 * sunVis * (1.0 - uNightFactor * 0.45);
+    float glow = pow(sunDot, 80.0) * 0.65 * sunVis;
+    float core = smoothstep(0.9980, 0.9993, sunDot) * mix(1.6, 1.1, uNightFactor) * sunVis;
     sky += uSunColor * (wideScatter + halo + glow + core);
 
     // Subtle twinkling stars when night falls (clamped to avoid float16 overflow)
@@ -193,25 +193,27 @@ const SKY_FRAGMENT_SHADER = `
       float sr = hash21(starCell);
       if (sr > 0.990) {
         float twinkle = 0.6 + 0.4 * sin(mod(uTime, 628.0) * (2.0 + fract(sr * 37.0) * 3.0) + sr * 100.0);
-        sky += vec3(0.86, 0.92, 1.0) * twinkle * starVis * smoothstep(0.990, 0.999, sr) * 1.4;
+        sky += vec3(0.75, 0.85, 1.0) * twinkle * starVis * smoothstep(0.990, 0.999, sr) * 1.1;
       }
     }
 
-    // Stylized drifting clouds faded seamlessly into horizon fog color
+    // Stylized drifting clouds in proper linear space, faded seamlessly into horizon fog color
     if (dir.y > 0.05 && uCloudCover > 0.04) {
       vec2 cloudUv = clamp(dir.xz / (dir.y + 0.22), -8.0, 8.0) * 1.35 + vec2(mod(uTime * 0.012, 100.0), mod(uTime * 0.007, 100.0));
       float n = fbm(cloudUv);
       float thresh = mix(0.74, 0.22, uCloudCover);
       float cMask = smoothstep(thresh, thresh + 0.25, n) * smoothstep(0.05, 0.28, dir.y);
-      vec3 dayBright = mix(vec3(0.94, 0.94, 0.92), vec3(0.56, 0.60, 0.65), uCloudCover * 0.72);
-      vec3 nightBright = mix(vec3(0.20, 0.26, 0.36), vec3(0.13, 0.17, 0.24), uCloudCover * 0.7);
+      vec3 dayBright = mix(vec3(0.62, 0.63, 0.62), vec3(0.20, 0.23, 0.27), uCloudCover * 0.78);
+      vec3 nightBright = mix(vec3(0.035, 0.055, 0.095), vec3(0.018, 0.026, 0.045), uCloudCover * 0.7);
       vec3 cloudBright = mix(dayBright, nightBright, uNightFactor);
-      vec3 cloudShade = mix(uHorizonColor * 0.84, vec3(0.22, 0.26, 0.32), uCloudCover * 0.78);
-      vec3 cloudCol = mix(cloudShade, cloudBright, clamp(smoothstep(0.35, 0.82, n) + pow(sunDot, 4.0) * 0.28 * sunVis, 0.0, 1.0));
+      vec3 cloudShade = mix(uHorizonColor * 0.72, vec3(0.05, 0.065, 0.085), uCloudCover * 0.75);
+      vec3 cloudCol = mix(cloudShade, cloudBright, clamp(smoothstep(0.35, 0.82, n) + pow(sunDot, 4.0) * 0.24 * sunVis, 0.0, 1.0));
       sky = mix(sky, cloudCol, cMask * (0.45 + 0.45 * uCloudCover));
     }
 
     gl_FragColor = vec4(clamp(sky, vec3(0.0), vec3(4.0)), 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -375,8 +377,8 @@ const WATER_FRAGMENT_SHADER = `
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
     float NdotH = max(dot(N, H), 0.0001);
-    float crispSpec = pow(NdotH, mix(320.0, 110.0, clamp(uWind, 0.0, 1.0))) * 2.0;
-    float broadGlitter = pow(NdotH, mix(44.0, 18.0, clamp(uWind, 0.0, 1.0))) * 0.34;
+    float crispSpec = pow(NdotH, mix(320.0, 110.0, clamp(uWind, 0.0, 1.0))) * 1.4;
+    float broadGlitter = pow(NdotH, mix(44.0, 18.0, clamp(uWind, 0.0, 1.0))) * 0.22;
     vec3 specular = uSunColor * (crispSpec + broadGlitter) * sunVis;
 
     // Subtle organic animated shoreline lapping foam
@@ -387,11 +389,11 @@ const WATER_FRAGMENT_SHADER = `
       * shoreEdge
       * (0.42 + uWind * 0.24);
 
-    // Subtle wind-chop crest highlights + subsurface sunlit wave glow
+    // Subtle wind-chop crest highlights + subsurface sunlit wave glow (linear foam color)
     float windCrest = smoothstep(0.048, 0.095, vWaveH) * clamp(uWind - 0.14, 0.0, 1.0) * 0.24;
     float sssBase = max(dot(V, -L), 0.0001);
     float sss = pow(sssBase, 3.0) * max(0.0, vWaveH + vRippleH) * 2.2 * sunVis;
-    vec3 foamCol = mix(vec3(0.86, 0.91, 0.93), uSunColor, 0.25 * (1.0 - uNightFactor));
+    vec3 foamCol = mix(vec3(0.55, 0.60, 0.64), uSunColor, 0.22 * (1.0 - uNightFactor));
 
     vec3 col = mix(waterBody, skyRef, clamp(fresnel * 0.88, 0.0, 0.90))
       + specular
@@ -410,6 +412,8 @@ const WATER_FRAGMENT_SHADER = `
     finalAlpha = clamp(finalAlpha * shoreEdge, 0.0, 0.96);
 
     gl_FragColor = vec4(col, finalAlpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -617,6 +621,7 @@ export class LakeScene {
         depthWrite: false,
         depthTest: false,
         fog: false,
+        toneMapped: true,
       })
     );
     this.skyDome.frustumCulled = false;
@@ -677,6 +682,7 @@ export class LakeScene {
       uniforms: this.waterUniforms,
       transparent: true,
       depthWrite: false,
+      toneMapped: true,
     });
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.position.y = 0;
@@ -1292,15 +1298,15 @@ export class LakeScene {
     const isRain = weather.condition === 'rain' || weather.condition === 'storm';
     this.rainLines.visible = isRain;
 
-    let baseHorizon = new THREE.Color('#8fb3cf');
+    let baseHorizon = new THREE.Color('#8bb0cc');
     let fogDensity = 0.0036;
     let lampGlow = 0.2;
     let nightFactor = 0.0;
 
     if (weather.lightPhase === 'night') {
       nightFactor = 1.0;
-      this.skyUniforms.uTopColor.value.set('#0a172b');
-      baseHorizon.set('#1a304d');
+      this.skyUniforms.uTopColor.value.set('#0b182c');
+      baseHorizon.set('#172b45');
       this.skyUniforms.uSunColor.value.set('#d4e8ff');
       this.skyUniforms.uSunDir.value.set(-0.42, 0.38, -0.82).normalize();
       fogDensity = 0.0042;
@@ -1318,10 +1324,10 @@ export class LakeScene {
     } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
       nightFactor = 0.22;
       const isDawn = weather.lightPhase === 'dawn';
-      this.skyUniforms.uTopColor.value.set(isDawn ? '#1f416c' : '#1a325c');
-      baseHorizon.set(isDawn ? '#c98863' : '#b97458');
+      this.skyUniforms.uTopColor.value.set(isDawn ? '#224570' : '#1b345c');
+      baseHorizon.set(isDawn ? '#bf805d' : '#ae6c52');
       if (isRain || cloud01 > 0.55) {
-        baseHorizon.lerp(new THREE.Color(isDawn ? '#6d8190' : '#5a6b7a'), isRain ? 0.65 : (cloud01 - 0.55) * 1.1);
+        baseHorizon.lerp(new THREE.Color(isDawn ? '#576b7a' : '#4c5d6b'), isRain ? 0.65 : (cloud01 - 0.55) * 1.1);
       }
       this.skyUniforms.uSunColor.value.set('#ffd075');
       this.skyUniforms.uSunDir.value.set(0.68, 0.16, -0.71).normalize();
@@ -1339,8 +1345,8 @@ export class LakeScene {
       lampGlow = 0.88;
     } else if (isRain || weather.condition === 'overcast') {
       const isStorm = weather.condition === 'storm';
-      this.skyUniforms.uTopColor.value.set(isStorm ? '#212c38' : isRain ? '#364654' : '#455868');
-      baseHorizon.set(isStorm ? '#42515d' : isRain ? '#5c6e7c' : '#6d8190');
+      this.skyUniforms.uTopColor.value.set(isStorm ? '#1c2630' : isRain ? '#2d3c4a' : '#3b4d5c');
+      baseHorizon.set(isStorm ? '#34414d' : isRain ? '#495b69' : '#576b7a');
       this.skyUniforms.uSunColor.value.set('#cfd8e0');
       this.skyUniforms.uSunDir.value.set(0.35, 0.58, -0.73).normalize();
       fogDensity = isRain ? 0.0056 : 0.0045;
@@ -1349,7 +1355,7 @@ export class LakeScene {
       this.hemiLight.color.set('#b4c4cf');
       this.hemiLight.groundColor.set('#2c362a');
       this.hemiLight.intensity = isStorm ? 0.72 : 0.88;
-      this.waterUniforms.uSkyColor.value.set(isStorm ? '#495866' : '#6f8594');
+      this.waterUniforms.uSkyColor.value.set(isStorm ? '#3f4f5c' : '#5f7484');
       this.waterUniforms.uSunColor.value.set('#d8e2ea');
       this.waterUniforms.uDeepColor.value.set('#0f2d36');
       this.waterUniforms.uShallowColor.value.set('#2b524b');
@@ -1357,8 +1363,8 @@ export class LakeScene {
       lampGlow = isStorm ? 0.78 : 0.58;
     } else if (weather.condition === 'partly_cloudy' || cloud01 > 0.35) {
       // Soft partly-cloudy Caucasus daylight
-      this.skyUniforms.uTopColor.value.set('#2a5d8c');
-      baseHorizon.set('#8daec6').lerp(new THREE.Color('#7d95a6'), Math.min(1, cloud01 * 0.85));
+      this.skyUniforms.uTopColor.value.set('#2b5c8a');
+      baseHorizon.set('#7ea0ba').lerp(new THREE.Color('#62798a'), Math.min(1, cloud01 * 0.85));
       this.skyUniforms.uSunColor.value.set('#ffebc2');
       this.skyUniforms.uSunDir.value.set(0.5, 0.42, -0.75).normalize();
       fogDensity = 0.0036;
@@ -1367,7 +1373,7 @@ export class LakeScene {
       this.hemiLight.color.set('#cde1f0');
       this.hemiLight.groundColor.set('#384a31');
       this.hemiLight.intensity = 0.94;
-      this.waterUniforms.uSkyColor.value.set('#84aec9');
+      this.waterUniforms.uSkyColor.value.set('#7aa3bf');
       this.waterUniforms.uSunColor.value.set('#fff0cf');
       this.waterUniforms.uDeepColor.value.set('#0c3642');
       this.waterUniforms.uShallowColor.value.set('#2b6d61');
@@ -1375,8 +1381,8 @@ export class LakeScene {
       lampGlow = 0.24;
     } else {
       // Crisp clear sunlit daylight
-      this.skyUniforms.uTopColor.value.set('#1d5794');
-      baseHorizon.set('#8fb3cf');
+      this.skyUniforms.uTopColor.value.set('#2462a3');
+      baseHorizon.set('#8bb0cc');
       this.skyUniforms.uSunColor.value.set('#ffe7ad');
       this.skyUniforms.uSunDir.value.set(0.55, 0.45, -0.7).normalize();
       fogDensity = 0.0031;
@@ -1394,7 +1400,7 @@ export class LakeScene {
     }
 
     // Derive fog color directly from the live lower-sky color so fog ALWAYS matches the sky!
-    const fogColor = baseHorizon.clone().lerp(this.skyUniforms.uTopColor.value, 0.16);
+    const fogColor = baseHorizon.clone().lerp(this.skyUniforms.uTopColor.value, 0.18);
     const lakeCfg = getLakeConfig(this.lakeId);
     const effFogDensity = fogDensity * lakeCfg.fogScale;
     this.skyUniforms.uNightFactor.value = nightFactor;
