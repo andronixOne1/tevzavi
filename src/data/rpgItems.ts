@@ -1,7 +1,203 @@
 import { getCurrentLang } from '../i18n/I18nContext';
 import { translateStatShort } from '../i18n/translations';
 
-export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique';
+export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set';
+
+export type GearSetId =
+  | 'set_lisi_perch'
+  | 'set_reed_stalker'
+  | 'set_mormish_whisperer'
+  | 'set_night_sentinel'
+  | 'set_surface_predator'
+  | 'set_treasure_diver'
+  | 'set_evergreen_sovereign'
+  | 'set_apex_leviathan'
+  | 'set_zephyr_overlord';
+
+export interface GearSetDef {
+  id: GearSetId;
+  tier: 'budget' | 'mid' | 'flagship';
+  name: string;
+  shortName: string;
+  accentColor: string;
+  rodGroups: string[];
+  reelGroups: string[];
+  braidIds: string[];
+  lureGroups: string[];
+  bonusLabels: {
+    two: string;
+    three: string;
+    four: string;
+  };
+}
+
+export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
+  // === BUDGET SETS ===
+  set_lisi_perch: {
+    id: 'set_lisi_perch',
+    tier: 'budget',
+    name: 'Lisi Perch Hunter',
+    shortName: 'Lisi Perch',
+    accentColor: '#10b981',
+    rodGroups: ['Favorite Blue Bird'],
+    reelGroups: ['Daiwa Legalis LT'],
+    braidIds: ['sh_pitbull4_04'],
+    lureGroups: ['Keitech Swing Impact'],
+    bonusLabels: {
+      two: '+100% Perch (2×)',
+      three: 'Hydro-Glide (+18% Finesse, +20% Jig Crisp)',
+      four: 'Chameleon Coat + +35% FishCoins & +25% Key Finder',
+    },
+  },
+  set_reed_stalker: {
+    id: 'set_reed_stalker',
+    tier: 'budget',
+    name: 'Reed Stalker',
+    shortName: 'Reed Stalker',
+    accentColor: '#22c55e',
+    rodGroups: ['Favorite X1'],
+    reelGroups: ['Daiwa Ninja LT'],
+    braidIds: ['sh_pitbull4_15'],
+    lureGroups: ['Jackall Chubby Popper'],
+    bonusLabels: {
+      two: '+50% Pike Bite & +45% Razor Guard',
+      three: 'Indestructible Lure',
+      four: '+30% 2nd Strike + All-Weather Topwater Edge',
+    },
+  },
+  set_mormish_whisperer: {
+    id: 'set_mormish_whisperer',
+    tier: 'budget',
+    name: 'Mormish Whisperer',
+    shortName: 'Mormish',
+    accentColor: '#34d399',
+    rodGroups: ['Crazy Fish Optimus Nano'],
+    reelGroups: ['Daiwa Crossfire LT'],
+    braidIds: ['sh_pitbull4_04'],
+    lureGroups: ['M.T. Baits Nano Larva'],
+    bonusLabels: {
+      two: '+100% Whitefish (2×)',
+      three: 'Ghost Stealth',
+      four: 'Unbreakable Line + +40% Fatigue & +20% 2× Payout',
+    },
+  },
+  // === MID-RANGE SETS ===
+  set_night_sentinel: {
+    id: 'set_night_sentinel',
+    tier: 'mid',
+    name: 'Night Sentinel',
+    shortName: 'Night Sent.',
+    accentColor: '#38bdf8',
+    rodGroups: ['Shimano Zodias', 'Favorite Creed'],
+    reelGroups: ['Shimano Ultegra'],
+    braidIds: ['ygk_upgrade_10'],
+    lureGroups: ['Fox Rage Zander Pro Shad'],
+    bonusLabels: {
+      two: '+100% Big Zander (2×)',
+      three: 'Deep Nocturnal Edge (+25% Night & Sink)',
+      four: 'Chameleon Coat + Drag Overdrive & +30% Trophy FC',
+    },
+  },
+  set_surface_predator: {
+    id: 'set_surface_predator',
+    tier: 'mid',
+    name: 'Surface Predator',
+    shortName: 'Surface Pred.',
+    accentColor: '#0ea5e9',
+    rodGroups: ['Favorite Shard'],
+    reelGroups: ['Shimano Stradic'],
+    braidIds: ['ygk_upgrade_20'],
+    lureGroups: ['Jackall Bonnie'],
+    bonusLabels: {
+      two: '+100% Big Pike (2×)',
+      three: 'Indestructible Lure',
+      four: 'Apex Trophy (+25% Size) + +35% Cast & +25% 2nd Strike',
+    },
+  },
+  set_treasure_diver: {
+    id: 'set_treasure_diver',
+    tier: 'mid',
+    name: 'Treasure Diver',
+    shortName: 'Treasure',
+    accentColor: '#06b6d4',
+    rodGroups: ['Crazy Fish Arion'],
+    reelGroups: ['Shimano Vanford'],
+    braidIds: ['ygk_upgrade_06'],
+    lureGroups: ['Jackall TN Vib'],
+    bonusLabels: {
+      two: '+45% Key Finder & +45% Treasure Magnet',
+      three: 'Ignores Rod Weight Limit',
+      four: '+30% 2× Payout + Hydro-Glide & +20% Activity',
+    },
+  },
+  // === FLAGSHIP SETS ===
+  set_evergreen_sovereign: {
+    id: 'set_evergreen_sovereign',
+    tier: 'flagship',
+    name: 'Evergreen Sovereign',
+    shortName: 'EG Sovereign',
+    accentColor: '#14b8a6',
+    rodGroups: ['Evergreen Superior'],
+    reelGroups: ['Daiwa Exist LT'],
+    braidIds: ['vr_finesse_03'],
+    lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact'],
+    bonusLabels: {
+      two: '+100% Big Perch & +100% Whitefish',
+      three: 'Unbreakable Line',
+      four: 'Ghost Stealth + Hydro-Glide + +30% Size & +35% Trophy FC',
+    },
+  },
+  set_apex_leviathan: {
+    id: 'set_apex_leviathan',
+    tier: 'flagship',
+    name: 'Apex Leviathan',
+    shortName: 'Leviathan',
+    accentColor: '#f59e0b',
+    rodGroups: ['Zenaq', 'Evergreen Squidlaw'],
+    reelGroups: ['Daiwa Certate SW'],
+    braidIds: ['vr_smp_50'],
+    lureGroups: ['Strike Pro Pig Shad'],
+    bonusLabels: {
+      two: '+100% Big Catfish (2×)',
+      three: 'Infinite Spool (Never Spools Out)',
+      four: 'Drag Overdrive (+35% Fatigue) + Indestructible & +40% Trophy FC & +50% Keys',
+    },
+  },
+  set_zephyr_overlord: {
+    id: 'set_zephyr_overlord',
+    tier: 'flagship',
+    name: 'Zephyr Overlord',
+    shortName: 'Zephyr',
+    accentColor: '#a78bfa',
+    rodGroups: ['Evergreen Zephyr'],
+    reelGroups: ['Daiwa Exist LT', 'Shimano Stella'],
+    braidIds: ['ygk_bornrush_10'],
+    lureGroups: ['Jackall Bonnie'],
+    bonusLabels: {
+      two: '+100% Big Pike & +100% Big Zander',
+      three: 'Chameleon Coat & Indestructible Lure',
+      four: 'Apex Trophy (+25% Size & +25% 2nd Strike) + +25% 2× Payout & +35% Cast',
+    },
+  },
+};
+
+export const ALL_GEAR_SET_IDS: GearSetId[] = Object.keys(GEAR_SETS) as GearSetId[];
+
+export function getSetsForTier(tier: 'budget' | 'mid' | 'flagship'): GearSetDef[] {
+  return ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) => s.tier === tier);
+}
+
+export function findMatchingSetsForItem(
+  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  groupOrId: string
+): GearSetDef[] {
+  return ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) => {
+    if (kind === 'rod') return s.rodGroups.includes(groupOrId);
+    if (kind === 'reel') return s.reelGroups.includes(groupOrId);
+    if (kind === 'braid') return s.braidIds.includes(groupOrId);
+    return s.lureGroups.includes(groupOrId);
+  });
+}
 
 export interface RarityMeta {
   id: ItemRarity;
@@ -56,6 +252,16 @@ export const RARITY_META: Record<ItemRarity, RarityMeta> = {
     bgTint: 'rgba(245, 158, 11, 0.15)',
     borderColor: 'rgba(245, 158, 11, 0.65)',
     glow: '0 0 22px rgba(245, 158, 11, 0.36)',
+  },
+  set: {
+    id: 'set',
+    label: 'Set',
+    targetStats: 2,
+    sellMult: 2.6,
+    color: '#10b981',
+    bgTint: 'rgba(16, 185, 129, 0.16)',
+    borderColor: 'rgba(16, 185, 129, 0.65)',
+    glow: '0 0 22px rgba(16, 185, 129, 0.36)',
   },
 };
 
@@ -723,13 +929,14 @@ export interface OwnedGearInstance {
   baseId: string;
   kind: 'rod' | 'reel';
   rarity: ItemRarity;
+  setId?: GearSetId;
   stats: RolledStat[];
   /** Map of slotId -> chosen UpgradePartOption.id (max 5 slots total) */
   upgrades: Record<string, string>;
-  /** Total FC invested in upgrades (35% refunded on sell) */
+  /** Total FC invested in upgrades (20% refunded on instant sell) */
   investedUpgradeFc: number;
   obtainedAt: number;
-  source?: 'shop' | 'lootbox' | 'migrated';
+  source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
 }
 
 export interface AggregatedRpgBonuses {
@@ -792,6 +999,11 @@ export interface AggregatedRpgBonuses {
   braidHydroGlide: boolean;
   braidTrophyMagnet: boolean;
   braidDragOverdrive: boolean;
+  // Set bonuses
+  setAllWeatherTopwater: boolean;
+  setDeepNocturnalEdge: boolean;
+  setFishCoinPct: number;
+  activeSets: Array<{ setId: GearSetId; count: number }>;
 }
 
 export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
@@ -851,6 +1063,10 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   braidHydroGlide: false,
   braidTrophyMagnet: false,
   braidDragOverdrive: false,
+  setAllWeatherTopwater: false,
+  setDeepNocturnalEdge: false,
+  setFishCoinPct: 0,
+  activeSets: [],
 };
 
 export type BraidStatId =
@@ -912,11 +1128,12 @@ export interface OwnedBraidInstance {
   instanceId: string;
   baseId: string;
   rarity: ItemRarity;
+  setId?: GearSetId;
   stats: RolledBraidStat[];
   maxLengthM: number;
   remainingLengthM: number;
   obtainedAt: number;
-  source: 'shop' | 'lootbox' | 'migrated';
+  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
 }
 
 export function getBraidStatDef(id: BraidStatId): BraidStatDef | undefined {
@@ -1024,7 +1241,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 1,
     subtitle: 'All tiers (cheap, mid & flagship) · Basic stats only',
     accent: '#94a3b8',
-    rates: { basic: 1.0, uncommon: 0, rare: 0, unique: 0 },
+    rates: { basic: 1.0, uncommon: 0, rare: 0, unique: 0, set: 0 },
   },
   {
     id: 'uncommon',
@@ -1032,7 +1249,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 2,
     subtitle: '1-stat Uncommon gear with a chance at Rare or Unique',
     accent: '#4ade80',
-    rates: { basic: 0.149, uncommon: 0.75, rare: 0.10, unique: 0.001 },
+    rates: { basic: 0.149, uncommon: 0.75, rare: 0.10, unique: 0.001, set: 0 },
   },
   {
     id: 'rare',
@@ -1040,7 +1257,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 4,
     subtitle: 'Guaranteed Uncommon+ · 60% Rare & 2% Unique',
     accent: '#38bdf8',
-    rates: { basic: 0, uncommon: 0.38, rare: 0.60, unique: 0.02 },
+    rates: { basic: 0, uncommon: 0.38, rare: 0.60, unique: 0.02, set: 0 },
   },
   {
     id: 'unique',
@@ -1048,7 +1265,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 8,
     subtitle: 'Rare & Unique only · 15% Unique with exclusive Extra-Rare & Chase stats!',
     accent: '#f59e0b',
-    rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15 },
+    rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15, set: 0 },
   },
 ];
 
@@ -1281,13 +1498,47 @@ function applyGearStatToBonuses(target: AggregatedRpgBonuses, stat: RolledStat):
   }
 }
 
+export function rollSetItemStatsForGear(): RolledStat[] {
+  const pool = [...STANDARD_GEAR_STATS];
+  const out: RolledStat[] = [];
+  while (out.length < 2 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const def = pool.splice(idx, 1)[0];
+    out.push({ id: def.id, value: rollInt(def.minPct, def.maxPct) });
+  }
+  return out;
+}
+
+export function rollSetItemStatsForBraid(): RolledBraidStat[] {
+  const pool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  const out: RolledBraidStat[] = [];
+  while (out.length < 2 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const def = pool.splice(idx, 1)[0];
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minVal, def.maxVal) });
+  }
+  return out;
+}
+
+export function rollSetItemStatsForLure(): RolledLureStat[] {
+  const pool = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
+  const out: RolledLureStat[] = [];
+  while (out.length < 2 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    const def = pool.splice(idx, 1)[0];
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
+  }
+  return out;
+}
+
 export function computeLoadoutRpgBonuses(
   rodInstance?: OwnedGearInstance | null,
   reelInstance?: OwnedGearInstance | null,
   lureStats?: RolledLureStat[] | null,
-  braidInstance?: OwnedBraidInstance | null
+  braidInstance?: OwnedBraidInstance | null,
+  lureSetId?: GearSetId | null
 ): AggregatedRpgBonuses {
-  const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES };
+  const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES, activeSets: [] };
 
   const addInstance = (inst?: OwnedGearInstance | null) => {
     if (!inst) return;
@@ -1367,6 +1618,145 @@ export function computeLoadoutRpgBonuses(
         b.braidDragOverdrive = true;
         b.dragSmoothPct += 25;
         b.fatiguePct += 30;
+        break;
+    }
+  }
+
+  // Count equipped set pieces across the 4 distinct slots (max 1 per slot; 2x2 mixed sets safe!)
+  const setCounts = new Map<GearSetId, number>();
+  const countSlotSet = (sid?: GearSetId | null) => {
+    if (!sid || !GEAR_SETS[sid]) return;
+    setCounts.set(sid, (setCounts.get(sid) ?? 0) + 1);
+  };
+  countSlotSet(rodInstance?.setId);
+  countSlotSet(reelInstance?.setId);
+  countSlotSet(braidInstance?.setId);
+  countSlotSet(lureSetId);
+
+  for (const [setId, count] of setCounts.entries()) {
+    b.activeSets.push({ setId, count });
+    if (count < 2) continue;
+
+    switch (setId) {
+      case 'set_lisi_perch':
+        // 2pc: +100% Perch
+        b.lurePerch2x = true;
+        // 3pc: Hydro-Glide
+        if (count >= 3) {
+          b.braidHydroGlide = true;
+          b.finessePct += 18;
+          b.jigCrispPct += 20;
+        }
+        // 4pc: Chameleon Coat + +35% FishCoins & +25% Key Finder
+        if (count >= 4) {
+          b.lureChameleon = true;
+          b.setFishCoinPct += 35;
+          b.keyFinderPct += 25;
+        }
+        break;
+      case 'set_reed_stalker':
+        if (count >= 2) {
+          b.pikeHunterPct += 50;
+          b.razorGuardPct += 45;
+        }
+        if (count >= 3) {
+          b.lureCannotLose = true;
+        }
+        if (count >= 4) {
+          b.secondChanceStrikePct += 30;
+          b.setAllWeatherTopwater = true;
+        }
+        break;
+      case 'set_mormish_whisperer':
+        b.lureWhitefish2x = true;
+        if (count >= 3) {
+          b.braidStealthFinesse = true;
+        }
+        if (count >= 4) {
+          b.braidUnbreakable = true;
+          b.fatiguePct += 40;
+          b.doubleFishPricePct += 20;
+        }
+        break;
+      case 'set_night_sentinel':
+        b.lureBigZander2x = true;
+        if (count >= 3) {
+          b.setDeepNocturnalEdge = true;
+          b.lureDeepRunnerPct += 25;
+        }
+        if (count >= 4) {
+          b.lureChameleon = true;
+          b.braidDragOverdrive = true;
+          b.dragSmoothPct += 25;
+          b.fatiguePct += 30;
+          b.trophyPayoutPct += 30;
+        }
+        break;
+      case 'set_surface_predator':
+        b.lureBigPike2x = true;
+        if (count >= 3) {
+          b.lureCannotLose = true;
+        }
+        if (count >= 4) {
+          b.braidTrophyMagnet = true;
+          b.biggerFishPct += 25;
+          b.castDistPct += 35;
+          b.secondChanceStrikePct += 25;
+        }
+        break;
+      case 'set_treasure_diver':
+        b.keyFinderPct += 45;
+        b.treasureMagnetPct += 45;
+        if (count >= 3) {
+          b.braidIgnoreRodLimit = true;
+        }
+        if (count >= 4) {
+          b.doubleFishPricePct += 30;
+          b.braidHydroGlide = true;
+          b.fishActivityPct += 20;
+        }
+        break;
+      case 'set_evergreen_sovereign':
+        b.lureBigPerch2x = true;
+        b.lureWhitefish2x = true;
+        if (count >= 3) {
+          b.braidUnbreakable = true;
+        }
+        if (count >= 4) {
+          b.braidStealthFinesse = true;
+          b.braidHydroGlide = true;
+          b.biggerFishPct += 30;
+          b.trophyPayoutPct += 35;
+        }
+        break;
+      case 'set_apex_leviathan':
+        b.lureBigCatfish2x = true;
+        if (count >= 3) {
+          b.braidInfiniteSpool = true;
+        }
+        if (count >= 4) {
+          b.braidDragOverdrive = true;
+          b.fatiguePct += 35;
+          b.dragSmoothPct += 30;
+          b.lureCannotLose = true;
+          b.trophyPayoutPct += 40;
+          b.keyFinderPct += 50;
+        }
+        break;
+      case 'set_zephyr_overlord':
+        b.lureBigPike2x = true;
+        b.lureBigZander2x = true;
+        if (count >= 3) {
+          b.lureChameleon = true;
+          b.lureCannotLose = true;
+        }
+        if (count >= 4) {
+          b.braidTrophyMagnet = true;
+          b.biggerFishPct += 25;
+          b.secondChanceStrikePct += 25;
+          b.doubleFishPricePct += 25;
+          b.castDistPct += 35;
+        }
         break;
     }
   }

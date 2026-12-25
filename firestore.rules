@@ -71,5 +71,22 @@ service cloud.firestore {
         && request.resource.data.expiresAt is number;
       allow delete: if true;
     }
+    match /marketplace_listings/{listingId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['sellerId', 'sellerName', 'kind', 'baseId', 'itemName', 'priceFc', 'status', 'createdAt'])
+        && request.resource.data.sellerId is string
+        && request.resource.data.sellerName is string
+        && request.resource.data.sellerName.size() >= 1
+        && request.resource.data.sellerName.size() <= 32
+        && request.resource.data.kind in ['rod', 'reel', 'braid', 'lure']
+        && request.resource.data.baseId is string
+        && request.resource.data.itemName is string
+        && request.resource.data.priceFc is number
+        && request.resource.data.priceFc >= 10
+        && request.resource.data.priceFc <= 5000000
+        && request.resource.data.status in ['active', 'sold', 'cancelled']
+        && request.resource.data.createdAt is number;
+      allow delete: if false;
+    }
   }
 }

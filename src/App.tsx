@@ -80,6 +80,8 @@ import {
   usePwaInstallPrompt,
 } from './engine/appInstall';
 import {
+  APP_VERSION,
+  PATCH_NOTES,
   checkAppUpdateStatus,
   getOrCreateDeviceId,
   type UpdateRequirement,
@@ -185,6 +187,7 @@ import {
   type StarterBundleId,
 } from './engine/economy';
 import {
+  awaitPendingProfileSync,
   fetchPlayerBestRecordRank,
   findProfileByDeviceId,
   findProfileByUsername,
@@ -193,10 +196,21 @@ import {
   loadProfileFromCloud,
   makeLeaderboardSpeciesKey,
   recordLakeCatchLength,
+  saveLocalProfile,
   submitLeaderboardEntry,
   syncProfileToCloud,
   type LeaderboardSpeciesBucket,
 } from './services/firebaseDb';
+import { MarketplaceModal } from './components/MarketplaceModal';
+import {
+  buyMarketplaceListingAtomic,
+  cancelMarketplaceListingAtomic,
+  claimUnclaimedSalesAtomic,
+  createMarketplaceListingAtomic,
+  generateListingId,
+  subscribeUnclaimedSalesCount,
+  type MarketplaceListing,
+} from './services/marketplaceService';
 import './App.css';
 
 type GamePhase = 'idle' | 'aiming' | 'casting' | 'in_water' | 'bite' | 'fight' | 'snagged';
@@ -433,6 +447,15 @@ export default function App() {
   const [retrieveSpeed, setRetrieveSpeed] = useState<1 | 2 | 3>(2);
   const [soundOn, setSoundOn] = useState(true);
   const [catches, setCatches] = useState<CatchRecord[]>([]);
+  const [showMarketplace, setShowMarketplace] = useState(false);
+  const [showPatchNotes, setShowPatchNotes] = useState(false);
+  const [unclaimedSalesCount, setUnclaimedSalesCount] = useState(0);
+  const [marketplaceBusy, setMarketplaceBusy] = useState(false);
+  const marketplaceBusyRef = useRef(false);
+  const [claimedSalesNotice, setClaimedSalesNotice] = useState<{
+    count: number;
+    totalCoins: number;
+  } | null>(null);
   const [caughtShowcase, setCaughtShowcase] = useState<CaughtFishDetails | null>(null);
   const [toast, setToast] = useState<{
     text: string;
@@ -515,7 +538,8 @@ export default function App() {
         activeRodInstance,
         activeReelInstance,
         activeLureStackObj?.stats,
-        activeBraidInstance
+        activeBraidInstance,
+        activeLureStackObj?.setId
       ),
     [activeRodInstance, activeReelInstance, activeLureStackObj, activeBraidInstance]
   );
@@ -3821,9 +3845,13 @@ export default function App() {
             isTrophyOrBig && rpgEnd.trophyPayoutPct > 0
               ? 1 + rpgEnd.trophyPayoutPct / 100
               : 1;
+          const setCoinMult =
+            rpgEnd.setFishCoinPct > 0 ? 1 + rpgEnd.setFishCoinPct / 100 : 1;
           const doubled =
             rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
-          const sellPriceFc = Math.round(baseSellPriceFc * trophyBonusMult * (doubled ? 2 : 1));
+          const sellPriceFc = Math.round(
+            baseSellPriceFc * trophyBonusMult * setCoinMult * (doubled ? 2 : 1)
+          );
           const ambushPrey = fish.ambushPrey;
           const preySizeCategory = ambushPrey
             ? ambushPrey.sizeCategory ??
@@ -4433,6 +4461,155 @@ export default function App() {
     setCaughtShowcase(null);
   }, [caughtShowcase, profile, showToast]);
 
+  // Marketplace live unclaimed-sales listener + crash/call resume recovery
+  const handleClaimMarketplaceSales = useCallback(async () => {
+    const pid = profile?.playerId;
+    if (!pid) return;
+    await awaitPendingProfileSync(2500);
+    const res = await claimUnclaimedSalesAtomic(pid);
+    if (res.profile && res.claimedListings.length > 0) {
+      setProfile(res.profile);
+      saveLocalProfile(res.profile);
+      setClaimedSalesNotice({
+        count: res.claimedListings.length,
+        totalCoins: res.totalCoins,
+      });
+      showToast(
+        `Marketplace sale! +${res.totalCoins.toLocaleString()} FC (${res.claimedListings.length} sold)`,
+        'success',
+        4600
+      );
+    }
+  }, [profile?.playerId, showToast]);
+
+  useEffect(() => {
+    const pid = profile?.playerId;
+    if (!pid) return;
+    const unsub = subscribeUnclaimedSalesCount(pid, (count) => {
+      setUnclaimedSalesCount(count);
+    });
+    handleClaimMarketplaceSales().catch(() => {});
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        handleClaimMarketplaceSales().catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [profile?.playerId, handleClaimMarketplaceSales]);
+
+  const handleListOnMarketplace = useCallback(
+    async (params: {
+      kind: 'rod' | 'reel' | 'braid' | 'lure';
+      baseId: string;
+      instanceOrStackKey?: string;
+      colorId?: string;
+      priceFc: number;
+    }): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        await syncProfileToCloud(profile);
+        const listingId = generateListingId();
+        const res = await createMarketplaceListingAtomic({
+          listingId,
+          sellerId: profile.playerId,
+          sellerName: profile.name,
+          kind: params.kind,
+          baseId: params.baseId,
+          instanceOrStackKey: params.instanceOrStackKey,
+          colorId: params.colorId,
+          priceFc: params.priceFc,
+        });
+        if (!res.ok || !res.profile) {
+          showToast(res.error ?? 'Could not list item.', 'warn', 3800);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        setLoadout((cur) => resolveOwnedLoadout(res.profile!, cur));
+        showToast(
+          `Listed on Marketplace for ${Math.round(params.priceFc).toLocaleString()} FC (-${(res.feeFc ?? 0).toLocaleString()} FC fee)`,
+          'success',
+          4200
+        );
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
+  );
+
+  const handleBuyMarketplaceListing = useCallback(
+    async (listing: MarketplaceListing): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        await syncProfileToCloud(profile);
+        const res = await buyMarketplaceListingAtomic({
+          listingId: listing.id,
+          buyerId: profile.playerId,
+          buyerName: profile.name,
+        });
+        if (!res.ok || !res.profile) {
+          showToast(res.error ?? 'Purchase failed.', 'warn', 4000);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        showToast(
+          `Bought ${listing.itemName} for ${listing.priceFc.toLocaleString()} FC!`,
+          'success',
+          4200
+        );
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
+  );
+
+  const handleCancelMarketplaceListing = useCallback(
+    async (listing: MarketplaceListing): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        const res = await cancelMarketplaceListingAtomic({
+          listingId: listing.id,
+          sellerId: profile.playerId,
+        });
+        if (!res.ok || !res.profile) {
+          if (res.alreadySold) {
+            await handleClaimMarketplaceSales();
+          }
+          showToast(res.error ?? 'Could not remove listing.', 'warn', 3800);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        showToast(`${listing.itemName} returned to your inventory.`, 'success', 3400);
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast, handleClaimMarketplaceSales]
+  );
+
   // Auto-sell fish on screen lock / app background / tab close so nothing is lost
   useEffect(() => {
     if (!caughtShowcase) return;
@@ -4560,7 +4737,51 @@ export default function App() {
           <p className="gyro-gate-foot">
             Motion sensor access is required to play Tevzavi.
           </p>
+
+          <button
+            type="button"
+            className="gyro-patch-btn"
+            onClick={() => setShowPatchNotes(true)}
+          >
+            v{APP_VERSION} · Patch Notes
+          </button>
         </div>
+
+        {showPatchNotes && (
+          <div className="modal-backdrop" onClick={() => setShowPatchNotes(false)}>
+            <div className="modal-card patch-notes-card" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <div>
+                  <h2>Tevzavi v{APP_VERSION} Patch Notes</h2>
+                  <span className="modal-sub">Latest updates &amp; balance changes</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-icon-sm"
+                  onClick={() => setShowPatchNotes(false)}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="patch-notes-scroll">
+                {PATCH_NOTES.map((note) => (
+                  <div key={note.version} className="patch-note-entry">
+                    <div className="patch-note-head">
+                      <strong>v{note.version} — {note.title}</strong>
+                      <span>{note.date}</span>
+                    </div>
+                    <ul>
+                      {note.highlights.map((h, i) => (
+                        <li key={i}>{h}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -4860,6 +5081,10 @@ export default function App() {
           onRefreshScanner={refreshLiveScanner}
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
+          onOpenMarketplace={() => setShowMarketplace(true)}
+          unclaimedSalesCount={unclaimedSalesCount}
+          onListOnMarketplace={handleListOnMarketplace}
+          marketplaceBusy={marketplaceBusy}
           onOpenCustomize={(kind) => {
             setCustomizeInitialKind(kind ?? 'rod');
             setScreen('customize');
@@ -4916,6 +5141,18 @@ export default function App() {
             currentPlayerId={profile.playerId}
             lakeId={lakeId}
             onClose={() => setShowLeaderboard(false)}
+          />
+        )}
+        {showMarketplace && (
+          <MarketplaceModal
+            profile={profile}
+            busy={marketplaceBusy}
+            claimedNotice={claimedSalesNotice}
+            onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
+            onBuyListing={handleBuyMarketplaceListing}
+            onCancelListing={handleCancelMarketplaceListing}
+            onClaimSales={handleClaimMarketplaceSales}
+            onClose={() => setShowMarketplace(false)}
           />
         )}
         {showPartyModal && (
@@ -5032,6 +5269,8 @@ export default function App() {
         activeParty={activeParty}
         myPlayerId={profile.playerId}
         onOpenPartyModal={() => setShowPartyModal(true)}
+        onOpenMarketplace={() => setShowMarketplace(true)}
+        unclaimedSalesCount={unclaimedSalesCount}
         partyCatchToast={partyCatchToast}
         challengeCountdownSec={challengeCountdownSec}
         challengeRemainingMs={challengeRemainingMs}
@@ -5210,6 +5449,18 @@ export default function App() {
           currentPlayerId={profile.playerId}
           lakeId={lakeId}
           onClose={() => setShowLeaderboard(false)}
+        />
+      )}
+      {showMarketplace && (
+        <MarketplaceModal
+          profile={profile}
+          busy={marketplaceBusy}
+          claimedNotice={claimedSalesNotice}
+          onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
+          onBuyListing={handleBuyMarketplaceListing}
+          onCancelListing={handleCancelMarketplaceListing}
+          onClaimSales={handleClaimMarketplaceSales}
+          onClose={() => setShowMarketplace(false)}
         />
       )}
       {mapLoading.active && (() => {

@@ -28,6 +28,7 @@ import {
   ShoppingBag,
   Sliders,
   Sparkles,
+  Store,
   Sun,
   Trophy,
   Users,
@@ -75,8 +76,10 @@ import {
   STARTER_BUNDLES,
   computeBundleRemainingCost,
   getBraidInstanceSellRefundFc,
+  getFallbackMarketPriceFc,
   getGearInstanceSellRefundFc,
   getLureStackSellRefundFc,
+  getMarketplaceListingFeeFc,
   getOwnedLureStacks,
   getSellRefundFc,
   getWeightStockQty,
@@ -88,6 +91,7 @@ import {
   type StarterBundleId,
 } from '../engine/economy';
 import {
+  GEAR_SETS,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   formatBraidStatLabel,
@@ -99,7 +103,10 @@ import {
   getUpgradeCount,
   hasLureStat,
   type AggregatedRpgBonuses,
+  type GearSetId,
+  type ItemRarity,
 } from '../data/rpgItems';
+import { estimateMarketPriceFc } from '../services/marketplaceService';
 import { useI18n } from '../i18n/I18nContext';
 import {
   LANG_OPTIONS,
@@ -138,6 +145,16 @@ interface TackleSetupProps {
   onRefreshScanner: () => void;
   onRepairGear: () => void;
   onOpenShop: () => void;
+  onOpenMarketplace?: () => void;
+  unclaimedSalesCount?: number;
+  onListOnMarketplace?: (params: {
+    kind: 'rod' | 'reel' | 'braid' | 'lure';
+    baseId: string;
+    instanceOrStackKey?: string;
+    colorId?: string;
+    priceFc: number;
+  }) => Promise<boolean>;
+  marketplaceBusy?: boolean;
   onOpenCustomize: (initialKind?: 'rod' | 'reel') => void;
   onOpenLootbox: () => void;
   onOpenLeaderboard: () => void;
@@ -197,6 +214,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onRefreshScanner,
   onRepairGear,
   onOpenShop,
+  onOpenMarketplace,
+  unclaimedSalesCount = 0,
+  onListOnMarketplace,
+  marketplaceBusy = false,
   onOpenCustomize,
   onOpenLootbox,
   onOpenLeaderboard,
@@ -234,7 +255,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     refundFc: number;
     colorId?: string;
     instanceOrStackKey?: string;
+    rarity?: ItemRarity;
+    setId?: GearSetId;
+    basePriceFc?: number;
+    investedUpgradeFc?: number;
+    canListOnMarket?: boolean;
   } | null>(null);
+  const [sellMode, setSellMode] = useState<'choice' | 'market'>('choice');
+  const [marketPriceInput, setMarketPriceInput] = useState<string>('');
+  const [marketApprox, setMarketApprox] = useState<{ priceFc: number; sampleCount: number } | null>(null);
+  const [marketEstLoading, setMarketEstLoading] = useState(false);
   const heroSwipeStartXRef = React.useRef<number | null>(null);
   const heroSwipeStartYRef = React.useRef<number | null>(null);
 
@@ -251,10 +281,69 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     label: string,
     refundFc: number,
     colorId?: string,
-    instanceOrStackKey?: string
+    instanceOrStackKey?: string,
+    extra?: {
+      rarity?: ItemRarity;
+      setId?: GearSetId;
+      basePriceFc?: number;
+      investedUpgradeFc?: number;
+    }
   ) => {
-    if (refundFc <= 0) return;
-    setPendingSell({ kind, id, label, refundFc, colorId, instanceOrStackKey });
+    const canList = kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure';
+    if (refundFc <= 0 && !canList) return;
+    setSellMode('choice');
+    setMarketApprox(null);
+    setMarketPriceInput('');
+    setPendingSell({
+      kind,
+      id,
+      label,
+      refundFc,
+      colorId,
+      instanceOrStackKey,
+      rarity: extra?.rarity ?? 'basic',
+      setId: extra?.setId,
+      basePriceFc: extra?.basePriceFc,
+      investedUpgradeFc: extra?.investedUpgradeFc,
+      canListOnMarket: canList && Boolean(onListOnMarketplace),
+    });
+  };
+
+  const openMarketplaceSellForm = async () => {
+    if (!pendingSell || !pendingSell.canListOnMarket) return;
+    setSellMode('market');
+    const kind = pendingSell.kind as 'rod' | 'reel' | 'braid' | 'lure';
+    const rawBasePrice =
+      pendingSell.basePriceFc ??
+      (kind === 'rod'
+        ? RODS.find((x) => x.id === pendingSell.id)?.priceFc ?? 200
+        : kind === 'reel'
+        ? REELS.find((x) => x.id === pendingSell.id)?.priceFc ?? 200
+        : kind === 'braid'
+        ? BRAIDS.find((x) => x.id === pendingSell.id)?.priceFc ?? 150
+        : LURES.find((x) => x.id === pendingSell.id)?.priceFc ?? 120);
+    const fallback = getFallbackMarketPriceFc(
+      rawBasePrice,
+      pendingSell.rarity ?? 'basic',
+      pendingSell.investedUpgradeFc ?? 0,
+      pendingSell.setId
+    );
+    setMarketApprox({ priceFc: fallback, sampleCount: 0 });
+    setMarketPriceInput(String(fallback));
+    setMarketEstLoading(true);
+    try {
+      const est = await estimateMarketPriceFc(
+        kind,
+        pendingSell.id,
+        pendingSell.rarity ?? 'basic',
+        fallback,
+        pendingSell.setId
+      );
+      setMarketApprox(est);
+      setMarketPriceInput(String(est.priceFc));
+    } finally {
+      setMarketEstLoading(false);
+    }
   };
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
@@ -422,6 +511,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <Coins size={13} strokeWidth={1.9} className="text-gold" />{' '}
                 {profile.coins.toLocaleString()}
               </button>
+              {onOpenMarketplace && (
+                <button
+                  type="button"
+                  className={`btn-icon-sm market-btn ${unclaimedSalesCount > 0 ? 'market-shine' : ''}`}
+                  onClick={onOpenMarketplace}
+                  aria-label={t('mkt.title')}
+                  title={t('mkt.title')}
+                >
+                  <Store size={15} strokeWidth={1.8} />
+                  {unclaimedSalesCount > 0 && <span className="market-dot" aria-hidden="true" />}
+                </button>
+              )}
               <button
                 type="button"
                 className={`btn-icon-sm ${showSetupSettings ? 'active' : ''}`}
@@ -934,6 +1035,35 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </button>
           </div>
 
+          {/* ACTIVE SET BONUSES SUMMARY */}
+          {rpgBonuses && rpgBonuses.activeSets.length > 0 && (
+            <div className="active-sets-card">
+              <div className="active-sets-head">
+                <Sparkles size={13} strokeWidth={2} />
+                <span>{t('set.activeBonuses')}</span>
+              </div>
+              <div className="active-sets-list">
+                {rpgBonuses.activeSets.map(({ setId, count }) => {
+                  const def = GEAR_SETS[setId];
+                  if (!def) return null;
+                  return (
+                    <div key={setId} className="active-set-row" style={{ borderColor: `${def.accentColor}66` }}>
+                      <div className="active-set-title">
+                        <strong style={{ color: def.accentColor }}>{def.name}</strong>
+                        <span className="active-set-count">{count}/4</span>
+                      </div>
+                      <div className="active-set-tiers">
+                        <span className={count >= 2 ? 'unlocked' : 'locked'}>2pc: {def.bonusLabels.two}</span>
+                        <span className={count >= 3 ? 'unlocked' : 'locked'}>3pc: {def.bonusLabels.three}</span>
+                        <span className={count >= 4 ? 'unlocked' : 'locked'}>4pc: {def.bonusLabels.four}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
           <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">
             {(
@@ -1090,7 +1220,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       {r.brand} {r.name}
                                     </span>
                                     <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      {inst?.setId ? `SET · ${GEAR_SETS[inst.setId].shortName}` : translateRarity(inst?.rarity ?? 'basic', lang)}
                                       {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
                                     </span>
                                   </div>
@@ -1135,7 +1265,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <button
                                       type="button"
                                       className="btn-sell-chip"
-                                      onClick={() => requestSellItem('rod', r.id, `${r.brand} ${r.name}`, refund, undefined, inst?.instanceId)}
+                                      onClick={() =>
+                                        requestSellItem('rod', r.id, `${r.brand} ${r.name}`, refund, undefined, inst?.instanceId, {
+                                          rarity: inst?.rarity,
+                                          setId: inst?.setId,
+                                          basePriceFc: r.priceFc,
+                                          investedUpgradeFc: inst?.investedUpgradeFc,
+                                        })
+                                      }
                                     >
                                       <Coins size={10} /> +{refund}
                                     </button>
@@ -1296,7 +1433,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <button
                                       type="button"
                                       className="btn-sell-chip"
-                                      onClick={() => requestSellItem('reel', rl.id, `${rl.brand} ${rl.name}`, refund, undefined, inst?.instanceId)}
+                                      onClick={() =>
+                                        requestSellItem('reel', rl.id, `${rl.brand} ${rl.name}`, refund, undefined, inst?.instanceId, {
+                                          rarity: inst?.rarity,
+                                          setId: inst?.setId,
+                                          basePriceFc: rl.priceFc,
+                                          investedUpgradeFc: inst?.investedUpgradeFc,
+                                        })
+                                      }
                                     >
                                       <Coins size={10} /> +{refund}
                                     </button>
@@ -1414,7 +1558,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 `${b.brand} ${b.label}`,
                                 refund,
                                 undefined,
-                                inst?.instanceId
+                                inst?.instanceId,
+                                {
+                                  rarity: inst?.rarity,
+                                  setId: inst?.setId,
+                                  basePriceFc: b.priceFc,
+                                }
                               )
                             }
                           >
@@ -1585,13 +1734,27 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             </div>
                           )}
                         </button>
-                        {refund > 0 && (
+                        {(refund > 0 || (onListOnMarketplace && stack.rarity && stack.rarity !== 'basic')) && (
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => requestSellItem('lure', lure.id, `${lure.name} (${getLureColorById(stack.colorId, lure.category).shortName})`, refund, stack.colorId, sKey)}
+                            onClick={() =>
+                              requestSellItem(
+                                'lure',
+                                lure.id,
+                                `${lure.name} (${getLureColorById(stack.colorId, lure.category).shortName})`,
+                                refund,
+                                stack.colorId,
+                                sKey,
+                                {
+                                  rarity: stack.rarity,
+                                  setId: stack.setId,
+                                  basePriceFc: lure.priceFc,
+                                }
+                              )
+                            }
                           >
-                            {t('setup.sellShort', { price: refund })}
+                            {refund > 0 ? t('setup.sellShort', { price: refund }) : t('mkt.listBtn')}
                           </button>
                         )}
                       </div>
@@ -2020,54 +2183,150 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         </button>
       </nav>
 
-      {pendingSell && (
-        <div
-          className="modal-backdrop sell-confirm-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setPendingSell(null)}
-        >
-          <div className="modal-card sell-confirm-card" onClick={(e) => e.stopPropagation()}>
-            <div className="sell-confirm-head">
-              <h3>{t('setup.sellItemTitle')}</h3>
-              <button
-                type="button"
-                className="btn-icon-sm"
-                onClick={() => setPendingSell(null)}
-                aria-label={t('common.cancel')}
-              >
-                <X size={14} strokeWidth={2} />
-              </button>
-            </div>
-            <p className="sell-confirm-body">
-              {t('setup.sellItemConfirm', {
-                item: pendingSell.label,
-                price: pendingSell.refundFc.toLocaleString(),
-              })}
-            </p>
-            <div className="sell-confirm-actions">
-              <button
-                type="button"
-                className="btn-ghost sell-confirm-cancel"
-                onClick={() => setPendingSell(null)}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn-gold-pill sell-confirm-ok"
-                onClick={() => {
-                  const item = pendingSell;
-                  setPendingSell(null);
-                  onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
-                }}
-              >
-                <Coins size={14} strokeWidth={1.8} /> {t('setup.sellFor', { price: pendingSell.refundFc.toLocaleString() })}
-              </button>
+      {pendingSell && (() => {
+        const parsedMarketPrice = Math.max(0, Math.round(Number(marketPriceInput) || 0));
+        const feeFc = getMarketplaceListingFeeFc(parsedMarketPrice);
+        const canSubmitMarket =
+          parsedMarketPrice >= 10 &&
+          parsedMarketPrice <= 5_000_000 &&
+          profile.coins >= feeFc &&
+          !marketplaceBusy;
+        return (
+          <div
+            className="modal-backdrop sell-confirm-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => !marketplaceBusy && setPendingSell(null)}
+          >
+            <div className="modal-card sell-confirm-card" onClick={(e) => e.stopPropagation()}>
+              <div className="sell-confirm-head">
+                <h3>{sellMode === 'market' ? t('mkt.listTitle') : t('setup.sellItemTitle')}</h3>
+                <button
+                  type="button"
+                  className="btn-icon-sm"
+                  disabled={marketplaceBusy}
+                  onClick={() => setPendingSell(null)}
+                  aria-label={t('common.cancel')}
+                >
+                  <X size={14} strokeWidth={2} />
+                </button>
+              </div>
+
+              {sellMode === 'choice' ? (
+                <>
+                  <p className="sell-confirm-body">
+                    <strong>{pendingSell.label}</strong>
+                    <br />
+                    {pendingSell.refundFc > 0
+                      ? t('setup.sellItemConfirm', {
+                          item: pendingSell.label,
+                          price: pendingSell.refundFc.toLocaleString(),
+                        })
+                      : t('mkt.softbaitMarketOnly')}
+                  </p>
+                  <div className="sell-choice-stack">
+                    {pendingSell.refundFc > 0 && (
+                      <button
+                        type="button"
+                        className="btn-ghost sell-choice-btn instant"
+                        onClick={() => {
+                          const item = pendingSell;
+                          setPendingSell(null);
+                          onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
+                        }}
+                      >
+                        <Coins size={15} strokeWidth={1.8} />
+                        <div>
+                          <strong>{t('mkt.sellInstant')}</strong>
+                          <span>+{pendingSell.refundFc.toLocaleString()} FC (20%)</span>
+                        </div>
+                      </button>
+                    )}
+                    {pendingSell.canListOnMarket && (
+                      <button
+                        type="button"
+                        className="btn-gold-pill sell-choice-btn market"
+                        onClick={openMarketplaceSellForm}
+                      >
+                        <Store size={15} strokeWidth={1.8} />
+                        <div>
+                          <strong>{t('mkt.sellOnMarket')}</strong>
+                          <span>{t('mkt.sellOnMarketSub')}</span>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="sell-confirm-body" style={{ marginBottom: 8 }}>
+                    <strong>{pendingSell.label}</strong>
+                  </p>
+                  <label className="market-price-label">
+                    {t('mkt.enterPrice')}
+                    <span className="market-approx-hint">
+                      {marketEstLoading
+                        ? t('mkt.estimating')
+                        : marketApprox
+                        ? t('mkt.approxPrice', {
+                            price: marketApprox.priceFc.toLocaleString(),
+                            samples: marketApprox.sampleCount,
+                          })
+                        : ''}
+                    </span>
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={5000000}
+                    inputMode="numeric"
+                    className="market-price-input"
+                    value={marketPriceInput}
+                    placeholder={marketApprox ? `~${marketApprox.priceFc}` : '100'}
+                    onChange={(e) => setMarketPriceInput(e.target.value)}
+                  />
+                  <div className="market-fee-row">
+                    <span>
+                      {t('mkt.listingFee')}: <strong>-{feeFc.toLocaleString()} FC (10%)</strong>
+                    </span>
+                    <span className={profile.coins < feeFc ? 'text-rose-400' : 'text-emerald-400'}>
+                      {t('mkt.netIfSold')}: <strong>{(parsedMarketPrice - feeFc).toLocaleString()} FC</strong>
+                    </span>
+                  </div>
+                  <div className="sell-confirm-actions">
+                    <button
+                      type="button"
+                      className="btn-ghost sell-confirm-cancel"
+                      disabled={marketplaceBusy}
+                      onClick={() => setSellMode('choice')}
+                    >
+                      {t('common.back')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-gold-pill sell-confirm-ok"
+                      disabled={!canSubmitMarket}
+                      onClick={async () => {
+                        if (!onListOnMarketplace || !pendingSell) return;
+                        const ok = await onListOnMarketplace({
+                          kind: pendingSell.kind as 'rod' | 'reel' | 'braid' | 'lure',
+                          baseId: pendingSell.id,
+                          instanceOrStackKey: pendingSell.instanceOrStackKey,
+                          colorId: pendingSell.colorId,
+                          priceFc: parsedMarketPrice,
+                        });
+                        if (ok) setPendingSell(null);
+                      }}
+                    >
+                      <Store size={14} strokeWidth={1.8} /> {t('mkt.putForSale')} (-{feeFc.toLocaleString()} FC)
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 };

@@ -16,6 +16,7 @@ import {
   Sliders,
   SlidersHorizontal,
   Smartphone,
+  Store,
   Swords,
   Trophy,
   Users,
@@ -82,6 +83,8 @@ export interface FishingHudProps {
   onOpenSetup: () => void;
   onOpenShop: () => void;
   onOpenLeaderboard: () => void;
+  onOpenMarketplace?: () => void;
+  unclaimedSalesCount?: number;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   snagProgress: number;
@@ -238,6 +241,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onOpenSetup,
   onOpenShop,
   onOpenLeaderboard,
+  onOpenMarketplace,
+  unclaimedSalesCount = 0,
   graphicsQuality,
   onChangeGraphicsQuality,
   snagProgress,
@@ -519,13 +524,25 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           >
             <Coins size={13} /> {coins.toLocaleString()}
           </button>
-          <button
-            className="hud-btn glass"
-            onClick={onShowScannerTip}
-            title="Live Lisi Lake Scanner — Tap for weather & finesse tactics"
-          >
-            <Activity size={13} strokeWidth={1.9} className="text-cyan" /> {scanner.overallActivityScore}%
-          </button>
+          {onOpenMarketplace ? (
+            <button
+              className={`hud-btn glass icon-only market-btn ${unclaimedSalesCount > 0 ? 'market-shine' : ''}`}
+              onClick={onOpenMarketplace}
+              aria-label={t('mkt.title')}
+              title={t('mkt.title')}
+            >
+              <Store size={14} strokeWidth={1.9} />
+              {unclaimedSalesCount > 0 && <span className="market-dot" aria-hidden="true" />}
+            </button>
+          ) : (
+            <button
+              className="hud-btn glass"
+              onClick={onShowScannerTip}
+              title="Live Lisi Lake Scanner — Tap for weather & finesse tactics"
+            >
+              <Activity size={13} strokeWidth={1.9} className="text-cyan" /> {scanner.overallActivityScore}%
+            </button>
+          )}
           <button
             className="hud-btn glass icon-only"
             onClick={onRecenterGyro}
@@ -563,6 +580,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </span>
           </div>
           <div className="hud-more-grid">
+            <button
+              className="hud-more-item"
+              onClick={() => {
+                setShowMoreMenu(false);
+                onShowScannerTip();
+              }}
+            >
+              <Activity size={15} className="text-cyan" /> {scanner.overallActivityScore}%
+            </button>
             <button
               className="hud-more-item"
               onClick={() => {

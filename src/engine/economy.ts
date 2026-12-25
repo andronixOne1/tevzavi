@@ -17,12 +17,14 @@ import {
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
 import {
+  GEAR_SETS,
   LOOTBOX_TIERS,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
   getBraidEffectiveMaxLengthM,
+  getSetsForTier,
   getUpgradeCostFc,
   getUpgradeCount,
   hasLureStat,
@@ -32,7 +34,11 @@ import {
   rollGearStatsForRarity,
   rollLureStatsForRarity,
   rollRarityFromLootbox,
+  rollSetItemStatsForBraid,
+  rollSetItemStatsForGear,
+  rollSetItemStatsForLure,
   type AggregatedRpgBonuses,
+  type GearSetId,
   type ItemRarity,
   type LootboxTierId,
   type OwnedBraidInstance,
@@ -58,6 +64,7 @@ export interface OwnedLureStack {
   /** Unique map key inside ownedLures (for basic: `${lureId}::${colorId}`; for special: `...::sp_xxx`) */
   stackKey?: string;
   rarity?: ItemRarity;
+  setId?: GearSetId;
   stats?: RolledLureStat[];
 }
 
@@ -113,6 +120,8 @@ export interface PlayerProfile {
   ownedLures: Record<string, OwnedLureStack>;
   /** RPG itemization fields */
   lootboxKeys?: number;
+  /** Monotonically incremented on every atomic marketplace or instant-sell mutation */
+  marketplaceRevision?: number;
   rodInstances?: OwnedGearInstance[];
   reelInstances?: OwnedGearInstance[];
   braidInstances?: OwnedBraidInstance[];
@@ -334,19 +343,24 @@ export function addGearInstance(
   baseId: string,
   opts?: {
     rarity?: ItemRarity;
+    setId?: GearSetId;
     stats?: RolledStat[];
-    source?: 'shop' | 'lootbox' | 'migrated';
+    source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+    instanceId?: string;
+    upgrades?: Record<string, string>;
+    investedUpgradeFc?: number;
   }
 ): { profile: PlayerProfile; instance: OwnedGearInstance } {
   const rarity: ItemRarity = opts?.rarity ?? 'basic';
   const instance: OwnedGearInstance = {
-    instanceId: makeInstanceId(kind),
+    instanceId: opts?.instanceId || makeInstanceId(kind),
     baseId,
     kind,
     rarity,
+    ...(opts?.setId ? { setId: opts.setId } : {}),
     stats: opts?.stats ? [...opts.stats] : [],
-    upgrades: {},
-    investedUpgradeFc: 0,
+    upgrades: opts?.upgrades ? { ...opts.upgrades } : {},
+    investedUpgradeFc: opts?.investedUpgradeFc ?? 0,
     obtainedAt: Date.now(),
     source: opts?.source ?? 'shop',
   };
@@ -371,13 +385,16 @@ export function addGearInstance(
   };
 }
 
+export const INSTANT_SELL_PCT = 0.2;
+export const MARKETPLACE_LISTING_FEE_PCT = 0.1;
+
 export function getGearInstanceSellRefundFc(
   instance: OwnedGearInstance,
   basePriceFc: number
 ): number {
   const mult = RARITY_META[instance.rarity ?? 'basic'].sellMult;
-  const upgradeRefund = Math.floor((instance.investedUpgradeFc ?? 0) * 0.35);
-  return Math.max(0, Math.floor(basePriceFc * 0.5 * mult) + upgradeRefund);
+  const upgradeRefund = Math.floor((instance.investedUpgradeFc ?? 0) * INSTANT_SELL_PCT);
+  return Math.max(0, Math.floor(basePriceFc * INSTANT_SELL_PCT * mult) + upgradeRefund);
 }
 
 export function getBraidInstanceSellRefundFc(
@@ -385,13 +402,32 @@ export function getBraidInstanceSellRefundFc(
   basePriceFc: number
 ): number {
   const mult = RARITY_META[instance.rarity ?? 'basic'].sellMult;
-  return Math.max(0, Math.floor(basePriceFc * 0.5 * mult));
+  return Math.max(0, Math.floor(basePriceFc * INSTANT_SELL_PCT * mult));
 }
 
 export function getLureStackSellRefundFc(stack: OwnedLureStack, lure: LureSpec): number {
   if (lure.category === 'softbait' || lure.priceFc <= 0) return 0;
   const mult = RARITY_META[stack.rarity ?? 'basic'].sellMult;
-  return Math.floor(lure.priceFc * 0.5 * mult);
+  return Math.floor(lure.priceFc * INSTANT_SELL_PCT * mult);
+}
+
+export function getFallbackMarketPriceFc(
+  basePriceFc: number,
+  rarity: ItemRarity = 'basic',
+  investedUpgradeFc = 0,
+  setId?: GearSetId
+): number {
+  const mult = RARITY_META[rarity]?.sellMult ?? 1.0;
+  const setBonus = setId ? 1.15 : 1.0;
+  return Math.max(
+    15,
+    Math.round(basePriceFc * mult * 0.85 * setBonus + investedUpgradeFc * 0.65)
+  );
+}
+
+export function getMarketplaceListingFeeFc(priceFc: number): number {
+  if (!Number.isFinite(priceFc) || priceFc <= 0) return 0;
+  return Math.max(1, Math.round(priceFc * MARKETPLACE_LISTING_FEE_PCT));
 }
 
 export function getGearInstanceById(
@@ -410,21 +446,27 @@ export function addBraidInstance(
   baseId: string,
   opts?: {
     rarity?: ItemRarity;
+    setId?: GearSetId;
     stats?: RolledBraidStat[];
-    source?: 'shop' | 'lootbox' | 'migrated';
+    source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+    instanceId?: string;
+    maxLengthM?: number;
+    remainingLengthM?: number;
   }
 ): { profile: PlayerProfile; instance: OwnedBraidInstance } {
   const spec = BRAIDS.find((b) => b.id === baseId);
   const rarity: ItemRarity = opts?.rarity ?? 'basic';
   const stats = opts?.stats ? [...opts.stats] : [];
-  const maxLengthM = getBraidEffectiveMaxLengthM(spec?.spoolLengthM ?? 150, stats);
+  const maxLengthM = opts?.maxLengthM ?? getBraidEffectiveMaxLengthM(spec?.spoolLengthM ?? 150, stats);
+  const remainingLengthM = opts?.remainingLengthM ?? maxLengthM;
   const instance: OwnedBraidInstance = {
-    instanceId: makeInstanceId('braid'),
+    instanceId: opts?.instanceId || makeInstanceId('braid'),
     baseId,
     rarity,
+    ...(opts?.setId ? { setId: opts.setId } : {}),
     stats,
     maxLengthM,
-    remainingLengthM: maxLengthM,
+    remainingLengthM,
     obtainedAt: Date.now(),
     source: opts?.source ?? 'shop',
   };
@@ -442,7 +484,8 @@ const RARITY_RANK: Record<ItemRarity, number> = {
   basic: 0,
   uncommon: 1,
   rare: 2,
-  unique: 3,
+  set: 3,
+  unique: 4,
 };
 
 export function getBraidInstanceById(
@@ -806,62 +849,129 @@ export function openLootbox(
     updatedAt: Date.now(),
   };
 
+  // Set item drop chance scaled by crate tier (drops a Rod/Reel from a matching-tier Set with 2 normal stats!)
+  const setDropChance =
+    tierId === 'unique' ? 0.18 : tierId === 'rare' ? 0.15 : tierId === 'uncommon' ? 0.12 : 0.08;
+  const setTierPool =
+    tierId === 'unique'
+      ? getSetsForTier('flagship')
+      : tierId === 'rare'
+      ? getSetsForTier('mid')
+      : getSetsForTier('budget');
+  const rollPrimarySet = setTierPool.length > 0 && Math.random() < setDropChance;
+  const pickedSet = rollPrimarySet
+    ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
+    : null;
+
   let primaryReward: LootboxReward;
 
   if (isRod) {
-    const rod = pickWeightedGear(RODS, tierId);
-    const stats = rollGearStatsForRarity(rarity);
+    const rodPool = pickedSet
+      ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
+      : [];
+    const rod =
+      rodPool.length > 0
+        ? rodPool[Math.floor(Math.random() * rodPool.length)]
+        : pickWeightedGear(RODS, tierId);
+    const useSet = Boolean(pickedSet && rodPool.length > 0);
+    const finalRarity: ItemRarity = useSet ? 'set' : rarity;
+    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
     const added = addGearInstance(working, 'rod', rod.id, {
-      rarity,
+      rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
       stats,
       source: 'lootbox',
     });
     working = added.profile;
     primaryReward = {
       kind: 'rod',
-      rarity,
+      rarity: finalRarity,
       baseId: rod.id,
       name: rod.name,
-      subtitle: `${rod.brand} · ${rod.variantLabel} · ${rod.shopSource}`,
+      subtitle: useSet
+        ? `[SET: ${pickedSet!.name}] · ${rod.brand} · ${rod.variantLabel}`
+        : `${rod.brand} · ${rod.variantLabel} · ${rod.shopSource}`,
       qty: 1,
       instance: added.instance,
     };
   } else {
-    const reel = pickWeightedGear(REELS, tierId);
-    const stats = rollGearStatsForRarity(rarity);
+    const reelPool = pickedSet
+      ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
+      : [];
+    const reel =
+      reelPool.length > 0
+        ? reelPool[Math.floor(Math.random() * reelPool.length)]
+        : pickWeightedGear(REELS, tierId);
+    const useSet = Boolean(pickedSet && reelPool.length > 0);
+    const finalRarity: ItemRarity = useSet ? 'set' : rarity;
+    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
     const added = addGearInstance(working, 'reel', reel.id, {
-      rarity,
+      rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
       stats,
       source: 'lootbox',
     });
     working = added.profile;
     primaryReward = {
       kind: 'reel',
-      rarity,
+      rarity: finalRarity,
       baseId: reel.id,
       name: reel.name,
-      subtitle: `${reel.brand} · Size ${reel.size} · ${reel.shopSource}`,
+      subtitle: useSet
+        ? `[SET: ${pickedSet!.name}] · ${reel.brand} · Size ${reel.size}`
+        : `${reel.brand} · Size ${reel.size} · ${reel.shopSource}`,
       qty: 1,
       instance: added.instance,
     };
   }
 
-  // Complimentary bonus lure drop on every single crate!
-  const lure = pickWeightedLootLure(tierId);
+  // Complimentary bonus lure drop on every single crate (chance to drop a Set lure!)
+  const bonusSetForLure =
+    !rollPrimarySet && setTierPool.length > 0 && Math.random() < setDropChance * 0.75
+      ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
+      : null;
+  const setLurePool = bonusSetForLure
+    ? LURES.filter((l) => bonusSetForLure.lureGroups.includes(l.modelGroup))
+    : [];
+  const lure =
+    setLurePool.length > 0
+      ? setLurePool[Math.floor(Math.random() * setLurePool.length)]
+      : pickWeightedLootLure(tierId);
   const colors = getColorsForCategory(lure.category);
   const chosenColor =
     colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
-  const lureRarity = rollRarityFromLootbox(tierId);
-  const lureStats = rollLureStatsForRarity(lureRarity, lure);
+  const useLureSet = Boolean(bonusSetForLure && setLurePool.length > 0);
+  const lureRarity: ItemRarity = useLureSet ? 'set' : rollRarityFromLootbox(tierId);
+  const lureStats = useLureSet ? rollSetItemStatsForLure() : rollLureStatsForRarity(lureRarity, lure);
   const qty = lure.category === 'softbait' ? lure.packSize : 1;
-  const addedLure = addSpecialLureStack(working, lure.id, chosenColor.id, qty, lureRarity, lureStats);
+  const addedLure = addSpecialLureStack(
+    working,
+    lure.id,
+    chosenColor.id,
+    qty,
+    lureRarity,
+    lureStats,
+    useLureSet ? bonusSetForLure!.id : undefined
+  );
 
-  // Complimentary bonus braided line drop on every crate!
-  const braid = pickWeightedGear(BRAIDS, tierId);
-  const braidRarity = rollRarityFromLootbox(tierId);
-  const braidStats = rollBraidStatsForRarity(braidRarity);
+  // Complimentary bonus braided line drop on every crate (chance to drop a Set braid!)
+  const bonusSetForBraid =
+    !rollPrimarySet && !useLureSet && setTierPool.length > 0 && Math.random() < setDropChance * 0.75
+      ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
+      : null;
+  const setBraidPool = bonusSetForBraid
+    ? BRAIDS.filter((b) => bonusSetForBraid.braidIds.includes(b.id))
+    : [];
+  const braid =
+    setBraidPool.length > 0
+      ? setBraidPool[Math.floor(Math.random() * setBraidPool.length)]
+      : pickWeightedGear(BRAIDS, tierId);
+  const useBraidSet = Boolean(bonusSetForBraid && setBraidPool.length > 0);
+  const braidRarity: ItemRarity = useBraidSet ? 'set' : rollRarityFromLootbox(tierId);
+  const braidStats = useBraidSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(braidRarity);
   const addedBraid = addBraidInstance(addedLure.profile, braid.id, {
     rarity: braidRarity,
+    setId: useBraidSet ? bonusSetForBraid!.id : undefined,
     stats: braidStats,
     source: 'lootbox',
   });
@@ -1263,24 +1373,24 @@ export function purchaseStarterBundle(
 export type SellableGearKind = 'rod' | 'reel' | 'braid' | 'leader' | 'rig' | 'weight' | 'lure';
 
 export function getSellRefundFc(kind: SellableGearKind, id: string): number {
-  if (kind === 'rod') return Math.floor((RODS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
-  if (kind === 'reel') return Math.floor((REELS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
-  if (kind === 'braid') return Math.floor((BRAIDS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
-  if (kind === 'leader') return Math.floor((LEADERS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
-  if (kind === 'rig') return Math.floor((RIGS.find((x) => x.id === id)?.priceFc ?? 0) * 0.5);
+  if (kind === 'rod') return Math.floor((RODS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
+  if (kind === 'reel') return Math.floor((REELS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
+  if (kind === 'braid') return Math.floor((BRAIDS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
+  if (kind === 'leader') return Math.floor((LEADERS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
+  if (kind === 'rig') return Math.floor((RIGS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
   if (kind === 'weight') {
     const price = WEIGHTS.find((x) => x.id === id)?.priceFc ?? 0;
-    return price > 0 ? Math.max(1, Math.floor((price * 0.5) / SINKER_PACK_SIZE)) : 0;
+    return price > 0 ? Math.max(1, Math.floor((price * INSTANT_SELL_PCT) / SINKER_PACK_SIZE)) : 0;
   }
   const lure = LURES.find((x) => x.id === id);
-  // Softbaits are STRICTLY non-sellable!
+  // Softbaits are STRICTLY non-sellable for instant sell!
   if (!lure || lure.category === 'softbait') return 0;
-  return Math.floor(lure.priceFc * 0.5);
+  return Math.floor(lure.priceFc * INSTANT_SELL_PCT);
 }
 
 /**
- * Sells owned gear back for 50% of its purchase price (scaled by rarity + 35% of upgrade FC).
- * Softbait lures are strictly excluded and cannot be sold.
+ * Sells owned gear back for 20% of its purchase price (scaled by rarity + 20% of upgrade FC).
+ * Increments marketplaceRevision so stale localStorage copies can never resurrect sold items.
  */
 export function sellOwnedItem(
   profile: PlayerProfile,
@@ -1399,7 +1509,7 @@ export function sellOwnedItem(
       const inst = instances[idx];
       const basePrice = BRAIDS.find((b) => b.id === inst.baseId)?.priceFc ?? 0;
       const mult = RARITY_META[inst.rarity ?? 'basic'].sellMult;
-      const refundFc = Math.floor(basePrice * 0.5 * mult);
+      const refundFc = Math.floor(basePrice * INSTANT_SELL_PCT * mult);
       if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
       instances.splice(idx, 1);
       const ownedBraids = Array.from(new Set(instances.map((b) => b.baseId)));
@@ -1409,6 +1519,7 @@ export function sellOwnedItem(
           coins: profile.coins + refundFc,
           ownedBraids,
           braidInstances: instances,
+          marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
           updatedAt: Date.now(),
         },
         refundFc,
@@ -1694,9 +1805,11 @@ export function addSpecialLureStack(
   colorId: string,
   qtyToAdd: number,
   rarity: ItemRarity,
-  stats: RolledLureStat[]
+  stats: RolledLureStat[],
+  setId?: GearSetId,
+  deterministicKey?: string
 ): { profile: PlayerProfile; stackKey: string } {
-  if (rarity === 'basic' && (!stats || stats.length === 0)) {
+  if (rarity === 'basic' && !setId && (!stats || stats.length === 0)) {
     const basicKey = makeLureStackKey(lureId, colorId);
     return {
       profile: addLureToInventory(profile, lureId, colorId, qtyToAdd),
@@ -1704,15 +1817,20 @@ export function addSpecialLureStack(
     };
   }
   const baseKey = makeLureStackKey(lureId, colorId);
-  let stackKey = `${baseKey}::sp_${Math.random().toString(36).slice(2, 7)}`;
-  while (profile.ownedLures[stackKey]) {
-    stackKey = `${baseKey}::sp_${Math.random().toString(36).slice(2, 9)}`;
+  let stackKey =
+    deterministicKey ||
+    `${baseKey}::${setId ? 'set' : 'sp'}_${Math.random().toString(36).slice(2, 7)}`;
+  if (!deterministicKey) {
+    while (profile.ownedLures[stackKey]) {
+      stackKey = `${baseKey}::${setId ? 'set' : 'sp'}_${Math.random().toString(36).slice(2, 9)}`;
+    }
   }
   const nextStack: OwnedLureStack = {
     lureId,
     colorId,
     stackKey,
     rarity,
+    ...(setId ? { setId } : {}),
     stats: [...stats],
     qty: Math.max(1, qtyToAdd),
     durability: 100,
@@ -1727,6 +1845,267 @@ export function addSpecialLureStack(
       updatedAt: Date.now(),
     },
     stackKey,
+  };
+}
+
+export interface MarketplaceItemSnapshot {
+  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  baseId: string;
+  itemName: string;
+  subtitle: string;
+  rarity: ItemRarity;
+  setId?: GearSetId;
+  stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
+  upgrades?: Record<string, string>;
+  investedUpgradeFc?: number;
+  colorId?: string;
+  colorName?: string;
+  qty: number;
+  remainingLengthM?: number;
+  maxLengthM?: number;
+}
+
+/**
+ * Pure atomic helper used inside Firestore transactions when listing an item on the Marketplace.
+ * Removes the item from inventory, deducts the 10% listing fee, and increments marketplaceRevision.
+ */
+export function removeItemForMarketplaceListing(
+  profile: PlayerProfile,
+  params: {
+    kind: 'rod' | 'reel' | 'braid' | 'lure';
+    baseId: string;
+    instanceOrStackKey?: string;
+    colorId?: string;
+    priceFc: number;
+  }
+): { profile: PlayerProfile; snapshot?: MarketplaceItemSnapshot; feeFc: number; error?: string } {
+  const cleanPrice = Math.round(params.priceFc);
+  if (!Number.isFinite(cleanPrice) || cleanPrice < 10 || cleanPrice > 5_000_000) {
+    return { profile, feeFc: 0, error: 'Listing price must be between 10 and 5,000,000 FC.' };
+  }
+  const feeFc = getMarketplaceListingFeeFc(cleanPrice);
+  if (profile.coins < feeFc) {
+    return {
+      profile,
+      feeFc,
+      error: `Need ${feeFc.toLocaleString()} FC for the 10% listing fee (you have ${profile.coins.toLocaleString()} FC).`,
+    };
+  }
+  const nextRev = (profile.marketplaceRevision ?? 0) + 1;
+
+  if (params.kind === 'rod' || params.kind === 'reel') {
+    const list =
+      params.kind === 'rod'
+        ? [...(profile.rodInstances ?? [])]
+        : [...(profile.reelInstances ?? [])];
+    const idx = params.instanceOrStackKey
+      ? list.findIndex((i) => i.instanceId === params.instanceOrStackKey)
+      : list.findIndex((i) => i.baseId === params.baseId);
+    if (idx < 0) return { profile, feeFc, error: 'Item no longer exists in your inventory.' };
+    const inst = list[idx];
+    const spec =
+      params.kind === 'rod'
+        ? RODS.find((r) => r.id === inst.baseId)
+        : REELS.find((r) => r.id === inst.baseId);
+    if (!spec) return { profile, feeFc, error: 'Gear specification not found.' };
+    list.splice(idx, 1);
+    const ownedIds = Array.from(new Set(list.map((i) => i.baseId)));
+    const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+    const nextProfile: PlayerProfile =
+      params.kind === 'rod'
+        ? {
+            ...profile,
+            coins: profile.coins - feeFc,
+            ownedRods: ownedIds,
+            rodInstances: list,
+            marketplaceRevision: nextRev,
+            updatedAt: Date.now(),
+          }
+        : {
+            ...profile,
+            coins: profile.coins - feeFc,
+            ownedReels: ownedIds,
+            reelInstances: list,
+            marketplaceRevision: nextRev,
+            updatedAt: Date.now(),
+          };
+    return {
+      profile: nextProfile,
+      feeFc,
+      snapshot: {
+        kind: params.kind,
+        baseId: inst.baseId,
+        itemName: spec.name,
+        subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${spec.brand} · ${spec.variantLabel}`,
+        rarity: inst.rarity ?? 'basic',
+        ...(inst.setId ? { setId: inst.setId } : {}),
+        stats: [...(inst.stats ?? [])],
+        upgrades: { ...(inst.upgrades ?? {}) },
+        investedUpgradeFc: inst.investedUpgradeFc ?? 0,
+        qty: 1,
+      },
+    };
+  }
+
+  if (params.kind === 'braid') {
+    const list = [...(profile.braidInstances ?? [])];
+    const idx = params.instanceOrStackKey
+      ? list.findIndex((b) => b.instanceId === params.instanceOrStackKey)
+      : list.findIndex((b) => b.baseId === params.baseId);
+    if (idx < 0) return { profile, feeFc, error: 'Braided line no longer exists in your inventory.' };
+    const inst = list[idx];
+    const spec = BRAIDS.find((b) => b.id === inst.baseId);
+    if (!spec) return { profile, feeFc, error: 'Braid specification not found.' };
+    list.splice(idx, 1);
+    const ownedBraids = Array.from(new Set(list.map((b) => b.baseId)));
+    const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+    return {
+      profile: {
+        ...profile,
+        coins: profile.coins - feeFc,
+        ownedBraids,
+        braidInstances: list,
+        marketplaceRevision: nextRev,
+        updatedAt: Date.now(),
+      },
+      feeFc,
+      snapshot: {
+        kind: 'braid',
+        baseId: inst.baseId,
+        itemName: `${spec.brand} ${spec.series} #${spec.pe}`,
+        subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}PE #${spec.pe} · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
+        rarity: inst.rarity ?? 'basic',
+        ...(inst.setId ? { setId: inst.setId } : {}),
+        stats: [...(inst.stats ?? [])],
+        qty: 1,
+        remainingLengthM: inst.remainingLengthM,
+        maxLengthM: inst.maxLengthM,
+      },
+    };
+  }
+
+  // Lure
+  const lure = LURES.find((l) => l.id === params.baseId);
+  if (!lure) return { profile, feeFc, error: 'Lure specification not found.' };
+  const colId = params.colorId ?? lure.defaultColorId;
+  const key = params.instanceOrStackKey || makeLureStackKey(params.baseId, colId);
+  const stack = profile.ownedLures[key];
+  if (!stack || stack.qty <= 0) {
+    return { profile, feeFc, error: 'Lure is no longer in your inventory.' };
+  }
+  const colorSpec = getLureColorById(stack.colorId, lure.category);
+  const listQty = lure.category === 'softbait' ? stack.qty : 1;
+  const nextLures = { ...profile.ownedLures };
+  if (lure.category === 'softbait' || stack.qty <= 1) {
+    delete nextLures[key];
+  } else {
+    nextLures[key] = { ...stack, qty: stack.qty - 1 };
+  }
+  const setMeta = stack.setId ? GEAR_SETS[stack.setId] : undefined;
+  return {
+    profile: {
+      ...profile,
+      coins: profile.coins - feeFc,
+      ownedLures: nextLures,
+      marketplaceRevision: nextRev,
+      updatedAt: Date.now(),
+    },
+    feeFc,
+    snapshot: {
+      kind: 'lure',
+      baseId: lure.id,
+      itemName: lure.name,
+      subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${lure.brand} · ${colorSpec.name}${listQty > 1 ? ` · ×${listQty}` : ''}`,
+      rarity: stack.rarity ?? 'basic',
+      ...(stack.setId ? { setId: stack.setId } : {}),
+      stats: [...(stack.stats ?? [])],
+      colorId: stack.colorId,
+      colorName: colorSpec.name,
+      qty: listQty,
+    },
+  };
+}
+
+/**
+ * Pure idempotent helper used inside Firestore transactions when delivering a purchased
+ * or cancelled Marketplace listing back to a player profile.
+ */
+export function addMarketplaceItemToProfile(
+  profile: PlayerProfile,
+  listing: MarketplaceItemSnapshot,
+  opts?: { deltaCoins?: number; deterministicId?: string }
+): PlayerProfile {
+  const deltaCoins = opts?.deltaCoins ?? 0;
+  const detId = opts?.deterministicId;
+  const nextRev = (profile.marketplaceRevision ?? 0) + 1;
+  let working: PlayerProfile = {
+    ...profile,
+    coins: Math.max(0, profile.coins + deltaCoins),
+    marketplaceRevision: nextRev,
+    updatedAt: Date.now(),
+  };
+
+  if (listing.kind === 'rod' || listing.kind === 'reel') {
+    const existingList =
+      listing.kind === 'rod' ? working.rodInstances ?? [] : working.reelInstances ?? [];
+    if (detId && existingList.some((i) => i.instanceId === detId)) {
+      return working; // Idempotent retry guard
+    }
+    working = addGearInstance(working, listing.kind, listing.baseId, {
+      rarity: listing.rarity,
+      setId: listing.setId,
+      stats: listing.stats as RolledStat[],
+      upgrades: listing.upgrades,
+      investedUpgradeFc: listing.investedUpgradeFc,
+      instanceId: detId,
+      source: 'marketplace',
+    }).profile;
+  } else if (listing.kind === 'braid') {
+    const existingList = working.braidInstances ?? [];
+    if (detId && existingList.some((b) => b.instanceId === detId)) {
+      return working; // Idempotent retry guard
+    }
+    working = addBraidInstance(working, listing.baseId, {
+      rarity: listing.rarity,
+      setId: listing.setId,
+      stats: listing.stats as RolledBraidStat[],
+      maxLengthM: listing.maxLengthM,
+      remainingLengthM: listing.remainingLengthM,
+      instanceId: detId,
+      source: 'marketplace',
+    }).profile;
+  } else {
+    const lure = LURES.find((l) => l.id === listing.baseId);
+    const colId = listing.colorId ?? lure?.defaultColorId ?? 'motor_oil';
+    const isBasic =
+      (!listing.rarity || listing.rarity === 'basic') &&
+      !listing.setId &&
+      (!listing.stats || listing.stats.length === 0);
+    if (isBasic) {
+      working = addLureToInventory(working, listing.baseId, colId, Math.max(1, listing.qty));
+    } else {
+      const detKey = detId
+        ? `${makeLureStackKey(listing.baseId, colId)}::${detId}`
+        : undefined;
+      if (detKey && working.ownedLures[detKey]) {
+        return working; // Idempotent retry guard
+      }
+      working = addSpecialLureStack(
+        working,
+        listing.baseId,
+        colId,
+        Math.max(1, listing.qty),
+        listing.rarity,
+        listing.stats as RolledLureStat[],
+        listing.setId,
+        detKey
+      ).profile;
+    }
+  }
+  return {
+    ...working,
+    marketplaceRevision: nextRev,
+    updatedAt: Date.now(),
   };
 }
 

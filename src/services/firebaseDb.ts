@@ -261,6 +261,8 @@ export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> 
 function pickBestProfile(candidates: PlayerProfile[]): PlayerProfile | null {
   if (candidates.length === 0) return null;
   const sorted = [...candidates].sort((a, b) => {
+    const mktDiff = (b.marketplaceRevision ?? 0) - (a.marketplaceRevision ?? 0);
+    if (mktDiff !== 0) return mktDiff;
     const catDiff = (b.totalCatches ?? 0) - (a.totalCatches ?? 0);
     if (catDiff !== 0) return catDiff;
     const coinDiff = (b.coins ?? 0) - (a.coins ?? 0);

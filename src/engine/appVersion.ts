@@ -4,8 +4,41 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
+export const APP_VERSION = '1.3';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
+
+export interface PatchNoteEntry {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+}
+
+export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3',
+    date: 'Dec 26, 2026',
+    title: 'Community Marketplace, Set Items & JDM Flagships',
+    highlights: [
+      'Community Marketplace: Buy & sell rods, reels, braids, and lures globally with Market / Your Items / History tabs, 10% listing fee, approximate market price hints, 20% instant sell option, and glowing sale alerts in-game.',
+      'Crash-Safe Transactions: Every marketplace listing, purchase, cancel, and payout runs in an atomic Firestore transaction so coins and items stay safe across crashes, calls, and freezes.',
+      '9 Gear Set Collections (3 Budget, 3 Mid, 3 Flagship): Set items carry 2 normal bonuses individually and unlock 1 / 2 / 4 Unique bonuses at 2 / 3 / 4 equipped pieces (mixed 2×2 sets fully supported).',
+      'New JDM Flagships: Daiwa Exist LT (6 sizes), Zenaq rods (5 models), Evergreen Superior (6), Evergreen Squidlaw Imperial (4), Evergreen Zephyr Avantgarde (4), and Jackall Bonnie topwater walker (85 / 95 / 107 / 128).',
+      'Gameplay Polish: 3-tier Small / Big / Trophy size categories, rebalanced giant-fish fights, Unique 2× species lure bonuses, multi-touch Drag + 1x/2x/3x speed while reeling, and phantom line-spooling fix.',
+    ],
+  },
+  {
+    version: '1.2.1',
+    date: 'Dec 24, 2026',
+    title: 'Multi-Lake Expansion & Live Scanner',
+    highlights: [
+      'Added Turtle Lake, Tbilisi Sea, Bazaleti Lake, and Algeti Reservoir with real bathymetry, mountain heights, and per-lake leaderboards.',
+      '4-player Party Lobby, challenges, live invites, and EN / RU / KA localizations.',
+      '3-axis predator ambush double-catches, topwater walk-the-dog strikes, and boosted haptics.',
+    ],
+  },
+];
 
 const DEVICE_ID_STORAGE_KEY = 'tevzavi_device_id_v1';
 

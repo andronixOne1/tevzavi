@@ -2852,6 +2852,104 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .catch-time-pill { font-size: 0.62rem; font-weight: 600; color: var(--text-muted); padding: 3px 8px; border-radius: var(--r-pill); background: var(--bg-card-elev); white-space: nowrap; }
 .trophy-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--amber-bg); color: var(--amber-bright); font-size: 0.58rem; font-weight: 800; }
 .big-size-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-size: 0.58rem; font-weight: 800; }
+
+/* Marketplace Button Glow & Unread Dot */
+.market-btn { position: relative; }
+.market-btn.market-shine {
+  border-color: rgba(245, 158, 11, 0.9) !important;
+  color: #fde68a !important;
+  background: rgba(245, 158, 11, 0.22) !important;
+  animation: marketGlowPulse 1.5s ease-in-out infinite;
+}
+.market-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+}
+@keyframes marketGlowPulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
+  50% { box-shadow: 0 0 18px rgba(251, 191, 36, 0.95); }
+}
+
+/* Active Set Bonuses Card */
+.active-sets-card {
+  margin: 8px 0 6px;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.active-sets-head { display: flex; align-items: center; gap: 6px; font-size: 0.7rem; font-weight: 800; color: #6ee7b7; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+.active-sets-list { display: flex; flex-direction: column; gap: 6px; }
+.active-set-row { padding: 6px 8px; border-radius: 10px; background: rgba(10, 12, 20, 0.55); border: 1px solid rgba(16, 185, 129, 0.3); }
+.active-set-title { display: flex; align-items: center; justify-content: space-between; font-size: 0.74rem; margin-bottom: 4px; }
+.active-set-count { font-size: 0.66rem; font-weight: 800; padding: 1px 6px; border-radius: var(--r-pill); background: rgba(255,255,255,0.08); color: #fff; }
+.active-set-tiers { display: flex; flex-direction: column; gap: 2px; font-size: 0.64rem; }
+.active-set-tiers .unlocked { color: #a7f3d0; font-weight: 700; }
+.active-set-tiers .locked { color: rgba(148, 163, 184, 0.65); }
+
+/* Marketplace Modal */
+.marketplace-modal { max-width: 560px; width: 95vw; max-height: 86vh; display: flex; flex-direction: column; gap: 10px; }
+.market-head-title { display: flex; align-items: center; gap: 10px; }
+.market-head-title h2 { margin: 0; font-size: 1.05rem; }
+.market-head-actions { display: flex; gap: 6px; }
+.market-claimed-banner { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.55); color: #a7f3d0; font-size: 0.74rem; font-weight: 700; }
+.market-claimed-banner button { margin-left: auto; background: none; border: none; color: inherit; cursor: pointer; }
+.market-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.market-tab { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.04); color: var(--text-muted); font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+.market-tab.active { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
+.market-filters { display: flex; flex-direction: column; gap: 6px; }
+.market-search-box { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); }
+.market-search-box input { flex: 1; background: none; border: none; color: #fff; font-size: 0.78rem; outline: none; }
+.market-filter-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.market-list-scroll { flex: 1; min-height: 180px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.market-card { padding: 10px; border-radius: 12px; border: 1px solid var(--border-subtle); }
+.market-card-top { display: flex; justify-content: space-between; gap: 10px; }
+.market-card-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.market-card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.market-kind-pill, .market-qty-pill, .set-name-pill { font-size: 0.56rem; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: rgba(0,0,0,0.45); color: #e2e8f0; }
+.market-item-name { font-size: 0.84rem; color: #fff; }
+.market-item-sub { font-size: 0.68rem; color: var(--text-muted); }
+.market-price-col { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+.market-price { display: inline-flex; align-items: center; gap: 4px; font-size: 0.88rem; color: #fcd34d; }
+.market-seller { font-size: 0.64rem; color: var(--text-muted); }
+.market-upgrade-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 0.64rem; color: #7dd3fc; }
+.market-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
+.market-time { font-size: 0.62rem; color: var(--text-muted); }
+.market-buy-btn, .market-remove-btn { padding: 5px 11px !important; font-size: 0.72rem !important; display: inline-flex; align-items: center; gap: 4px; }
+.market-status-tag { font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 8px; }
+.market-status-tag.sold { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.market-status-tag.bought { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+.market-status-tag.cancelled { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+.market-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 34px 16px; color: var(--text-muted); font-size: 0.78rem; }
+
+/* 2-Option Sell Modal */
+.sell-choice-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.sell-choice-btn { display: flex !important; align-items: center; justify-content: flex-start; gap: 10px; padding: 11px 14px !important; text-align: left; width: 100%; border-radius: 12px; }
+.sell-choice-btn div { display: flex; flex-direction: column; gap: 1px; }
+.sell-choice-btn strong { font-size: 0.82rem; }
+.sell-choice-btn span { font-size: 0.68rem; opacity: 0.85; }
+.market-price-label { display: flex; flex-direction: column; gap: 2px; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 5px; }
+.market-approx-hint { font-size: 0.66rem; color: #7dd3fc; }
+.market-price-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(245, 158, 11, 0.5); background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 1rem; font-weight: 800; outline: none; margin-bottom: 8px; box-sizing: border-box; }
+.market-fee-row { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 12px; }
+
+/* Patch Notes Button & Card on Enable Gyro screen */
+.gyro-patch-btn { margin-top: 8px; padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05); color: #cbd5e1; font-size: 0.68rem; font-weight: 700; cursor: pointer; }
+.gyro-patch-btn:active { background: rgba(255, 255, 255, 0.12); }
+.patch-notes-card { max-width: 440px; width: 92vw; max-height: 76vh; display: flex; flex-direction: column; }
+.patch-notes-scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; text-align: left; }
+.patch-note-entry { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle); }
+.patch-note-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 0.78rem; color: #fde68a; }
+.patch-note-head span { font-size: 0.64rem; color: var(--text-muted); }
+.patch-note-entry ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; color: #e2e8f0; line-height: 1.38; }
+.spin { animation: spin360 1s linear infinite; }
+@keyframes spin360 { to { transform: rotate(360deg); } }
 .ambush-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(249, 115, 22, 0.24); color: #fed7aa; font-size: 0.58rem; font-weight: 800; }
 .ambush-callout { padding: 8px 10px; border-radius: var(--r-sm); background: rgba(249, 115, 22, 0.14); border: 1px solid rgba(249, 115, 22, 0.36); color: #fde68a; font-size: 0.68rem; line-height: 1.4; text-align: center; }
 

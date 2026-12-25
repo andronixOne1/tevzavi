@@ -317,6 +317,9 @@ export function evaluateSetup(
   if (sinkRateMs > 0 && rpg?.lureDeepRunnerPct) {
     sinkRateMs = Number((sinkRateMs * (1 + rpg.lureDeepRunnerPct / 100)).toFixed(2));
   }
+  if (sinkRateMs > 0 && rpg?.setDeepNocturnalEdge) {
+    sinkRateMs = Number((sinkRateMs * 1.25).toFixed(2));
+  }
 
   const braidBreakBoosted = braid.breakKg * (1 + (rpg?.braidKnotStrengthPct ?? 0) / 100);
   const effectiveBreakKg = Number(Math.min(braidBreakBoosted, leader.breakKg).toFixed(2));
@@ -457,13 +460,17 @@ export function evaluateFishBite(
   // Topwater "Walk the Dog" reward rules:
   // Best in sunny or overcast conditions, in shallow water (<= 2.0 m), with rod flicks + brief surface pauses.
   const weatherCond = scanner?.weatherCondition ?? 'overcast';
-  const topwaterWeatherMult = !isTopwaterHardbait
+  const rawTopwaterWeatherMult = !isTopwaterHardbait
     ? 1.0
     : weatherCond === 'clear' ||
       weatherCond === 'partly_cloudy' ||
       weatherCond === 'overcast'
     ? 1.42
     : 0.48;
+  const topwaterWeatherMult =
+    isTopwaterHardbait && rpg?.setAllWeatherTopwater
+      ? Math.max(rawTopwaterWeatherMult, 1.32)
+      : rawTopwaterWeatherMult;
   const topwaterShallowMult = !isTopwaterHardbait
     ? 1.0
     : bottomDepthM <= 2.0
@@ -856,13 +863,21 @@ export function evaluateFishBite(
       sp.baseSpecies === 'pike' ||
       sp.baseSpecies === 'zander' ||
       sp.baseSpecies === 'wels_catfish';
-    const uniqueLureSpeciesMult =
+    const rawUniqueLureSpeciesMult =
       (sp.baseSpecies === 'perch' && rpg?.lurePerch2x ? 2.0 : 1.0) *
       (isCyprinid && rpg?.lureWhitefish2x ? 2.0 : 1.0) *
       (id === 'zander' && rpg?.lureBigZander2x ? 2.0 : 1.0) *
       (id === 'large_pike' && rpg?.lureBigPike2x ? 2.0 : 1.0) *
       (id === 'big_perch' && rpg?.lureBigPerch2x ? 2.0 : 1.0) *
       (id === 'wels_catfish' && rpg?.lureBigCatfish2x ? 2.0 : 1.0);
+    // Cap so mixed 2x2 set combos (e.g. +100% Perch + +100% Big Perch) never overflow 2.5x
+    const uniqueLureSpeciesMult = Math.min(2.5, rawUniqueLureSpeciesMult);
+    const nocturnalSetBoost =
+      rpg?.setDeepNocturnalEdge &&
+      isNocturnalActive &&
+      (id === 'zander' || id === 'wels_catfish')
+        ? 1.25
+        : 1.0;
     const speciesRpgMult =
       (sp.baseSpecies === 'pike' ? 1 + (rpg?.pikeHunterPct ?? 0) / 100 : 1) *
       (id === 'big_perch' ? 1 + (rpg?.bigPerchPct ?? 0) / 100 : 1) *
@@ -871,7 +886,8 @@ export function evaluateFishBite(
         : 1) *
       (1 + (rpg?.lureAttractPct ?? 0) / 100) *
       (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1) *
-      uniqueLureSpeciesMult;
+      uniqueLureSpeciesMult *
+      nocturnalSetBoost;
 
     const topwaterMult =
       isTopwaterHardbait && isSurfaceStriker(id)
