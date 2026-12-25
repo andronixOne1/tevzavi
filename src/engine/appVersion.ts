@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.6';
+export const APP_VERSION = '1.3.7';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.7',
+    date: 'Dec 26, 2026',
+    title: 'Always-Visible Save Preset Button',
+    highlights: [
+      'Fixed the Preset Editor modal scrolling and portal mounting so the gold Save Preset button is always pinned and visible on every screen size.',
+      'Pre-filled new presets with a default editable name so you can save in 1 tap.',
+    ],
+  },
   {
     version: '1.3.6',
     date: 'Dec 26, 2026',

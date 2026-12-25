@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -130,7 +131,13 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
     if (presets.length >= MAX_TACKLE_PRESETS) return;
     const iconId = getFirstAvailablePresetIconId(presets);
     const id = `preset_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    setEditing(buildDraftFromCurrent(id, iconId, ''));
+    setEditing(
+      buildDraftFromCurrent(
+        id,
+        iconId,
+        t('preset.defaultName', { n: presets.length + 1 })
+      )
+    );
     setEditorError(null);
     setOpenSlot(null);
     setLoadedFlash(false);
@@ -400,9 +407,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
         );
         const canSave = editing.name.trim().length > 0 && !usedByOtherIconMap.has(editing.iconId);
 
-        return (
+        return createPortal(
           <div
-            className="modal-backdrop"
+            className="modal-backdrop preset-editor-backdrop"
             role="dialog"
             aria-modal="true"
             onClick={() => setEditing(null)}
@@ -892,15 +899,16 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                 </button>
                 <button
                   type="button"
-                  className="btn-gold-pill"
+                  className="btn-gold-pill preset-save-btn"
                   disabled={!canSave}
                   onClick={handleSave}
                 >
-                  <Check size={14} strokeWidth={2.2} /> {t('preset.saveBtn')}
+                  <Check size={14} strokeWidth={2.4} /> {t('preset.saveBtn')}
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </>
