@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { LureSpec, ReelSpec, RodSpec } from '../data/tackle';
 
 const ROD_GROUP_TO_ID: Record<string, string> = {
@@ -99,6 +100,7 @@ export function preloadTackleModels(): void {
   loadStarted = true;
 
   const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const base = import.meta.env.BASE_URL;
 
   const loadPack = (file: string, prefix: string, map: Map<string, THREE.Object3D>) =>

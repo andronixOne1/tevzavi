@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { getLureColorById } from '../data/lureColors';
 import {
   getReelVisualProfile,
@@ -267,6 +268,7 @@ const MAX_WATER_RIPPLES = 8;
 const WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uWind;
+  uniform float uHasRipples;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   attribute float aShoreDist;
@@ -291,7 +293,7 @@ const WATER_VERTEX_SHADER = `
 
     // Interactive expanding displacement waves from lure hits & fighting fish
     float rippleDisp = 0.0;
-    if (aShoreDist > -0.15) {
+    if (uHasRipples > 0.5 && aShoreDist > -0.15) {
       for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
         vec4 r = uRipples[i];
         float age = uTime - r.z;
@@ -324,6 +326,7 @@ const WATER_VERTEX_SHADER = `
 const WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uWind;
+  uniform float uHasRipples;
   uniform float uNightFactor;
   uniform sampler2D uNormalMap;
   uniform vec3 uSunDir;
@@ -355,44 +358,49 @@ const WATER_FRAGMENT_SHADER = `
     float chop = 0.56 + uWind * 0.92;
     float flow = 0.018 + uWind * 0.028;
 
-    // 3-layer high-resolution normal blending (fract-wrapped to keep mediump UV precision on large lakes)
+    // 3-layer high-resolution normal blending (fract-wrapped; skip 3rd texture fetch in the distance!)
     vec2 uvMacro = fract(vWorldPos.xz * 0.042 + vec2(uTime * flow * 0.55, uTime * flow * 0.31));
     vec2 uvMid   = fract(vWorldPos.xz * 0.115 - vec2(uTime * flow * 0.85, -uTime * flow * 0.62));
-    vec2 uvFine  = fract(vWorldPos.xz * 0.270 + vec2(-uTime * flow * 1.12, uTime * flow * 0.94));
 
     vec3 n1 = texture2D(uNormalMap, uvMacro).rgb * 2.0 - 1.0;
     vec3 n2 = texture2D(uNormalMap, uvMid).rgb * 2.0 - 1.0;
-    vec3 n3 = texture2D(uNormalMap, uvFine).rgb * 2.0 - 1.0;
 
     float fineFade = 1.0 - smoothstep(14.0, 52.0, camDist);
-    vec2 baseSlope = (n1.xy * 0.42 + n2.xy * 0.48 + n3.xy * 0.34 * fineFade) * chop;
+    vec2 n3xy = vec2(0.0);
+    if (fineFade > 0.01) {
+      vec2 uvFine = fract(vWorldPos.xz * 0.270 + vec2(-uTime * flow * 1.12, uTime * flow * 0.94));
+      n3xy = texture2D(uNormalMap, uvFine).rg * 2.0 - 1.0;
+    }
+    vec2 baseSlope = (n1.xy * 0.42 + n2.xy * 0.48 + n3xy * 0.34 * fineFade) * chop;
 
     // Per-pixel analytical ripple gradients & aerated impact/fish-thrash crest foam
     vec2 rippleSlope = vec2(0.0);
     float rippleFoam = 0.0;
-    for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
-      vec4 r = uRipples[i];
-      float age = uTime - r.z;
-      if (r.w > 0.001 && age > 0.0 && age < 4.6) {
-        vec2 dVec = vWorldPos.xz - r.xy;
-        float dist = length(dVec);
-        if (dist > 0.02 && dist < 24.0) {
-          vec2 dir = dVec / dist;
-          float speed = uRippleMeta[i].x;
-          float freq = uRippleMeta[i].y;
-          float front = age * speed;
-          float delta = dist - front;
-          float bandWidth = 0.85 + age * 0.55;
-          float ringEnv = exp(-(delta * delta) / (bandWidth * bandWidth));
-          float decay = exp(-age * 0.72) * (1.0 - smoothstep(3.3, 4.6, age));
-          float amp = r.w * decay * ringEnv;
-          // Exact analytical radial derivative dH/dDist
-          float dWave = (-freq * sin(delta * freq) - (2.0 * delta / (bandWidth * bandWidth)) * cos(delta * freq)) * amp;
-          rippleSlope += dir * (-dWave * 0.24);
-          // Crisp aerated white foam rings on energetic splashes & surface fights
-          float crestMask = smoothstep(0.45, 0.96, cos(delta * freq));
-          float splashCore = exp(-dist * dist * 1.6) * exp(-age * 2.8) * r.w;
-          rippleFoam += (crestMask * amp * 0.72 + splashCore * 0.85) * smoothstep(0.0, 0.35, vShoreDist);
+    if (uHasRipples > 0.5) {
+      for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
+        vec4 r = uRipples[i];
+        float age = uTime - r.z;
+        if (r.w > 0.001 && age > 0.0 && age < 4.6) {
+          vec2 dVec = vWorldPos.xz - r.xy;
+          float dist = length(dVec);
+          if (dist > 0.02 && dist < 24.0) {
+            vec2 dir = dVec / dist;
+            float speed = uRippleMeta[i].x;
+            float freq = uRippleMeta[i].y;
+            float front = age * speed;
+            float delta = dist - front;
+            float bandWidth = 0.85 + age * 0.55;
+            float ringEnv = exp(-(delta * delta) / (bandWidth * bandWidth));
+            float decay = exp(-age * 0.72) * (1.0 - smoothstep(3.3, 4.6, age));
+            float amp = r.w * decay * ringEnv;
+            // Exact analytical radial derivative dH/dDist
+            float dWave = (-freq * sin(delta * freq) - (2.0 * delta / (bandWidth * bandWidth)) * cos(delta * freq)) * amp;
+            rippleSlope += dir * (-dWave * 0.24);
+            // Crisp aerated white foam rings on energetic splashes & surface fights
+            float crestMask = smoothstep(0.45, 0.96, cos(delta * freq));
+            float splashCore = exp(-dist * dist * 1.6) * exp(-age * 2.8) * r.w;
+            rippleFoam += (crestMask * amp * 0.72 + splashCore * 0.85) * smoothstep(0.0, 0.35, vShoreDist);
+          }
         }
       }
     }
@@ -411,9 +419,10 @@ const WATER_FRAGMENT_SHADER = `
     // Subtle animated sunlight caustics visible in clear shallow water (< 2.2m)
     float sunVis = 1.0 - clamp(uCloudCover * 0.76, 0.0, 0.86);
     float shallowCausticMask = (1.0 - smoothstep(0.3, 2.2, vWaterDepth)) * smoothstep(0.02, 0.28, vShoreDist);
-    float causticRaw = max(0.0001, (n2.x * n3.y - n2.y * n3.x) * 3.8);
+    vec2 cPair = fineFade > 0.01 ? n3xy : n1.xy;
+    float causticRaw = max(0.0001, (n2.x * cPair.y - n2.y * cPair.x) * 3.8);
     float caustic = pow(clamp(causticRaw, 0.0001, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
-    waterBody += uSunColor * caustic * 0.26;
+    waterBody += uSunColor * caustic * 0.28;
 
     // Sky reflection using real horizon-to-zenith gradient
     vec3 R = reflect(-V, N);
@@ -424,7 +433,7 @@ const WATER_FRAGMENT_SHADER = `
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
     float NdotH = max(dot(N, H), 0.0001);
-    float crispSpec = pow(NdotH, mix(320.0, 110.0, clamp(uWind, 0.0, 1.0))) * 1.4;
+    float crispSpec = pow(NdotH, mix(340.0, 115.0, clamp(uWind, 0.0, 1.0))) * 1.55;
     float broadGlitter = pow(NdotH, mix(44.0, 18.0, clamp(uWind, 0.0, 1.0))) * 0.22;
     vec3 specular = uSunColor * (crispSpec + broadGlitter) * sunVis;
 
@@ -477,6 +486,33 @@ export class LakeScene {
   private glbEmissiveMats: Array<{ mat: THREE.MeshStandardMaterial; baseIntensity: number }> = [];
   private lampHalos: THREE.Sprite[] = [];
   private lampLights: THREE.PointLight[] = [];
+  private lampLightMeta: Array<{ light: THREE.PointLight; x: number; z: number }> = [];
+  private lastLightCullX = Number.NaN;
+  private lastLightCullZ = Number.NaN;
+  private currentLampGlow = 0;
+  private sharedLampHaloMat: THREE.SpriteMaterial | null = null;
+  private sharedMistMat: THREE.SpriteMaterial | null = null;
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private cachedGroundKey = '';
+  private cachedGroundValue: number | null = null;
+  private readonly rodTubularSegs = 22;
+  private readonly rodRadialSegs = 7;
+  private rodPosArray: Float32Array | null = null;
+  private rodNormArray: Float32Array | null = null;
+  private rodColArray: Float32Array | null = null;
+  private rodCurveScratch: THREE.CatmullRomCurve3 | null = null;
+  private readonly _rodP = new THREE.Vector3();
+  private readonly _rodT = new THREE.Vector3();
+  private readonly _rodN = new THREE.Vector3();
+  private readonly _rodB = new THREE.Vector3();
+  private readonly _rodRef = new THREE.Vector3(0, 1, 0);
+  private readonly _rodAltRef = new THREE.Vector3(1, 0, 0);
+  private readonly _rodCarbonCol = new THREE.Color('#192230');
+  private readonly _rodWrapCol = new THREE.Color('#e2e8f0');
+  private readonly _rodTipCol = new THREE.Color();
+  private readonly _rodWhite = new THREE.Color('#ffffff');
+  private readonly _rodRingCol = new THREE.Color();
   private mistSprites: Array<{ sprite: THREE.Sprite; baseX: number; baseZ: number; speed: number; phase: number }> = [];
   private dustPoints: THREE.Points | null = null;
   private reedStalks: Array<{ mesh: THREE.Mesh; baseRotZ: number; phase: number }> = [];
@@ -493,6 +529,7 @@ export class LakeScene {
   private waterUniforms: {
     uTime: { value: number };
     uWind: { value: number };
+    uHasRipples: { value: number };
     uNightFactor: { value: number };
     uNormalMap: { value: THREE.Texture };
     uSunDir: { value: THREE.Vector3 };
@@ -508,6 +545,7 @@ export class LakeScene {
     uRippleMeta: { value: THREE.Vector2[] };
   };
   private rippleCursor = 0;
+  private latestRippleEmitTime = -99;
   private prevSplashPulse = 0;
   private nextFishRippleTime = 0;
   private nextLureWakeTime = 0;
@@ -726,7 +764,7 @@ export class LakeScene {
     this.sunLight.shadow.mapSize.height = initShadowSize;
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 360;
-    const sBound = 95;
+    const sBound = quality === 'high' ? 88 : 60;
     this.sunLight.shadow.camera.left = -sBound;
     this.sunLight.shadow.camera.right = sBound;
     this.sunLight.shadow.camera.top = sBound;
@@ -748,6 +786,7 @@ export class LakeScene {
     this.waterUniforms = {
       uTime: { value: 0 },
       uWind: { value: 0.3 },
+      uHasRipples: { value: 0.0 },
       uNightFactor: { value: 0.0 },
       uNormalMap: { value: waterNormalTex },
       uSunDir: { value: sunDirection.clone() },
@@ -871,7 +910,8 @@ export class LakeScene {
       roughness: 0.26,
       metalness: 0.42,
     });
-    this.rodBlankMesh = new THREE.Mesh(new THREE.BufferGeometry(), blankMat);
+    this.rodBlankMesh = new THREE.Mesh(this.createPreallocatedRodGeometry(), blankMat);
+    this.rodBlankMesh.frustumCulled = false;
     this.rodPivot.add(this.rodBlankMesh);
 
     const guideMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
@@ -950,6 +990,7 @@ export class LakeScene {
     // 3km asphalt loop, hero L-pier, cafes, octagonal rotunda, Valheim pines/oaks,
     // marsh reeds, coastal pebbles/rocks, and 34 lakeside light posts).
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const lakeCfg = getLakeConfig(this.lakeId);
     const modelUrl = `${import.meta.env.BASE_URL}models/${lakeCfg.modelFile}`;
 
@@ -979,7 +1020,9 @@ export class LakeScene {
               name.includes('Landmarks_Wood') ||
               name.includes('Pebbles') ||
               name.includes('Rocks') ||
-              name.includes('RipRap');
+              name.includes('RipRap') ||
+              name.includes('Reed') ||
+              name.includes('LampBulb');
 
             if (
               name.includes('Terrain') ||
@@ -989,7 +1032,7 @@ export class LakeScene {
               this.terrainMeshes.push(child);
             }
 
-            child.receiveShadow = true;
+            child.receiveShadow = !name.includes('LampBulb');
             child.castShadow = !isGround || name.includes('Pier');
 
             const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -1023,26 +1066,30 @@ export class LakeScene {
 
               // Guard against ever spawning a lamp halo or light over the center of the lake
               if (Math.hypot(bulbPos.x, bulbPos.z) > 18) {
-                const haloMat = new THREE.SpriteMaterial({
-                  map: glowTex,
-                  color: '#ffb74d',
-                  transparent: true,
-                  opacity: 0.42,
-                  blending: THREE.AdditiveBlending,
-                  depthWrite: false,
-                });
-                const halo = new THREE.Sprite(haloMat);
+                if (!this.sharedLampHaloMat) {
+                  this.sharedLampHaloMat = new THREE.SpriteMaterial({
+                    map: glowTex,
+                    color: '#ffb74d',
+                    transparent: true,
+                    opacity: 0.42,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                  });
+                }
+                const halo = new THREE.Sprite(this.sharedLampHaloMat);
                 halo.position.copy(bulbPos);
                 halo.scale.set(2.4, 2.4, 1);
                 this.scene.add(halo);
                 this.lampHalos.push(halo);
 
-                // Real warm PointLight pools on every 2nd lakeside light post (bright night atmosphere!)
+                // Real warm PointLight pools on every 2nd lakeside light post (culled to 3 closest at night, 0 in daytime!)
                 if (lightPostIdx % 2 === 0) {
                   const ptLight = new THREE.PointLight('#ffb347', 1.4, 36, 1.45);
                   ptLight.position.set(bulbPos.x, bulbPos.y - 0.15, bulbPos.z);
+                  ptLight.visible = false;
                   this.scene.add(ptLight);
                   this.lampLights.push(ptLight);
+                  this.lampLightMeta.push({ light: ptLight, x: bulbPos.x, z: bulbPos.z });
                 }
                 lightPostIdx++;
               }
@@ -1050,6 +1097,8 @@ export class LakeScene {
           }
         });
 
+        this.cachedGroundKey = '';
+        this.cachedGroundValue = null;
         this.scene.add(root);
 
         // Immediately sync loaded lamps/windows with current weather & time-of-day
@@ -1088,16 +1137,18 @@ export class LakeScene {
       return seed / 4294967296;
     };
 
-    for (let i = 0; i < 16; i++) {
-      const mx = (rand() - 0.5) * 170;
-      const mz = (rand() - 0.5) * 110;
-      const mistMat = new THREE.SpriteMaterial({
+    if (!this.sharedMistMat) {
+      this.sharedMistMat = new THREE.SpriteMaterial({
         map: mistTex,
         transparent: true,
         opacity: 0.22,
         depthWrite: false,
       });
-      const sp = new THREE.Sprite(mistMat);
+    }
+    for (let i = 0; i < 16; i++) {
+      const mx = (rand() - 0.5) * 170;
+      const mz = (rand() - 0.5) * 110;
+      const sp = new THREE.Sprite(this.sharedMistMat);
       const scale = 28 + rand() * 26;
       sp.scale.set(scale, scale * 0.35, 1);
       sp.position.set(mx, 1.4 + rand() * 2.2, mz);
@@ -1697,6 +1748,7 @@ export class LakeScene {
     this.waterUniforms.uFogDensity.value = effFogDensity;
 
     // Update all Lisi Lake lamp posts & dock lantern warmth dynamically
+    this.currentLampGlow = lampGlow;
     const glassCol = new THREE.Color().lerpColors(
       new THREE.Color('#d4b78a'),
       new THREE.Color('#ffda7a'),
@@ -1708,8 +1760,8 @@ export class LakeScene {
     for (const item of this.glbEmissiveMats) {
       item.mat.emissiveIntensity = item.baseIntensity * (0.1 + lampGlow * 1.35);
     }
-    for (const halo of this.lampHalos) {
-      (halo.material as THREE.SpriteMaterial).opacity = 0.14 + lampGlow * 0.84;
+    if (this.sharedLampHaloMat) {
+      this.sharedLampHaloMat.opacity = 0.14 + lampGlow * 0.84;
     }
     for (const light of this.lampLights) {
       light.intensity = 0.08 + lampGlow * 4.2;
@@ -1720,16 +1772,105 @@ export class LakeScene {
         : weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk'
         ? 0.65
         : 0;
+    this.dockLanternLight.visible = this.dockLanternLight.intensity > 0.01;
+    this.updateActiveLampLights(
+      this.latestState?.spot.x ?? 0,
+      this.latestState?.spot.z ?? 0,
+      true
+    );
+    this.rebuildSkyEnvironmentMap(nightFactor);
   }
 
-  /** Fast downward raycast against the active lake's Terrain and Pier meshes. */
+  private rebuildSkyEnvironmentMap(nightFactor = 0): void {
+    if (this.currentQuality === 'low') {
+      if (this.envRenderTarget) {
+        this.envRenderTarget.dispose();
+        this.envRenderTarget = null;
+      }
+      this.scene.environment = null;
+      return;
+    }
+    try {
+      if (!this.pmremGenerator) {
+        this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+        this.pmremGenerator.compileEquirectangularShader();
+      }
+      const envScene = new THREE.Scene();
+      const envGeo = new THREE.SphereGeometry(20, 16, 10);
+      const envMat = new THREE.ShaderMaterial({
+        vertexShader: SKY_VERTEX_SHADER,
+        fragmentShader: SKY_FRAGMENT_SHADER,
+        uniforms: this.skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      });
+      const envMesh = new THREE.Mesh(envGeo, envMat);
+      envScene.add(envMesh);
+      const nextRT = this.pmremGenerator.fromScene(envScene, 0.04);
+      envGeo.dispose();
+      envMat.dispose();
+      if (this.envRenderTarget) {
+        this.envRenderTarget.dispose();
+      }
+      this.envRenderTarget = nextRT;
+      this.scene.environment = nextRT.texture;
+      if ('environmentIntensity' in this.scene) {
+        (this.scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity =
+          Math.max(0.45, 0.78 - nightFactor * 0.35);
+      }
+    } catch {
+      this.scene.environment = null;
+    }
+  }
+
+  private updateActiveLampLights(anglerX: number, anglerZ: number, force = false): void {
+    if (this.lampLightMeta.length === 0) return;
+    if (
+      !force &&
+      !Number.isNaN(this.lastLightCullX) &&
+      Math.hypot(anglerX - this.lastLightCullX, anglerZ - this.lastLightCullZ) < 4.0
+    ) {
+      return;
+    }
+    this.lastLightCullX = anglerX;
+    this.lastLightCullZ = anglerZ;
+
+    if (this.currentLampGlow < 0.35) {
+      for (let i = 0; i < this.lampLightMeta.length; i++) {
+        this.lampLightMeta[i].light.visible = false;
+      }
+      return;
+    }
+
+    const maxActive = this.currentQuality === 'low' ? 2 : 3;
+    const ranked = this.lampLightMeta
+      .map((item) => {
+        const dx = item.x - anglerX;
+        const dz = item.z - anglerZ;
+        return { light: item.light, d2: dx * dx + dz * dz };
+      })
+      .sort((a, b) => a.d2 - b.d2);
+
+    for (let i = 0; i < ranked.length; i++) {
+      ranked[i].light.visible = i < maxActive;
+    }
+  }
+
+  /** Cached downward raycast against the active lake's Terrain and Pier meshes. */
   public getGroundHeight(x: number, z: number): number | null {
     if (this.terrainMeshes.length === 0) return null;
+    const key = `${this.terrainMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
+    if (key === this.cachedGroundKey) {
+      return this.cachedGroundValue;
+    }
     this.downOrigin.set(x, 320, z);
     this.downRaycaster.set(this.downOrigin, this.downDir);
     const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
-    if (hits.length === 0) return null;
-    return hits[0].point.y;
+    const val = hits.length === 0 ? null : hits[0].point.y;
+    this.cachedGroundKey = key;
+    this.cachedGroundValue = val;
+    return val;
   }
 
   /** Returns positive underwater depth (m) directly to the sculpted lakebed mesh. */
@@ -2058,52 +2199,64 @@ export class LakeScene {
         .addScaledVector(segDir, segLen);
     }
 
-    const curve = new THREE.CatmullRomCurve3(this.rodPoints);
-    const tubularSegs = 22;
-    const radialSegs = 7;
-    const baseGeo = new THREE.TubeGeometry(curve, tubularSegs, 0.0068, radialSegs, false);
-
-    const posAttr = baseGeo.attributes.position;
-    const center = new THREE.Vector3();
-    const vtx = new THREE.Vector3();
-    const ringVerts = radialSegs + 1;
-    const colors = new Float32Array(posAttr.count * 3);
-    const carbonCol = new THREE.Color('#192230');
-    const wrapBandCol = new THREE.Color('#e2e8f0');
-    const paintedTipCol = new THREE.Color(rodTipHex);
-    if (isBiting) {
-      paintedTipCol.lerp(new THREE.Color('#ffffff'), 0.45);
+    const curve =
+      this.rodCurveScratch ?? (this.rodCurveScratch = new THREE.CatmullRomCurve3(this.rodPoints));
+    curve.points = this.rodPoints;
+    const tubularSegs = this.rodTubularSegs;
+    const radialSegs = this.rodRadialSegs;
+    const geo = this.rodBlankMesh.geometry;
+    if (!this.rodPosArray || !this.rodNormArray || !this.rodColArray) {
+      this.rodBlankMesh.geometry = this.createPreallocatedRodGeometry();
     }
-    const ringCol = new THREE.Color();
+    const posArr = this.rodPosArray!;
+    const normArr = this.rodNormArray!;
+    const colArr = this.rodColArray!;
+    const ringVerts = radialSegs + 1;
+
+    this._rodTipCol.set(rodTipHex);
+    if (isBiting) {
+      this._rodTipCol.lerp(this._rodWhite, 0.45);
+    }
 
     for (let ring = 0; ring <= tubularSegs; ring++) {
       const t = ring / tubularSegs;
-      curve.getPointAt(t, center);
-      const taper = 1.15 * (1 - t) + 0.28 * t;
+      curve.getPointAt(t, this._rodP);
+      curve.getTangentAt(t, this._rodT).normalize();
+      const upRef = Math.abs(this._rodT.dot(this._rodRef)) > 0.92 ? this._rodAltRef : this._rodRef;
+      this._rodN.crossVectors(upRef, this._rodT).normalize();
+      this._rodB.crossVectors(this._rodT, this._rodN).normalize();
+      const radius = 0.0068 * (1.15 * (1 - t) + 0.28 * t);
 
-      // Sleek carbon lower blank, crisp decorative silver thread wrap at ~79%, and painted colored tip section on top 20%
       if (t >= 0.81) {
-        ringCol.copy(paintedTipCol);
+        this._rodRingCol.copy(this._rodTipCol);
       } else if (t >= 0.77) {
-        ringCol.copy(wrapBandCol);
+        this._rodRingCol.copy(this._rodWrapCol);
       } else {
-        ringCol.copy(carbonCol);
+        this._rodRingCol.copy(this._rodCarbonCol);
       }
 
       for (let r = 0; r < ringVerts; r++) {
-        const idx = ring * ringVerts + r;
-        vtx.fromBufferAttribute(posAttr, idx);
-        vtx.sub(center).multiplyScalar(taper).add(center);
-        posAttr.setXYZ(idx, vtx.x, vtx.y, vtx.z);
-        colors[idx * 3] = ringCol.r;
-        colors[idx * 3 + 1] = ringCol.g;
-        colors[idx * 3 + 2] = ringCol.b;
+        const theta = (r / radialSegs) * Math.PI * 2;
+        const ct = Math.cos(theta);
+        const st = Math.sin(theta);
+        const nx = this._rodN.x * ct + this._rodB.x * st;
+        const ny = this._rodN.y * ct + this._rodB.y * st;
+        const nz = this._rodN.z * ct + this._rodB.z * st;
+        const idx3 = (ring * ringVerts + r) * 3;
+        posArr[idx3] = this._rodP.x + nx * radius;
+        posArr[idx3 + 1] = this._rodP.y + ny * radius;
+        posArr[idx3 + 2] = this._rodP.z + nz * radius;
+        normArr[idx3] = nx;
+        normArr[idx3 + 1] = ny;
+        normArr[idx3 + 2] = nz;
+        colArr[idx3] = this._rodRingCol.r;
+        colArr[idx3 + 1] = this._rodRingCol.g;
+        colArr[idx3 + 2] = this._rodRingCol.b;
       }
     }
-    baseGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    baseGeo.computeVertexNormals();
-    this.rodBlankMesh.geometry.dispose();
-    this.rodBlankMesh.geometry = baseGeo;
+    (geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (geo.attributes.normal as THREE.BufferAttribute).needsUpdate = true;
+    (geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
     const guidePos = new THREE.Vector3();
     for (let i = 0; i < this.rodGuides.length; i++) {
@@ -2123,13 +2276,41 @@ export class LakeScene {
     return tipLocal;
   }
 
+  private createPreallocatedRodGeometry(): THREE.BufferGeometry {
+    const tubularSegs = this.rodTubularSegs;
+    const radialSegs = this.rodRadialSegs;
+    const ringVerts = radialSegs + 1;
+    const vertCount = (tubularSegs + 1) * ringVerts;
+    this.rodPosArray = new Float32Array(vertCount * 3);
+    this.rodNormArray = new Float32Array(vertCount * 3);
+    this.rodColArray = new Float32Array(vertCount * 3);
+    const indices: number[] = [];
+    for (let i = 0; i < tubularSegs; i++) {
+      for (let j = 0; j < radialSegs; j++) {
+        const a = i * ringVerts + j;
+        const b = (i + 1) * ringVerts + j;
+        const c = (i + 1) * ringVerts + (j + 1);
+        const d = i * ringVerts + (j + 1);
+        indices.push(a, b, d, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(indices);
+    geo.setAttribute('position', new THREE.BufferAttribute(this.rodPosArray, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(this.rodNormArray, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.rodColArray, 3));
+    return geo;
+  }
+
   private emitWaterRipple(x: number, z: number, intensity: number, isFishThrash = false): void {
     const idx = this.rippleCursor % MAX_WATER_RIPPLES;
     this.rippleCursor = (this.rippleCursor + 1) % MAX_WATER_RIPPLES;
+    const t = this.waterUniforms.uTime.value;
+    this.latestRippleEmitTime = t;
     this.waterUniforms.uRipples.value[idx].set(
       x,
       z,
-      this.waterUniforms.uTime.value,
+      t,
       Math.max(0.12, Math.min(1.45, intensity))
     );
     if (isFishThrash) {
@@ -2234,6 +2415,8 @@ export class LakeScene {
 
     this.skyUniforms.uTime.value = elapsed;
     this.waterUniforms.uTime.value = elapsed;
+    this.waterUniforms.uHasRipples.value =
+      elapsed - this.latestRippleEmitTime < 4.7 ? 1.0 : 0.0;
 
     // Gentle Valheim reed sway & drifting mist wisps
     const windAmt = this.waterUniforms.uWind.value;
@@ -2259,12 +2442,13 @@ export class LakeScene {
         this.currentWeatherKey = wKey;
       }
 
-      // Keep sun shadow frustum centered near the angler for crisp local shadows
+      // Keep sun shadow frustum centered near the angler & cull distant night PointLights
       this.sunLight.target.position.set(st.spot.x, 0, st.spot.z);
       this.sunLight.position
         .copy(this.skyUniforms.uSunDir.value)
         .multiplyScalar(170)
         .add(this.sunLight.target.position);
+      this.updateActiveLampLights(st.spot.x, st.spot.z);
 
       if (this.rainLines.visible) {
         const dropSpeed = st.weather.condition === 'storm' ? 24 : 17;
@@ -2774,6 +2958,24 @@ export class LakeScene {
     }
     waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
     waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
+
+    // Prune dry inland triangles where all 3 vertices are >18m from water (big mobile GPU win!)
+    const origIdx = waterGeo.getIndex();
+    if (origIdx) {
+      const kept: number[] = [];
+      const arr = origIdx.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const a = arr[i];
+        const b = arr[i + 1];
+        const c = arr[i + 2];
+        if (shoreDists[a] >= -18.0 || shoreDists[b] >= -18.0 || shoreDists[c] >= -18.0) {
+          kept.push(a, b, c);
+        }
+      }
+      if (kept.length > 0 && kept.length < arr.length) {
+        waterGeo.setIndex(kept);
+      }
+    }
     return waterGeo;
   }
 
@@ -2798,7 +3000,19 @@ export class LakeScene {
         this.sunLight.shadow.map = null;
         this.sunLight.shadow.mapSize.set(targetSize, targetSize);
       }
+      const sBound = quality === 'high' ? 88 : 60;
+      this.sunLight.shadow.camera.left = -sBound;
+      this.sunLight.shadow.camera.right = sBound;
+      this.sunLight.shadow.camera.top = sBound;
+      this.sunLight.shadow.camera.bottom = -sBound;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
     }
+    this.rebuildSkyEnvironmentMap(this.skyUniforms.uNightFactor.value);
+    this.updateActiveLampLights(
+      this.latestState?.spot.x ?? 0,
+      this.latestState?.spot.z ?? 0,
+      true
+    );
 
     const [segX, segZ] = GFX_WATER_SEGS[quality];
     const nextWaterGeo = this.buildWaterGeometry(segX, segZ);
@@ -2819,6 +3033,14 @@ export class LakeScene {
     this.partyMeshes.clear();
     this.animatedFish?.dispose();
     this.animatedFish = null;
+    this.envRenderTarget?.dispose();
+    this.envRenderTarget = null;
+    this.pmremGenerator?.dispose();
+    this.pmremGenerator = null;
+    this.sharedLampHaloMat?.dispose();
+    this.sharedLampHaloMat = null;
+    this.sharedMistMat?.dispose();
+    this.sharedMistMat = null;
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
