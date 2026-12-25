@@ -748,8 +748,8 @@ export interface LootboxTierSpec {
  * Escalating key-only lootbox tiers (balanced from user request).
  * - basic (1 key): 100% Basic (all categories: cheap, mid, expensive, 0 stats)
  * - uncommon (2 keys): 14.9% Basic, 75% Uncommon, 10% Rare, 0.1% Unique
- * - rare (4 keys): 12.5% Basic, 32% Uncommon, 54% Rare, 1.5% Unique
- * - unique (8 keys): 10% Basic, 25% Uncommon, 50% Rare, 15% Unique
+ * - rare (4 keys): 38% Uncommon, 60% Rare, 2% Unique (0% Basic)
+ * - unique (8 keys): 85% Rare, 15% Unique (0% Basic, 0% Uncommon)
  */
 export const LOOTBOX_TIERS: LootboxTierSpec[] = [
   {
@@ -772,17 +772,17 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     id: 'rare',
     name: 'Rare Tackle Box',
     keyCost: 4,
-    subtitle: 'High chance of 2-stat Rare tackle & 1.5% Unique',
+    subtitle: 'Guaranteed Uncommon+ · 60% Rare & 2% Unique',
     accent: '#38bdf8',
-    rates: { basic: 0.125, uncommon: 0.32, rare: 0.54, unique: 0.015 },
+    rates: { basic: 0, uncommon: 0.38, rare: 0.60, unique: 0.02 },
   },
   {
     id: 'unique',
     name: 'Unique Vault',
     keyCost: 8,
-    subtitle: '15% Unique with exclusive Extra-Rare & Chase stats!',
+    subtitle: 'Rare & Unique only · 15% Unique with exclusive Extra-Rare & Chase stats!',
     accent: '#f59e0b',
-    rates: { basic: 0.10, uncommon: 0.25, rare: 0.50, unique: 0.15 },
+    rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15 },
   },
 ];
 
@@ -1043,9 +1043,13 @@ export function rollRarityFromLootbox(tierId: LootboxTierId): ItemRarity {
   const tier = LOOTBOX_TIERS.find((t) => t.id === tierId) ?? LOOTBOX_TIERS[0];
   const r = Math.random();
   let acc = 0;
+  let lastNonZero: ItemRarity = 'basic';
   for (const rar of RARITY_ORDER) {
-    acc += tier.rates[rar] ?? 0;
-    if (r <= acc) return rar;
+    const rate = tier.rates[rar] ?? 0;
+    if (rate <= 0) continue;
+    lastNonZero = rar;
+    acc += rate;
+    if (r < acc) return rar;
   }
-  return 'basic';
+  return lastNonZero;
 }

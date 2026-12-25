@@ -397,9 +397,9 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'lb.tierUncommonName': 'Uncommon Crate',
     'lb.tierUncommonSub': 'High uncommon chance + rare & tiny unique roll',
     'lb.tierRareName': 'Rare Crate',
-    'lb.tierRareSub': 'Half rare drops, strong unique potential',
+    'lb.tierRareSub': 'Guaranteed Uncommon+ · 60% Rare & 2% Unique',
     'lb.tierUniqueName': 'Unique Crate',
-    'lb.tierUniqueSub': 'Best shot at Unique extra-rare & chase lures',
+    'lb.tierUniqueSub': 'Rare & Unique only · Best shot at Unique & chase lures',
 
     // Extra ShopModal labels
     'shop.quickStart': 'Quick-Start 1-Click Setups',
@@ -819,9 +819,9 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'lb.tierUncommonName': 'Необычный кейс',
     'lb.tierUncommonSub': 'Высокий шанс необычного + редкий и крошечный уникальный',
     'lb.tierRareName': 'Редкий кейс',
-    'lb.tierRareSub': 'Половина редких наград, хороший шанс уникального',
+    'lb.tierRareSub': 'Не ниже Необычного · 60% Редкое и 2% Уникальное',
     'lb.tierUniqueName': 'Уникальный кейс',
-    'lb.tierUniqueSub': 'Лучший шанс на уникальные статы и редкие приманки',
+    'lb.tierUniqueSub': 'Только Редкое и Уникальное · лучший шанс на Уникальное',
 
     // Extra ShopModal labels
     'shop.quickStart': 'Стартовые наборы в 1 клик',
@@ -1241,9 +1241,9 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'lb.tierUncommonName': 'არაჩვეულებრივი ყუთი',
     'lb.tierUncommonSub': 'მაღალი არაჩვეულებრივი შანსი + იშვიათი და მცირე უნიკალური',
     'lb.tierRareName': 'იშვიათი ყუთი',
-    'lb.tierRareSub': 'ნახევრად იშვიათი ნივთები, კარგი უნიკალური შანსი',
+    'lb.tierRareSub': 'მინიმუმ არაჩვეულებრივი · 60% იშვიათი და 2% უნიკალური',
     'lb.tierUniqueName': 'უნიკალური ყუთი',
-    'lb.tierUniqueSub': 'საუკეთესო შანსი უნიკალურ სტატებსა და იშვიათ სატყუარებზე',
+    'lb.tierUniqueSub': 'მხოლოდ იშვიათი და უნიკალური · საუკეთესო შანსი უნიკალურზე',
 
     // Extra ShopModal labels
     'shop.quickStart': 'საწყისი ნაკრები 1 კლიკით',
