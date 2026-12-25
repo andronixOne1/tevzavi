@@ -476,6 +476,172 @@ const WATER_FRAGMENT_SHADER = `
   }
 `;
 
+function xzCellKey(cx: number, cz: number): number {
+  return (cx + 32768) * 65536 + (cz + 32768);
+}
+
+/**
+ * O(1) 2D XZ spatial triangle grid for exact vertical downward raycasts & analytical face slope.
+ * Eliminates brute-force full-mesh THREE.Raycaster sweeps during walking & water-border queries.
+ */
+class SpatialVerticalMeshIndex {
+  private triVerts: Float32Array = new Float32Array(0);
+  private triSlopeTan: Float32Array = new Float32Array(0);
+  private grid = new Map<number, number[]>();
+  private readonly cellSize: number;
+
+  constructor(cellSize: number) {
+    this.cellSize = cellSize;
+  }
+
+  public get isEmpty(): boolean {
+    return this.triSlopeTan.length === 0;
+  }
+
+  public clear(): void {
+    this.triVerts = new Float32Array(0);
+    this.triSlopeTan = new Float32Array(0);
+    this.grid.clear();
+  }
+
+  public buildFromMeshes(meshes: THREE.Mesh[]): void {
+    let totalTris = 0;
+    for (const mesh of meshes) {
+      const pos = mesh.geometry.attributes.position;
+      if (!pos) continue;
+      const idx = mesh.geometry.index;
+      totalTris += idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+    }
+
+    this.triVerts = new Float32Array(totalTris * 9);
+    this.triSlopeTan = new Float32Array(totalTris);
+    this.grid.clear();
+    if (totalTris === 0) return;
+
+    const v0 = new THREE.Vector3();
+    const v1 = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const cs = this.cellSize;
+    let tIdx = 0;
+
+    for (const mesh of meshes) {
+      const pos = mesh.geometry.attributes.position;
+      if (!pos) continue;
+      const idx = mesh.geometry.index;
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+      for (let i = 0; i < triCount; i++) {
+        const a = idx ? idx.getX(i * 3) : i * 3;
+        const b = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
+        const c = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+        v0.fromBufferAttribute(pos, a).applyMatrix4(mesh.matrixWorld);
+        v1.fromBufferAttribute(pos, b).applyMatrix4(mesh.matrixWorld);
+        v2.fromBufferAttribute(pos, c).applyMatrix4(mesh.matrixWorld);
+
+        const base = tIdx * 9;
+        this.triVerts[base] = v0.x;
+        this.triVerts[base + 1] = v0.y;
+        this.triVerts[base + 2] = v0.z;
+        this.triVerts[base + 3] = v1.x;
+        this.triVerts[base + 4] = v1.y;
+        this.triVerts[base + 5] = v1.z;
+        this.triVerts[base + 6] = v2.x;
+        this.triVerts[base + 7] = v2.y;
+        this.triVerts[base + 8] = v2.z;
+
+        const e1x = v1.x - v0.x;
+        const e1y = v1.y - v0.y;
+        const e1z = v1.z - v0.z;
+        const e2x = v2.x - v0.x;
+        const e2y = v2.y - v0.y;
+        const e2z = v2.z - v0.z;
+        const nx = e1y * e2z - e1z * e2y;
+        const ny = e1z * e2x - e1x * e2z;
+        const nz = e1x * e2y - e1y * e2x;
+        this.triSlopeTan[tIdx] = Math.hypot(nx, nz) / Math.max(1e-4, Math.abs(ny));
+
+        const minX = Math.min(v0.x, v1.x, v2.x);
+        const maxX = Math.max(v0.x, v1.x, v2.x);
+        const minZ = Math.min(v0.z, v1.z, v2.z);
+        const maxZ = Math.max(v0.z, v1.z, v2.z);
+        const minCx = Math.floor(minX / cs);
+        const maxCx = Math.floor(maxX / cs);
+        const minCz = Math.floor(minZ / cs);
+        const maxCz = Math.floor(maxZ / cs);
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          for (let cz = minCz; cz <= maxCz; cz++) {
+            const key = xzCellKey(cx, cz);
+            let bucket = this.grid.get(key);
+            if (!bucket) {
+              bucket = [];
+              this.grid.set(key, bucket);
+            }
+            bucket.push(tIdx);
+          }
+        }
+        tIdx++;
+      }
+    }
+  }
+
+  public raycastDown(
+    x: number,
+    z: number,
+    minY = -Infinity,
+    maxY = Infinity
+  ): { y: number; slopeTan: number } | null {
+    const cs = this.cellSize;
+    const bucket = this.grid.get(xzCellKey(Math.floor(x / cs), Math.floor(z / cs)));
+    if (!bucket) return null;
+
+    const verts = this.triVerts;
+    const slopes = this.triSlopeTan;
+    let bestY = -Infinity;
+    let bestSlope = 0;
+
+    for (let i = 0; i < bucket.length; i++) {
+      const tIdx = bucket[i];
+      const base = tIdx * 9;
+      const ax = verts[base];
+      const az = verts[base + 2];
+      const bx = verts[base + 3];
+      const bz = verts[base + 5];
+      const cx = verts[base + 6];
+      const cz = verts[base + 8];
+
+      const minX = ax < bx ? (ax < cx ? ax : cx) : bx < cx ? bx : cx;
+      const maxX = ax > bx ? (ax > cx ? ax : cx) : bx > cx ? bx : cx;
+      if (x < minX || x > maxX) continue;
+      const minZ = az < bz ? (az < cz ? az : cz) : bz < cz ? bz : cz;
+      const maxZ = az > bz ? (az > cz ? az : cz) : bz > cz ? bz : cz;
+      if (z < minZ || z > maxZ) continue;
+
+      const v0x = cx - ax;
+      const v0z = cz - az;
+      const v1x = bx - ax;
+      const v1z = bz - az;
+      const denom = v0x * v1z - v0z * v1x;
+      if (Math.abs(denom) < 1e-10) continue;
+
+      const v2x = x - ax;
+      const v2z = z - az;
+      const invD = 1 / denom;
+      const u = (v2x * v1z - v2z * v1x) * invD;
+      if (u < -1e-5 || u > 1 + 1e-5) continue;
+      const v = (v0x * v2z - v0z * v2x) * invD;
+      if (v < -1e-5 || u + v > 1 + 1e-5) continue;
+
+      const ay = verts[base + 1];
+      const y = ay + u * (verts[base + 7] - ay) + v * (verts[base + 4] - ay);
+      if (y >= minY && y <= maxY && y > bestY) {
+        bestY = y;
+        bestSlope = slopes[tIdx];
+      }
+    }
+
+    return bestY > -Infinity ? { y: bestY, slopeTan: bestSlope } : null;
+  }
+}
+
 export class LakeScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -497,8 +663,6 @@ export class LakeScene {
   private sharedMistMat: THREE.SpriteMaterial | null = null;
   private pmremGenerator: THREE.PMREMGenerator | null = null;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
-  private cachedGroundKey = '';
-  private cachedGroundValue: number | null = null;
   private readonly rodTubularSegs = 22;
   private readonly rodRadialSegs = 7;
   private rodPosArray: Float32Array | null = null;
@@ -561,16 +725,11 @@ export class LakeScene {
   private terrainMeshes: THREE.Mesh[] = [];
   private terrainOnlyMeshes: THREE.Mesh[] = [];
   private pierMeshes: THREE.Mesh[] = [];
+  private terrainGrid = new SpatialVerticalMeshIndex(12);
+  private pierGrid = new SpatialVerticalMeshIndex(6);
   private waterBorderSegments: Float32Array = new Float32Array(0);
-  private waterBorderGrid = new Map<string, number[]>();
+  private waterBorderGrid = new Map<number, number[]>();
   private readonly waterBorderCellSize = 25;
-  private cachedTerrainKey = '';
-  private cachedTerrainY: number | null = null;
-  private cachedPierKey = '';
-  private cachedPierY: number | null = null;
-  private downRaycaster = new THREE.Raycaster();
-  private downOrigin = new THREE.Vector3();
-  private readonly downDir = new THREE.Vector3(0, -1, 0);
   private mouthWorldPos = new THREE.Vector3();
   private lineInitialized = false;
   private readonly lineSegments = 20;
@@ -1040,11 +1199,10 @@ export class LakeScene {
         this.terrainMeshes = [];
         this.terrainOnlyMeshes = [];
         this.pierMeshes = [];
+        this.terrainGrid.clear();
+        this.pierGrid.clear();
         this.waterBorderSegments = new Float32Array(0);
         this.waterBorderGrid.clear();
-        this.cachedGroundKey = '';
-        this.cachedTerrainKey = '';
-        this.cachedPierKey = '';
         let lightPostIdx = 0;
 
         root.traverse((child) => {
@@ -1139,8 +1297,6 @@ export class LakeScene {
           }
         });
 
-        this.cachedGroundKey = '';
-        this.cachedGroundValue = null;
         this.scene.add(root);
 
         // Immediately sync loaded lamps/windows with current weather & time-of-day
@@ -1903,42 +2059,29 @@ export class LakeScene {
     }
   }
 
-  /** Cached downward raycast against the active lake's Terrain and Pier meshes. */
+  /** Fast O(1) vertical height lookup against the active lake's spatial terrain & pier grids. */
   public getGroundHeight(x: number, z: number): number | null {
-    if (this.terrainMeshes.length === 0) return null;
-    const key = `${this.terrainMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
-    if (key === this.cachedGroundKey) {
-      return this.cachedGroundValue;
-    }
-    this.downOrigin.set(x, 320, z);
-    this.downRaycaster.set(this.downOrigin, this.downDir);
-    const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
-    const val = hits.length === 0 ? null : hits[0].point.y;
-    this.cachedGroundKey = key;
-    this.cachedGroundValue = val;
-    return val;
+    if (this.terrainGrid.isEmpty && this.pierGrid.isEmpty) return null;
+    const tHit = this.terrainGrid.raycastDown(x, z);
+    const pHit = this.pierGrid.raycastDown(x, z);
+    if (tHit && pHit) return Math.max(tHit.y, pHit.y);
+    return tHit?.y ?? pHit?.y ?? null;
   }
 
   /** Returns positive underwater depth (m) directly to the sculpted lakebed mesh. */
   public getUnderwaterFloorDepth(x: number, z: number): number | null {
-    if (this.terrainMeshes.length === 0) return null;
-    this.downOrigin.set(x, 12, z);
-    this.downRaycaster.set(this.downOrigin, this.downDir);
-    // Filter out pier deck when checking lakebed floor
-    const hits = this.downRaycaster.intersectObjects(this.terrainMeshes, false);
-    for (const hit of hits) {
-      if (hit.object.name.includes('Terrain') && hit.point.y < 0.0) {
-        return Math.max(0.15, -hit.point.y);
-      }
-    }
-    return null;
+    const hit = this.terrainGrid.raycastDown(x, z, -200, -0.001);
+    return hit ? Math.max(0.15, -hit.y) : null;
   }
 
   /**
    * Builds exact 2D intersection segments where the terrain geometry crosses the y = 0 water plane,
-   * indexed in a 25 m spatial hash grid for fast shore-distance & tangent queries.
+   * plus O(1) XZ spatial triangle grids for vertical rays & analytical slope checks.
    */
   private rebuildWaterBorderIndex(): void {
+    this.terrainGrid.buildFromMeshes(this.terrainOnlyMeshes);
+    this.pierGrid.buildFromMeshes(this.pierMeshes);
+
     const segCoords: number[] = [];
     const v0 = new THREE.Vector3();
     const v1 = new THREE.Vector3();
@@ -2001,7 +2144,7 @@ export class LakeScene {
       const maxCz = Math.floor(Math.max(z1, z2) / cs);
       for (let cx = minCx; cx <= maxCx; cx++) {
         for (let cz = minCz; cz <= maxCz; cz++) {
-          const key = `${cx}:${cz}`;
+          const key = xzCellKey(cx, cz);
           let bucket = this.waterBorderGrid.get(key);
           if (!bucket) {
             bucket = [];
@@ -2014,35 +2157,11 @@ export class LakeScene {
   }
 
   private getTerrainElevation(x: number, z: number): number | null {
-    if (this.terrainOnlyMeshes.length === 0) return null;
-    const key = `${this.terrainOnlyMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
-    if (key === this.cachedTerrainKey) return this.cachedTerrainY;
-    this.downOrigin.set(x, 320, z);
-    this.downRaycaster.set(this.downOrigin, this.downDir);
-    const hits = this.downRaycaster.intersectObjects(this.terrainOnlyMeshes, false);
-    const val = hits.length === 0 ? null : hits[0].point.y;
-    this.cachedTerrainKey = key;
-    this.cachedTerrainY = val;
-    return val;
+    return this.terrainGrid.raycastDown(x, z)?.y ?? null;
   }
 
   private getPierDeckHeight(x: number, z: number): number | null {
-    if (this.pierMeshes.length === 0) return null;
-    const key = `${this.pierMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
-    if (key === this.cachedPierKey) return this.cachedPierY;
-    this.downOrigin.set(x, 12, z);
-    this.downRaycaster.set(this.downOrigin, this.downDir);
-    const hits = this.downRaycaster.intersectObjects(this.pierMeshes, false);
-    let val: number | null = null;
-    for (const hit of hits) {
-      if (hit.point.y > 0.05 && hit.point.y < 4.0) {
-        val = hit.point.y;
-        break;
-      }
-    }
-    this.cachedPierKey = key;
-    this.cachedPierY = val;
-    return val;
+    return this.pierGrid.raycastDown(x, z, 0.05, 4.0)?.y ?? null;
   }
 
   private nearestWaterBorder(
@@ -2080,7 +2199,7 @@ export class LakeScene {
 
     for (let ox = -1; ox <= 1; ox++) {
       for (let oz = -1; oz <= 1; oz++) {
-        const bucket = this.waterBorderGrid.get(`${ccx + ox}:${ccz + oz}`);
+        const bucket = this.waterBorderGrid.get(xzCellKey(ccx + ox, ccz + oz));
         if (!bucket) continue;
         for (let i = 0; i < bucket.length; i++) {
           checkSeg(bucket[i]);
@@ -2098,41 +2217,27 @@ export class LakeScene {
     return { distM: Math.sqrt(bestDistSq), tangentX: bestTx, tangentZ: bestTz };
   }
 
-  /** Casts vertical rays against the loaded lake geometry + y=0 water-border segments. */
+  /** Fast O(1) vertical-ray & analytical-slope sample against the loaded lake geometry. */
   public sampleWaterBorder(x: number, z: number): WaterBorderSample | null {
-    if (this.terrainOnlyMeshes.length === 0 || this.waterBorderSegments.length === 0) return null;
-    const terrainY = this.getTerrainElevation(x, z);
+    if (this.terrainGrid.isEmpty || this.waterBorderSegments.length === 0) return null;
+    const terrainHit = this.terrainGrid.raycastDown(x, z);
     const pierY = this.getPierDeckHeight(x, z);
     const nearest = this.nearestWaterBorder(x, z);
     if (!nearest) return null;
 
-    let slopeTan = 0;
-    if (terrainY !== null && pierY === null) {
-      const hxp = this.getTerrainElevation(x + 0.6, z) ?? terrainY;
-      const hxm = this.getTerrainElevation(x - 0.6, z) ?? terrainY;
-      const hzp = this.getTerrainElevation(x, z + 0.6) ?? terrainY;
-      const hzm = this.getTerrainElevation(x, z - 0.6) ?? terrainY;
-      const maxNeighbor = Math.max(hxp, hxm, hzp, hzm);
-      slopeTan = Math.max(
-        Math.abs(hxp - hxm) / 1.2,
-        Math.abs(hzp - hzm) / 1.2,
-        (maxNeighbor - terrainY) / 0.6
-      );
-    }
-
     return {
-      terrainY,
+      terrainY: terrainHit?.y ?? null,
       pierY,
       distToBorderM: nearest.distM,
       tangentX: nearest.tangentX,
       tangentZ: nearest.tangentZ,
-      slopeTan,
+      slopeTan: terrainHit && pierY === null ? terrainHit.slopeTan : 0,
     };
   }
 
   /** Vertical-ray check: true iff (x, z) is strictly inside open water with >= marginM clearance. */
   public isPointInWaterBorder(x: number, z: number, marginM = 0.25): boolean | null {
-    if (this.terrainOnlyMeshes.length === 0 || this.waterBorderSegments.length === 0) return null;
+    if (this.terrainGrid.isEmpty || this.waterBorderSegments.length === 0) return null;
     const terrainY = this.getTerrainElevation(x, z);
     const pierY = this.getPierDeckHeight(x, z);
     if (terrainY === null || terrainY >= -0.04 || pierY !== null) return false;
