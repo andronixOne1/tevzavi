@@ -583,6 +583,11 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'preset.slotBraid': 'Braid',
     'preset.slotLeader': 'Leader',
     'preset.slotLure': 'Lure',
+    'audio.title': 'Audio',
+    'audio.music': 'Music',
+    'audio.sfx': 'SFX',
+    'audio.on': 'On',
+    'audio.off': 'Off',
   },
 
   ru: {
@@ -1161,6 +1166,11 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'preset.slotBraid': 'Шнур',
     'preset.slotLeader': 'Поводок',
     'preset.slotLure': 'Приманка',
+    'audio.title': 'Звук',
+    'audio.music': 'Музыка',
+    'audio.sfx': 'Эффекты',
+    'audio.on': 'Вкл',
+    'audio.off': 'Выкл',
   },
 
   ka: {
@@ -1739,6 +1749,11 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'preset.slotBraid': 'ძუა',
     'preset.slotLeader': 'სადავე',
     'preset.slotLure': 'სატყუარა',
+    'audio.title': 'აუდიო',
+    'audio.music': 'მუსიკა',
+    'audio.sfx': 'ეფექტები',
+    'audio.on': 'ჩართ.',
+    'audio.off': 'გამორთ.',
   },
 };
 

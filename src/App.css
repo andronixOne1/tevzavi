@@ -5207,6 +5207,51 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   text-overflow: ellipsis;
 }
 
+/* Separate Music & SFX Toggle Controls */
+.hud-more-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hud-audio-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.hud-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.12s var(--ease-out);
+}
+.hud-audio-btn:active { transform: scale(0.96); }
+.hud-audio-btn.active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #cffafe;
+}
+.hud-audio-btn.music.active {
+  background: rgba(167, 139, 250, 0.16);
+  border-color: rgba(167, 139, 250, 0.52);
+  color: #ede9fe;
+}
+.audio-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hair);
+}
+
 /* ==================== REDUCED MOTION ==================== */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.5';
+export const APP_VERSION = '1.3.6';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.6',
+    date: 'Dec 26, 2026',
+    title: 'Meadows Music, Full SFX & Update Version Fix',
+    highlights: [
+      'Fixed the "New version available" modal so it always displays the real latest app version instead of the old Android APK version.',
+      'Added a mellow, seamlessly looping acoustic pastoral background theme inspired by calm Nordic meadows.',
+      'Added procedural sound effects for UI, casting, reeling, topwater pops, splashes, hooksets, drag zips, snags, footsteps, workshop, lootboxes, and catch fanfares.',
+      'Added separate Music and SFX toggle buttons in both the main Settings menu and the in-game More menu.',
+    ],
+  },
   {
     version: '1.3.5',
     date: 'Dec 26, 2026',
@@ -87,6 +98,7 @@ export const PATCH_NOTES: PatchNoteEntry[] = [
 const DEVICE_ID_STORAGE_KEY = 'tevzavi_device_id_v1';
 
 interface RemoteVersionJson {
+  appVersion?: string;
   webBuildId?: string;
   requiredAndroidVersionCode?: number;
   requiredAndroidVersionName?: string;
@@ -202,8 +214,8 @@ export async function checkAppUpdateStatus(): Promise<UpdateRequirement | null> 
   ) {
     return {
       kind: 'web_reload',
-      currentVersion: localBuildId,
-      latestVersion: requiredAndroidName,
+      currentVersion: APP_VERSION,
+      latestVersion: remote.appVersion || APP_VERSION,
       apkUrl: ANDROID_APK_DOWNLOAD_URL,
     };
   }

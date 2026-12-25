@@ -1,6 +1,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import type { BaseSpeciesId } from '../data/tackle';
+import {
+  playDragZipSfx,
+  playLineSnapSfx,
+  playSplashSfx,
+} from './soundEffects';
 
 interface CoreHapticsEventSpec {
   type: 'transient' | 'continuous';
@@ -558,9 +563,7 @@ export function triggerFishPullDragHaptic(
 }
 
 export function playDragClickAudio(peelSpeedMs: number): void {
-  const intensity = Math.min(1, peelSpeedMs / 3.5);
-  const pitch = 980 + intensity * 480;
-  playTone(pitch, 22, 'square', 0.024);
+  playDragZipSfx(peelSpeedMs);
 }
 
 /**
@@ -640,7 +643,7 @@ export function triggerSplashHaptic(weightG: number, distanceFactor = 0.85): voi
     const ms = Math.min(72, Math.max(16, Math.round((15 + weightG * 0.72) * dist)));
     vibrate(ms);
   }
-  playTone(290 - Math.min(145, weightG * 1.4), 100, 'sine', 0.055, 120);
+  playSplashSfx(weightG, false);
 }
 
 /**
@@ -689,7 +692,7 @@ export function triggerSnapHaptic(): void {
   } else {
     vibrate([170, 45, 210]);
   }
-  playTone(145, 230, 'sawtooth', 0.13, 55);
+  playLineSnapSfx();
 }
 
 export function triggerCatchHaptic(): void {
@@ -706,8 +709,6 @@ export function triggerCatchHaptic(): void {
   } else {
     vibrate([55, 35, 55, 35, 130]);
   }
-  playTone(440, 100, 'triangle', 0.08);
-  setTimeout(() => playTone(660, 150, 'triangle', 0.09), 110);
 }
 
 export type HapticsDiagnosticTestId =

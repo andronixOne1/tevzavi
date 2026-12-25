@@ -20,6 +20,7 @@ import {
   KeyRound,
   Layers,
   MapPin,
+  Music,
   Package,
   Play,
   RefreshCw,
@@ -35,6 +36,8 @@ import {
   Trophy,
   Users,
   Vibrate,
+  Volume2,
+  VolumeX,
   Waves,
   Wind,
   Wrench,
@@ -195,6 +198,10 @@ interface TackleSetupProps {
   remainingLineM?: number;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
+  musicEnabled?: boolean;
+  sfxEnabled?: boolean;
+  onToggleMusic?: () => void;
+  onToggleSfx?: () => void;
   canReturnToGame?: boolean;
   onReturnToGame?: () => void;
   initialFolder?: InventoryFolder;
@@ -258,6 +265,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   remainingLineM,
   graphicsQuality,
   onChangeGraphicsQuality,
+  musicEnabled = true,
+  sfxEnabled = true,
+  onToggleMusic,
+  onToggleSfx,
   canReturnToGame,
   onReturnToGame,
   initialFolder,
@@ -735,6 +746,26 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     ))}
                   </div>
                 </div>
+                {(onToggleMusic || onToggleSfx) && (
+                  <div className="audio-toggle-row">
+                    <button
+                      type="button"
+                      className={`hud-audio-btn music ${musicEnabled ? 'active' : ''}`}
+                      onClick={onToggleMusic}
+                    >
+                      <Music size={13} strokeWidth={1.9} />
+                      <span>{t('audio.music')}: {musicEnabled ? t('audio.on') : t('audio.off')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`hud-audio-btn ${sfxEnabled ? 'active' : ''}`}
+                      onClick={onToggleSfx}
+                    >
+                      {sfxEnabled ? <Volume2 size={13} strokeWidth={1.9} /> : <VolumeX size={13} strokeWidth={1.9} />}
+                      <span>{t('audio.sfx')}: {sfxEnabled ? t('audio.on') : t('audio.off')}</span>
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="setup-settings-link"

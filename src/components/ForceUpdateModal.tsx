@@ -54,6 +54,9 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
           <p className="brand-motto">
             {isApk
               ? `Android App v${requirement.latestVersion}`
+              : requirement.currentVersion &&
+                requirement.currentVersion !== requirement.latestVersion
+              ? `v${requirement.currentVersion} → v${requirement.latestVersion}`
               : `v${requirement.latestVersion}`}
           </p>
         </div>

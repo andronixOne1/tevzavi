@@ -15,6 +15,7 @@ import {
   Lock,
   Map,
   MoreHorizontal,
+  Music,
   Scissors,
   Sliders,
   SlidersHorizontal,
@@ -82,7 +83,8 @@ export interface FishingHudProps {
   isPumpingRod: boolean;
   isPumpAndReelDanger: boolean;
   biteSpeciesHint: string | null;
-  soundEnabled: boolean;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
   toastMessage: { text: string; tone: 'info' | 'success' | 'danger' | 'warn' } | null;
   catches: CatchRecord[];
   onOpenSetup: () => void;
@@ -102,7 +104,8 @@ export interface FishingHudProps {
   onTeleportSpot: (spot: FishingSpot) => void;
   onRecenterGyro: () => void;
   onShowScannerTip: () => void;
-  onToggleSound: () => void;
+  onToggleMusic: () => void;
+  onToggleSfx: () => void;
   onDragChange: (pct: number) => void;
   onRetrieveSpeedChange: (speed: 1 | 2 | 3) => void;
   onMoveInput: (forward: number, strafe: number) => void;
@@ -244,7 +247,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   isPumpingRod,
   isPumpAndReelDanger,
   biteSpeciesHint: _biteSpeciesHint,
-  soundEnabled,
+  musicEnabled,
+  sfxEnabled,
   toastMessage,
   catches,
   onOpenSetup,
@@ -264,7 +268,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onTeleportSpot,
   onRecenterGyro,
   onShowScannerTip,
-  onToggleSound,
+  onToggleMusic,
+  onToggleSfx,
   onDragChange,
   onRetrieveSpeedChange,
   onMoveInput,
@@ -599,7 +604,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 : ''}
             </span>
           </div>
-          <div className="hud-more-grid">
+          <div className="hud-more-grid cols-3">
             <button
               className="hud-more-item"
               onClick={() => {
@@ -621,20 +626,29 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <button
               className="hud-more-item"
               onClick={() => {
-                onToggleSound();
-              }}
-            >
-              {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {soundEnabled ? t('hud.soundOn') : t('hud.muted')}
-            </button>
-            <button
-              className="hud-more-item"
-              onClick={() => {
                 setShowMoreMenu(false);
                 setShowLog((v) => !v);
               }}
             >
               <Fish size={15} className="text-sky-400" /> {t('hud.log')} ({catches.length})
+            </button>
+          </div>
+          <div className="hud-audio-row">
+            <button
+              type="button"
+              className={`hud-audio-btn music ${musicEnabled ? 'active' : ''}`}
+              onClick={onToggleMusic}
+            >
+              <Music size={14} strokeWidth={1.9} />
+              <span>{t('audio.music')}: {musicEnabled ? t('audio.on') : t('audio.off')}</span>
+            </button>
+            <button
+              type="button"
+              className={`hud-audio-btn ${sfxEnabled ? 'active' : ''}`}
+              onClick={onToggleSfx}
+            >
+              {sfxEnabled ? <Volume2 size={14} strokeWidth={1.9} /> : <VolumeX size={14} strokeWidth={1.9} />}
+              <span>{t('audio.sfx')}: {sfxEnabled ? t('audio.on') : t('audio.off')}</span>
             </button>
           </div>
           <div className="gfx-toggle-row">

@@ -44,6 +44,7 @@ import {
   type StarterBundleId,
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
+import { playErrorSfx, playPurchaseSfx } from '../engine/soundEffects';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
 
@@ -104,6 +105,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   }, []);
 
   const showNotice = (msg: string) => {
+    if (/^Need |^Not enough|^Could not|^Already/i.test(msg)) {
+      playErrorSfx();
+    } else if (/^Bought |^Refilled /i.test(msg)) {
+      playPurchaseSfx();
+    }
     setToast(msg);
     setTimeout(() => setToast(null), 2200);
   };

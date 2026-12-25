@@ -23,6 +23,12 @@ import {
   type RolledStat,
 } from '../data/rpgItems';
 import type { PlayerProfile } from '../engine/economy';
+import {
+  playEquipSfx,
+  playErrorSfx,
+  playWorkshopInstallSfx,
+  playWorkshopPromoteSfx,
+} from '../engine/soundEffects';
 
 interface CustomizePageProps {
   profile: PlayerProfile;
@@ -111,10 +117,12 @@ export function CustomizePage({
     if (!activeInst) return;
     const res = onUpgrade(kind, activeInst.instanceId, activeSlot.id, optionId);
     if (!res.ok) {
+      playErrorSfx();
       setFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
       return;
     }
     if (res.promoted && res.newRarity && res.newStat) {
+      playWorkshopPromoteSfx();
       setFeedback({
         text: t('ws.promoted', {
           rarity: translateRarity(res.newRarity, lang).toUpperCase(),
@@ -123,6 +131,7 @@ export function CustomizePage({
         tone: 'promote',
       });
     } else {
+      playWorkshopInstallSfx();
       setFeedback({
         text: t('ws.installedUpgrade', {
           slot: getLocalizedUpgradeSlot(kind, activeSlot.id, lang).label,
@@ -237,7 +246,10 @@ export function CustomizePage({
                   {!isEquipped && (
                     <button
                       className="rpg-equip-btn"
-                      onClick={() => onEquipInstance(kind, activeInst.instanceId)}
+                      onClick={() => {
+                        playEquipSfx();
+                        onEquipInstance(kind, activeInst.instanceId);
+                      }}
                     >
                       {t('common.equip')}
                     </button>

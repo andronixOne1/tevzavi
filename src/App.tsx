@@ -49,7 +49,6 @@ import {
 } from './engine/lisiScanner';
 import type { LisiScannerSnapshot } from './engine/lisiScanner';
 import {
-  setSoundEnabled,
   triggerBigFishInitialPushHaptic,
   triggerBigFishTakeHaptic,
   triggerBiteHaptic,
@@ -65,6 +64,32 @@ import {
   triggerSplashHaptic,
   unlockAudioAndHaptics,
 } from './engine/haptics';
+import {
+  ensureAudioUnlocked,
+  getMusicEnabled,
+  getSfxEnabled,
+  installAudioLifecycle,
+  setMusicEnabled,
+  setSfxEnabled,
+} from './engine/audioManager';
+import {
+  installGlobalUiClickSfx,
+  playCastWhooshSfx,
+  playCatchFanfareSfx,
+  playCoinsSfx,
+  playCountdownBeepSfx,
+  playErrorSfx,
+  playFootstepSfx,
+  playHooksetSfx,
+  playPartyInviteSfx,
+  playPresetSwitchSfx,
+  playPurchaseSfx,
+  playReelTickSfx,
+  playSnagFreeSfx,
+  playSnagThudSfx,
+  playSurfaceStrikeSfx,
+  playTopwaterPopSfx,
+} from './engine/soundEffects';
 import { GyroController } from './engine/gyro';
 import {
   LakeScene,
@@ -452,7 +477,11 @@ export default function App() {
 
   const [dragPercent, setDragPercent] = useState(45);
   const [retrieveSpeed, setRetrieveSpeed] = useState<1 | 2 | 3>(2);
-  const [soundOn, setSoundOn] = useState(true);
+  const [musicEnabled, setMusicEnabledState] = useState<boolean>(() => getMusicEnabled());
+  const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => getSfxEnabled());
+  const lastReelSfxMsRef = useRef(0);
+  const lastFootstepSfxMsRef = useRef(0);
+  const prevCountdownRef = useRef<number | null>(null);
   const [catches, setCatches] = useState<CatchRecord[]>([]);
   const [showMarketplace, setShowMarketplace] = useState(false);
   const [showPatchNotes, setShowPatchNotes] = useState(false);
@@ -810,6 +839,7 @@ export default function App() {
         }),
         updatedAt: Date.now(),
       });
+      playPresetSwitchSfx();
       if (resolved.missingSlots.length > 0) {
         showToast(
           t('preset.partialToast', {
@@ -1149,6 +1179,7 @@ export default function App() {
     s.overloadDurationS = 0;
     s.phase = 'fight';
     s.biteSpecies = null;
+    playHooksetSfx();
     const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
     const bigPush = computeBigFishIntensity(fish.species, fish.lengthCm, fish.weightKg);
     if (bigPush > 0) {
@@ -1262,6 +1293,7 @@ export default function App() {
         s.onBottom = false;
         s.wasOnBottom = false;
         s.splashPulse = Math.max(s.splashPulse, 0.85);
+        playTopwaterPopSfx();
       } else {
         const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
         const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
@@ -1369,6 +1401,7 @@ export default function App() {
     setGyroGate('checking');
     setGyroError(null);
     unlockAudioAndHaptics();
+    ensureAudioUnlocked();
 
     if (!gyroRef.current) {
       gyroRef.current = new GyroController({
@@ -1394,10 +1427,28 @@ export default function App() {
     }
   }, [applyJigImpulse]);
 
-  const handleToggleSound = useCallback(() => {
-    setSoundOn((prev) => {
+  // Install background music lifecycle + global soft UI click SFX once on mount
+  useEffect(() => {
+    const cleanAudio = installAudioLifecycle();
+    const cleanClicks = installGlobalUiClickSfx();
+    return () => {
+      cleanAudio();
+      cleanClicks();
+    };
+  }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    setMusicEnabledState((prev) => {
       const next = !prev;
-      setSoundEnabled(next);
+      setMusicEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSfx = useCallback(() => {
+    setSfxEnabledState((prev) => {
+      const next = !prev;
+      setSfxEnabled(next);
       return next;
     });
   }, []);
@@ -1517,6 +1568,7 @@ export default function App() {
       s.castTargetDist = s.crosshairDistanceM;
       s.castProgress = 0;
       s.rodPitchImpulse = -0.6;
+      playCastWhooshSfx(Math.min(1, s.crosshairDistanceM / Math.max(10, ph.maxCastDistanceM)));
     }
   }, [resetToIdle, showToast]);
 
@@ -1820,6 +1872,7 @@ export default function App() {
             updatedAt: Date.now(),
           });
           triggerCatchHaptic();
+          playCoinsSfx();
           showToast(
             ch.refundedAll
               ? `Challenge refunded: +${payout.toLocaleString()} FC`
@@ -2049,6 +2102,7 @@ export default function App() {
         seenInviteKeyRef.current.add(key);
         if (inv.partyId === activePartyId) continue;
         triggerJigFlickHaptic(0.65, 0.8);
+        playPartyInviteSfx();
         showPartyInviteNotification(inv);
       }
     });
@@ -2152,6 +2206,17 @@ export default function App() {
     activeParty?.challenge?.status === 'countdown' && activeParty.challenge.countdownEndsAt
       ? Math.max(0, Math.ceil((activeParty.challenge.countdownEndsAt - nowTickMs) / 1000))
       : null;
+
+  useEffect(() => {
+    if (challengeCountdownSec !== null && challengeCountdownSec !== prevCountdownRef.current) {
+      if (challengeCountdownSec > 0 && challengeCountdownSec <= 3) {
+        playCountdownBeepSfx(false);
+      } else if (challengeCountdownSec === 0 && prevCountdownRef.current !== null && prevCountdownRef.current > 0) {
+        playCountdownBeepSfx(true);
+      }
+    }
+    prevCountdownRef.current = challengeCountdownSec;
+  }, [challengeCountdownSec]);
   const challengeRemainingMs =
     activeParty?.challenge?.status === 'active' && activeParty.challenge.endsAt
       ? Math.max(0, activeParty.challenge.endsAt - nowTickMs)
@@ -2255,6 +2320,10 @@ export default function App() {
         if (moved.moved) {
           sp.x = Number(moved.x.toFixed(2));
           sp.z = Number(moved.z.toFixed(2));
+          if (now - lastFootstepSfxMsRef.current > 390) {
+            lastFootstepSfxMsRef.current = now;
+            playFootstepSfx();
+          }
           s.walkSyncAccum += dt;
           if (s.walkSyncAccum >= 0.12) {
             s.walkSyncAccum = 0;
@@ -2351,6 +2420,7 @@ export default function App() {
           ) {
             s.phase = 'snagged';
             s.snagReason = 'reeds';
+            playSnagThudSfx();
             s.primaryHeld = false;
             s.snagProgress = 0;
             s.snagOverloadS = 0;
@@ -2449,6 +2519,13 @@ export default function App() {
           const bendRate = Math.max(2.5, Math.min(18.0, 9.5 * ph.rodTipResponsiveness));
           s.rodBendLoad += (targetReelBend - s.rodBendLoad) * Math.min(1, dt * bendRate);
           lineSlack = 0.04;
+
+          // Subtle reel click cadence while actively retrieving
+          const reelSfxInterval = retSpd === 3 ? 130 : retSpd === 2 ? 175 : 235;
+          if (now - lastReelSfxMsRef.current >= reelSfxInterval) {
+            lastReelSfxMsRef.current = now;
+            playReelTickSfx(retSpd);
+          }
 
           // Subtle underwater wobble/flutter vibration when reeling hardbaits & spoons
           if (
@@ -2573,6 +2650,7 @@ export default function App() {
           if (snagRes.snagged) {
             s.phase = 'snagged';
             s.snagReason = snagRes.reason;
+            playSnagThudSfx();
             s.primaryHeld = false;
             s.snagProgress = 0;
             s.snagOverloadS = 0;
@@ -2661,6 +2739,7 @@ export default function App() {
                 (ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2);
               if (isSurfaceStrike) {
                 s.splashPulse = Math.max(s.splashPulse, 1.0);
+                playSurfaceStrikeSfx();
                 const rStyle = Math.random();
                 const strikeStyle: SurfaceStrikeStyle =
                   rStyle < 0.36 ? 'leap' : rStyle < 0.7 ? 'side_lunge' : 'splash';
@@ -2880,8 +2959,10 @@ export default function App() {
               'warn',
               3200
             );
+            playSnagFreeSfx();
           } else {
             s.phase = 'in_water';
+            playSnagFreeSfx();
             showToast(
               foundKey
                 ? 'Popped free from the snag + found 🔑 1 Lootbox Key!'
@@ -2978,6 +3059,7 @@ export default function App() {
           }
           triggerCatchHaptic();
           const isSoft = obj.lure.category === 'softbait';
+          playCatchFanfareSfx('small');
           resetToIdle();
           s.biteCooldownS = 4.0;
           showToast(
@@ -3945,6 +4027,7 @@ export default function App() {
           const recordBonusPct = getRecordSellBonusPct(activeRank);
           const sizeCategory =
             fish.sizeCategory ?? getFishSizeCategory(fish.species.id, fish.lengthCm);
+          playCatchFanfareSfx(fish.ambushPrey ? 'ambush' : sizeCategory);
           const baseSellPriceFc = calculateFishSellPrice(
             fish.species.id,
             fish.weightKg,
@@ -4363,9 +4446,11 @@ export default function App() {
       if (!profile) return;
       const res = purchaseStarterBundle(profile, bundleId);
       if (res.error) {
+        playErrorSfx();
         showToast(res.error, 'warn', 3200);
         return;
       }
+      playPurchaseSfx();
       updateProfile(res.profile);
       setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
       setShowShop(false);
@@ -4384,9 +4469,11 @@ export default function App() {
       if (!profile) return;
       const res = sellOwnedItem(profile, kind, id, colorId, instanceOrStackKey);
       if (res.error) {
+        playErrorSfx();
         showToast(res.error, 'warn', 2800);
         return;
       }
+      playCoinsSfx();
       updateProfile(res.profile);
       showToast(`Sold item for +${res.refundFc.toLocaleString()} FC!`, 'success', 2600);
     },
@@ -4594,6 +4681,7 @@ export default function App() {
         'success',
         4600
       );
+      playCoinsSfx();
     }
   }, [profile?.playerId, showToast]);
 
@@ -4676,11 +4764,13 @@ export default function App() {
           buyerName: profile.name,
         });
         if (!res.ok || !res.profile) {
+          playErrorSfx();
           showToast(res.error ?? 'Purchase failed.', 'warn', 4000);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
+        playPurchaseSfx();
         showToast(
           `Bought ${listing.itemName} for ${listing.priceFc.toLocaleString()} FC!`,
           'success',
@@ -5216,6 +5306,10 @@ export default function App() {
           onSellItem={handleSellItem}
           graphicsQuality={graphicsQuality}
           onChangeGraphicsQuality={handleChangeGraphicsQuality}
+          musicEnabled={musicEnabled}
+          sfxEnabled={sfxEnabled}
+          onToggleMusic={handleToggleMusic}
+          onToggleSfx={handleToggleSfx}
           canReturnToGame={inGameReturnReady || activeParty?.status === 'in_game'}
           onReturnToGame={handleReturnToGame}
           onStartFishing={() => {
@@ -5348,7 +5442,8 @@ export default function App() {
         isPumpingRod={hudState.isPumpingRod}
         isPumpAndReelDanger={hudState.isPumpAndReelDanger}
         biteSpeciesHint={hudState.biteSpeciesHint}
-        soundEnabled={soundOn}
+        musicEnabled={musicEnabled}
+        sfxEnabled={sfxEnabled}
         toastMessage={toast}
         catches={catches}
         onOpenSetup={() => {
@@ -5375,7 +5470,8 @@ export default function App() {
             4500
           );
         }}
-        onToggleSound={handleToggleSound}
+        onToggleMusic={handleToggleMusic}
+        onToggleSfx={handleToggleSfx}
         onDragChange={setDragPercent}
         onRetrieveSpeedChange={setRetrieveSpeed}
         onMoveInput={handleMoveInput}

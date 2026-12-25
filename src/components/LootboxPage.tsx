@@ -27,6 +27,12 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 import { LootboxViewer3D } from './LootboxViewer3D';
+import {
+  playErrorSfx,
+  playLootboxRevealSfx,
+  playLootboxShakeSfx,
+  playPurchaseSfx,
+} from '../engine/soundEffects';
 
 interface LootboxPageProps {
   profile: PlayerProfile;
@@ -72,10 +78,12 @@ export function LootboxPage({
     setReward(null);
     const res = onOpenBox(tierId);
     if (!res.reward) {
+      playErrorSfx();
       setError(res.error ?? 'Could not open crate.');
       return;
     }
 
+    playLootboxShakeSfx();
     setOpeningTier(tierId);
     setPendingReward(res.reward);
     setOpenTrigger((n) => n + 1);
@@ -84,6 +92,7 @@ export function LootboxPage({
   const handleBurstReveal = () => {
     setOpeningTier(null);
     if (pendingReward) {
+      playLootboxRevealSfx(pendingReward.rarity);
       setReward(pendingReward);
       setPendingReward(null);
     }
@@ -507,9 +516,11 @@ export function LootboxPage({
                     setError(null);
                     const res = onBuyKeys(pack.id);
                     if (!res.ok) {
+                      playErrorSfx();
                       setError(res.error ?? 'Could not buy keys.');
                       setBuyNotice(null);
                     } else {
+                      playPurchaseSfx();
                       setBuyNotice(
                         t('lb.boughtKeys', {
                           label: `${pack.qty} ${pack.qty === 1 ? t('lb.keySingle') : t('lb.keysPlural')}`,
