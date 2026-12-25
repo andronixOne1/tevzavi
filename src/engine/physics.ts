@@ -865,6 +865,16 @@ export function evaluateFishBite(
         ? topwaterWeatherMult * topwaterShallowMult * topwaterActionMult
         : 1.0;
 
+    // Nocturnal predators (Zander & Wels Catfish) ignore daytime passive-perch penalties
+    // when they are actively hunting at night!
+    const isNocturnalHunting =
+      (id === 'zander' || id === 'wels_catfish') && isNocturnalActive && liveSpScore >= 58;
+    const spBaseBiteRate = isNocturnalHunting
+      ? Math.max(act.baseBiteRate, FISH_ACTIVITY_LEVELS.neutral.baseBiteRate)
+      : act.baseBiteRate;
+    const spSizeWeightFit =
+      isNocturnalHunting && activity === 'passive' ? 0.8 : activitySizeWeightFit;
+
     const score =
       sp.abundanceWeight *
       affinity *
@@ -877,13 +887,13 @@ export function evaluateFishBite(
       leaderImpact *
       presentationScore *
       ratioFactor *
-      activitySizeWeightFit *
+      spSizeWeightFit *
       scannerCatBonus *
       liveActMult *
       habitatZoneMult *
       speciesRpgMult *
       topwaterMult *
-      act.baseBiteRate;
+      spBaseBiteRate;
 
     if (score > 0.002) {
       candidates.push({ species: sp, score });
@@ -990,6 +1000,7 @@ export interface LineFishFightFactors {
   recommendedPe: number;
   effectiveLinePe: number;
   underGunned: number;
+  effectiveFightMassKg: number;
   sizePowerMult: number;
   minSizeBasePullKg: number;
   staminaDrainScale: number;
@@ -1009,17 +1020,26 @@ export function computeLineFishFightFactors(
   leaderBreakKg: number
 ): LineFishFightFactors {
   // Recommended PE to control a fish of this length:
-  // 30cm -> 0.25, 45cm -> 0.70, 55cm -> 1.00, 60cm -> 1.24, 70cm -> 1.72, 80cm -> 2.20, 95cm -> 2.92
+  // 30cm -> 0.25, 55cm -> 1.00, 100cm -> 3.16, 140cm -> 4.67, 200cm -> 6.28, 285cm -> 8.29
   const recommendedPe =
     fishLengthCm <= 30
       ? 0.25
       : fishLengthCm <= 55
       ? 0.25 + ((fishLengthCm - 30) / 25) * 0.75
-      : 1.0 + (fishLengthCm - 55) * 0.048;
+      : fishLengthCm <= 100
+      ? 1.0 + (fishLengthCm - 55) * 0.048
+      : 3.16 + Math.pow(fishLengthCm - 100, 0.79) * 0.082;
 
   // Weakest link governs effective line class (thin fluoro leaders also limit control)
   const effectiveLinePe = Math.min(braidPe, leaderBreakKg / 6.0);
   const underGunned = Math.max(0, recommendedPe / Math.max(0.1, effectiveLinePe) - 1.0);
+
+  // Sub-linear mass scaling above 12 kg so world-record giants (35–135 kg) feel brutal
+  // without producing unlandable 750 kg linear drag loads!
+  const effectiveFightMassKg =
+    fishWeightKg <= 12
+      ? fishWeightKg
+      : 12 + Math.pow(fishWeightKg - 12, 0.61) * 2.12;
 
   // Larger fish (especially 70+ cm) pack much stronger hydro-thrust & tail power
   const sizePowerMult =
@@ -1027,44 +1047,46 @@ export function computeLineFishFightFactors(
       ? 1.0
       : fishLengthCm <= 70
       ? 1.0 + ((fishLengthCm - 45) / 25) * 0.24
-      : Math.min(2.35, 1.24 + (fishLengthCm - 70) * 0.022);
+      : Math.min(1.72, 1.24 + Math.pow(fishLengthCm - 70, 0.74) * 0.015);
 
   // Hydro-mass floor so lean 70+ cm fish (pike, zander) always pack real burst muscle
-  // 50cm -> 0.41kg, 60cm -> 2.06kg, 70cm -> 4.60kg, 80cm -> 7.86kg, 90cm -> 11.77kg
   const minSizeBasePullKg =
-    fishLengthCm >= 50 ? Math.pow((fishLengthCm - 44) / 26, 1.65) * 4.6 : 0;
+    fishLengthCm >= 50
+      ? Math.min(30, Math.pow((fishLengthCm - 44) / 26, 1.58) * 4.4)
+      : 0;
 
-  // Bigger fish have far deeper endurance, and under-gunned lines struggle to tire them
+  // Bigger fish have far deeper endurance, tapering sub-linearly for 150–285 cm giants
   const sizeEnduranceDiv =
     1 +
-    Math.max(0, fishLengthCm - 32) / 36 +
-    Math.pow(Math.max(0, fishLengthCm - 65) / 30, 1.35) * 0.65;
-  const thinLineTireDiv = 1 + underGunned * 0.45;
+    Math.min(2.85, Math.max(0, fishLengthCm - 32) / 34) +
+    Math.pow(Math.max(0, fishLengthCm - 65) / 42, 0.98) * 0.88;
+  const thinLineTireDiv = 1 + Math.min(1.45, underGunned * 0.25);
   const staminaDrainScale = 1 / (sizeEnduranceDiv * thinLineTireDiv);
 
   // Gain speed & rod pump leverage drop when line is too thin for the fish
-  const controlMult = 1 / (1 + underGunned * 0.36);
+  const controlMult = 1 / (1 + Math.min(1.25, underGunned * 0.24));
 
   // Dynamic burst & head-shake shock amplification on thin zero-stretch lines
   const burstShockMult = 1 + Math.min(0.95, underGunned * 0.34);
 
   // Big fish burst longer and recover from fatigue faster when you cannot turn their head
   const burstDurationMult =
-    (1 + Math.min(0.55, Math.max(0, fishLengthCm - 58) * 0.014)) *
-    (1 + Math.min(0.35, underGunned * 0.14));
-  const fatigueWindowMult = Math.max(0.55, 1 - Math.min(0.38, underGunned * 0.15));
+    (1 + Math.min(0.42, Math.max(0, fishLengthCm - 58) * 0.0095)) *
+    (1 + Math.min(0.22, underGunned * 0.085));
+  const fatigueWindowMult = Math.max(0.66, 1 - Math.min(0.26, underGunned * 0.09));
 
   // Even when fatigued, large fish have dead-weight water resistance (prevents instant winching on UL lines)
   const fatigueResistanceKg =
-    fishWeightKg * 0.35 + Math.max(0, fishLengthCm - 55) * 0.055;
+    effectiveFightMassKg * 0.35 + Math.min(11, Math.max(0, fishLengthCm - 55) * 0.048);
 
   // Stronger runs when fish overpowers low drag on thin line
-  const peelSpeedMult = 1 + Math.min(0.75, underGunned * 0.25);
+  const peelSpeedMult = 1 + Math.min(0.48, underGunned * 0.16);
 
   return {
     recommendedPe,
     effectiveLinePe,
     underGunned,
+    effectiveFightMassKg,
     sizePowerMult,
     minSizeBasePullKg,
     staminaDrainScale,
@@ -1089,9 +1111,11 @@ export function createHookedFish(
   // Bigger fish are exponentially rarer within each species bracket!
   const rpgBigFishBias =
     ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) * 0.018;
+  const rawSizeBias =
+    (lureLengthMm / 240) * 0.22 + (depthM / Math.max(3, maxDepthCapM)) * 0.1 + rpgBigFishBias;
   const sizeBias = Math.min(
-    0.65,
-    (lureLengthMm / 240) * 0.22 + (depthM / Math.max(3, maxDepthCapM)) * 0.1 + rpgBigFishBias
+    0.95,
+    rawSizeBias <= 0.55 ? rawSizeBias : 0.55 + (rawSizeBias - 0.55) * 0.55
   );
   const roll = Math.pow(Math.random(), Math.max(0.95, species.rarityExponent - sizeBias));
   const lengthCm = Number(

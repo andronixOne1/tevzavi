@@ -1354,6 +1354,29 @@ export function sellOwnedItem(
     return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
   }
   if (kind === 'braid') {
+    const instances = [...(profile.braidInstances ?? [])];
+    const idx = instanceOrStackKey
+      ? instances.findIndex((b) => b.instanceId === instanceOrStackKey)
+      : instances.findIndex((b) => b.baseId === id);
+    if (idx >= 0) {
+      const inst = instances[idx];
+      const basePrice = BRAIDS.find((b) => b.id === inst.baseId)?.priceFc ?? 0;
+      const mult = RARITY_META[inst.rarity ?? 'basic'].sellMult;
+      const refundFc = Math.floor(basePrice * 0.5 * mult);
+      if (refundFc <= 0) return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
+      instances.splice(idx, 1);
+      const ownedBraids = Array.from(new Set(instances.map((b) => b.baseId)));
+      return {
+        profile: {
+          ...profile,
+          coins: profile.coins + refundFc,
+          ownedBraids,
+          braidInstances: instances,
+          updatedAt: Date.now(),
+        },
+        refundFc,
+      };
+    }
     if (!profile.ownedBraids.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
     return {
       profile: {
@@ -1779,7 +1802,11 @@ export function applySoftbaitHitWear(
 /**
  * Evaluates immediate snag chance when a cast lure splashes down directly inside a reed bed.
  */
-export function evaluateReedCastSnag(loadout: TackleLoadout, isHeavyMarsh: boolean): boolean {
+export function evaluateReedCastSnag(
+  loadout: TackleLoadout,
+  isHeavyMarsh: boolean,
+  rpgBonuses?: AggregatedRpgBonuses
+): boolean {
   let prob = isHeavyMarsh ? 0.78 : 0.42;
   if (loadout.rig.id === 'texas') prob *= 0.28;
   else if (loadout.rig.id === 'dropshot') prob *= 0.72;
@@ -1788,7 +1815,11 @@ export function evaluateReedCastSnag(loadout: TackleLoadout, isHeavyMarsh: boole
   } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
     prob *= 1.32;
   }
-  prob = Math.max(0.06, Math.min(0.92, prob));
+  const snagReduction = Math.max(
+    0.45,
+    1 - ((rpgBonuses?.snagResistPct ?? 0) + (rpgBonuses?.lureSnagGuardPct ?? 0)) / 100
+  );
+  prob = Math.max(0.06, Math.min(0.92, prob * snagReduction));
   return Math.random() < prob;
 }
 
