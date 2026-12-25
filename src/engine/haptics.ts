@@ -50,6 +50,19 @@ const CoreHaptics = registerPlugin<CoreHapticsPluginInterface>('CoreHaptics');
 let audioCtx: AudioContext | null = null;
 let soundEnabled = true;
 let coreHapticsAvailable = false;
+let priorityHapticUntilMs = 0;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function reservePriorityHaptic(durationMs: number): void {
+  priorityHapticUntilMs = Math.max(priorityHapticUntilMs, nowMs() + durationMs);
+}
+
+function isPriorityHapticActive(): boolean {
+  return nowMs() < priorityHapticUntilMs;
+}
 
 function clamp01(v: number): number {
   return Math.max(0.0, Math.min(1.0, v));
@@ -294,6 +307,150 @@ export function triggerBiteHaptic(
 }
 
 /**
+ * Heavy multi-stage strike vibration when a really big / trophy fish initially takes the bait.
+ * Reserves a priority window so continuous drag/pull/lure ticks cannot cut it off.
+ */
+export function triggerBigFishTakeHaptic(
+  style: 'nibble' | 'thump' | 'strike',
+  bigLevel01: number,
+  sensitivityFactor = 0.8
+): void {
+  const big = clamp01(bigLevel01);
+  const sens = Math.max(0.14, Math.min(1.0, sensitivityFactor));
+  const sensBoost = 0.8 + 0.2 * sens;
+  const peak = Math.min(1.0, (0.82 + big * 0.18) * sensBoost);
+  const d1 = Math.round(170 + big * 90);
+  const d2 = Math.round(200 + big * 110);
+  const t2 = 36 + d1 + 38;
+  const t3 = t2 + 36;
+  const totalMs = t3 + d2;
+  reservePriorityHaptic(totalMs + 40);
+
+  if (isNative()) {
+    corePattern(
+      [
+        {
+          type: 'transient',
+          timeMs: 0,
+          intensity: Math.min(1.0, peak + 0.08),
+          sharpness: style === 'thump' ? 0.96 : 0.9,
+        },
+        {
+          type: 'continuous',
+          timeMs: 36,
+          durationMs: d1,
+          intensity: peak,
+          sharpness: 0.24,
+        },
+        {
+          type: 'transient',
+          timeMs: t2,
+          intensity: 1.0,
+          sharpness: 0.78,
+        },
+        {
+          type: 'continuous',
+          timeMs: t3,
+          durationMs: d2,
+          intensity: Math.min(1.0, peak * 0.96),
+          sharpness: 0.18,
+        },
+      ],
+      () => {
+        nativeImpact(ImpactStyle.Heavy);
+        nativeVibrate(d1);
+        setTimeout(() => {
+          nativeImpact(ImpactStyle.Heavy);
+          nativeVibrate(d2);
+        }, d1 + 60);
+      }
+    );
+  } else {
+    vibrate([Math.round(130 + big * 50), 36, d1, 38, d2]);
+  }
+  playTone(135 - big * 30, 160, 'sawtooth', 0.15, 58);
+  setTimeout(() => playTone(108 - big * 22, 220, 'sine', 0.16, 48), 110);
+}
+
+/**
+ * Explosive hookset jolt + sustained power-run surge when a really big fish makes its
+ * initial push (on hookset or predator ambush). Protected by the priority haptic window.
+ */
+export function triggerBigFishInitialPushHaptic(
+  speciesId: BaseSpeciesId,
+  weightKg: number,
+  bigLevel01: number,
+  sensitivityFactor = 0.8
+): void {
+  const big = clamp01(bigLevel01);
+  const sens = Math.max(0.14, Math.min(1.0, sensitivityFactor));
+  const sensBoost = 0.84 + 0.16 * sens;
+  const peak = Math.min(1.0, (0.86 + big * 0.14) * sensBoost);
+  const d1 = Math.round(250 + big * 120);
+  const d2 = Math.round(300 + big * 170);
+  const hasThirdSurge = big >= 0.65;
+  const d3 = hasThirdSurge ? Math.round(180 + (big - 0.65) * 260) : 0;
+  const t2 = 36 + d1 + 36;
+  const t3 = t2 + 38;
+  const t4 = t3 + d2 + 40;
+  const totalMs = hasThirdSurge ? t4 + d3 : t3 + d2;
+  reservePriorityHaptic(totalMs + 50);
+
+  if (isNative()) {
+    const events: CoreHapticsEventSpec[] = [
+      { type: 'transient', timeMs: 0, intensity: 1.0, sharpness: 0.95 },
+      { type: 'continuous', timeMs: 36, durationMs: d1, intensity: peak, sharpness: 0.22 },
+      { type: 'transient', timeMs: t2, intensity: 1.0, sharpness: 0.68 },
+      {
+        type: 'continuous',
+        timeMs: t3,
+        durationMs: d2,
+        intensity: Math.min(1.0, peak * 0.98),
+        sharpness: 0.16,
+      },
+    ];
+    if (hasThirdSurge) {
+      events.push({
+        type: 'continuous',
+        timeMs: t4,
+        durationMs: d3,
+        intensity: Math.min(1.0, peak * 0.9),
+        sharpness: 0.26,
+      });
+    }
+    corePattern(events, () => {
+      nativeImpact(ImpactStyle.Heavy);
+      nativeVibrate(d1);
+      setTimeout(() => {
+        nativeImpact(ImpactStyle.Heavy);
+        nativeVibrate(d2);
+      }, d1 + 65);
+      if (hasThirdSurge) {
+        setTimeout(() => {
+          nativeImpact(ImpactStyle.Heavy);
+          nativeVibrate(d3);
+        }, d1 + d2 + 140);
+      }
+    });
+  } else {
+    vibrate(
+      hasThirdSurge
+        ? [160, 35, d1, 38, d2, 40, d3]
+        : [140, 35, d1, 38, d2]
+    );
+  }
+  const baseFreq =
+    speciesId === 'wels_catfish'
+      ? 76
+      : speciesId === 'common_carp' || speciesId === 'grass_carp'
+      ? 92
+      : 112;
+  const weightDrop = Math.min(1, weightKg / 20) * 18;
+  playTone(baseFreq - weightDrop, 210, 'sawtooth', 0.14, 42);
+  setTimeout(() => playTone(baseFreq * 0.82 - weightDrop * 0.6, 280, 'sine', 0.17, 36), 140);
+}
+
+/**
  * Species-specific head-shake haptics scaled by fish weight, tackle sensitivity, and distance.
  */
 export function triggerFishHeadShakeHaptic(
@@ -301,6 +458,7 @@ export function triggerFishHeadShakeHaptic(
   weightKg: number,
   sensitivityFactor = 0.8
 ): void {
+  if (isPriorityHapticActive()) return;
   const sens = Math.max(0.22, Math.min(1.0, sensitivityFactor));
   const sharpScale = 0.5 + sens * 0.5;
   const massFactor = Math.min(1, Math.cbrt(Math.max(0.05, weightKg)) / 2.2);
@@ -387,6 +545,7 @@ export function triggerFishPullDragHaptic(
   pullStrength01 = 0.45,
   sensitivityFactor = 0.8
 ): void {
+  if (isPriorityHapticActive()) return;
   const p = clamp01(pullStrength01);
   const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
@@ -410,6 +569,7 @@ export function playDragClickAudio(peelSpeedMs: number): void {
  */
 export function triggerDragMicroFeedback(peelSpeedMs: number, sensitivityFactor = 0.8): void {
   playDragClickAudio(peelSpeedMs);
+  if (isPriorityHapticActive()) return;
   const intensity01 = Math.min(1, Math.max(0.15, peelSpeedMs / 3.2));
   const sens = Math.max(0.3, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
@@ -441,6 +601,7 @@ export function triggerLureVibrationHaptic(
   sharpness01: number,
   sensitivityFactor = 0.8
 ): void {
+  if (isPriorityHapticActive()) return;
   const sens = Math.max(0.22, Math.min(1.0, sensitivityFactor));
   const i01 = clamp01(intensity01);
   const s01 = clamp01(sharpness01);
@@ -457,6 +618,7 @@ export function triggerLureVibrationHaptic(
 }
 
 export function triggerJigFlickHaptic(strength: number, sensitivityFactor = 0.8): void {
+  if (isPriorityHapticActive()) return;
   const s = Math.max(0.2, Math.min(1.5, strength));
   const sens = Math.max(0.25, Math.min(1.0, sensitivityFactor));
   if (isNative()) {
@@ -491,7 +653,7 @@ export function triggerBottomTapHaptic(
   sensitivityFactor = 0.8,
   canFeelBottomTap = true
 ): void {
-  if (!canFeelBottomTap) {
+  if (!canFeelBottomTap || isPriorityHapticActive()) {
     // Budget rod cannot telegraph bottom contact via haptics!
     return;
   }
@@ -512,6 +674,7 @@ export function triggerBottomTapHaptic(
 }
 
 export function triggerSnapHaptic(): void {
+  reservePriorityHaptic(220);
   if (isNative()) {
     corePattern(
       [

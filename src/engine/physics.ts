@@ -1131,6 +1131,29 @@ export function createHookedFish(
 }
 
 /**
+ * Returns 0 for small/average fish, or 0.35..1.0 for genuinely big/monster fish
+ * so haptics and rod impact can deliver a dramatic, unmistakable slam & opening run.
+ */
+export function computeBigFishIntensity(
+  species: Pick<FishSpeciesSpec, 'id' | 'minLengthCm' | 'maxLengthCm'>,
+  lengthCm: number,
+  weightKg: number
+): number {
+  const weightScore = weightKg >= 2.8 ? Math.min(1, (weightKg - 2.2) / 5.8) : 0;
+  const lengthScore = lengthCm >= 75 ? Math.min(1, (lengthCm - 70) / 50) : 0;
+  const isJuvenileBracket = species.id === 'small_perch' || species.id === 'small_pike';
+  const lenFrac =
+    (lengthCm - species.minLengthCm) / Math.max(1, species.maxLengthCm - species.minLengthCm);
+  const trophyScore =
+    !isJuvenileBracket && weightKg >= 1.6 && lenFrac >= 0.72
+      ? Math.min(1, 0.38 + ((lenFrac - 0.72) / 0.28) * 0.42)
+      : 0;
+
+  const raw = Math.max(weightScore, lengthScore * 0.9, trophyScore);
+  return raw >= 0.25 ? Math.max(0.35, Math.min(1.0, raw)) : 0;
+}
+
+/**
  * Rolls a very small chance for a larger predator (at least 2× the length of the
  * hooked fish) to ambush a small/medium hooked fish (up to 45 cm) during retrieve.
  * Returns the ambushing predator HookedFish with `ambushPrey` attached, or null.

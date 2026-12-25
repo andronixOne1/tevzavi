@@ -18,6 +18,7 @@ import type {
   TackleLoadout,
 } from './data/tackle';
 import {
+  computeBigFishIntensity,
   computeDistanceHapticFactor,
   computeLineFishFightFactors,
   computeRodBendLoad,
@@ -48,6 +49,8 @@ import {
 import type { LisiScannerSnapshot } from './engine/lisiScanner';
 import {
   setSoundEnabled,
+  triggerBigFishInitialPushHaptic,
+  triggerBigFishTakeHaptic,
   triggerBiteHaptic,
   triggerBottomTapHaptic,
   triggerCastCancelHaptic,
@@ -552,6 +555,7 @@ export default function App() {
     biteWindowMaxS: 1.8,
     biteCooldownS: 0,
     biteSpecies: null as FishSpeciesSpec | null,
+    pendingBiteFish: null as HookedFish | null,
     hookedFish: null as HookedFish | null,
     hookedFoundLure: null as {
       lure: LureSpec;
@@ -892,6 +896,7 @@ export default function App() {
     s.wasOnBottom = false;
     s.tensionKg = 0;
     s.biteSpecies = null;
+    s.pendingBiteFish = null;
     s.biteCooldownS = 0;
     s.hookedFish = null;
     s.hookedFoundLure = null;
@@ -942,6 +947,7 @@ export default function App() {
       triggerJigFlickHaptic(0.5, effSens);
       s.phase = 'in_water';
       s.biteSpecies = null;
+      s.pendingBiteFish = null;
       s.tipBiteDip = 0;
       s.rodPitchImpulse = 0.45;
       s.biteCooldownS = 2.8 + Math.random() * 1.8;
@@ -993,24 +999,45 @@ export default function App() {
       return;
     }
 
-    const fish = createHookedFish(
-      s.biteSpecies,
-      ld.lure.lengthMm,
-      Math.max(4, s.lureDistanceM),
-      Math.max(0.1, s.lureDepthM),
-      rpg,
-      scSnap.maxDepthM ?? getLakeMaxDepthM(latestPropsRef.current.lakeId)
-    );
+    const maxDepthCap = scSnap.maxDepthM ?? getLakeMaxDepthM(latestPropsRef.current.lakeId);
+    const pendingFish = s.pendingBiteFish;
+    const fish = pendingFish
+      ? {
+          ...pendingFish,
+          distanceM: Math.max(4, s.lureDistanceM),
+          depthM: Math.max(0.1, s.lureDepthM),
+          targetDepthM: Math.min(
+            Math.max(0.5, maxDepthCap - 0.5),
+            Math.max(0.1, s.lureDepthM) + 0.8
+          ),
+        }
+      : createHookedFish(
+          s.biteSpecies,
+          ld.lure.lengthMm,
+          Math.max(4, s.lureDistanceM),
+          Math.max(0.1, s.lureDepthM),
+          rpg,
+          maxDepthCap
+        );
+    s.pendingBiteFish = null;
     s.hookedFish = fish;
     s.lineFatigue = 0;
     s.effectiveLineOutM = fish.distanceM;
     s.overloadDurationS = 0;
     s.phase = 'fight';
     s.biteSpecies = null;
-    s.rodPitchImpulse = 0.75;
-    s.splashPulse = 0.85;
     const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
-    triggerBiteHaptic('strike', effSens);
+    const bigPush = computeBigFishIntensity(fish.species, fish.lengthCm, fish.weightKg);
+    if (bigPush > 0) {
+      s.rodPitchImpulse = Math.min(1.25, 0.75 + bigPush * 0.45);
+      s.splashPulse = Math.max(0.85, 0.75 + bigPush * 0.35);
+      s.nextHeadShakeTimer = Math.max(s.nextHeadShakeTimer, 1.05);
+      triggerBigFishInitialPushHaptic(fish.species.baseSpecies, fish.weightKg, bigPush, effSens);
+    } else {
+      s.rodPitchImpulse = 0.75;
+      s.splashPulse = 0.85;
+      triggerBiteHaptic('strike', effSens);
+    }
     showToast(
       strikeCheck.secondChance
         ? 'Second-Chance Strike! Fish hooked!'
@@ -2444,6 +2471,7 @@ export default function App() {
             s.phase = 'fight';
             s.hookedFish = null;
             s.biteSpecies = null;
+            s.pendingBiteFish = null;
             s.tipBiteDip = 0;
             s.hookedFoundLure = {
               lure: found.lure,
@@ -2490,6 +2518,15 @@ export default function App() {
             if (struck) {
               s.phase = 'bite';
               s.biteSpecies = struck;
+              const pendingFish = createHookedFish(
+                struck,
+                ld.lure.lengthMm,
+                Math.max(4, s.lureDistanceM),
+                Math.max(0.1, s.lureDepthM),
+                rpgCur,
+                scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
+              );
+              s.pendingBiteFish = pendingFish;
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
               s.biteTimer = winS;
               s.biteWindowMaxS = winS;
@@ -2505,12 +2542,23 @@ export default function App() {
                   x: lureWorldX,
                   z: lureWorldZ,
                   species: struck.baseSpecies,
-                  lengthCm: (struck.minLengthCm + struck.maxLengthCm) * 0.45,
+                  lengthCm: pendingFish.lengthCm,
                   style: strikeStyle,
                 });
               }
               const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
-              triggerBiteHaptic(struck.biteStyle, effSens);
+              const bigTake = computeBigFishIntensity(
+                pendingFish.species,
+                pendingFish.lengthCm,
+                pendingFish.weightKg
+              );
+              if (bigTake > 0) {
+                s.rodPitchImpulse = Math.max(s.rodPitchImpulse, 0.35 + bigTake * 0.45);
+                s.rodBendLoad = Math.max(s.rodBendLoad, 0.38 + bigTake * 0.28);
+                triggerBigFishTakeHaptic(struck.biteStyle, bigTake, effSens);
+              } else {
+                triggerBiteHaptic(struck.biteStyle, effSens);
+              }
             }
           }
         } else if (s.phase === 'bite') {
@@ -2525,6 +2573,7 @@ export default function App() {
             // Missed the bite window
             s.phase = 'in_water';
             s.biteSpecies = null;
+            s.pendingBiteFish = null;
             s.tipBiteDip = 0;
             s.biteCooldownS = 3.2 + Math.random() * 2.0;
             showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
@@ -2687,6 +2736,7 @@ export default function App() {
             s.phase = 'fight';
             s.hookedFish = null;
             s.biteSpecies = null;
+            s.pendingBiteFish = null;
             s.tipBiteDip = 0;
             s.hookedFoundLure = {
               lure: found.lure,
@@ -2838,8 +2888,12 @@ export default function App() {
             s.rodPitchImpulse = 1.0;
             s.splashPulse = 1.0;
             s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, ambushed.pullForceKg * 0.7);
-            triggerBiteHaptic('strike', 1.0);
-            triggerFishHeadShakeHaptic(ambushed.species.baseSpecies, ambushed.weightKg, 1.0);
+            const ambushBig = Math.max(
+              0.65,
+              computeBigFishIntensity(ambushed.species, ambushed.lengthCm, ambushed.weightKg)
+            );
+            s.nextHeadShakeTimer = Math.max(s.nextHeadShakeTimer, 1.1);
+            triggerBigFishInitialPushHaptic(ambushed.species.baseSpecies, ambushed.weightKg, ambushBig, 1.0);
             showToast(
               '⚡ PREDATOR AMBUSH! Something huge slammed your hooked fish — keep steady tension to land BOTH!',
               'danger',
