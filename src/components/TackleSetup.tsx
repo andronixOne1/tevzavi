@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -197,6 +197,8 @@ const TIER_META: Record<GearTier, { label: string; badge: string }> = {
   flagship: { label: 'Flagship (Max Haptics)', badge: 'tier-flagship' },
 };
 
+let hasShownMarketplaceLoginHint = false;
+
 export const TackleSetup: React.FC<TackleSetupProps> = ({
   lakeId = 'lisi_lake',
   onChangeLake,
@@ -248,6 +250,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
+  const [showMarketHint, setShowMarketHint] = useState(() =>
+    Boolean(onOpenMarketplace && !hasShownMarketplaceLoginHint)
+  );
+
+  useEffect(() => {
+    if (!showMarketHint) return;
+    hasShownMarketplaceLoginHint = true;
+    const timer = window.setTimeout(() => setShowMarketHint(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [showMarketHint]);
   const [pendingSell, setPendingSell] = useState<{
     kind: SellableGearKind;
     id: string;
@@ -512,16 +524,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {profile.coins.toLocaleString()}
               </button>
               {onOpenMarketplace && (
-                <button
-                  type="button"
-                  className={`btn-icon-sm market-btn ${unclaimedSalesCount > 0 ? 'market-shine' : ''}`}
-                  onClick={onOpenMarketplace}
-                  aria-label={t('mkt.title')}
-                  title={t('mkt.title')}
-                >
-                  <Store size={15} strokeWidth={1.8} />
-                  {unclaimedSalesCount > 0 && <span className="market-dot" aria-hidden="true" />}
-                </button>
+                <div className="market-btn-wrap">
+                  <button
+                    type="button"
+                    className={`btn-icon-sm market-btn ${unclaimedSalesCount > 0 ? 'market-shine' : ''} ${showMarketHint ? 'market-hint-focus' : ''}`}
+                    onClick={() => {
+                      setShowMarketHint(false);
+                      onOpenMarketplace();
+                    }}
+                    aria-label={t('mkt.title')}
+                    title={t('mkt.title')}
+                  >
+                    <Store size={15} strokeWidth={1.8} />
+                    {unclaimedSalesCount > 0 && <span className="market-dot" aria-hidden="true" />}
+                  </button>
+                  {showMarketHint && (
+                    <button
+                      type="button"
+                      className="market-login-hint"
+                      onClick={() => {
+                        setShowMarketHint(false);
+                        onOpenMarketplace();
+                      }}
+                    >
+                      <Sparkles size={12} strokeWidth={2} className="market-login-hint-icon" />
+                      <span>{t('mkt.loginHint')}</span>
+                    </button>
+                  )}
+                </div>
               )}
               <button
                 type="button"

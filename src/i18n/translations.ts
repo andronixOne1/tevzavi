@@ -191,6 +191,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'catch.bigSize': 'BIG',
     // Marketplace & Sets
     'mkt.title': 'Marketplace',
+    'mkt.loginHint': 'Community Marketplace · Trade gear!',
     'mkt.subtitle': 'Global Player Market',
     'mkt.tabMarket': 'Market',
     'mkt.tabMine': 'Your Items',
@@ -660,6 +661,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'catch.bigSize': 'КРУПНЫЙ',
     // Marketplace & Sets
     'mkt.title': 'Маркет',
+    'mkt.loginHint': 'Маркет · Торгуй снастями!',
     'mkt.subtitle': 'Глобальный рынок игроков',
     'mkt.tabMarket': 'Рынок',
     'mkt.tabMine': 'Мои лоты',
@@ -1129,6 +1131,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'catch.bigSize': 'დიდი',
     // Marketplace & Sets
     'mkt.title': 'მარკეტი',
+    'mkt.loginHint': 'მარკეტი · ივაჭრე აქ!',
     'mkt.subtitle': 'მოთამაშეების საერთო ბაზარი',
     'mkt.tabMarket': 'ბაზარი',
     'mkt.tabMine': 'ჩემი ნივთები',

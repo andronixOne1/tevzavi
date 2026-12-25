@@ -2854,12 +2854,63 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .big-size-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-size: 0.58rem; font-weight: 800; }
 
 /* Marketplace Button Glow & Unread Dot */
+.market-btn-wrap { position: relative; display: inline-flex; align-items: center; }
 .market-btn { position: relative; }
 .market-btn.market-shine {
   border-color: rgba(245, 158, 11, 0.9) !important;
   color: #fde68a !important;
   background: rgba(245, 158, 11, 0.22) !important;
   animation: marketGlowPulse 1.5s ease-in-out infinite;
+}
+.market-btn.market-hint-focus {
+  border-color: rgba(245, 158, 11, 0.92);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22), 0 0 18px rgba(245, 158, 11, 0.45);
+}
+.market-login-hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -24px;
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  background: linear-gradient(135deg, rgba(24, 19, 10, 0.97), rgba(40, 26, 8, 0.96));
+  color: #fef3c7;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(245, 158, 11, 0.28);
+  animation: marketHintLifecycle 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.market-login-hint::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 36px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: rgba(34, 24, 9, 0.97);
+  border-left: 1px solid rgba(245, 158, 11, 0.72);
+  border-top: 1px solid rgba(245, 158, 11, 0.72);
+}
+.market-login-hint-icon {
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+@keyframes marketHintLifecycle {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.95); }
+  10% { opacity: 1; transform: translateY(0) scale(1); }
+  45% { opacity: 1; transform: translateY(2px) scale(1); }
+  85% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-4px) scale(0.97); }
 }
 .market-dot {
   position: absolute;
