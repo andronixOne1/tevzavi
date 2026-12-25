@@ -18,6 +18,7 @@ import {
   Gauge,
   Info,
   KeyRound,
+  Layers,
   MapPin,
   Package,
   Play,
@@ -127,8 +128,13 @@ import {
   ItemInfoModal,
   type InspectableInventoryItem,
 } from './ItemInfoModal';
+import { PresetsPanel } from './PresetsPanel';
+import {
+  findMatchingPreset,
+  type TacklePreset,
+} from '../data/presets';
 
-type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
+type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
 interface TackleSetupProps {
   lakeId?: LakeId;
@@ -152,6 +158,9 @@ interface TackleSetupProps {
     }
   ) => void;
   onChangeSpot: (spot: FishingSpot) => void;
+  onSavePreset?: (preset: TacklePreset) => { ok: boolean; error?: string };
+  onDeletePreset?: (presetId: string) => void;
+  onApplyPreset?: (preset: TacklePreset) => void;
   onRefreshScanner: () => void;
   onRepairGear: () => void;
   onOpenShop: () => void;
@@ -223,6 +232,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   reelDurability,
   onChangeLoadout,
   onChangeSpot,
+  onSavePreset,
+  onDeletePreset,
+  onApplyPreset,
   onRefreshScanner,
   onRepairGear,
   onOpenShop,
@@ -554,6 +566,17 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       );
     }
   };
+
+  const activePreset = useMemo(
+    () =>
+      findMatchingPreset(profile.presets ?? [], loadout, {
+        rodInstanceId,
+        reelInstanceId,
+        braidInstanceId,
+        lureStackKey,
+      }),
+    [profile.presets, loadout, rodInstanceId, reelInstanceId, braidInstanceId, lureStackKey]
+  );
 
   const lakeCfg = getLakeConfig(lakeId);
 
@@ -942,9 +965,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div>
                 <h2 className="hero-lake-title">{translateLakeName(lakeId, lang)}</h2>
                 <p className="hero-lake-meta">
-                  <span className="inline-icon">
+                  <button
+                    type="button"
+                    className="hero-spot-btn"
+                    onClick={() => setActiveFolder('lake')}
+                    title={t('setup.navSpot')}
+                  >
                     <MapPin size={11} /> {spot.label}
-                  </span>
+                  </button>
                   <span>0–{getLakeMaxDepthM(lakeId)}m</span>
                   <span className="inline-icon">
                     <Wind size={11} /> {scanner.windSpeedKmh} km/h
@@ -1267,11 +1295,27 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           </div>
 
           {/* LONG PRESS HINT STRIP */}
-          {activeFolder !== 'lake' && (
+          {activeFolder !== 'lake' && activeFolder !== 'presets' && (
             <div className="inventory-longpress-hint">
               <Info size={12} strokeWidth={2} />
               <span>{t('setup.longPressHint')}</span>
             </div>
+          )}
+
+          {/* TACKLE PRESETS */}
+          {activeFolder === 'presets' && onSavePreset && onDeletePreset && onApplyPreset && (
+            <PresetsPanel
+              profile={profile}
+              loadout={loadout}
+              rodInstanceId={rodInstanceId}
+              reelInstanceId={reelInstanceId}
+              braidInstanceId={braidInstanceId}
+              lureStackKey={lureStackKey}
+              activePresetId={activePreset?.id ?? null}
+              onSavePreset={onSavePreset}
+              onDeletePreset={onDeletePreset}
+              onApplyPreset={onApplyPreset}
+            />
           )}
 
           {/* OWNED RODS */}
@@ -2375,7 +2419,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       <nav className="obsidian-bottom-nav" aria-label="Primary Navigation">
         <button
           type="button"
-          className={`nav-slot ${activeFolder !== 'lake' ? 'active' : ''}`}
+          className={`nav-slot ${activeFolder !== 'lake' && activeFolder !== 'presets' ? 'active' : ''}`}
           onClick={() => setActiveFolder('rods')}
         >
           <Sliders size={18} strokeWidth={1.6} />
@@ -2407,11 +2451,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         </button>
         <button
           type="button"
-          className={`nav-slot ${activeFolder === 'lake' ? 'active' : ''}`}
-          onClick={() => setActiveFolder('lake')}
+          className={`nav-slot has-badge ${activeFolder === 'presets' ? 'active' : ''}`}
+          onClick={() => setActiveFolder('presets')}
         >
-          <Compass size={18} strokeWidth={1.6} />
-          <span>{t('setup.navSpot')}</span>
+          <Layers size={18} strokeWidth={1.6} />
+          <span className="nav-slot-badge">{profile.presets?.length ?? 0}/5</span>
+          <span>{t('preset.navLabel')}</span>
         </button>
       </nav>
 

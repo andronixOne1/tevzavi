@@ -15,6 +15,10 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
+import {
+  MAX_TACKLE_PRESETS,
+  type TacklePreset,
+} from '../data/presets';
 import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
 import {
   GEAR_SETS,
@@ -126,6 +130,7 @@ export interface PlayerProfile {
   reelInstances?: OwnedGearInstance[];
   braidInstances?: OwnedBraidInstance[];
   rpgProfileVersion?: number;
+  presets?: TacklePreset[];
   bestPerchKg: number;
   bestPerchCm: number;
   bestPikeKg: number;
@@ -2475,5 +2480,195 @@ export function resolveOwnedLoadout(
     lureColorId,
     rig,
     weight,
+  };
+}
+
+export function upsertTacklePreset(
+  profile: PlayerProfile,
+  preset: TacklePreset
+): { ok: boolean; profile: PlayerProfile; error?: string } {
+  const cleanName = preset.name.trim().slice(0, 22);
+  if (!cleanName) {
+    return { ok: false, profile, error: 'Preset name is required.' };
+  }
+  const existing = [...(profile.presets ?? [])];
+  const existingIdx = existing.findIndex((p) => p.id === preset.id);
+  if (existingIdx < 0 && existing.length >= MAX_TACKLE_PRESETS) {
+    return { ok: false, profile, error: `Maximum ${MAX_TACKLE_PRESETS} presets allowed.` };
+  }
+  const iconTaken = existing.find(
+    (p) => p.id !== preset.id && p.iconId === preset.iconId
+  );
+  if (iconTaken) {
+    return {
+      ok: false,
+      profile,
+      error: `Icon already used by "${iconTaken.name}".`,
+    };
+  }
+  const savedPreset: TacklePreset = {
+    ...preset,
+    name: cleanName,
+    updatedAt: Date.now(),
+  };
+  if (existingIdx >= 0) {
+    existing[existingIdx] = savedPreset;
+  } else {
+    existing.push(savedPreset);
+  }
+  return {
+    ok: true,
+    profile: {
+      ...profile,
+      presets: existing,
+      updatedAt: Date.now(),
+    },
+  };
+}
+
+export function deleteTacklePreset(
+  profile: PlayerProfile,
+  presetId: string
+): PlayerProfile {
+  const next = (profile.presets ?? []).filter((p) => p.id !== presetId);
+  return {
+    ...profile,
+    presets: next,
+    updatedAt: Date.now(),
+  };
+}
+
+export function inspectPresetMissingSlots(
+  profile: PlayerProfile,
+  preset: TacklePreset
+): Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'> {
+  const missing: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'> = [];
+  const hasRod = preset.rodInstanceId
+    ? Boolean(profile.rodInstances?.some((i) => i.instanceId === preset.rodInstanceId))
+    : profile.ownedRods.includes(preset.rodId);
+  if (!hasRod) missing.push('rod');
+
+  const hasReel = preset.reelInstanceId
+    ? Boolean(profile.reelInstances?.some((i) => i.instanceId === preset.reelInstanceId))
+    : profile.ownedReels.includes(preset.reelId);
+  if (!hasReel) missing.push('reel');
+
+  const hasBraid = preset.braidInstanceId
+    ? Boolean(profile.braidInstances?.some((i) => i.instanceId === preset.braidInstanceId))
+    : profile.ownedBraids.includes(preset.braidId);
+  if (!hasBraid) missing.push('braid');
+
+  if (!profile.ownedLeaders.includes(preset.leaderId)) missing.push('leader');
+
+  const stack =
+    (preset.lureStackKey ? profile.ownedLures[preset.lureStackKey] : undefined) ??
+    profile.ownedLures[makeLureStackKey(preset.lureId, preset.lureColorId)];
+  if (!stack || stack.qty <= 0) missing.push('lure');
+
+  return missing;
+}
+
+export function resolvePresetToLoadout(
+  profile: PlayerProfile,
+  preset: TacklePreset,
+  fallback: TackleLoadout
+): {
+  loadout: TackleLoadout;
+  rodInstanceId?: string;
+  reelInstanceId?: string;
+  braidInstanceId?: string;
+  lureStackKey?: string;
+  missingSlots: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'>;
+} {
+  const missingSlots = inspectPresetMissingSlots(profile, preset);
+
+  const rodInst =
+    (preset.rodInstanceId &&
+      profile.rodInstances?.find((i) => i.instanceId === preset.rodInstanceId)) ||
+    profile.rodInstances?.find((i) => i.baseId === preset.rodId) ||
+    profile.rodInstances?.[0];
+  const rod =
+    (rodInst && RODS.find((r) => r.id === rodInst.baseId)) ||
+    (profile.ownedRods.includes(preset.rodId) && RODS.find((r) => r.id === preset.rodId)) ||
+    fallback.rod;
+
+  const reelInst =
+    (preset.reelInstanceId &&
+      profile.reelInstances?.find((i) => i.instanceId === preset.reelInstanceId)) ||
+    profile.reelInstances?.find((i) => i.baseId === preset.reelId) ||
+    profile.reelInstances?.[0];
+  const reel =
+    (reelInst && REELS.find((r) => r.id === reelInst.baseId)) ||
+    (profile.ownedReels.includes(preset.reelId) && REELS.find((r) => r.id === preset.reelId)) ||
+    fallback.reel;
+
+  const gearRatio =
+    REEL_GEAR_RATIOS.find((g) => g.id === preset.gearRatioId) ?? fallback.gearRatio;
+
+  const braidInst =
+    (preset.braidInstanceId &&
+      profile.braidInstances?.find((i) => i.instanceId === preset.braidInstanceId)) ||
+    profile.braidInstances?.find((i) => i.baseId === preset.braidId) ||
+    profile.braidInstances?.[0];
+  const braid =
+    (braidInst && BRAIDS.find((b) => b.id === braidInst.baseId)) ||
+    (profile.ownedBraids.includes(preset.braidId) &&
+      BRAIDS.find((b) => b.id === preset.braidId)) ||
+    fallback.braid;
+
+  const leader =
+    (profile.ownedLeaders.includes(preset.leaderId) &&
+      LEADERS.find((l) => l.id === preset.leaderId)) ||
+    fallback.leader;
+
+  const exactStack =
+    (preset.lureStackKey ? profile.ownedLures[preset.lureStackKey] : undefined) ??
+    profile.ownedLures[makeLureStackKey(preset.lureId, preset.lureColorId)];
+  const ownedStacks = getOwnedLureStacks(profile);
+  const chosenStack =
+    exactStack && exactStack.qty > 0
+      ? exactStack
+      : ownedStacks.find((s) => s.lureId === preset.lureId && s.colorId === preset.lureColorId) ??
+        ownedStacks[0];
+  const lure =
+    (chosenStack && LURES.find((l) => l.id === chosenStack.lureId)) || fallback.lure;
+  const lureColorId = chosenStack ? chosenStack.colorId : lure.defaultColorId;
+  const lureStackKey =
+    chosenStack?.stackKey ?? makeLureStackKey(lure.id, lureColorId);
+
+  let rig = RIGS[0];
+  let weight = WEIGHTS[0];
+  if (lure.supportsRig) {
+    rig =
+      (preset.rigId &&
+        profile.ownedRigs.includes(preset.rigId) &&
+        RIGS.find((r) => r.id === preset.rigId && r.requiresSoftbait)) ||
+      RIGS.find((r) => r.requiresSoftbait && profile.ownedRigs.includes(r.id)) ||
+      (fallback.rig.requiresSoftbait ? fallback.rig : RIGS[0]);
+    const ownedW = WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0);
+    weight =
+      (preset.weightId && ownedW.find((w) => w.id === preset.weightId)) ||
+      (fallback.weight.grams > 0 && ownedW.find((w) => w.id === fallback.weight.id)) ||
+      ownedW[0] ||
+      WEIGHTS[0];
+  }
+
+  return {
+    loadout: {
+      rod,
+      reel,
+      gearRatio,
+      braid,
+      leader,
+      lure,
+      lureColorId,
+      rig,
+      weight,
+    },
+    rodInstanceId: rodInst?.instanceId,
+    reelInstanceId: reelInst?.instanceId,
+    braidInstanceId: braidInst?.instanceId,
+    lureStackKey,
+    missingSlots,
   };
 }

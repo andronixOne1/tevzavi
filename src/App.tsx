@@ -150,6 +150,10 @@ import {
   type LootboxTierId,
 } from './data/rpgItems';
 import {
+  findMatchingPreset,
+  type TacklePreset,
+} from './data/presets';
+import {
   addLootboxKeys,
   addLureToInventory,
   applyGearUpgrade,
@@ -160,6 +164,7 @@ import {
   consumeOneLureUnit,
   consumeOneWeightUnit,
   createStarterProfile,
+  deleteTacklePreset,
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
   evaluateSnagEvent,
@@ -178,9 +183,11 @@ import {
   purchaseStarterBundle,
   refillBraidInstance,
   resolveOwnedLoadout,
+  resolvePresetToLoadout,
   rollCatchLootDrops,
   rollRandomFoundLure,
   sellOwnedItem,
+  upsertTacklePreset,
   type LootboxReward,
   type PlayerProfile,
   type SellableGearKind,
@@ -322,7 +329,7 @@ export default function App() {
     instanceId: string;
     refillCostFc: number;
   } | null>(null);
-  const [initialTackleFolder, setInitialTackleFolder] = useState<'rods' | 'lures' | undefined>(
+  const [initialTackleFolder, setInitialTackleFolder] = useState<'rods' | 'lures' | 'presets' | undefined>(
     undefined
   );
   const [ariNaninaActive, setAriNaninaActive] = useState(false);
@@ -531,6 +538,24 @@ export default function App() {
   }, [profile, braidInstanceId, loadout.braid.id]);
 
   const remainingLineM = activeBraidInstance?.remainingLengthM ?? loadout.braid.spoolLengthM;
+
+  const activePreset = useMemo(
+    () =>
+      findMatchingPreset(profile?.presets ?? [], loadout, {
+        rodInstanceId: activeRodInstance?.instanceId,
+        reelInstanceId: activeReelInstance?.instanceId,
+        braidInstanceId: activeBraidInstance?.instanceId,
+        lureStackKey: activeLureStackObj?.stackKey,
+      }),
+    [
+      profile?.presets,
+      loadout,
+      activeRodInstance?.instanceId,
+      activeReelInstance?.instanceId,
+      activeBraidInstance?.instanceId,
+      activeLureStackObj?.stackKey,
+    ]
+  );
 
   const rpgBonuses = useMemo(
     () =>
@@ -741,6 +766,64 @@ export default function App() {
       toastTimeoutRef.current = window.setTimeout(() => setToast(null), durationMs);
     },
     []
+  );
+
+  const handleSavePreset = useCallback(
+    (preset: TacklePreset): { ok: boolean; error?: string } => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const res = upsertTacklePreset(profile, preset);
+      if (!res.ok) return { ok: false, error: res.error };
+      updateProfile(res.profile);
+      showToast(t('preset.savedToast', { name: preset.name.trim() }), 'success', 2200);
+      return { ok: true };
+    },
+    [profile, updateProfile, showToast, t]
+  );
+
+  const handleDeletePreset = useCallback(
+    (presetId: string) => {
+      if (!profile) return;
+      const next = deleteTacklePreset(profile, presetId);
+      updateProfile(next);
+      showToast(t('preset.deletedToast'), 'info', 2000);
+    },
+    [profile, updateProfile, showToast, t]
+  );
+
+  const handleApplyPreset = useCallback(
+    (preset: TacklePreset) => {
+      if (!profile) return;
+      const resolved = resolvePresetToLoadout(profile, preset, loadout);
+      setRodInstanceId(resolved.rodInstanceId);
+      setReelInstanceId(resolved.reelInstanceId);
+      setBraidInstanceId(resolved.braidInstanceId);
+      setLureStackKey(resolved.lureStackKey);
+      setLoadout(resolved.loadout);
+      if (resolved.loadout.rod.id !== loadout.rod.id) setRodBroken(false);
+      updateProfile({
+        ...profile,
+        lastLoadout: extractLoadoutIds(resolved.loadout, {
+          rodInstanceId: resolved.rodInstanceId,
+          reelInstanceId: resolved.reelInstanceId,
+          braidInstanceId: resolved.braidInstanceId,
+          lureStackKey: resolved.lureStackKey,
+        }),
+        updatedAt: Date.now(),
+      });
+      if (resolved.missingSlots.length > 0) {
+        showToast(
+          t('preset.partialToast', {
+            name: preset.name,
+            slots: resolved.missingSlots.join(', '),
+          }),
+          'warn',
+          3600
+        );
+      } else {
+        showToast(t('preset.equippedToast', { name: preset.name }), 'success', 2200);
+      }
+    },
+    [profile, loadout, updateProfile, showToast, t]
   );
 
   // Resolve phone/device ID, auto-restore device-bound account, and hydrate cloud profile
@@ -5110,6 +5193,9 @@ export default function App() {
               updatePartyMemberSpot(activeParty.id, profile.playerId, nextSpot);
             }
           }}
+          onSavePreset={handleSavePreset}
+          onDeletePreset={handleDeletePreset}
+          onApplyPreset={handleApplyPreset}
           onRefreshScanner={refreshLiveScanner}
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
@@ -5303,6 +5389,15 @@ export default function App() {
         onOpenPartyModal={() => setShowPartyModal(true)}
         onOpenMarketplace={() => setShowMarketplace(true)}
         unclaimedSalesCount={unclaimedSalesCount}
+        presets={profile.presets ?? []}
+        activePresetId={activePreset?.id ?? null}
+        onSelectPreset={handleApplyPreset}
+        onOpenPresetsPage={() => {
+          setInGameReturnReady(true);
+          setInitialTackleFolder('presets');
+          resetToIdle();
+          setScreen('setup');
+        }}
         partyCatchToast={partyCatchToast}
         challengeCountdownSec={challengeCountdownSec}
         challengeRemainingMs={challengeRemainingMs}
