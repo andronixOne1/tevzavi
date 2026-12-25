@@ -2206,7 +2206,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 }
 .drag-touch-rail {
   width: 100%;
-  height: 6px;
+  height: 7px;
   border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
@@ -2215,7 +2215,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .drag-touch-fill {
   height: 100%;
   border-radius: var(--r-pill);
-  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  background: linear-gradient(90deg, var(--cyan), var(--accent));
   pointer-events: none;
 }
 .drag-touch-thumb {
@@ -2226,8 +2226,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: #ffffff;
-  border: 2.5px solid var(--accent);
-  box-shadow: 0 0 12px rgba(124, 92, 252, 0.65);
+  border: 2.5px solid var(--cyan);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
   pointer-events: none;
 }
 .drag-control input[type='range'],
@@ -2554,6 +2554,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   animation: modalEnter 0.25s var(--ease-out) both;
 }
 
+.modal-head,
 .modal-header,
 .map-modal-head {
   display: flex;
@@ -2564,6 +2565,22 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   margin-bottom: 10px;
   border-bottom: 1px solid var(--border-hair);
   flex-shrink: 0;
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+
+.modal-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.68rem;
+  color: var(--text-muted);
 }
 
 .modal-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
@@ -2939,7 +2956,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .active-sets-list { display: flex; flex-direction: column; gap: 6px; }
 .active-set-row { padding: 6px 8px; border-radius: 10px; background: rgba(10, 12, 20, 0.55); border: 1px solid rgba(16, 185, 129, 0.3); }
 .active-set-title { display: flex; align-items: center; justify-content: space-between; font-size: 0.74rem; margin-bottom: 4px; }
-.active-set-count { font-size: 0.66rem; font-weight: 800; padding: 1px 6px; border-radius: var(--r-pill); background: rgba(255,255,255,0.08); color: #fff; }
+.active-set-title strong { font-family: var(--font-display); }
+.active-set-count { font-size: 0.66rem; font-weight: 800; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: var(--r-pill); background: rgba(255,255,255,0.08); color: #fff; }
 .active-set-tiers { display: flex; flex-direction: column; gap: 2px; font-size: 0.64rem; }
 .active-set-tiers .unlocked { color: #a7f3d0; font-weight: 700; }
 .active-set-tiers .locked { color: rgba(148, 163, 184, 0.65); }
@@ -2947,32 +2965,36 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 /* Marketplace Modal */
 .marketplace-modal { max-width: 560px; width: 95vw; max-height: 86vh; display: flex; flex-direction: column; gap: 10px; }
 .market-head-title { display: flex; align-items: center; gap: 10px; }
-.market-head-title h2 { margin: 0; font-size: 1.05rem; }
+.market-head-title h2 { margin: 0; font-family: var(--font-display); font-size: 1.04rem; font-weight: 700; color: #fff; letter-spacing: -0.02em; }
 .market-head-actions { display: flex; gap: 6px; }
 .market-claimed-banner { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.55); color: #a7f3d0; font-size: 0.74rem; font-weight: 700; }
 .market-claimed-banner button { margin-left: auto; background: none; border: none; color: inherit; cursor: pointer; }
 .market-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.market-tab { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 6px; border-radius: 10px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.04); color: var(--text-muted); font-size: 0.72rem; font-weight: 700; cursor: pointer; }
-.market-tab.active { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
+.market-tab { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 7px 6px; border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted); font-size: 0.7rem; font-weight: 800; cursor: pointer; transition: all 0.14s ease; }
+.market-tab.active { background: #ffffff; border-color: #ffffff; color: #0b0d14; }
 .market-filters { display: flex; flex-direction: column; gap: 6px; }
-.market-search-box { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); }
+.market-search-box { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px; background: var(--bg-void); border: 1px solid var(--border-subtle); transition: border-color 0.14s ease; }
+.market-search-box:focus-within { border-color: var(--cyan); }
 .market-search-box input { flex: 1; background: none; border: none; color: #fff; font-size: 0.78rem; outline: none; }
 .market-filter-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.pill-btn { padding: 4px 10px; border-radius: var(--r-pill); border: 1px solid var(--border-hair); background: var(--bg-card-elev); color: var(--text-muted); font-size: 0.62rem; font-weight: 800; cursor: pointer; transition: all 0.14s ease; }
+.pill-btn.active { background: var(--accent); border-color: var(--accent-bright); color: #fff; }
 .market-list-scroll { flex: 1; min-height: 180px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
-.market-card { padding: 10px; border-radius: 12px; border: 1px solid var(--border-subtle); }
+.market-card { padding: 12px; border-radius: var(--r-md); border: 1px solid var(--border-subtle); }
 .market-card-top { display: flex; justify-content: space-between; gap: 10px; }
 .market-card-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .market-card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .market-kind-pill, .market-qty-pill, .set-name-pill { font-size: 0.56rem; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: rgba(0,0,0,0.45); color: #e2e8f0; }
-.market-item-name { font-size: 0.84rem; color: #fff; }
+.market-item-name { font-family: var(--font-display); font-size: 0.88rem; font-weight: 700; color: #fff; }
 .market-item-sub { font-size: 0.68rem; color: var(--text-muted); }
 .market-price-col { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
-.market-price { display: inline-flex; align-items: center; gap: 4px; font-size: 0.88rem; color: #fcd34d; }
+.market-price { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-display); font-size: 0.92rem; font-variant-numeric: tabular-nums; color: #fcd34d; }
 .market-seller { font-size: 0.64rem; color: var(--text-muted); }
 .market-upgrade-note { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 0.64rem; color: #7dd3fc; }
 .market-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
 .market-time { font-size: 0.62rem; color: var(--text-muted); }
-.market-buy-btn, .market-remove-btn { padding: 5px 11px !important; font-size: 0.72rem !important; display: inline-flex; align-items: center; gap: 4px; }
+.market-buy-btn { padding: 6px 13px !important; font-size: 0.72rem !important; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+.market-remove-btn { padding: 5px 11px !important; font-size: 0.72rem !important; display: inline-flex; align-items: center; gap: 4px; }
 .market-status-tag { font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 8px; }
 .market-status-tag.sold { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
 .market-status-tag.bought { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
@@ -2987,16 +3009,17 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .sell-choice-btn span { font-size: 0.68rem; opacity: 0.85; }
 .market-price-label { display: flex; flex-direction: column; gap: 2px; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 5px; }
 .market-approx-hint { font-size: 0.66rem; color: #7dd3fc; }
-.market-price-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(245, 158, 11, 0.5); background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 1rem; font-weight: 800; outline: none; margin-bottom: 8px; box-sizing: border-box; }
+.market-price-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(245, 158, 11, 0.6); background: var(--bg-void); color: #fff; font-family: var(--font-display); font-size: 1rem; font-weight: 800; outline: none; margin-bottom: 8px; box-sizing: border-box; }
 .market-fee-row { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 12px; }
 
 /* Patch Notes Button & Card on Enable Gyro screen */
 .gyro-patch-btn { margin-top: 8px; padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.05); color: #cbd5e1; font-size: 0.68rem; font-weight: 700; cursor: pointer; }
 .gyro-patch-btn:active { background: rgba(255, 255, 255, 0.12); }
-.patch-notes-card { max-width: 440px; width: 92vw; max-height: 76vh; display: flex; flex-direction: column; }
+.patch-notes-card { max-width: 440px; width: 92vw; max-height: 76vh; display: flex; flex-direction: column; gap: 10px; }
 .patch-notes-scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; text-align: left; }
-.patch-note-entry { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle); }
+.patch-note-entry { padding: 11px 12px; border-radius: var(--r-md); background: var(--bg-card); border: 1px solid var(--border-subtle); }
 .patch-note-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 0.78rem; color: #fde68a; }
+.patch-note-head strong { font-family: var(--font-display); }
 .patch-note-head span { font-size: 0.64rem; color: var(--text-muted); }
 .patch-note-entry ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; color: #e2e8f0; line-height: 1.38; }
 .spin { animation: spin360 1s linear infinite; }
@@ -3346,6 +3369,12 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   .rpg-header-title span { display: none; }
   .coin-pill, .key-pill { padding: 4px 7px; font-size: 0.62rem; }
   .nav-center-orb { padding: 0 11px; height: 40px; font-size: 0.68rem; }
+  .market-login-hint { right: -16px; max-width: min(86vw, 272px); white-space: normal; text-align: left; font-size: 0.68rem; }
+  .marketplace-modal, .party-modal-card, .challenge-modal-card { width: 96vw; padding: 12px 10px; gap: 8px; }
+  .market-tab { padding: 6px 4px; font-size: 0.62rem; gap: 3px; }
+  .market-card { padding: 9px 10px; }
+  .party-footer-row .btn-ghost-danger, .party-footer-row .btn-danger-pill { padding: 8px 10px; font-size: 0.7rem; }
+  .challenge-hud-bar { padding: 4px 9px; gap: 6px; font-size: 0.6rem; }
 }
 
 /* Guarantee ZERO vertical overflow on 320×568 Gyro Gate & short viewports */
@@ -3355,6 +3384,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   .eclipse-core { border-radius: 15px; }
   .display-brand { font-size: 1.48rem; }
   .brand-motto { margin-top: 3px; font-size: 0.6rem; }
+  .gyro-lang-switcher { margin: 2px 0 5px; padding: 3px; }
+  .lang-pill-btn { padding: 3px 9px; font-size: 0.62rem; }
   .gyro-gate-sub { margin: 10px 0 4px; font-size: 0.84rem; }
   .gyro-gate-desc { margin-bottom: 10px; font-size: 0.72rem; line-height: 1.4; }
   .gyro-feature-pills { margin-bottom: 11px; }
@@ -3363,6 +3394,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   .btn-download-app { padding: 8px 12px; font-size: 0.7rem; }
   .app-install-block { margin-top: 8px; gap: 4px; }
   .gyro-gate-foot { margin-top: 8px; font-size: 0.58rem; }
+  .gyro-patch-btn { margin-top: 5px; padding: 4px 10px; font-size: 0.62rem; }
 
   .catch-3d-stage { height: 146px; }
   .stage-eclipse-halo { width: 120px; height: 120px; }
@@ -3398,7 +3430,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: -6px;
+  margin-top: 2px;
 }
 .hero-pager-dots {
   display: flex;
@@ -3517,7 +3549,15 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 
 /* Sell confirmation dialog */
 .sell-confirm-backdrop {
-  z-index: 90;
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(7, 9, 15, 0.84);
+  pointer-events: auto;
 }
 .sell-confirm-card {
   width: min(90vw, 340px);
