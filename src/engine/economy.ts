@@ -468,6 +468,7 @@ export function getBraidInstanceById(
 export const LOW_LINE_THRESHOLD_M = 30;
 
 export function getBraidRefillCostFc(instance: OwnedBraidInstance): number {
+  if (instance.stats.some((s) => s.id === 'braid_infinite_spool')) return 0;
   const spec = BRAIDS.find((b) => b.id === instance.baseId);
   const missingM = Math.max(0, instance.maxLengthM - instance.remainingLengthM);
   if (missingM < 1) return 0;
@@ -527,13 +528,14 @@ export function consumeBraidLength(
   }
   const cur = list[idx];
   const isUnbreakable = cur.stats.some((s) => s.id === 'braid_unbreakable');
-  if (isUnbreakable) {
+  const isInfiniteSpool = cur.stats.some((s) => s.id === 'braid_infinite_spool');
+  if (isUnbreakable || isInfiniteSpool) {
     return {
       profile,
       lostM: 0,
       remainingM: cur.remainingLengthM,
       maxM: cur.maxLengthM,
-      isLowLine: cur.remainingLengthM < LOW_LINE_THRESHOLD_M,
+      isLowLine: isInfiniteSpool ? false : cur.remainingLengthM < LOW_LINE_THRESHOLD_M,
       protected: true,
     };
   }
@@ -880,7 +882,11 @@ export function openLootbox(
         rarity: braidRarity,
         baseId: braid.id,
         name: `${braid.brand} ${braid.label}`,
-        subtitle: `PE #${braid.pe} · ${braid.breakKg}kg · ${addedBraid.instance.maxLengthM}m spool`,
+        subtitle: `PE #${braid.pe} · ${braid.breakKg}kg · ${
+          braidStats.some((s) => s.id === 'braid_infinite_spool')
+            ? '∞ m spool'
+            : `${addedBraid.instance.maxLengthM}m spool`
+        }`,
         braidInstance: addedBraid.instance,
         braidStats,
       },

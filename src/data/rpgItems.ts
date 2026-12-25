@@ -693,6 +693,7 @@ export interface AggregatedRpgBonuses {
   lureCannotLose: boolean;
   // Braid specials & rarity bonuses
   braidUnbreakable: boolean;
+  braidInfiniteSpool: boolean;
   braidCastDistMult: number;
   braidIgnoreRodLimit: boolean;
   braidCastWeightPct: number;
@@ -745,6 +746,7 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   lureChameleon: false,
   lureCannotLose: false,
   braidUnbreakable: false,
+  braidInfiniteSpool: false,
   braidCastDistMult: 1.0,
   braidIgnoreRodLimit: false,
   braidCastWeightPct: 0,
@@ -770,6 +772,7 @@ export type BraidStatId =
   | 'braid_zero_stretch'
   | 'braid_ignore_rod_limit'
   | 'braid_unbreakable'
+  | 'braid_infinite_spool'
   | 'braid_hydro_glide'
   | 'braid_trophy_magnet'
   | 'braid_drag_overdrive';
@@ -798,6 +801,7 @@ export const BRAID_STAT_DEFS: BraidStatDef[] = [
   { id: 'braid_ignore_rod_limit', label: 'Ignores Rod Limit', tier: 'rare', minVal: 1, maxVal: 1, isBoolean: true },
   // Unique chase perks
   { id: 'braid_unbreakable', label: 'Unbreakable Line', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'braid_infinite_spool', label: 'Infinite Spool (Never Spools Out)', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
   { id: 'braid_hydro_glide', label: 'Hydro-Glide (Zero Water Drag)', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
   { id: 'braid_trophy_magnet', label: 'Apex Trophy Resonance (+25% Size)', tier: 'chase', minVal: 25, maxVal: 25, isBoolean: true },
   { id: 'braid_drag_overdrive', label: 'Drag Overdrive (+30% Tire Speed)', tier: 'chase', minVal: 30, maxVal: 30, isBoolean: true },
@@ -886,7 +890,11 @@ export function rollBraidStatsForRarity(rarity: ItemRarity): RolledBraidStat[] {
     used.add(def.id);
   }
 
-  const stdPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  const stdPool = BRAID_STAT_DEFS.filter(
+    (d) =>
+      d.tier === 'standard' &&
+      !(used.has('braid_infinite_spool') && d.id === 'braid_spool_capacity')
+  );
   while (result.length < target) {
     const avail = stdPool.filter((d) => !used.has(d.id));
     if (avail.length === 0) break;
@@ -1206,6 +1214,7 @@ export function computeLoadoutRpgBonuses(
   for (const bs of braidInstance?.stats ?? []) {
     switch (bs.id) {
       case 'braid_unbreakable': b.braidUnbreakable = true; break;
+      case 'braid_infinite_spool': b.braidInfiniteSpool = true; break;
       case 'braid_cast_distance': b.braidCastDistMult *= 1 + bs.value / 100; break;
       case 'braid_ignore_rod_limit': b.braidIgnoreRodLimit = true; break;
       case 'braid_cast_weight': b.braidCastWeightPct += bs.value; break;

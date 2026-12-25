@@ -1354,7 +1354,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     const refund = inst
                       ? getBraidInstanceSellRefundFc(inst, b.priceFc)
                       : getSellRefundFc('braid', b.id);
-                    const spoolText = inst
+                    const isInfSpool = Boolean(
+                      inst?.stats.some((s) => s.id === 'braid_infinite_spool')
+                    );
+                    const spoolText = isInfSpool
+                      ? '∞ m'
+                      : inst
                       ? `${Math.round(inst.remainingLengthM)}/${inst.maxLengthM} m`
                       : `${b.spoolLengthM} m`;
                     return (

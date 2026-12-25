@@ -144,9 +144,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const buyBraid = (id: string, priceFc: number, label: string) => {
     const existing =
       (profile.braidInstances ?? []).find(
-        (b) => b.baseId === id && b.remainingLengthM < b.maxLengthM - 1
+        (b) =>
+          b.baseId === id &&
+          !b.stats.some((s) => s.id === 'braid_infinite_spool') &&
+          b.remainingLengthM < b.maxLengthM - 1
       ) ?? (profile.braidInstances ?? []).find((b) => b.baseId === id);
-    if (existing && existing.remainingLengthM < existing.maxLengthM - 1) {
+    if (
+      existing &&
+      !existing.stats.some((s) => s.id === 'braid_infinite_spool') &&
+      existing.remainingLengthM < existing.maxLengthM - 1
+    ) {
       const res = refillBraidInstance(profile, existing.instanceId);
       if (res.error) {
         showNotice(res.error);
@@ -579,10 +586,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 .map((b) => {
                 const inst =
                   (profile.braidInstances ?? []).find(
-                    (x) => x.baseId === b.id && x.remainingLengthM < x.maxLengthM - 1
+                    (x) =>
+                      x.baseId === b.id &&
+                      !x.stats.some((s) => s.id === 'braid_infinite_spool') &&
+                      x.remainingLengthM < x.maxLengthM - 1
                   ) ?? (profile.braidInstances ?? []).find((x) => x.baseId === b.id);
+                const isInfSpool = Boolean(
+                  inst?.stats.some((s) => s.id === 'braid_infinite_spool')
+                );
                 const owned = Boolean(inst) || profile.ownedBraids.includes(b.id);
-                const needsRefill = Boolean(inst && inst.remainingLengthM < inst.maxLengthM - 1);
+                const needsRefill = Boolean(
+                  inst && !isInfSpool && inst.remainingLengthM < inst.maxLengthM - 1
+                );
                 const refillCost = inst ? getBraidRefillCostFc(inst) : b.priceFc;
                 const activeCost = needsRefill ? refillCost : b.priceFc;
                 const canAfford = profile.coins >= activeCost;
@@ -598,7 +613,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </div>
                         <div className="shop-item-meta">
                           PE #{b.pe} · {b.diameterMm}mm · {b.breakKg}kg ·{' '}
-                          {inst
+                          {isInfSpool
+                            ? '∞ m'
+                            : inst
                             ? `${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`
                             : `${b.spoolLengthM}m`}{' '}
                           · Sens {Math.round(b.sensitivity * 100)}%
@@ -617,7 +634,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </>
                       ) : owned ? (
                         <>
-                          <Check size={14} /> Full ({inst?.maxLengthM ?? b.spoolLengthM}m)
+                          <Check size={14} /> Full ({isInfSpool ? '∞ m' : `${inst?.maxLengthM ?? b.spoolLengthM}m`})
                         </>
                       ) : (
                         <>

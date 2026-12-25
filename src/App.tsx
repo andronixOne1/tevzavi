@@ -3396,7 +3396,11 @@ export default function App() {
             }
             // Spool-out check: if fish strips all remaining line on the spool!
             const curSpoolRem = latestPropsRef.current.remainingLineM;
-            if (s.effectiveLineOutM >= curSpoolRem && !rpgFight.braidUnbreakable) {
+            if (
+              s.effectiveLineOutM >= curSpoolRem &&
+              !rpgFight.braidUnbreakable &&
+              !rpgFight.braidInfiniteSpool
+            ) {
               triggerSnapHaptic();
               resetToIdle();
               const curProf = latestPropsRef.current.profile;
@@ -3700,41 +3704,43 @@ export default function App() {
           return;
         }
 
-        // 2s. Check spool-out against actual remaining line length on the spool (respects spool capacity & unbreakable stats!)
+        // 2s. Check spool-out against actual remaining line length on the spool (respects spool capacity, infinite spool & unbreakable stats!)
         const spoolCapM = Math.max(30, latestPropsRef.current.remainingLineM);
-        if (rpgEnd.braidUnbreakable) {
-          if (s.effectiveLineOutM >= spoolCapM) {
-            s.effectiveLineOutM = spoolCapM;
-            const arborHookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
-            if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
-              triggerJigFlickHaptic(0.55, effFightSens);
-              s.phase = 'in_water';
-              s.lureDistanceM = fish.distanceM;
-              s.lureDepthM = fish.depthM;
-              s.hookedFish = null;
-              s.rodBendLoad = 0.05;
-              s.rodShakeAmplitude = 0;
-              s.isPumpingRod = false;
-              s.isPumpAndReelDanger = false;
-              s.tensionKg = 0.02;
-              s.biteCooldownS = 3.0;
-              showToast(
-                'HOOK PULLED AT THE ARBOR! Unbreakable line saved your braid & lure, but the giant ripped free at the end of the spool!',
-                'warn',
-                4200
-              );
-              return;
+        if (!rpgEnd.braidInfiniteSpool) {
+          if (rpgEnd.braidUnbreakable) {
+            if (s.effectiveLineOutM >= spoolCapM) {
+              s.effectiveLineOutM = spoolCapM;
+              const arborHookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
+              if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
+                triggerJigFlickHaptic(0.55, effFightSens);
+                s.phase = 'in_water';
+                s.lureDistanceM = fish.distanceM;
+                s.lureDepthM = fish.depthM;
+                s.hookedFish = null;
+                s.rodBendLoad = 0.05;
+                s.rodShakeAmplitude = 0;
+                s.isPumpingRod = false;
+                s.isPumpAndReelDanger = false;
+                s.tensionKg = 0.02;
+                s.biteCooldownS = 3.0;
+                showToast(
+                  'HOOK PULLED AT THE ARBOR! Unbreakable line saved your braid & lure, but the giant ripped free at the end of the spool!',
+                  'warn',
+                  4200
+                );
+                return;
+              }
             }
+          } else if (s.effectiveLineOutM >= spoolCapM) {
+            triggerSnapHaptic();
+            resetToIdle();
+            showToast(
+              latestPropsRef.current.t('toast.lineSpooled', { dist: Math.round(spoolCapM) }),
+              'danger',
+              5400
+            );
+            return;
           }
-        } else if (s.effectiveLineOutM >= spoolCapM) {
-          triggerSnapHaptic();
-          resetToIdle();
-          showToast(
-            latestPropsRef.current.t('toast.lineSpooled', { dist: Math.round(spoolCapM) }),
-            'danger',
-            5400
-          );
-          return;
         }
 
         const isSlackControl = !reeling && !isPullingRod;

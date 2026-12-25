@@ -279,11 +279,11 @@ export function evaluateSetup(
 
   const ballisticMaxM = Math.max(2.5, Math.min(165, rawDistance));
   const cappedBySpoolM =
-    typeof remainingLineM === 'number'
+    typeof remainingLineM === 'number' && !rpg?.braidInfiniteSpool
       ? Math.max(0, Math.min(ballisticMaxM, remainingLineM))
       : ballisticMaxM;
   const maxCastDistanceM = Number(cappedBySpoolM.toFixed(1));
-  if (typeof remainingLineM === 'number' && remainingLineM < 30) {
+  if (typeof remainingLineM === 'number' && remainingLineM < 30 && !rpg?.braidInfiniteSpool) {
     warnings.push(
       `LOW LINE (${Math.round(remainingLineM)}m left): Buy or refill your braided line!`
     );
