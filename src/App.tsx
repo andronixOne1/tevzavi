@@ -268,9 +268,10 @@ function getMaxWaterDistanceAlongRay(
   spot: FishingSpot,
   yaw: number,
   lakeId: LakeId,
-  scene?: LakeScene | null
+  scene?: LakeScene | null,
+  maxDistM = 200
 ): number {
-  const ray3d = scene?.getMaxWaterDistanceAlongRay3D(spot.x, spot.z, yaw, 200);
+  const ray3d = scene?.getMaxWaterDistanceAlongRay3D(spot.x, spot.z, yaw, maxDistM);
   if (ray3d !== null && ray3d !== undefined) {
     return ray3d;
   }
@@ -279,7 +280,7 @@ function getMaxWaterDistanceAlongRay(
   let maxWater = 0;
   let enteredWater = false;
   const minStartD = isOnWalkableStructureFor(lakeId, spot.x, spot.z) ? 1.5 : 1;
-  for (let d = minStartD; d <= 200; d += 1.5) {
+  for (let d = minStartD; d <= maxDistM; d += 1.5) {
     const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6, lakeId);
     if (inside) {
       enteredWater = true;
@@ -1027,7 +1028,7 @@ export default function App() {
     s.pendingBiteFish = null;
     s.hookedFish = fish;
     s.lineFatigue = 0;
-    s.effectiveLineOutM = fish.distanceM;
+    s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
     s.overloadDurationS = 0;
     s.phase = 'fight';
     s.biteSpecies = null;
@@ -2873,6 +2874,65 @@ export default function App() {
       } else if (s.phase === 'fight' && s.hookedFish) {
         lureVisible = true;
         const fish = s.hookedFish;
+        const fightRayLimitM = Math.max(
+          250,
+          Math.ceil(latestPropsRef.current.remainingLineM) + 25
+        );
+        const maxFightRay = Math.max(
+          fish.distanceM,
+          getMaxWaterDistanceAlongRay(sp, lureYaw, activeLakeId, sceneRef.current, fightRayLimitM)
+        );
+        const peelFishOut = (peelRateMs: number) => {
+          const prevDist = fish.distanceM;
+          const candDist = Math.min(maxFightRay, prevDist + peelRateMs * dt);
+          const peelX = sp.x + lfx * candDist;
+          const peelZ = sp.z + lfz * candDist;
+          if (
+            candDist > prevDist + 0.0005 &&
+            sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false
+          ) {
+            fish.distanceM = candDist;
+          } else {
+            // Blocked by bank/water border ahead: steer fish laterally into open water instead of adding phantom line!
+            const sideDir = fish.lateralAngleRad >= 0 ? -1 : 1;
+            fish.targetLateralAngleRad = Math.max(
+              -0.58,
+              Math.min(0.58, fish.lateralAngleRad + sideDir * 0.35)
+            );
+          }
+          s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
+        };
+        const applyLineLoss = (metersOut: number): number => {
+          const curProf = latestPropsRef.current.profile;
+          const curRem = latestPropsRef.current.remainingLineM;
+          const clampedLoss = Math.min(curRem, Math.max(4, metersOut));
+          if (curProf) {
+            const braidLoss = consumeBraidLength(
+              curProf,
+              latestPropsRef.current.activeBraidInstance?.instanceId,
+              ld.braid.id,
+              clampedLoss
+            );
+            updateProfile(braidLoss.profile);
+            if (
+              (braidLoss.isLowLine || braidLoss.remainingM <= 0) &&
+              latestPropsRef.current.activeBraidInstance
+            ) {
+              const inst = {
+                ...latestPropsRef.current.activeBraidInstance,
+                remainingLengthM: braidLoss.remainingM,
+              };
+              setLowLinePrompt({
+                braidName: `${ld.braid.brand} ${ld.braid.label}`,
+                remainingM: Math.round(braidLoss.remainingM),
+                maxM: braidLoss.maxM,
+                instanceId: inst.instanceId,
+                refillCostFc: getBraidRefillCostFc(inst),
+              });
+            }
+          }
+          return clampedLoss;
+        };
         // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm)
         if (
           !fish.ambushChecked &&
@@ -2890,9 +2950,9 @@ export default function App() {
             scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
           );
           if (ambushed) {
-            ambushed.distanceM = Math.min(maxLakeRay, ambushed.distanceM);
+            ambushed.distanceM = Math.min(maxFightRay, ambushed.distanceM);
             s.hookedFish = ambushed;
-            s.effectiveLineOutM = Math.max(s.effectiveLineOutM, ambushed.distanceM);
+            s.effectiveLineOutM = Math.hypot(ambushed.distanceM, ambushed.depthM);
             s.rodPitchImpulse = 1.0;
             s.splashPulse = 1.0;
             s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, ambushed.pullForceKg * 0.7);
@@ -3183,21 +3243,13 @@ export default function App() {
           if (dragKg >= fish.pullForceKg * 0.9) {
             const gain = 0.55 * fightFactors.controlMult * dt;
             fish.distanceM = Math.max(0, fish.distanceM - gain);
-            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - gain);
+            s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
           } else {
             const peelSpeed = Math.min(
               5.0,
               (fish.pullForceKg - dragKg) * 0.45 * fightFactors.peelSpeedMult
             );
-            const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
-            const peelX = sp.x + lfx * nextDist;
-            const peelZ = sp.z + lfz * nextDist;
-            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
-              fish.distanceM = nextDist;
-              s.effectiveLineOutM += peelSpeed * dt;
-            } else {
-              s.effectiveLineOutM += peelSpeed * 0.25 * dt;
-            }
+            peelFishOut(peelSpeed);
           }
 
           // Taper grace buffer: brief fast pull warns you; sustained pull+reel snaps the line!
@@ -3215,31 +3267,8 @@ export default function App() {
               const snapProbThisTick = Math.min(0.55, (0.65 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
-                const lostMeters = Math.max(5, s.effectiveLineOutM);
+                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
-                const curProf = latestPropsRef.current.profile;
-                if (curProf) {
-                  const braidLoss = consumeBraidLength(
-                    curProf,
-                    latestPropsRef.current.activeBraidInstance?.instanceId,
-                    ld.braid.id,
-                    lostMeters
-                  );
-                  updateProfile(braidLoss.profile);
-                  if (braidLoss.isLowLine && latestPropsRef.current.activeBraidInstance) {
-                    const inst = {
-                      ...latestPropsRef.current.activeBraidInstance,
-                      remainingLengthM: braidLoss.remainingM,
-                    };
-                    setLowLinePrompt({
-                      braidName: `${ld.braid.brand} ${ld.braid.label}`,
-                      remainingM: Math.round(braidLoss.remainingM),
-                      maxM: braidLoss.maxM,
-                      instanceId: inst.instanceId,
-                      refillCostFc: getBraidRefillCostFc(inst),
-                    });
-                  }
-                }
                 showToast(
                   `LINE SNAPPED (-${Math.round(lostMeters)}m)! Never reel while pulling the rod up — pause reeling to pump!`,
                   'danger',
@@ -3297,31 +3326,8 @@ export default function App() {
               const snapProbThisTick = Math.min(0.45, (0.45 + overFrac * 3.4) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
-                const lostMeters = Math.max(5, s.effectiveLineOutM);
+                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
-                const curProf = latestPropsRef.current.profile;
-                if (curProf) {
-                  const braidLoss = consumeBraidLength(
-                    curProf,
-                    latestPropsRef.current.activeBraidInstance?.instanceId,
-                    ld.braid.id,
-                    lostMeters
-                  );
-                  updateProfile(braidLoss.profile);
-                  if (braidLoss.isLowLine && latestPropsRef.current.activeBraidInstance) {
-                    const inst = {
-                      ...latestPropsRef.current.activeBraidInstance,
-                      remainingLengthM: braidLoss.remainingM,
-                    };
-                    setLowLinePrompt({
-                      braidName: `${ld.braid.brand} ${ld.braid.label}`,
-                      remainingM: Math.round(braidLoss.remainingM),
-                      maxM: braidLoss.maxM,
-                      instanceId: inst.instanceId,
-                      refillCostFc: getBraidRefillCostFc(inst),
-                    });
-                  }
-                }
                 const tFn = latestPropsRef.current.t;
                 showToast(
                   `${
@@ -3355,7 +3361,7 @@ export default function App() {
               fightFactors.controlMult *
               Math.max(gainRatioFloor, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
-            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - gainSpeed * dt);
+            s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
             fish.stamina = Math.max(
               0.05,
               fish.stamina -
@@ -3366,7 +3372,7 @@ export default function App() {
             // Fatigued big fish resists light drag like dead weight — slow crawl, pump the rod to gain!
             const crawlSpeed = 0.12 * fightFactors.controlMult;
             fish.distanceM = Math.max(0, fish.distanceM - crawlSpeed * dt);
-            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - crawlSpeed * dt);
+            s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
             fish.stamina = Math.max(
               0.05,
               fish.stamina -
@@ -3378,54 +3384,7 @@ export default function App() {
               7.2,
               Math.max(0.45, (fish.pullForceKg - dragKg) * 0.56 * fightFactors.peelSpeedMult)
             );
-            const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
-            const peelX = sp.x + lfx * nextDist;
-            const peelZ = sp.z + lfz * nextDist;
-            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
-              fish.distanceM = nextDist;
-              s.effectiveLineOutM += peelSpeed * dt;
-            } else {
-              s.effectiveLineOutM += peelSpeed * 0.25 * dt;
-            }
-            // Spool-out check: if fish strips all remaining line on the spool!
-            const curSpoolRem = latestPropsRef.current.remainingLineM;
-            if (
-              s.effectiveLineOutM >= curSpoolRem &&
-              !rpgFight.braidUnbreakable &&
-              !rpgFight.braidInfiniteSpool
-            ) {
-              triggerSnapHaptic();
-              resetToIdle();
-              const curProf = latestPropsRef.current.profile;
-              if (curProf) {
-                const braidLoss = consumeBraidLength(
-                  curProf,
-                  latestPropsRef.current.activeBraidInstance?.instanceId,
-                  ld.braid.id,
-                  curSpoolRem
-                );
-                updateProfile(braidLoss.profile);
-                if (latestPropsRef.current.activeBraidInstance) {
-                  const inst = {
-                    ...latestPropsRef.current.activeBraidInstance,
-                    remainingLengthM: braidLoss.remainingM,
-                  };
-                  setLowLinePrompt({
-                    braidName: `${ld.braid.brand} ${ld.braid.label}`,
-                    remainingM: Math.round(braidLoss.remainingM),
-                    maxM: braidLoss.maxM,
-                    instanceId: inst.instanceId,
-                    refillCostFc: getBraidRefillCostFc(inst),
-                  });
-                }
-              }
-              showToast(
-                `SPOOLED! The huge fish peeled out all ${Math.round(curSpoolRem)}m of your line and snapped at the arbor!`,
-                'danger',
-                5600
-              );
-              return;
-            }
+            peelFishOut(peelSpeed);
             fish.stamina = Math.max(
               0.05,
               fish.stamina -
@@ -3468,12 +3427,15 @@ export default function App() {
               const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
+                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
                 const tFn = latestPropsRef.current.t;
                 showToast(
-                  fightFactors.isThinLine
-                    ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
-                    : tFn('toast.lineSnappedSurge'),
+                  `${
+                    fightFactors.isThinLine
+                      ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
+                      : tFn('toast.lineSnappedSurge')
+                  } (-${Math.round(lostMeters)}m line)`,
                   'danger',
                   5400
                 );
@@ -3497,7 +3459,7 @@ export default function App() {
             capacityFactor *
             fightFactors.controlMult;
           fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
-          s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - pumpGainMs * dt);
+          s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
           fish.stamina = Math.max(
             0.05,
             fish.stamina -
@@ -3522,15 +3484,7 @@ export default function App() {
               speciesPeelCap,
               Math.max(0.4, (fish.pullForceKg - dragKg * 0.55) * speciesPeelSlope * fightFactors.peelSpeedMult)
             );
-            const nextDist = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
-            const peelX = sp.x + lfx * nextDist;
-            const peelZ = sp.z + lfz * nextDist;
-            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
-              fish.distanceM = nextDist;
-              s.effectiveLineOutM += burstPeel * dt;
-            } else {
-              s.effectiveLineOutM += burstPeel * 0.25 * dt;
-            }
+            peelFishOut(burstPeel);
             fish.stamina = Math.max(
               0.05,
               fish.stamina - dt * 0.095 * fatigueMult * staminaDrainMult * Math.max(0.22, appliedPressureRatio)
@@ -3686,45 +3640,53 @@ export default function App() {
         // 2. Check braid / leader snap from excessive tension (cushioned by fluorocarbon & soft rod!)
         if (!rpgEnd.braidUnbreakable && s.tensionKg > effectiveLimitKg * 1.03) {
           triggerSnapHaptic();
+          const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
           resetToIdle();
           showToast(
-            fightFactors.isThinLine
-              ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
-              : `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`,
+            `${
+              fightFactors.isThinLine
+                ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
+                : `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`
+            } (-${Math.round(lostMeters)}m line)`,
             'danger',
             5000
           );
           return;
         }
 
-        // 2s. Check spool-out against actual remaining line length on the spool (respects spool capacity, infinite spool & unbreakable stats!)
-        const spoolCapM = Math.max(30, latestPropsRef.current.remainingLineM);
-        if (!rpgEnd.braidInfiniteSpool) {
+        // 2s. Check spool-out against actual physical line in water (respects spool capacity, infinite spool & unbreakable stats!)
+        const actualLineOutM = Math.hypot(fish.distanceM, fish.depthM);
+        s.effectiveLineOutM = actualLineOutM;
+        const spoolCapM = Math.max(5, latestPropsRef.current.remainingLineM);
+        if (!rpgEnd.braidInfiniteSpool && actualLineOutM >= spoolCapM) {
           if (rpgEnd.braidUnbreakable) {
-            if (s.effectiveLineOutM >= spoolCapM) {
-              s.effectiveLineOutM = spoolCapM;
-              const arborHookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
-              if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
-                triggerJigFlickHaptic(0.55, effFightSens);
-                s.phase = 'in_water';
-                s.lureDistanceM = fish.distanceM;
-                s.lureDepthM = fish.depthM;
-                s.hookedFish = null;
-                s.rodBendLoad = 0.05;
-                s.rodShakeAmplitude = 0;
-                s.isPumpingRod = false;
-                s.isPumpAndReelDanger = false;
-                s.tensionKg = 0.02;
-                s.biteCooldownS = 3.0;
-                showToast(
-                  'HOOK PULLED AT THE ARBOR! Unbreakable line saved your braid & lure, but the giant ripped free at the end of the spool!',
-                  'warn',
-                  4200
-                );
-                return;
-              }
+            fish.distanceM = Math.min(
+              fish.distanceM,
+              Math.sqrt(Math.max(0, spoolCapM * spoolCapM - fish.depthM * fish.depthM))
+            );
+            s.effectiveLineOutM = spoolCapM;
+            const arborHookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
+            if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
+              triggerJigFlickHaptic(0.55, effFightSens);
+              s.phase = 'in_water';
+              s.lureDistanceM = fish.distanceM;
+              s.lureDepthM = fish.depthM;
+              s.hookedFish = null;
+              s.rodBendLoad = 0.05;
+              s.rodShakeAmplitude = 0;
+              s.isPumpingRod = false;
+              s.isPumpAndReelDanger = false;
+              s.tensionKg = 0.02;
+              s.biteCooldownS = 3.0;
+              showToast(
+                'HOOK PULLED AT THE ARBOR! Unbreakable line saved your braid & lure, but the giant ripped free at the end of the spool!',
+                'warn',
+                4200
+              );
+              return;
             }
-          } else if (s.effectiveLineOutM >= spoolCapM) {
+          } else {
+            applyLineLoss(spoolCapM);
             triggerSnapHaptic();
             resetToIdle();
             showToast(
