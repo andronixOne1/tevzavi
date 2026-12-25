@@ -596,6 +596,8 @@ export default function App() {
       elapsedS: number;
     } | null,
     fishHeadingYaw: 0,
+    fishFacingMode: 'away' as 'away' | 'toward',
+    fishFacingCooldownS: 0,
     prevLureX: 0,
     prevLureZ: 0,
     lastDragAudioMs: 0,
@@ -1051,6 +1053,14 @@ export default function App() {
         );
     s.pendingBiteFish = null;
     s.hookedFish = fish;
+    s.fishFacingMode = 'away';
+    s.fishFacingCooldownS = 0.25;
+    s.fishHeadingYaw =
+      latestPropsRef.current.spot.facingYaw +
+      s.aimYawOffsetRad +
+      s.castGyroYaw +
+      fish.lateralAngleRad +
+      Math.PI;
     s.lineFatigue = 0;
     s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
     s.overloadDurationS = 0;
@@ -2976,6 +2986,9 @@ export default function App() {
           if (ambushed) {
             ambushed.distanceM = Math.min(maxFightRay, ambushed.distanceM);
             s.hookedFish = ambushed;
+            s.fishFacingMode = 'away';
+            s.fishFacingCooldownS = 0.25;
+            s.fishHeadingYaw = lureYaw + Math.PI;
             s.effectiveLineOutM = Math.hypot(ambushed.distanceM, ambushed.depthM);
             s.rodPitchImpulse = 1.0;
             s.splashPulse = 1.0;
@@ -3211,6 +3224,7 @@ export default function App() {
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
+        const prevFightDistM = fish.distanceM;
         const reeling = s.primaryHeld;
         const reelBoost = reeling ? Math.max(0, Math.min(1, s.fightReelBoost)) : 0;
         const isPullingRod = s.rodLiftPower > 0.28;
@@ -3584,16 +3598,31 @@ export default function App() {
           s.splashPulse = Math.max(s.splashPulse, 0.72);
         }
 
-        // Compute smooth swimming heading for the 3D fish mesh
-        const moveDx = lureWorldX - s.prevLureX;
-        const moveDz = lureWorldZ - s.prevLureZ;
-        if (Math.hypot(moveDx, moveDz) > 0.002) {
-          const desiredHeading = Math.atan2(-moveDx, -moveDz);
-          let diff = desiredHeading - s.fishHeadingYaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          s.fishHeadingYaw += diff * Math.min(1, dt * 6);
+        // Compute clean target swimming heading for the 3D fish mesh
+        // (+Z of all 9 FBX models is the nose/head; lureYaw points from player toward fish,
+        // so +PI faces AWAY from the player when running/bursting, and lureYaw faces TOWARD the player when pulling in)
+        const radialSpeed = (fish.distanceM - prevFightDistM) / Math.max(0.001, dt);
+        const isRunningAway = fish.isBursting || radialSpeed > 0.06;
+        const isPullingIn =
+          !isRunningAway && (radialSpeed < -0.04 || reeling || isPullingRod || fish.isFatigued);
+        s.fishFacingCooldownS = Math.max(0, s.fishFacingCooldownS - dt);
+        if (isRunningAway) {
+          if (s.fishFacingMode !== 'away') {
+            s.fishFacingMode = 'away';
+            s.fishFacingCooldownS = 0.22;
+          }
+        } else if (isPullingIn && s.fishFacingCooldownS <= 0) {
+          if (s.fishFacingMode !== 'toward') {
+            s.fishFacingMode = 'toward';
+            s.fishFacingCooldownS = 0.22;
+          }
         }
+        const awayYaw = lureYaw + Math.PI;
+        const towardYaw = lureYaw;
+        const latTurnAway = Math.max(-0.52, Math.min(0.52, fish.lateralVelRad * 0.85));
+        const latTurnToward = Math.max(-0.30, Math.min(0.30, fish.lateralVelRad * 0.45));
+        s.fishHeadingYaw =
+          s.fishFacingMode === 'away' ? awayYaw + latTurnAway : towardYaw - latTurnToward;
 
         // Realistic rod bending based on tension vs rod test & stiffness
         const baseBend = computeRodBendLoad(s.tensionKg, ld.rod.maxTestG, ld.rod.stiffness);
@@ -4205,6 +4234,9 @@ export default function App() {
                 weightKg: s.hookedFish.weightKg,
                 headingYaw: s.fishHeadingYaw,
                 isBursting: s.hookedFish.isBursting,
+                isRunningAway: s.fishFacingMode === 'away',
+                isFatigued: s.hookedFish.isFatigued,
+                lateralVelRad: s.hookedFish.lateralVelRad,
               }
             : null,
           partyMembers: latestPropsRef.current.partyMembersVisual,

@@ -281,7 +281,7 @@ export async function createAnimatedFishInstance(
   if (chosenSocket) {
     (chosenSocket as THREE.Object3D).add(mouthAnchor);
   } else {
-    mouthAnchor.position.set(0, 0, -targetLengthWorld * 0.48);
+    mouthAnchor.position.set(0, 0, targetLengthWorld * 0.48);
     root.add(mouthAnchor);
   }
 

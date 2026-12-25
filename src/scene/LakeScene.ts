@@ -159,6 +159,9 @@ export interface SceneVisualState {
     weightKg: number;
     headingYaw: number;
     isBursting: boolean;
+    isRunningAway?: boolean;
+    isFatigued?: boolean;
+    lateralVelRad?: number;
   } | null;
   partyMembers?: ScenePartyMemberVisual[];
 }
@@ -813,6 +816,13 @@ export class LakeScene {
   private fishGroup: THREE.Group;
   private fishTailPivot: THREE.Group | null = null;
   private currentFishKey = '';
+  private smoothFishYaw = 0;
+  private smoothFishYawVel = 0;
+  private smoothFishRoll = 0;
+  private smoothFishAnimSpeed = 1.0;
+  private fishTailPhase = 0;
+  private fishVisualActive = false;
+  private fishTurnCommitDir = 0;
 
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
@@ -1790,7 +1800,7 @@ export class LakeScene {
           this.fishGroup.remove(this.fishGroup.children[0]);
         }
         this.animatedFish = inst;
-        inst.playMode('swim', 1.25);
+        inst.playMode('swim', this.smoothFishAnimSpeed);
         this.fishGroup.add(inst.root);
       })
       .catch(() => {
@@ -3350,26 +3360,75 @@ export class LakeScene {
       // Update fish mesh & sample mouth bone BEFORE rod bending so rod aims directly at the jaw!
       let hasMouthAnchor = false;
       if (st.fishVisual) {
+        const stepDt = Math.min(0.05, Math.max(0.001, dt));
         const fKey = `${st.fishVisual.speciesId}_${st.fishVisual.lengthCm.toFixed(1)}`;
+        const isNewFish = !this.fishVisualActive || this.currentFishKey !== fKey;
         if (this.currentFishKey !== fKey) {
           this.buildHookedFishMesh(st.fishVisual.speciesId, st.fishVisual.lengthCm, st.fishVisual.weightKg);
           this.currentFishKey = fKey;
         }
+        const isRunningFast = Boolean(st.fishVisual.isBursting || st.fishVisual.isRunningAway);
+        const targetAnimSpeed = isRunningFast ? 2.0 : st.fishVisual.isFatigued ? 0.75 : 1.0;
+        if (isNewFish) {
+          this.smoothFishYaw = st.fishVisual.headingYaw;
+          this.smoothFishYawVel = 0;
+          this.smoothFishRoll = 0;
+          this.fishTurnCommitDir = 0;
+          this.smoothFishAnimSpeed = targetAnimSpeed;
+          this.fishVisualActive = true;
+        }
+
+        // Shortest wrapped angular error with 180° U-turn commitment so fish never flip-flop
+        let diff = st.fishVisual.headingYaw - this.smoothFishYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) > 2.35) {
+          if (this.fishTurnCommitDir === 0) {
+            this.fishTurnCommitDir = (st.fishVisual.lateralVelRad ?? 0) >= 0 ? 1 : -1;
+          }
+          if (diff * this.fishTurnCommitDir < 0) {
+            diff += this.fishTurnCommitDir * Math.PI * 2;
+          }
+        } else if (Math.abs(diff) < 0.75) {
+          this.fishTurnCommitDir = 0;
+        }
+
+        // Critically damped angular spring for silky acceleration/deceleration through turns
+        const omega = 6.2;
+        const accel = omega * omega * diff - 2 * omega * this.smoothFishYawVel;
+        this.smoothFishYawVel = Math.max(-5.2, Math.min(5.2, this.smoothFishYawVel + accel * stepDt));
+        this.smoothFishYaw += this.smoothFishYawVel * stepDt;
+        if (Math.abs(this.smoothFishYaw) > Math.PI * 4) {
+          this.smoothFishYaw -= Math.round(this.smoothFishYaw / (Math.PI * 2)) * (Math.PI * 2);
+        }
+
+        // Subtle banking roll proportional to turning speed
+        const targetRoll = Math.max(-0.26, Math.min(0.26, -this.smoothFishYawVel * 0.065));
+        this.smoothFishRoll += (targetRoll - this.smoothFishRoll) * (1 - Math.exp(-7.5 * stepDt));
+
+        // Smooth swim animation speed blending (2x burst/run-away, 1x pull-in, 0.75x fatigued)
+        this.smoothFishAnimSpeed +=
+          (targetAnimSpeed - this.smoothFishAnimSpeed) * (1 - Math.exp(-5.5 * stepDt));
+
         this.fishGroup.visible = true;
         this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
-        this.fishGroup.rotation.y = st.fishVisual.headingYaw;
+        this.fishGroup.rotation.set(0, this.smoothFishYaw, this.smoothFishRoll);
         this.fishGroup.updateMatrixWorld(true);
         if (this.animatedFish) {
-          this.animatedFish.playMode('swim', st.fishVisual.isBursting ? 1.85 : 0.95);
+          this.animatedFish.playMode('swim', this.smoothFishAnimSpeed);
           this.animatedFish.update(dt);
           hasMouthAnchor = this.animatedFish.getMouthWorldPosition(this.mouthWorldPos);
         } else if (this.fishTailPivot) {
-          const tailFreq = st.fishVisual.isBursting ? 26 : 12;
-          const tailAmp = st.fishVisual.isBursting ? 0.48 : 0.22;
-          this.fishTailPivot.rotation.y = Math.sin(elapsed * tailFreq) * tailAmp;
+          this.fishTailPhase += stepDt * (12 * this.smoothFishAnimSpeed);
+          const tailAmp = 0.22 + Math.max(0, this.smoothFishAnimSpeed - 1.0) * 0.24;
+          this.fishTailPivot.rotation.y = Math.sin(this.fishTailPhase) * tailAmp;
         }
       } else {
         this.fishGroup.visible = false;
+        this.fishVisualActive = false;
+        this.fishTurnCommitDir = 0;
+        this.smoothFishYawVel = 0;
+        this.smoothFishRoll = 0;
       }
 
       const lineTargetWorld = hasMouthAnchor
