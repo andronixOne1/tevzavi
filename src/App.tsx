@@ -314,7 +314,6 @@ export default function App() {
     instanceId: string;
     refillCostFc: number;
   } | null>(null);
-  const [braidInstanceId, setBraidInstanceId] = useState<string | null>(null);
   const [initialTackleFolder, setInitialTackleFolder] = useState<'rods' | 'lures' | undefined>(
     undefined
   );
@@ -385,6 +384,12 @@ export default function App() {
     if (!saved) return undefined;
     const migrated = ensureWeightStockMigrated(saved).profile;
     return migrated.lastLoadout?.reelInstanceId ?? migrated.reelInstances?.[0]?.instanceId;
+  });
+  const [braidInstanceId, setBraidInstanceId] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.braidInstanceId ?? migrated.braidInstances?.[0]?.instanceId;
   });
   const [lureStackKey, setLureStackKey] = useState<string | undefined>(() => {
     const saved = loadLocalProfile();
@@ -475,20 +480,24 @@ export default function App() {
 
   const activeRodInstance = useMemo(() => {
     if (!profile) return null;
-    return (
-      getGearInstanceById(profile, 'rod', rodInstanceId) ??
-      profile.rodInstances?.find((i) => i.baseId === loadout.rod.id) ??
-      null
-    );
+    const exact = getGearInstanceById(profile, 'rod', rodInstanceId);
+    if (exact && exact.baseId === loadout.rod.id) return exact;
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+    const matches = (profile.rodInstances ?? [])
+      .filter((i) => i.baseId === loadout.rod.id)
+      .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
+    return matches[0] ?? null;
   }, [profile, rodInstanceId, loadout.rod.id]);
 
   const activeReelInstance = useMemo(() => {
     if (!profile) return null;
-    return (
-      getGearInstanceById(profile, 'reel', reelInstanceId) ??
-      profile.reelInstances?.find((i) => i.baseId === loadout.reel.id) ??
-      null
-    );
+    const exact = getGearInstanceById(profile, 'reel', reelInstanceId);
+    if (exact && exact.baseId === loadout.reel.id) return exact;
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+    const matches = (profile.reelInstances ?? [])
+      .filter((i) => i.baseId === loadout.reel.id)
+      .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
+    return matches[0] ?? null;
   }, [profile, reelInstanceId, loadout.reel.id]);
 
   const activeLureStackObj = useMemo(() => {
@@ -755,6 +764,7 @@ export default function App() {
             setProfile(recovered);
             setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
             setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
+            setBraidInstanceId(recovered.lastLoadout?.braidInstanceId ?? recovered.braidInstances?.[0]?.instanceId);
             setLureStackKey(recovered.lastLoadout?.lureStackKey);
             const boundLake = resolveValidLakeId(recovered.lastLakeId);
             const boundSpot = getLakeConfig(boundLake).presetSpots[0];
@@ -798,6 +808,7 @@ export default function App() {
         setProfile(workingLocal);
         setRodInstanceId(workingLocal.lastLoadout?.rodInstanceId ?? workingLocal.rodInstances?.[0]?.instanceId);
         setReelInstanceId(workingLocal.lastLoadout?.reelInstanceId ?? workingLocal.reelInstances?.[0]?.instanceId);
+        setBraidInstanceId(workingLocal.lastLoadout?.braidInstanceId ?? workingLocal.braidInstances?.[0]?.instanceId);
         setLureStackKey(workingLocal.lastLoadout?.lureStackKey);
         setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
         syncProfileToCloud(workingLocal);
@@ -826,6 +837,7 @@ export default function App() {
             setProfile(recovered);
             setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
             setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
+            setBraidInstanceId(recovered.lastLoadout?.braidInstanceId ?? recovered.braidInstances?.[0]?.instanceId);
             setLureStackKey(recovered.lastLoadout?.lureStackKey);
             setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
             if (mustSync || recoveredChanged) {
@@ -4342,6 +4354,7 @@ export default function App() {
       let nextLoadout = loadout;
       let nextRodInstId = rodInstanceId;
       let nextReelInstId = reelInstanceId;
+      let nextBraidInstId = braidInstanceId;
       let nextLureKey = lureStackKey;
       const equippedNames: string[] = [];
 
@@ -4365,7 +4378,8 @@ export default function App() {
         const braid = BRAIDS.find((b) => b.id === reward.baseId);
         if (braid) {
           nextLoadout = { ...nextLoadout, braid };
-          setBraidInstanceId(reward.braidInstance.instanceId);
+          nextBraidInstId = reward.braidInstance.instanceId;
+          setBraidInstanceId(nextBraidInstId);
           equippedNames.push(`${braid.brand} ${braid.label}`);
         }
       } else if (reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
@@ -4382,7 +4396,8 @@ export default function App() {
         const bBraid = BRAIDS.find((b) => b.id === reward.bonusBraid!.baseId);
         if (bBraid) {
           nextLoadout = { ...nextLoadout, braid: bBraid };
-          setBraidInstanceId(reward.bonusBraid.braidInstance.instanceId);
+          nextBraidInstId = reward.bonusBraid.braidInstance.instanceId;
+          setBraidInstanceId(nextBraidInstId);
           equippedNames.push(`${bBraid.brand} ${bBraid.label}`);
         }
       }
@@ -4408,6 +4423,7 @@ export default function App() {
         lastLoadout: extractLoadoutIds(resolved, {
           rodInstanceId: nextRodInstId,
           reelInstanceId: nextReelInstId,
+          braidInstanceId: nextBraidInstId,
           lureStackKey: nextLureKey,
         }),
         updatedAt: Date.now(),
@@ -4419,7 +4435,7 @@ export default function App() {
         2600
       );
     },
-    [profile, loadout, rodInstanceId, reelInstanceId, lureStackKey, updateProfile, showToast]
+    [profile, loadout, rodInstanceId, reelInstanceId, braidInstanceId, lureStackKey, updateProfile, showToast]
   );
 
   const handledShowcaseRef = useRef<CaughtFishDetails | null>(null);
@@ -4836,13 +4852,38 @@ export default function App() {
           reelDurability={reelDurability}
           rodInstanceId={activeRodInstance?.instanceId}
           reelInstanceId={activeReelInstance?.instanceId}
+          braidInstanceId={activeBraidInstance?.instanceId}
           lureStackKey={activeLureStackObj?.stackKey}
+          rpgBonuses={rpgBonuses}
+          remainingLineM={remainingLineM}
           onChangeLoadout={(next, meta) => {
-            const nextRodInstId = meta?.rodInstanceId ?? activeRodInstance?.instanceId;
-            const nextReelInstId = meta?.reelInstanceId ?? activeReelInstance?.instanceId;
+            const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+            const pickBestGearId = (kind: 'rod' | 'reel', baseId: string) => {
+              const list = kind === 'rod' ? profile.rodInstances : profile.reelInstances;
+              return (list ?? [])
+                .filter((i) => i.baseId === baseId)
+                .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0))[0]
+                ?.instanceId;
+            };
+            const nextRodInstId =
+              meta?.rodInstanceId ??
+              (next.rod.id === loadout.rod.id
+                ? activeRodInstance?.instanceId
+                : pickBestGearId('rod', next.rod.id));
+            const nextReelInstId =
+              meta?.reelInstanceId ??
+              (next.reel.id === loadout.reel.id
+                ? activeReelInstance?.instanceId
+                : pickBestGearId('reel', next.reel.id));
+            const nextBraidInstId =
+              meta?.braidInstanceId ??
+              (next.braid.id === loadout.braid.id
+                ? activeBraidInstance?.instanceId
+                : getBraidInstanceById(profile, undefined, next.braid.id)?.instanceId);
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
-            if (meta?.rodInstanceId) setRodInstanceId(meta.rodInstanceId);
-            if (meta?.reelInstanceId) setReelInstanceId(meta.reelInstanceId);
+            if (nextRodInstId !== rodInstanceId) setRodInstanceId(nextRodInstId);
+            if (nextReelInstId !== reelInstanceId) setReelInstanceId(nextReelInstId);
+            if (nextBraidInstId !== braidInstanceId) setBraidInstanceId(nextBraidInstId);
             if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
@@ -4851,6 +4892,7 @@ export default function App() {
               lastLoadout: extractLoadoutIds(next, {
                 rodInstanceId: nextRodInstId,
                 reelInstanceId: nextReelInstId,
+                braidInstanceId: nextBraidInstId,
                 lureStackKey: nextLureKey,
               }),
               updatedAt: Date.now(),

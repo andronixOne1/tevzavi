@@ -74,6 +74,7 @@ import { ANDROID_APK_DOWNLOAD_URL, getAppInstallPlatform } from '../engine/appIn
 import {
   STARTER_BUNDLES,
   computeBundleRemainingCost,
+  getBraidInstanceSellRefundFc,
   getGearInstanceSellRefundFc,
   getLureStackSellRefundFc,
   getOwnedLureStacks,
@@ -89,12 +90,15 @@ import {
 import {
   MAX_ITEM_UPGRADES,
   RARITY_META,
+  formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
   getUpgradeCount,
   hasLureStat,
+  type AggregatedRpgBonuses,
 } from '../data/rpgItems';
 import { useI18n } from '../i18n/I18nContext';
 import {
@@ -123,7 +127,12 @@ interface TackleSetupProps {
   reelDurability: Record<string, number>;
   onChangeLoadout: (
     next: TackleLoadout,
-    meta?: { rodInstanceId?: string; reelInstanceId?: string; lureStackKey?: string }
+    meta?: {
+      rodInstanceId?: string;
+      reelInstanceId?: string;
+      braidInstanceId?: string;
+      lureStackKey?: string;
+    }
   ) => void;
   onChangeSpot: (spot: FishingSpot) => void;
   onRefreshScanner: () => void;
@@ -144,7 +153,10 @@ interface TackleSetupProps {
   ) => void;
   rodInstanceId?: string;
   reelInstanceId?: string;
+  braidInstanceId?: string;
   lureStackKey?: string;
+  rpgBonuses?: AggregatedRpgBonuses;
+  remainingLineM?: number;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   canReturnToGame?: boolean;
@@ -195,7 +207,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onSellItem,
   rodInstanceId,
   reelInstanceId,
+  braidInstanceId,
   lureStackKey,
+  rpgBonuses,
+  remainingLineM,
   graphicsQuality,
   onChangeGraphicsQuality,
   canReturnToGame,
@@ -244,7 +259,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
-  const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity, lang]);
+  const report = useMemo(
+    () => evaluateSetup(loadout, activity, rpgBonuses, remainingLineM),
+    [loadout, activity, rpgBonuses, remainingLineM, lang]
+  );
   const currentReelHp = reelDurability[loadout.reel.id] ?? 100;
   const isReelBroken = currentReelHp <= 0;
   const canStartFishing = playable.ready && rigCheck.ok && !rodBroken && !isReelBroken;
@@ -923,13 +941,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {
                   id: 'rods',
                   icon: Sliders,
-                  label: `${t('setup.rods')} (${ownedRods.length})`,
+                  label: `${t('setup.rods')} (${profile.rodInstances?.length || ownedRods.length})`,
                   sub: ownedRods.length ? loadout.rod.name : t('setup.navShop'),
                 },
                 {
                   id: 'reels',
                   icon: Disc,
-                  label: `${t('setup.reels')} (${ownedReels.length})`,
+                  label: `${t('setup.reels')} (${profile.reelInstances?.length || ownedReels.length})`,
                   sub: ownedReels.length
                     ? `${loadout.reel.name} ${loadout.gearRatio.code}`
                     : t('setup.navShop'),
@@ -937,7 +955,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {
                   id: 'lines',
                   icon: Waves,
-                  label: `${t('setup.lines')} (${ownedBraids.length})`,
+                  label: `${t('setup.lines')} (${profile.braidInstances?.length || ownedBraids.length})`,
                   sub: ownedBraids.length ? loadout.braid.label : t('setup.navShop'),
                 },
                 {
@@ -1318,31 +1336,84 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="chip-grid-3">
-                  {ownedBraids.map((b) => {
-                    const active = b.id === loadout.braid.id;
-                    const refund = getSellRefundFc('braid', b.id);
+                <div className="chip-grid-2">
+                  {(profile.braidInstances && profile.braidInstances.length > 0
+                    ? profile.braidInstances
+                        .map((inst) => ({
+                          inst,
+                          b: BRAIDS.find((x) => x.id === inst.baseId),
+                        }))
+                        .filter((x) => Boolean(x.b))
+                    : ownedBraids.map((b) => ({ inst: undefined, b }))
+                  ).map(({ inst, b }) => {
+                    if (!b) return null;
+                    const active = inst && braidInstanceId
+                      ? inst.instanceId === braidInstanceId
+                      : b.id === loadout.braid.id;
+                    const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                    const refund = inst
+                      ? getBraidInstanceSellRefundFc(inst, b.priceFc)
+                      : getSellRefundFc('braid', b.id);
+                    const spoolText = inst
+                      ? `${Math.round(inst.remainingLengthM)}/${inst.maxLengthM} m`
+                      : `${b.spoolLengthM} m`;
                     return (
-                      <div key={b.id} className="gear-chip-wrap">
+                      <div key={inst?.instanceId ?? b.id} className="gear-chip-wrap">
                         <button
-                          className={`select-chip ${active ? 'active' : ''}`}
-                          onClick={() => onChangeLoadout({ ...loadout, braid: b })}
+                          className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
+                          style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                          onClick={() =>
+                            onChangeLoadout(
+                              { ...loadout, braid: b },
+                              inst ? { braidInstanceId: inst.instanceId } : undefined
+                            )
+                          }
                         >
                           <div className="lure-chip-top">
-                            <span className="chip-title">{b.label}</span>
-                            <span className="price-tag">{b.priceFc} FC</span>
+                            <span className="chip-title">
+                              {b.brand} {b.label}
+                            </span>
+                            <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
+                              {translateRarity(inst?.rarity ?? 'basic', lang)}
+                            </span>
                           </div>
                           <div className="chip-sub">
-                            {b.brand} · {b.breakKg} kg · {b.diameterMm} mm
+                            PE #{b.pe} · {b.breakKg} kg · {b.diameterMm} mm · {spoolText}
                           </div>
+                          {inst && inst.stats.length > 0 && (
+                            <div className="chip-rpg-stats">
+                              {inst.stats.map((st) => {
+                                const def = getBraidStatDef(st.id);
+                                const isSpecial = def?.tier === 'rare' || def?.tier === 'chase';
+                                return (
+                                  <span
+                                    key={st.id}
+                                    className={`mini-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
+                                  >
+                                    {isSpecial ? <Sparkles size={9} strokeWidth={2} /> : null}
+                                    {formatBraidStatLabel(st)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                         </button>
                         {refund > 0 && (
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => requestSellItem('braid', b.id, b.label, refund)}
+                            onClick={() =>
+                              requestSellItem(
+                                'braid',
+                                b.id,
+                                `${b.brand} ${b.label}`,
+                                refund,
+                                undefined,
+                                inst?.instanceId
+                              )
+                            }
                           >
-                            {t('setup.sellShort', { price: refund })}
+                            <Coins size={10} /> +{refund}
                           </button>
                         )}
                       </div>

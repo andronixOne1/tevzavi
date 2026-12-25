@@ -378,6 +378,14 @@ export function getGearInstanceSellRefundFc(
   return Math.max(0, Math.floor(basePriceFc * 0.5 * mult) + upgradeRefund);
 }
 
+export function getBraidInstanceSellRefundFc(
+  instance: OwnedBraidInstance,
+  basePriceFc: number
+): number {
+  const mult = RARITY_META[instance.rarity ?? 'basic'].sellMult;
+  return Math.max(0, Math.floor(basePriceFc * 0.5 * mult));
+}
+
 export function getLureStackSellRefundFc(stack: OwnedLureStack, lure: LureSpec): number {
   if (lure.category === 'softbait' || lure.priceFc <= 0) return 0;
   const mult = RARITY_META[stack.rarity ?? 'basic'].sellMult;
@@ -428,6 +436,13 @@ export function addBraidInstance(
   };
 }
 
+const RARITY_RANK: Record<ItemRarity, number> = {
+  basic: 0,
+  uncommon: 1,
+  rare: 2,
+  unique: 3,
+};
+
 export function getBraidInstanceById(
   profile: PlayerProfile,
   instanceId?: string | null,
@@ -437,10 +452,15 @@ export function getBraidInstanceById(
   if (list.length === 0) return undefined;
   if (instanceId) {
     const exact = list.find((b) => b.instanceId === instanceId);
-    if (exact) return exact;
+    if (exact && (!fallbackBaseId || exact.baseId === fallbackBaseId)) {
+      return exact;
+    }
   }
   if (fallbackBaseId) {
-    return list.find((b) => b.baseId === fallbackBaseId);
+    const matches = list
+      .filter((b) => b.baseId === fallbackBaseId)
+      .sort((a, b) => (RARITY_RANK[b.rarity ?? 'basic'] ?? 0) - (RARITY_RANK[a.rarity ?? 'basic'] ?? 0));
+    if (matches.length > 0) return matches[0];
   }
   return list[0];
 }
@@ -1165,9 +1185,6 @@ export function purchaseStarterBundle(
   let next: PlayerProfile = {
     ...profile,
     coins: profile.coins - cost,
-    ownedBraids: profile.ownedBraids.includes(bundle.braidId)
-      ? profile.ownedBraids
-      : [...profile.ownedBraids, bundle.braidId],
     ownedLeaders: profile.ownedLeaders.includes(bundle.leaderId)
       ? profile.ownedLeaders
       : [...profile.ownedLeaders, bundle.leaderId],
@@ -1188,6 +1205,12 @@ export function purchaseStarterBundle(
     const added = addGearInstance(next, 'reel', bundle.reelId, { rarity: 'basic', source: 'shop' });
     next = added.profile;
     reelInstanceId = added.instance.instanceId;
+  }
+  let braidInstanceId = next.braidInstances?.find((i) => i.baseId === bundle.braidId)?.instanceId;
+  if (!braidInstanceId) {
+    const added = addBraidInstance(next, bundle.braidId, { rarity: 'basic', stats: [], source: 'shop' });
+    next = added.profile;
+    braidInstanceId = added.instance.instanceId;
   }
 
   for (const wid of bundle.weightIds) {
@@ -1212,6 +1235,7 @@ export function purchaseStarterBundle(
     reelInstanceId,
     gearRatioId: 'std',
     braidId: bundle.braidId,
+    braidInstanceId,
     leaderId: bundle.leaderId,
     lureId: firstLure.lureId,
     lureColorId: firstLure.colorId,
@@ -1433,7 +1457,12 @@ export function sellOwnedItem(
 
 export function extractLoadoutIds(
   loadout: TackleLoadout,
-  extra?: { rodInstanceId?: string; reelInstanceId?: string; lureStackKey?: string }
+  extra?: {
+    rodInstanceId?: string;
+    reelInstanceId?: string;
+    braidInstanceId?: string;
+    lureStackKey?: string;
+  }
 ): SavedLoadoutIds {
   const ids: SavedLoadoutIds = {
     rodId: loadout.rod.id,
@@ -1448,6 +1477,7 @@ export function extractLoadoutIds(
   };
   if (extra?.rodInstanceId) ids.rodInstanceId = extra.rodInstanceId;
   if (extra?.reelInstanceId) ids.reelInstanceId = extra.reelInstanceId;
+  if (extra?.braidInstanceId) ids.braidInstanceId = extra.braidInstanceId;
   if (extra?.lureStackKey) ids.lureStackKey = extra.lureStackKey;
   return ids;
 }
@@ -1653,7 +1683,11 @@ export function addSpecialLureStack(
       stackKey: basicKey,
     };
   }
-  const stackKey = `${makeLureStackKey(lureId, colorId)}::sp_${Math.random().toString(36).slice(2, 7)}`;
+  const baseKey = makeLureStackKey(lureId, colorId);
+  let stackKey = `${baseKey}::sp_${Math.random().toString(36).slice(2, 7)}`;
+  while (profile.ownedLures[stackKey]) {
+    stackKey = `${baseKey}::sp_${Math.random().toString(36).slice(2, 9)}`;
+  }
   const nextStack: OwnedLureStack = {
     lureId,
     colorId,

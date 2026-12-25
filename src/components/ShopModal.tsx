@@ -142,7 +142,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const buyBraid = (id: string, priceFc: number, label: string) => {
-    const existing = (profile.braidInstances ?? []).find((b) => b.baseId === id);
+    const existing =
+      (profile.braidInstances ?? []).find(
+        (b) => b.baseId === id && b.remainingLengthM < b.maxLengthM - 1
+      ) ?? (profile.braidInstances ?? []).find((b) => b.baseId === id);
     if (existing && existing.remainingLengthM < existing.maxLengthM - 1) {
       const res = refillBraidInstance(profile, existing.instanceId);
       if (res.error) {
@@ -574,7 +577,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {[...BRAIDS]
                 .sort((a, b) => a.priceFc - b.priceFc)
                 .map((b) => {
-                const inst = (profile.braidInstances ?? []).find((x) => x.baseId === b.id);
+                const inst =
+                  (profile.braidInstances ?? []).find(
+                    (x) => x.baseId === b.id && x.remainingLengthM < x.maxLengthM - 1
+                  ) ?? (profile.braidInstances ?? []).find((x) => x.baseId === b.id);
                 const owned = Boolean(inst) || profile.ownedBraids.includes(b.id);
                 const needsRefill = Boolean(inst && inst.remainingLengthM < inst.maxLengthM - 1);
                 const refillCost = inst ? getBraidRefillCostFc(inst) : b.priceFc;
