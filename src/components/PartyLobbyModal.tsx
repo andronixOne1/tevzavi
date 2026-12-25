@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Swords,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -42,9 +43,12 @@ interface PartyLobbyModalProps {
   onJoinParty: (partyId: string, password: string) => Promise<string | null>;
   onJoinByCode: (code: string, password: string) => Promise<string | null>;
   onLeaveParty: () => Promise<void>;
+  onDisbandParty: () => Promise<void>;
   onChangePartyLake: (lakeId: LakeId) => Promise<void>;
   onStartSession: (lakeId: LakeId) => Promise<void>;
   onOpenChallengeCreator: () => void;
+  isInSetupScreen?: boolean;
+  onReturnToGame?: () => void;
   onSendInvite: (invitee: {
     playerId: string;
     name: string;
@@ -64,9 +68,12 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   onJoinParty,
   onJoinByCode,
   onLeaveParty,
+  onDisbandParty,
   onChangePartyLake,
   onStartSession,
   onOpenChallengeCreator,
+  isInSetupScreen,
+  onReturnToGame,
   onSendInvite,
   inviteCooldowns,
   notifPermission,
@@ -86,6 +93,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmLeaveForfeit, setConfirmLeaveForfeit] = useState(false);
+  const [confirmDisband, setConfirmDisband] = useState(false);
 
   // Invite Player panel state (ALL hooks declared unconditionally before any early return!)
   const [showInvitePanel, setShowInvitePanel] = useState(false);
@@ -516,6 +524,19 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
 
           {activeParty.status === 'in_game' && (
             <div className="party-ingame-actions">
+              {isInSetupScreen && onReturnToGame && (
+                <button
+                  type="button"
+                  className="btn-white-pill full"
+                  disabled={busy}
+                  onClick={() => {
+                    onClose();
+                    onReturnToGame();
+                  }}
+                >
+                  <Play size={14} fill="currentColor" /> Back to {lakeCfg.shortName}
+                </button>
+              )}
               {isLeader && (
                 <button
                   type="button"
@@ -541,7 +562,17 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
             </div>
           )}
 
-          {confirmLeaveForfeit && ch && (
+          {confirmDisband && (
+            <div className="party-forfeit-warning">
+              <strong>Disband Party?</strong>
+              <span>
+                This will remove all {activeParty.memberIds.length} member
+                {activeParty.memberIds.length === 1 ? '' : 's'} and end the party immediately.
+              </span>
+            </div>
+          )}
+
+          {confirmLeaveForfeit && ch && !confirmDisband && (
             <div className="party-forfeit-warning">
               <strong>Challenge Active!</strong>
               <span>
@@ -552,7 +583,30 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
           )}
 
           <div className="party-footer-row">
-            {confirmLeaveForfeit ? (
+            {confirmDisband ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-glass-pill"
+                  onClick={() => setConfirmDisband(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger-pill"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    await onDisbandParty();
+                    setBusy(false);
+                    setConfirmDisband(false);
+                  }}
+                >
+                  <Trash2 size={13} /> Confirm Disband
+                </button>
+              </>
+            ) : confirmLeaveForfeit ? (
               <>
                 <button
                   type="button"
@@ -571,14 +625,29 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="btn-ghost-danger full"
-                disabled={busy}
-                onClick={handleLeaveClick}
-              >
-                <LogOut size={14} /> Leave Party
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`btn-ghost-danger ${isLeader ? '' : 'full'}`}
+                  disabled={busy}
+                  onClick={handleLeaveClick}
+                >
+                  <LogOut size={14} /> Leave Party
+                </button>
+                {isLeader && (
+                  <button
+                    type="button"
+                    className="btn-danger-pill"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirmLeaveForfeit(false);
+                      setConfirmDisband(true);
+                    }}
+                  >
+                    <Trash2 size={13} /> Disband Party
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

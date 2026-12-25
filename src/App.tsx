@@ -101,6 +101,8 @@ import {
   clearSettledChallenge,
   computeStaticPartyMemberPos,
   createParty,
+  disbandParty,
+  findActivePartyForPlayer,
   findPartyByCode,
   joinParty,
   leaveParty,
@@ -303,6 +305,8 @@ export default function App() {
   );
   const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
   const seenInviteKeyRef = useRef<Set<string>>(new Set());
+  const [inGameReturnReady, setInGameReturnReady] = useState(false);
+  const skipAutoReconnectPartyRef = useRef(false);
   const [partyCatchToast, setPartyCatchToast] = useState<{
     text: string;
     colorSlot: number;
@@ -1391,6 +1395,31 @@ export default function App() {
   );
 
   // ==================== PARTY & CHALLENGE REAL-TIME SYNC ====================
+  // Automatically re-attach leader or members to their active party when entering the lobby menu
+  useEffect(() => {
+    const pid = profile?.playerId;
+    if (!pid || activePartyId || screen !== 'setup' || skipAutoReconnectPartyRef.current) return;
+    let cancelled = false;
+    findActivePartyForPlayer(pid).then((found) => {
+      if (cancelled || !found || skipAutoReconnectPartyRef.current) return;
+      seenCatchIdRef.current = found.lastCatch?.id ?? null;
+      // Mark as already auto-joined so we don't yank them out of Tackle/Lobby automatically
+      autoJoinedPartyRef.current = `${found.id}:${found.lakeId}`;
+      setActiveParty(found);
+      setActivePartyId(found.id);
+      if (found.status === 'in_game') {
+        setInGameReturnReady(true);
+        if (lakeId !== found.lakeId) {
+          handleChangeLake(found.lakeId);
+        }
+      }
+      showToast(`Reconnected to party "${found.name}".`, 'info', 2600);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.playerId, activePartyId, screen, lakeId, handleChangeLake, showToast]);
+
   useEffect(() => {
     if (!showPartyModal || activePartyId) return;
     const unsub = subscribeOpenParties((rows) => {
@@ -1580,6 +1609,7 @@ export default function App() {
           player: { playerId: profile.playerId, name: profile.name },
           initialSpot: opts.lakeId === lakeId ? spot : undefined,
         });
+        skipAutoReconnectPartyRef.current = false;
         seenCatchIdRef.current = null;
         autoJoinedPartyRef.current = null;
         setActiveParty(p);
@@ -1605,6 +1635,7 @@ export default function App() {
         initialSpot: spot,
       });
       if (res.error || !res.party) return res.error ?? 'Could not join party.';
+      skipAutoReconnectPartyRef.current = false;
       seenCatchIdRef.current = res.party.lastCatch?.id ?? null;
       autoJoinedPartyRef.current = null;
       setActiveParty(res.party);
@@ -1636,12 +1667,16 @@ export default function App() {
     const forfeited = Boolean(
       ch && (ch.status === 'countdown' || ch.status === 'active') && ch.participantIds.includes(profile.playerId)
     );
+    skipAutoReconnectPartyRef.current = true;
     setActivePartyId(null);
     setActiveParty(null);
     autoJoinedPartyRef.current = null;
     setShowPartyModal(false);
     setShowChallengeCreate(false);
     await leaveParty(pId, profile.playerId);
+    window.setTimeout(() => {
+      skipAutoReconnectPartyRef.current = false;
+    }, 4000);
     showToast(
       forfeited
         ? `Left party — forfeited ${ch?.betFc.toLocaleString() ?? ''} FC bet.`
@@ -1650,6 +1685,39 @@ export default function App() {
       3000
     );
   }, [activePartyId, activeParty?.challenge, profile, showToast]);
+
+  const handleDisbandParty = useCallback(async () => {
+    if (!activePartyId || !profile) return;
+    const pId = activePartyId;
+    const res = await disbandParty(pId, profile.playerId);
+    if (!res.ok) {
+      showToast(res.error ?? 'Could not disband party.', 'danger', 2800);
+      return;
+    }
+    skipAutoReconnectPartyRef.current = true;
+    setActivePartyId(null);
+    setActiveParty(null);
+    autoJoinedPartyRef.current = null;
+    setShowPartyModal(false);
+    setShowChallengeCreate(false);
+    window.setTimeout(() => {
+      skipAutoReconnectPartyRef.current = false;
+    }, 4000);
+    showToast('Party disbanded.', 'info', 2600);
+  }, [activePartyId, profile, showToast]);
+
+  const handleReturnToGame = useCallback(() => {
+    if (activeParty?.status === 'in_game' && lakeId !== activeParty.lakeId) {
+      handleChangeLake(activeParty.lakeId);
+    }
+    gyroRef.current?.recenter();
+    simRef.current.gyroPitch = 0;
+    simRef.current.gyroRoll = 0;
+    simRef.current.gyroYaw = 0;
+    setShowPartyModal(false);
+    setLakePickerMode(null);
+    setScreen('fishing');
+  }, [activeParty, lakeId, handleChangeLake]);
 
   const handleChangePartyLake = useCallback(
     async (nextLakeId: LakeId) => {
@@ -1823,6 +1891,7 @@ export default function App() {
           return;
         }
         setIncomingInvites((prev) => prev.filter((x) => x.id !== invite.id));
+        skipAutoReconnectPartyRef.current = false;
         seenCatchIdRef.current = res.party.lastCatch?.id ?? null;
         autoJoinedPartyRef.current = null;
         setActiveParty(res.party);
@@ -4169,7 +4238,15 @@ export default function App() {
           onSellItem={handleSellItem}
           graphicsQuality={graphicsQuality}
           onChangeGraphicsQuality={handleChangeGraphicsQuality}
-          onStartFishing={() => setLakePickerMode('launch')}
+          canReturnToGame={inGameReturnReady || activeParty?.status === 'in_game'}
+          onReturnToGame={handleReturnToGame}
+          onStartFishing={() => {
+            if (inGameReturnReady || activeParty?.status === 'in_game') {
+              handleReturnToGame();
+            } else {
+              setLakePickerMode('launch');
+            }
+          }}
         />
         {lakePickerMode && (
           <LakePickerModal
@@ -4216,9 +4293,12 @@ export default function App() {
             onJoinParty={handleJoinParty}
             onJoinByCode={handleJoinPartyByCode}
             onLeaveParty={handleLeaveParty}
+            onDisbandParty={handleDisbandParty}
             onChangePartyLake={handleChangePartyLake}
             onStartSession={handleStartPartySession}
             onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+            isInSetupScreen={true}
+            onReturnToGame={handleReturnToGame}
             onSendInvite={handleSendPartyInvite}
             inviteCooldowns={inviteCooldowns}
             notifPermission={notifPermission}
@@ -4281,6 +4361,7 @@ export default function App() {
         toastMessage={toast}
         catches={catches}
         onOpenSetup={() => {
+          setInGameReturnReady(true);
           resetToIdle();
           setScreen('setup');
         }}
@@ -4330,9 +4411,12 @@ export default function App() {
           onJoinParty={handleJoinParty}
           onJoinByCode={handleJoinPartyByCode}
           onLeaveParty={handleLeaveParty}
+          onDisbandParty={handleDisbandParty}
           onChangePartyLake={handleChangePartyLake}
           onStartSession={handleStartPartySession}
           onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+          isInSetupScreen={false}
+          onReturnToGame={handleReturnToGame}
           onSendInvite={handleSendPartyInvite}
           inviteCooldowns={inviteCooldowns}
           notifPermission={notifPermission}

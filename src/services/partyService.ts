@@ -1307,3 +1307,52 @@ export async function respondToPartyInvite(
     console.warn('[Party] respondToPartyInvite skipped:', err);
   }
 }
+
+export async function disbandParty(
+  partyId: string,
+  leaderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return { ok: true };
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (party.leaderId !== leaderId) {
+        return { ok: false, error: 'Only the party leader can disband the party.' };
+      }
+      tx.delete(ref);
+      return { ok: true };
+    });
+  } catch (err) {
+    console.error('[Party] disbandParty error:', err);
+    return { ok: false, error: 'Could not disband party right now.' };
+  }
+}
+
+export async function findActivePartyForPlayer(playerId: string): Promise<PartyDoc | null> {
+  if (!playerId) return null;
+  try {
+    const q = query(
+      collection(db, PARTIES_COLLECTION),
+      where('memberIds', 'array-contains', playerId),
+      limit(5)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const now = Date.now();
+    const candidates: PartyDoc[] = [];
+    snap.forEach((docSnap) => {
+      const party = normalizePartyDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+      if (party.memberIds.length > 0 && now - (party.updatedAt || 0) <= PARTY_STALE_MS) {
+        candidates.push(party);
+      }
+    });
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return candidates[0];
+  } catch (err) {
+    console.warn('[Party] findActivePartyForPlayer error:', err);
+    return null;
+  }
+}

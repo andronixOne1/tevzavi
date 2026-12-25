@@ -3891,6 +3891,46 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .ch-cd-num { font-family: var(--font-display); font-size: 4.2rem; font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 0 24px rgba(245, 158, 11, 0.55); }
 .ch-cd-sub { font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
 
+/* ==================== BACK TO GAME BAR ==================== */
+.resume-game-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  margin: 0 0 10px 0;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(124, 92, 252, 0.22));
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(34, 211, 238, 0.16);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out), opacity 0.14s ease;
+}
+.resume-game-bar:active:not(:disabled) { transform: scale(0.985); }
+.resume-game-bar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+}
+.resume-game-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.resume-game-meta {
+  font-size: 0.68rem;
+  color: #cffafe;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ==================== PARTY INVITE PLAYER PANEL & INCOMING BANNER ==================== */
 .party-invite-toggle-btn {
   width: 100%;

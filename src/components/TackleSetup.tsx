@@ -137,6 +137,8 @@ interface TackleSetupProps {
   lureStackKey?: string;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
+  canReturnToGame?: boolean;
+  onReturnToGame?: () => void;
   onStartFishing: () => void;
 }
 
@@ -185,6 +187,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   lureStackKey,
   graphicsQuality,
   onChangeGraphicsQuality,
+  canReturnToGame,
+  onReturnToGame,
   onStartFishing,
 }) => {
   const installPlatform = useMemo(() => getAppInstallPlatform(), []);
@@ -462,6 +466,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
             )}
           </header>
+
+          {canReturnToGame && onReturnToGame && (
+            <button
+              type="button"
+              className="resume-game-bar"
+              disabled={!canStartFishing}
+              onClick={onReturnToGame}
+            >
+              <span className="resume-game-left">
+                <Play size={14} strokeWidth={2.2} fill="currentColor" />
+                <strong>Back to Game</strong>
+              </span>
+              <span className="resume-game-meta">
+                {canStartFishing
+                  ? `${lakeCfg.shortName} · ${spot.label}`
+                  : 'Fix tackle to resume'}
+              </span>
+            </button>
+          )}
 
           {onOpenPartyLobby && (
             <button
