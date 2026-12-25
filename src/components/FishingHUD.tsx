@@ -29,7 +29,7 @@ import { LisiMapModal } from './LisiMapModal';
 import type { FishingSpot, TackleLoadout } from '../data/tackle';
 import { getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
-import { getLakeDepth } from '../engine/physics';
+import { computeLineFishFightFactors, getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
 import type { GraphicsQuality, LakeScene } from '../scene/LakeScene';
 import { useI18n } from '../i18n/I18nContext';
@@ -302,6 +302,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   );
 
   const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
+  const isThinLineFight =
+    phase === 'fight' && hookedFish
+      ? computeLineFishFightFactors(
+          hookedFish.lengthCm,
+          hookedFish.weightKg,
+          loadout.braid.pe,
+          loadout.leader.breakKg
+        ).isThinLine
+      : false;
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
@@ -812,10 +821,18 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <div className={`tension-card sleek ${isPumpAndReelDanger ? 'pump-danger' : ''}`}>
             <div className="tension-row">
               <span>
-                Tension
+                {t('hud.tension')}
                 {physics.shockCushionMultiplier > 1.05 && (
                   <small className="cushion-tag">
                     +{Math.round((physics.shockCushionMultiplier - 1) * 100)}%
+                  </small>
+                )}
+                {isThinLineFight && (
+                  <small
+                    className="cushion-tag"
+                    style={{ color: '#fb7185', borderColor: 'rgba(251,113,133,0.4)' }}
+                  >
+                    {t('hud.lightLine')}
                   </small>
                 )}
               </span>

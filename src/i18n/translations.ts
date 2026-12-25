@@ -427,6 +427,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'hud.tension': 'Tension',
     'hud.dragLabel': 'Drag',
     'hud.dragLimit': 'limit',
+    'hud.lightLine': 'Light Line!',
+    'toast.lineSnappedThin':
+      'LINE SNAPPED! PE #{pe} was too thin for that surge — lower drag, pause reeling during bursts, or use #1.5–#2.0+ braid for big fish!',
+    'toast.lineSnappedSurge':
+      'LINE SNAPPED! Too much tension during a surge — pause reeling during bursts or lower drag!',
+    'toast.lineSpooled':
+      'SPOOLED! The fish peeled all {dist}m of line off your reel — use heavier braid & tighter drag for big fish!',
   },
 
   ru: {
@@ -849,6 +856,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'hud.tension': 'Натяжение',
     'hud.dragLabel': 'Фрикц.',
     'hud.dragLimit': 'лимит',
+    'hud.lightLine': 'Тонкий шнур!',
+    'toast.lineSnappedThin':
+      'ОБРЫВ ШНУРА! PE #{pe} слишком тонкий для такого рывка — ослабьте фрикцион, не мотайте на рывках или ставьте шнур #1.5–#2.0+!',
+    'toast.lineSnappedSurge':
+      'ОБРЫВ ШНУРА! Слишком сильное натяжение на рывке — отпустите подмотку или ослабьте фрикцион!',
+    'toast.lineSpooled':
+      'РАЗМОТАЛА ШПУЛЮ! Рыба стравила все {dist}м шнура — для трофеев нужен более толстый шнур и сильнее фрикцион!',
   },
 
   ka: {
@@ -1271,6 +1285,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'hud.tension': 'დაჭიმვა',
     'hud.dragLabel': 'ფრიქც.',
     'hud.dragLimit': 'ლიმიტი',
+    'hud.lightLine': 'თხელი ძუა!',
+    'toast.lineSnappedThin':
+      'ძუა გაწყდა! PE #{pe} ზედმეტად თხელია ამ გაქაჩვისთვის — დაწიეთ ფრიქციონი, გაჩერდით გაქცევაზე ან გამოიყენეთ #1.5–#2.0+ ძუა!',
+    'toast.lineSnappedSurge':
+      'ძუა გაწყდა! ზედმეტი დაჭიმვა გაქაჩვისას — გაჩერდით გაქცევაზე ან დაწიეთ ფრიქციონი!',
+    'toast.lineSpooled':
+      'შპულა ამოწურა! თევზმა მთელი {dist}მ ძუა გაიტანა — დიდ თევზზე გამოიყენეთ უფრო სქელი ძუა და მეტი ფრიქციონი!',
   },
 };
 

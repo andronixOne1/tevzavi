@@ -19,6 +19,7 @@ import type {
 } from './data/tackle';
 import {
   computeDistanceHapticFactor,
+  computeLineFishFightFactors,
   computeRodBendLoad,
   createHookedFish,
   evaluateFishBite,
@@ -551,6 +552,8 @@ export default function App() {
     rodLiftPower: 0,
     pumpSlackTimer: 0,
     overloadDurationS: 0,
+    lineFatigue: 0,
+    effectiveLineOutM: 0,
     isPumpingRod: false,
     isPumpAndReelDanger: false,
     snagProgress: 0,
@@ -587,6 +590,7 @@ export default function App() {
     reelDurability,
     activeParty,
     partyMembersVisual: [] as ScenePartyMemberVisual[],
+    t,
   });
 
   const partyMembersVisual = useMemo<ScenePartyMemberVisual[]>(() => {
@@ -628,6 +632,7 @@ export default function App() {
     reelDurability,
     activeParty,
     partyMembersVisual,
+    t,
   };
 
   const updateProfile = useCallback((next: PlayerProfile) => {
@@ -864,6 +869,8 @@ export default function App() {
     s.rodLiftPower = 0;
     s.pumpSlackTimer = 0;
     s.overloadDurationS = 0;
+    s.lineFatigue = 0;
+    s.effectiveLineOutM = 0;
     s.isPumpingRod = false;
     s.isPumpAndReelDanger = false;
     s.snagProgress = 0;
@@ -960,6 +967,9 @@ export default function App() {
       scSnap.maxDepthM ?? getLakeMaxDepthM(latestPropsRef.current.lakeId)
     );
     s.hookedFish = fish;
+    s.lineFatigue = 0;
+    s.effectiveLineOutM = fish.distanceM;
+    s.overloadDurationS = 0;
     s.phase = 'fight';
     s.biteSpecies = null;
     s.rodPitchImpulse = 0.75;
@@ -2738,6 +2748,7 @@ export default function App() {
           if (ambushed) {
             ambushed.distanceM = Math.min(maxLakeRay, ambushed.distanceM);
             s.hookedFish = ambushed;
+            s.effectiveLineOutM = Math.max(s.effectiveLineOutM, ambushed.distanceM);
             s.rodPitchImpulse = 1.0;
             s.splashPulse = 1.0;
             s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, ambushed.pullForceKg * 0.7);
@@ -2760,9 +2771,16 @@ export default function App() {
         const isCatfish = spId === 'wels_catfish';
         const isRoach = spId === 'common_roach';
         const isAmbushFight = Boolean(fish.ambushPrey);
+        const fightFactors = computeLineFishFightFactors(
+          fish.lengthCm,
+          fish.weightKg,
+          ld.braid.pe,
+          ld.leader.breakKg
+        );
         const staminaDrainMult =
           (isCatfish ? 0.42 : isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0) *
-          (isAmbushFight ? 0.72 : 1.0);
+          (isAmbushFight ? 0.72 : 1.0) *
+          fightFactors.staminaDrainScale;
         fish.fightElapsedS += dt;
         fish.headShakePhase += dt * (spId === 'perch' ? 28 : isRoach ? 24 : isChub ? 20 : isCrucian ? 14 : isZander ? 13 : isCatfish ? 8 : 10);
 
@@ -2776,12 +2794,21 @@ export default function App() {
         if (fish.burstTimer <= 0) {
           if (fish.energyState === 'burst') {
             // After a burst, chance to enter a fatigue rest window grows as stamina drops
-            const fatigueChance = 0.48 + (1 - fish.stamina) * 0.42;
+            const sizeFreshPenalty =
+              fish.lengthCm >= 65 && fish.stamina > 0.35
+                ? Math.min(0.24, (fish.lengthCm - 60) * 0.006)
+                : 0;
+            const fatigueChance = Math.max(
+              0.18,
+              0.48 + (1 - fish.stamina) * 0.42 - sizeFreshPenalty
+            );
             if (Math.random() < fatigueChance) {
               fish.energyState = 'fatigued';
               fish.isBursting = false;
               fish.isFatigued = true;
-              fish.burstTimer = 2.0 + (1 - fish.stamina) * 2.3 + Math.random() * 1.1;
+              fish.burstTimer =
+                (2.0 + (1 - fish.stamina) * 2.3 + Math.random() * 1.1) *
+                fightFactors.fatigueWindowMult;
             } else {
               fish.energyState = 'steady';
               fish.isBursting = false;
@@ -2795,20 +2822,21 @@ export default function App() {
             fish.isBursting = rallyBurst;
             fish.isFatigued = false;
             const staminaScale = 0.45 + 0.55 * fish.stamina;
+            const rallyDurMult = rallyBurst ? fightFactors.burstDurationMult : 1.0;
             if (spId === 'perch' || isRoach) {
-              fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale;
+              fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale * rallyDurMult;
             } else if (isCatfish) {
-              fish.burstTimer = (2.4 + Math.random() * 1.9) * staminaScale;
+              fish.burstTimer = (2.4 + Math.random() * 1.9) * staminaScale * rallyDurMult;
             } else if (isBigCarp) {
-              fish.burstTimer = (2.0 + Math.random() * 1.6) * staminaScale;
+              fish.burstTimer = (2.0 + Math.random() * 1.6) * staminaScale * rallyDurMult;
             } else if (isCrucian) {
-              fish.burstTimer = (1.1 + Math.random() * 1.0) * staminaScale;
+              fish.burstTimer = (1.1 + Math.random() * 1.0) * staminaScale * rallyDurMult;
             } else if (isChub) {
-              fish.burstTimer = (0.9 + Math.random() * 0.9) * staminaScale;
+              fish.burstTimer = (0.9 + Math.random() * 0.9) * staminaScale * rallyDurMult;
             } else if (spId === 'pike' || isZander) {
-              fish.burstTimer = (1.5 + Math.random() * 1.3) * staminaScale;
+              fish.burstTimer = (1.5 + Math.random() * 1.3) * staminaScale * rallyDurMult;
             } else {
-              fish.burstTimer = (1.0 + Math.random() * 1.0) * staminaScale;
+              fish.burstTimer = (1.0 + Math.random() * 1.0) * staminaScale * rallyDurMult;
             }
           } else {
             // From steady -> either fatigue or burst
@@ -2817,7 +2845,9 @@ export default function App() {
               fish.energyState = 'fatigued';
               fish.isBursting = false;
               fish.isFatigued = true;
-              fish.burstTimer = 1.8 + (1 - fish.stamina) * 2.0 + Math.random() * 0.9;
+              fish.burstTimer =
+                (1.8 + (1 - fish.stamina) * 2.0 + Math.random() * 0.9) *
+                fightFactors.fatigueWindowMult;
             } else {
               fish.energyState = 'burst';
               fish.isBursting = true;
@@ -2834,7 +2864,9 @@ export default function App() {
                   ? 1.1 + Math.random() * 1.0
                   : isChub
                   ? 0.9 + Math.random() * 0.9
-                  : 0.8 + Math.random() * 0.9) * staminaScale;
+                  : 0.8 + Math.random() * 0.9) *
+                staminaScale *
+                fightFactors.burstDurationMult;
             }
           }
 
@@ -2914,12 +2946,12 @@ export default function App() {
           : fish.isBursting
           ? 1.32
           : 0.62;
+        const baseFishPowerKg = Math.max(
+          fish.weightKg * fish.species.fightPower * fightFactors.sizePowerMult,
+          fightFactors.minSizeBasePullKg * (0.72 + fish.species.fightPower * 0.22)
+        );
         const targetPull =
-          fish.weightKg *
-          fish.species.fightPower *
-          staminaMult *
-          burstMult *
-          (isAmbushFight ? 1.24 : 1.0);
+          baseFishPowerKg * staminaMult * burstMult * (isAmbushFight ? 1.24 : 1.0);
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
@@ -2930,8 +2962,31 @@ export default function App() {
         s.isPumpingRod = isPullingRod && !reeling;
         s.isPumpAndReelDanger = isPumpAndReel;
 
+        // Pressure-dependent stamina drain (low drag/tension barely tires a big fish)
+        const appliedPressureRatio = Math.max(
+          0.14,
+          Math.min(1.4, s.tensionKg / Math.max(0.6, baseFishPowerKg * 0.85))
+        );
+
+        // Line fatigue (thin-line abrasion/fray) lowers effective breaking strength under sustained redline
+        const rawTensionFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg);
+        if (rawTensionFrac > 0.74 && fightFactors.underGunned > 0.2) {
+          s.lineFatigue = Math.min(
+            1,
+            s.lineFatigue +
+              dt *
+                (rawTensionFrac - 0.72) *
+                (0.12 + Math.min(0.35, fightFactors.underGunned * 0.14))
+          );
+        }
+        const effectiveLimitKg = ph.effectiveFightBreakKg * (1 - s.lineFatigue * 0.18);
+
         // Fluorocarbon stretch + soft rod blank cushion shock spikes during fights
-        const shockDamp = 1 / (0.68 + 0.32 * ph.shockCushionMultiplier);
+        const shockDamp = 1 / (0.82 + 0.18 * ph.shockCushionMultiplier);
+        const headShakeSpike =
+          s.headShakeActiveTimer > 0
+            ? 1.0 + Math.min(0.22, 0.06 + fightFactors.underGunned * 0.07)
+            : 1.0;
         let isPullingHard = false;
 
         if (isPumpAndReel) {
@@ -2939,27 +2994,36 @@ export default function App() {
           const spikeMult = (1.38 + s.rodLiftPower * 0.48 + reelBoost * 0.25) * shockDamp;
           const targetTension = Math.min(
             ph.effectiveFightBreakKg * 1.42,
-            (fish.pullForceKg * 0.85 + dragKg * 0.65) * spikeMult
+            (fish.pullForceKg * 0.85 + dragKg * 0.65) * spikeMult * headShakeSpike
           );
           // Progressive taper ramp so a quick accidental pull bends deeply & warns before snapping
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 5.2);
-          fish.stamina = Math.max(0.05, fish.stamina - dt * 0.14 * staminaDrainMult);
+          fish.stamina = Math.max(
+            0.05,
+            fish.stamina - dt * 0.14 * staminaDrainMult * appliedPressureRatio
+          );
           isPullingHard = true;
 
           // Minimal gain while risking a snap
           if (dragKg >= fish.pullForceKg * 0.9) {
-            fish.distanceM = Math.max(0, fish.distanceM - 0.55 * dt);
+            const gain = 0.55 * fightFactors.controlMult * dt;
+            fish.distanceM = Math.max(0, fish.distanceM - gain);
+            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - gain);
           } else {
-            const peelSpeed = Math.min(3.5, (fish.pullForceKg - dragKg) * 0.5);
+            const peelSpeed = Math.min(
+              6.5,
+              (fish.pullForceKg - dragKg) * 0.62 * fightFactors.peelSpeedMult
+            );
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            s.effectiveLineOutM += peelSpeed * dt;
           }
 
           // Taper grace buffer: brief fast pull warns you; sustained pull+reel snaps the line!
-          if (s.tensionKg > ph.effectiveFightBreakKg * 0.85) {
+          if (s.tensionKg > effectiveLimitKg * 0.85) {
             s.overloadDurationS += dt;
             const graceWindowS = 0.36 * ph.shockCushionMultiplier;
             if (s.overloadDurationS > graceWindowS) {
-              const overFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg) - 0.85;
+              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.85;
               const snapProbThisTick = Math.min(0.6, (0.75 + overFrac * 4.2) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
@@ -2988,47 +3052,66 @@ export default function App() {
           const rpgFight = latestPropsRef.current.rpgBonuses;
           const dragSmoothMult = Math.max(0.75, 1 - rpgFight.dragSmoothPct / 100);
           const fatigueMult = 1 + rpgFight.fatiguePct / 100;
+          const surgeBypassKg = fish.isBursting
+            ? Math.max(0, fish.pullForceKg - dragKg * 0.68) *
+              (0.45 + reelBoost * 0.38) *
+              fightFactors.burstShockMult *
+              shockDamp
+            : 0;
           const boostedTensionCap = Math.min(
-            ph.effectiveFightBreakKg * 1.18,
-            dragKg * (1.08 + reelBoost * 0.58)
+            ph.effectiveFightBreakKg * 1.28,
+            dragKg * (1.08 + reelBoost * 0.58) + surgeBypassKg
           );
           const rawTargetTension = Math.min(
             boostedTensionCap,
-            (fish.pullForceKg * 0.72 + dragKg * 0.38) *
+            ((fish.pullForceKg * 0.78 + dragKg * 0.36) *
               postPumpRelief *
-              shockDamp *
               dragSmoothMult *
-              boostTensionMult
+              boostTensionMult +
+              surgeBypassKg * 0.65) *
+              headShakeSpike
           );
           s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (8 + reelBoost * 3.5));
 
-          // Sustained reckless full-boost into near-limit tension can snap the line
-          if (reelBoost > 0.25 && s.tensionKg > ph.effectiveFightBreakKg * 0.88) {
-            s.overloadDurationS += dt * (0.55 + reelBoost * 0.75);
-            const boostGraceS = 0.65 * ph.shockCushionMultiplier;
-            if (
-              s.overloadDurationS > boostGraceS &&
-              s.tensionKg > ph.effectiveFightBreakKg * 0.90
-            ) {
-              const overFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg) - 0.88;
-              const snapProbThisTick = Math.min(0.45, (0.5 + overFrac * 3.4) * dt);
+          // Reeling into near-limit tension (especially during a big fish's surge on thin line) can snap!
+          if (s.tensionKg > effectiveLimitKg * 0.86) {
+            s.overloadDurationS +=
+              dt *
+              (0.65 +
+                reelBoost * 0.75 +
+                (fish.isBursting ? 0.45 : 0) +
+                Math.min(0.55, fightFactors.underGunned * 0.22));
+            const reelGraceS = Math.max(
+              0.32,
+              (0.72 - Math.min(0.28, fightFactors.underGunned * 0.1)) * ph.shockCushionMultiplier
+            );
+            if (s.overloadDurationS > reelGraceS && s.tensionKg > effectiveLimitKg * 0.88) {
+              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.86;
+              const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
                 resetToIdle();
+                const tFn = latestPropsRef.current.t;
                 showToast(
-                  'LINE SNAPPED! Too much boosted reel tension — ease off the slide-up boost when the fish surges!',
+                  fightFactors.isThinLine
+                    ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
+                    : tFn('toast.lineSnappedSurge'),
                   'danger',
-                  5200
+                  5400
                 );
                 return;
               }
             }
           } else {
-            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
+            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.0);
           }
 
-          if (reelForce >= fish.pullForceKg * 0.82 || fish.isFatigued) {
+          const requiredForce = fish.isFatigued
+            ? Math.max(fish.pullForceKg * 0.82, fightFactors.fatigueResistanceKg)
+            : fish.pullForceKg * 0.82;
+          if (reelForce >= requiredForce) {
             const fatigueGainBoost = fish.isFatigued ? 1.45 : 1.0;
+            const gainRatioFloor = fightFactors.underGunned > 0.3 ? 0.10 : 0.28;
             const gainSpeed =
               (ph.effectiveRetrieveCmPerTurn / 100) *
               1.65 *
@@ -3036,19 +3119,37 @@ export default function App() {
               postPumpBonus *
               fatigueGainBoost *
               boostSpeedMult *
-              Math.max(0.28, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
+              fightFactors.controlMult *
+              Math.max(gainRatioFloor, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
+            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - gainSpeed * dt);
             fish.stamina = Math.max(
               0.05,
-              fish.stamina - dt * 0.14 * fatigueMult * staminaDrainMult * boostStaminaMult
+              fish.stamina -
+                dt * 0.14 * fatigueMult * staminaDrainMult * boostStaminaMult * appliedPressureRatio
             );
             isPullingHard = fish.isBursting;
-          } else {
-            const peelSpeed = Math.min(4.2, (fish.pullForceKg - dragKg) * 0.65);
-            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+          } else if (fish.isFatigued) {
+            // Fatigued big fish resists light drag like dead weight — slow crawl, pump the rod to gain!
+            const crawlSpeed = 0.12 * fightFactors.controlMult;
+            fish.distanceM = Math.max(0, fish.distanceM - crawlSpeed * dt);
+            s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - crawlSpeed * dt);
             fish.stamina = Math.max(
               0.05,
-              fish.stamina - dt * 0.13 * staminaDrainMult * boostStaminaMult
+              fish.stamina -
+                dt * 0.10 * staminaDrainMult * boostStaminaMult * Math.max(0.22, appliedPressureRatio)
+            );
+          } else {
+            const peelSpeed = Math.min(
+              6.5,
+              (fish.pullForceKg - dragKg) * 0.78 * fightFactors.peelSpeedMult
+            );
+            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            s.effectiveLineOutM += peelSpeed * dt;
+            fish.stamina = Math.max(
+              0.05,
+              fish.stamina -
+                dt * 0.13 * staminaDrainMult * boostStaminaMult * Math.max(0.22, appliedPressureRatio)
             );
             isPullingHard = true;
             // Subtle drag clicker/buzz micro-feedback: ONLY while reeling AND fish peels drag!
@@ -3064,12 +3165,44 @@ export default function App() {
         } else if (isPullingRod) {
           // Proper PUMP phase (reeling paused, pulling rod up!):
           // Adds controlled tension, tires fish faster, and pulls fish closer (huge gain when fatigued!)
-          const pumpExtraTension = (dragKg * 0.42 + fish.pullForceKg * 0.34) * Math.min(1, s.rodLiftPower);
-          const targetTension = Math.min(
-            ph.effectiveFightBreakKg * 0.94,
-            (fish.pullForceKg * 0.7 + pumpExtraTension) * shockDamp
-          );
+          const pumpIntoBurstThin = fish.isBursting && fightFactors.underGunned > 0.25;
+          const pumpExtraTension =
+            (dragKg * 0.42 + fish.pullForceKg * 0.34) * Math.min(1, s.rodLiftPower);
+          const pumpCap = pumpIntoBurstThin
+            ? ph.effectiveFightBreakKg * 1.15
+            : effectiveLimitKg * 0.90;
+          const pumpRaw = pumpIntoBurstThin
+            ? (fish.pullForceKg * 0.74 + pumpExtraTension) *
+              fightFactors.burstShockMult *
+              headShakeSpike *
+              shockDamp
+            : (fish.pullForceKg * 0.7 + pumpExtraTension) * shockDamp;
+          const targetTension = Math.min(pumpCap, pumpRaw);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.5);
+
+          if (pumpIntoBurstThin && s.tensionKg > effectiveLimitKg * 0.88) {
+            s.overloadDurationS += dt * (0.7 + Math.min(0.6, fightFactors.underGunned * 0.25));
+            const pumpGraceS = Math.max(0.32, 0.58 * ph.shockCushionMultiplier);
+            if (s.overloadDurationS > pumpGraceS) {
+              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.88;
+              const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
+              if (Math.random() < snapProbThisTick) {
+                triggerSnapHaptic();
+                resetToIdle();
+                const tFn = latestPropsRef.current.t;
+                showToast(
+                  fightFactors.isThinLine
+                    ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
+                    : tFn('toast.lineSnappedSurge'),
+                  'danger',
+                  5400
+                );
+                return;
+              }
+            }
+          } else {
+            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 1.6);
+          }
 
           const pumpStateMult = fish.isFatigued ? 2.5 : fish.isBursting ? 0.35 : 1.35;
           const rodLeverage = 0.78 + (ld.rod.lengthM / 2.4) * 0.42;
@@ -3077,23 +3210,49 @@ export default function App() {
             0.32,
             1.3 - fish.pullForceKg / Math.max(0.6, ph.effectiveFightBreakKg * 1.15)
           );
-          const pumpGainMs = s.rodLiftPower * pumpStateMult * rodLeverage * capacityFactor;
+          const pumpGainMs =
+            s.rodLiftPower *
+            pumpStateMult *
+            rodLeverage *
+            capacityFactor *
+            fightFactors.controlMult;
           fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
-          fish.stamina = Math.max(0.05, fish.stamina - dt * (0.16 + 0.14 * s.rodLiftPower) * staminaDrainMult);
+          s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - pumpGainMs * dt);
+          fish.stamina = Math.max(
+            0.05,
+            fish.stamina -
+              dt * (0.16 + 0.14 * s.rodLiftPower) * staminaDrainMult * appliedPressureRatio
+          );
           s.pumpSlackTimer = 1.35;
           isPullingHard = !fish.isFatigued;
         } else {
           // Paused & rod steady: let fish tire itself against drag on bursts
-          const targetTension = Math.min(dragKg, fish.pullForceKg * 0.72 * shockDamp);
+          const targetTension = Math.min(
+            dragKg * 1.04,
+            fish.pullForceKg * 0.78 * headShakeSpike
+          );
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 6);
+          if (s.tensionKg < effectiveLimitKg * 0.86) {
+            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
+          }
           if (fish.isBursting) {
-            const burstPeel = Math.min(2.8, fish.pullForceKg * 0.32);
+            const burstPeel = Math.min(
+              5.2,
+              Math.max(0.4, fish.pullForceKg - dragKg * 0.55) * 0.48 * fightFactors.peelSpeedMult
+            );
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
-            fish.stamina = Math.max(0.05, fish.stamina - dt * 0.09 * staminaDrainMult);
+            s.effectiveLineOutM += burstPeel * dt;
+            fish.stamina = Math.max(
+              0.05,
+              fish.stamina - dt * 0.09 * staminaDrainMult * Math.max(0.22, appliedPressureRatio)
+            );
             isPullingHard = true;
           } else if (fish.isFatigued) {
             // If you don't pump or reel while it's fatigued, it slowly catches its breath
-            fish.stamina = Math.min(0.65, fish.stamina + dt * 0.025);
+            fish.stamina = Math.min(
+              0.65,
+              fish.stamina + dt * (0.025 + Math.min(0.03, fightFactors.underGunned * 0.015))
+            );
           }
         }
 
@@ -3236,13 +3395,28 @@ export default function App() {
         }
 
         // 2. Check braid / leader snap from excessive tension (cushioned by fluorocarbon & soft rod!)
-        if (s.tensionKg > ph.effectiveFightBreakKg * 1.03) {
+        if (s.tensionKg > effectiveLimitKg * 1.03) {
           triggerSnapHaptic();
           resetToIdle();
           showToast(
-            `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${ph.effectiveFightBreakKg}kg). Lower drag or pump during fatigue!`,
+            fightFactors.isThinLine
+              ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
+              : `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`,
             'danger',
             5000
+          );
+          return;
+        }
+
+        // 2s. Check spool-out when a powerful fish peels all line off the reel
+        const spoolCapM = ld.reel.size >= 4000 ? 150 : ld.reel.size >= 2500 ? 120 : 95;
+        if (s.effectiveLineOutM >= spoolCapM) {
+          triggerSnapHaptic();
+          resetToIdle();
+          showToast(
+            latestPropsRef.current.t('toast.lineSpooled', { dist: spoolCapM }),
+            'danger',
+            5400
           );
           return;
         }

@@ -295,8 +295,8 @@ export function evaluateSetup(
   }
 
   const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
-  const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.24 : 0;
-  const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.44;
+  const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.14 : 0;
+  const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.22;
   const shockCushionMultiplier = Number(
     (1 + fluoroStretchBonus + rodSoftnessBonus + effShockAbsBonus).toFixed(2)
   );
@@ -954,6 +954,98 @@ export function computeRodBendLoad(tensionKg: number, maxTestG: number, stiffnes
   const rawRatio = tensionKg / Math.max(0.25, fullCurveKg);
   const progressive = rawRatio <= 1 ? rawRatio : 1 + Math.log1p((rawRatio - 1) * 1.4) * 0.58;
   return Math.max(0, Math.min(1.75, progressive));
+}
+
+export interface LineFishFightFactors {
+  recommendedPe: number;
+  effectiveLinePe: number;
+  underGunned: number;
+  sizePowerMult: number;
+  minSizeBasePullKg: number;
+  staminaDrainScale: number;
+  controlMult: number;
+  burstShockMult: number;
+  burstDurationMult: number;
+  fatigueWindowMult: number;
+  fatigueResistanceKg: number;
+  peelSpeedMult: number;
+  isThinLine: boolean;
+}
+
+export function computeLineFishFightFactors(
+  fishLengthCm: number,
+  fishWeightKg: number,
+  braidPe: number,
+  leaderBreakKg: number
+): LineFishFightFactors {
+  // Recommended PE to control a fish of this length:
+  // 30cm -> 0.25, 45cm -> 0.70, 55cm -> 1.00, 60cm -> 1.24, 70cm -> 1.72, 80cm -> 2.20, 95cm -> 2.92
+  const recommendedPe =
+    fishLengthCm <= 30
+      ? 0.25
+      : fishLengthCm <= 55
+      ? 0.25 + ((fishLengthCm - 30) / 25) * 0.75
+      : 1.0 + (fishLengthCm - 55) * 0.048;
+
+  // Weakest link governs effective line class (thin fluoro leaders also limit control)
+  const effectiveLinePe = Math.min(braidPe, leaderBreakKg / 6.0);
+  const underGunned = Math.max(0, recommendedPe / Math.max(0.1, effectiveLinePe) - 1.0);
+
+  // Larger fish (especially 70+ cm) pack much stronger hydro-thrust & tail power
+  const sizePowerMult =
+    fishLengthCm <= 45
+      ? 1.0
+      : fishLengthCm <= 70
+      ? 1.0 + ((fishLengthCm - 45) / 25) * 0.24
+      : Math.min(2.35, 1.24 + (fishLengthCm - 70) * 0.022);
+
+  // Hydro-mass floor so lean 70+ cm fish (pike, zander) always pack real burst muscle
+  // 50cm -> 0.41kg, 60cm -> 2.06kg, 70cm -> 4.60kg, 80cm -> 7.86kg, 90cm -> 11.77kg
+  const minSizeBasePullKg =
+    fishLengthCm >= 50 ? Math.pow((fishLengthCm - 44) / 26, 1.65) * 4.6 : 0;
+
+  // Bigger fish have far deeper endurance, and under-gunned lines struggle to tire them
+  const sizeEnduranceDiv =
+    1 +
+    Math.max(0, fishLengthCm - 32) / 36 +
+    Math.pow(Math.max(0, fishLengthCm - 65) / 30, 1.35) * 0.65;
+  const thinLineTireDiv = 1 + underGunned * 0.45;
+  const staminaDrainScale = 1 / (sizeEnduranceDiv * thinLineTireDiv);
+
+  // Gain speed & rod pump leverage drop when line is too thin for the fish
+  const controlMult = 1 / (1 + underGunned * 0.36);
+
+  // Dynamic burst & head-shake shock amplification on thin zero-stretch lines
+  const burstShockMult = 1 + Math.min(0.95, underGunned * 0.34);
+
+  // Big fish burst longer and recover from fatigue faster when you cannot turn their head
+  const burstDurationMult =
+    (1 + Math.min(0.55, Math.max(0, fishLengthCm - 58) * 0.014)) *
+    (1 + Math.min(0.35, underGunned * 0.14));
+  const fatigueWindowMult = Math.max(0.55, 1 - Math.min(0.38, underGunned * 0.15));
+
+  // Even when fatigued, large fish have dead-weight water resistance (prevents instant winching on UL lines)
+  const fatigueResistanceKg =
+    fishWeightKg * 0.35 + Math.max(0, fishLengthCm - 55) * 0.055;
+
+  // Stronger runs when fish overpowers low drag on thin line
+  const peelSpeedMult = 1 + Math.min(0.75, underGunned * 0.25);
+
+  return {
+    recommendedPe,
+    effectiveLinePe,
+    underGunned,
+    sizePowerMult,
+    minSizeBasePullKg,
+    staminaDrainScale,
+    controlMult,
+    burstShockMult,
+    burstDurationMult,
+    fatigueWindowMult,
+    fatigueResistanceKg,
+    peelSpeedMult,
+    isThinLine: underGunned >= 0.45 && fishLengthCm >= 55,
+  };
 }
 
 export function createHookedFish(
