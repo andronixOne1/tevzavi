@@ -296,7 +296,7 @@ export function signedDistanceToLisiShore(x: number, z: number): number {
 }
 
 export const LISI_WALK_MIN_LAND_M = 0.18;
-export const LISI_WALK_MAX_LAND_M = 10.0;
+export const LISI_WALK_MAX_LAND_M = 5.0;
 
 /**
  * Exact walkable SE wooden pier footprint matching `Lisi_Pier` in `lisi_lake_valheim.glb`,

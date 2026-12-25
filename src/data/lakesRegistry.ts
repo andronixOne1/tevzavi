@@ -38,12 +38,24 @@ export const ALL_LAKE_IDS: LakeId[] = [
 
 export type LeaderboardSpeciesBucket = 'perch' | 'pike' | 'zander' | 'catfish' | 'other';
 
-export const MAX_SPOT_WALK_RADIUS_M = 10;
+export const MAX_SPOT_WALK_RADIUS_M = 30;
+export const MAX_WALK_BACK_FROM_WATER_M = 5.0;
+
+export interface WaterBorderSample {
+  terrainY: number | null;
+  pierY: number | null;
+  distToBorderM: number;
+  tangentX: number;
+  tangentZ: number;
+  slopeTan: number;
+}
 
 export interface WalkZoneBounds {
   anchorX: number;
   anchorZ: number;
   maxRadiusM: number;
+  maxBackFromWaterM?: number;
+  anchorTerrainY?: number | null;
 }
 
 export interface LakeConfig {
@@ -419,7 +431,7 @@ export function isValidWalkPositionFor(
   if (isOnWalkableStructureFor(lakeId, x, z)) return true;
   if (lakeId === 'lisi_lake' && isInUnfishableReedZone(x, z)) return false;
   const sd = signedDistanceToLakeShore(lakeId, x, z);
-  if (sd > -0.25 || sd < -18.0) return false;
+  if (sd > -0.25 || sd < -MAX_WALK_BACK_FROM_WATER_M) return false;
   if (getTerrainHeight) {
     const h = getTerrainHeight(x, z);
     if (h !== null && h > 5.5) return false;
@@ -470,7 +482,94 @@ function trySingleShoreStep(
   const curSd = signedDistanceToLakeShore(lakeId, curX, curZ);
   const nextSd = signedDistanceToLakeShore(lakeId, nx, nz);
   if (curSd > -0.25 && nextSd < curSd) return { x: nx, z: nz, moved: true };
-  if (curSd < -18.0 && nextSd > curSd) return { x: nx, z: nz, moved: true };
+  if (curSd < -MAX_WALK_BACK_FROM_WATER_M && nextSd > curSd) return { x: nx, z: nz, moved: true };
+  return { x: curX, z: curZ, moved: false };
+}
+
+function trySingle3DBorderStep(
+  lakeId: LakeId,
+  curX: number,
+  curZ: number,
+  dx: number,
+  dz: number,
+  curSample: WaterBorderSample,
+  sampleWaterBorder: (x: number, z: number) => WaterBorderSample | null,
+  walkBounds?: WalkZoneBounds
+): { x: number; z: number; moved: boolean } {
+  const maxBackM = walkBounds?.maxBackFromWaterM ?? MAX_WALK_BACK_FROM_WATER_M;
+  const curH = curSample.terrainY ?? 0;
+  const anchorH = walkBounds?.anchorTerrainY ?? curH;
+
+  const isValid3D = (nx: number, nz: number): boolean => {
+    if (lakeId === 'lisi_lake' && isInUnfishableReedZone(nx, nz)) return false;
+    const s = sampleWaterBorder(nx, nz);
+    if (!s) return false;
+    if (s.pierY !== null) return true;
+    // Invisible vertical water border: stay strictly on dry side of y = 0 intersection
+    if (s.terrainY === null || s.terrainY < 0.04 || s.distToBorderM < 0.2) return false;
+    // Max walking distance back from water border
+    if (s.distToBorderM > maxBackM) return false;
+    // Mountain / cliff collision check (always allow walking downhill!)
+    const steppingUphill = s.terrainY > curH + 0.015;
+    if (steppingUphill && (s.slopeTan > 0.65 || s.terrainY - curH > 0.42)) return false;
+    if (s.terrainY > Math.max(3.2, anchorH + 2.2) && s.terrainY >= curH - 0.01) return false;
+    return true;
+  };
+
+  const nx = curX + dx;
+  const nz = curZ + dz;
+  if (isValid3D(nx, nz)) {
+    return { x: nx, z: nz, moved: true };
+  }
+
+  // Smoothly slide along the exact 3D water-border tangent when pressing against water/back wall
+  const tDot = dx * curSample.tangentX + dz * curSample.tangentZ;
+  if (Math.abs(tDot) > 1e-4) {
+    const sx = curX + curSample.tangentX * tDot;
+    const sz = curZ + curSample.tangentZ * tDot;
+    if (isValid3D(sx, sz)) {
+      return { x: sx, z: sz, moved: true };
+    }
+  }
+
+  if (Math.abs(dx) > 1e-4 && isValid3D(nx, curZ)) {
+    return { x: nx, z: curZ, moved: true };
+  }
+  if (Math.abs(dz) > 1e-4 && isValid3D(curX, nz)) {
+    return { x: curX, z: nz, moved: true };
+  }
+
+  // Graceful escape if spawned slightly past the 5m back wall or slightly in water
+  const nextSample = sampleWaterBorder(nx, nz);
+  if (nextSample && !(lakeId === 'lisi_lake' && isInUnfishableReedZone(nx, nz))) {
+    if (
+      curSample.pierY === null &&
+      curSample.terrainY !== null &&
+      curSample.terrainY >= 0.04 &&
+      curSample.distToBorderM > maxBackM
+    ) {
+      const nextUphill = (nextSample.terrainY ?? 0) > curH + 0.015;
+      const notCliff = !nextUphill || (nextSample.slopeTan <= 0.65 && (nextSample.terrainY ?? 0) - curH <= 0.42);
+      if (
+        nextSample.pierY !== null ||
+        (nextSample.terrainY !== null &&
+          nextSample.terrainY >= 0.04 &&
+          nextSample.distToBorderM < curSample.distToBorderM - 1e-4 &&
+          notCliff)
+      ) {
+        return { x: nx, z: nz, moved: true };
+      }
+    }
+    if (curSample.pierY === null && (curSample.terrainY ?? -1) < 0.04) {
+      if (
+        nextSample.pierY !== null ||
+        (nextSample.terrainY ?? -99) > (curSample.terrainY ?? -99) + 1e-4
+      ) {
+        return { x: nx, z: nz, moved: true };
+      }
+    }
+  }
+
   return { x: curX, z: curZ, moved: false };
 }
 
@@ -481,9 +580,16 @@ export function moveAlongLakeShore(
   dx: number,
   dz: number,
   getTerrainHeight?: (x: number, z: number) => number | null,
-  walkBounds?: WalkZoneBounds
+  walkBounds?: WalkZoneBounds,
+  sampleWaterBorder?: (x: number, z: number) => WaterBorderSample | null
 ): { x: number; z: number; moved: boolean; hitZoneLimit?: boolean } {
-  const candidate = trySingleShoreStep(lakeId, curX, curZ, dx, dz, getTerrainHeight);
+  const curSample = sampleWaterBorder ? sampleWaterBorder(curX, curZ) : null;
+  const doStep = (sdx: number, sdz: number) =>
+    curSample && sampleWaterBorder
+      ? trySingle3DBorderStep(lakeId, curX, curZ, sdx, sdz, curSample, sampleWaterBorder, walkBounds)
+      : trySingleShoreStep(lakeId, curX, curZ, sdx, sdz, getTerrainHeight);
+
+  const candidate = doStep(dx, dz);
   if (!walkBounds) return candidate;
   if (candidate.moved && isWithinWalkBounds(candidate.x, candidate.z, curX, curZ, walkBounds)) {
     return candidate;
@@ -506,7 +612,7 @@ export function moveAlongLakeShore(
       const clampPull = curR > walkBounds.maxRadiusM ? -Math.min(0.05, curR - walkBounds.maxRadiusM) : 0;
       const pdx = sdx + (curRx / curR) * clampPull;
       const pdz = sdz + (curRz / curR) * clampPull;
-      const slid = trySingleShoreStep(lakeId, curX, curZ, pdx, pdz, getTerrainHeight);
+      const slid = doStep(pdx, pdz);
       if (slid.moved && isWithinWalkBounds(slid.x, slid.z, curX, curZ, walkBounds)) {
         return { ...slid, hitZoneLimit: true };
       }

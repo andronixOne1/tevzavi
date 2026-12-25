@@ -19,6 +19,7 @@ import {
   getLakeDepthFor,
   signedDistanceToLakeShore,
   type LakeId,
+  type WaterBorderSample,
 } from '../data/lakesRegistry';
 import type { LightPhase, WeatherCondition } from '../engine/lisiScanner';
 import {
@@ -558,6 +559,15 @@ export class LakeScene {
   private waterMesh: THREE.Mesh;
   private skyDome: THREE.Mesh;
   private terrainMeshes: THREE.Mesh[] = [];
+  private terrainOnlyMeshes: THREE.Mesh[] = [];
+  private pierMeshes: THREE.Mesh[] = [];
+  private waterBorderSegments: Float32Array = new Float32Array(0);
+  private waterBorderGrid = new Map<string, number[]>();
+  private readonly waterBorderCellSize = 25;
+  private cachedTerrainKey = '';
+  private cachedTerrainY: number | null = null;
+  private cachedPierKey = '';
+  private cachedPierY: number | null = null;
   private downRaycaster = new THREE.Raycaster();
   private downOrigin = new THREE.Vector3();
   private readonly downDir = new THREE.Vector3(0, -1, 0);
@@ -1028,6 +1038,13 @@ export class LakeScene {
 
         const seenEmissive = new Set<THREE.MeshStandardMaterial>();
         this.terrainMeshes = [];
+        this.terrainOnlyMeshes = [];
+        this.pierMeshes = [];
+        this.waterBorderSegments = new Float32Array(0);
+        this.waterBorderGrid.clear();
+        this.cachedGroundKey = '';
+        this.cachedTerrainKey = '';
+        this.cachedPierKey = '';
         let lightPostIdx = 0;
 
         root.traverse((child) => {
@@ -1044,12 +1061,17 @@ export class LakeScene {
               name.includes('Reed') ||
               name.includes('LampBulb');
 
-            if (
-              name.includes('Terrain') ||
+            const isTerrain = name.includes('Terrain');
+            const isPier =
               name.includes('Pier') ||
-              (this.lakeId === 'turtle_lake' && name.includes('Landmarks_Wood'))
-            ) {
+              ((this.lakeId === 'turtle_lake' || this.lakeId === 'tbilisi_sea') &&
+                name.includes('Landmarks_Wood'));
+            if (isTerrain) {
               this.terrainMeshes.push(child);
+              this.terrainOnlyMeshes.push(child);
+            } else if (isPier) {
+              this.terrainMeshes.push(child);
+              this.pierMeshes.push(child);
             }
 
             child.receiveShadow = !name.includes('LampBulb');
@@ -1134,6 +1156,7 @@ export class LakeScene {
             this.onWorldLoadChange?.({ loaded: true, progressPct: 100 });
           });
         });
+        this.rebuildWaterBorderIndex();
       },
       (xhr) => {
         if (this.disposed) return;
@@ -1909,6 +1932,318 @@ export class LakeScene {
       }
     }
     return null;
+  }
+
+  /**
+   * Builds exact 2D intersection segments where the terrain geometry crosses the y = 0 water plane,
+   * indexed in a 25 m spatial hash grid for fast shore-distance & tangent queries.
+   */
+  private rebuildWaterBorderIndex(): void {
+    const segCoords: number[] = [];
+    const v0 = new THREE.Vector3();
+    const v1 = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const edges: Array<[THREE.Vector3, THREE.Vector3]> = [
+      [v0, v1],
+      [v1, v2],
+      [v2, v0],
+    ];
+    const pts: Array<[number, number]> = [];
+
+    for (const mesh of this.terrainOnlyMeshes) {
+      const pos = mesh.geometry.attributes.position;
+      if (!pos) continue;
+      const idx = mesh.geometry.index;
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+      for (let i = 0; i < triCount; i++) {
+        const a = idx ? idx.getX(i * 3) : i * 3;
+        const b = idx ? idx.getX(i * 3 + 1) : i * 3 + 1;
+        const c = idx ? idx.getX(i * 3 + 2) : i * 3 + 2;
+        v0.fromBufferAttribute(pos, a).applyMatrix4(mesh.matrixWorld);
+        v1.fromBufferAttribute(pos, b).applyMatrix4(mesh.matrixWorld);
+        v2.fromBufferAttribute(pos, c).applyMatrix4(mesh.matrixWorld);
+        const mn = Math.min(v0.y, v1.y, v2.y);
+        const mx = Math.max(v0.y, v1.y, v2.y);
+        if (mn >= 0 || mx <= 0) continue;
+
+        pts.length = 0;
+        for (let e = 0; e < 3; e++) {
+          const pA = edges[e][0];
+          const pB = edges[e][1];
+          if ((pA.y < 0 && pB.y >= 0) || (pB.y < 0 && pA.y >= 0)) {
+            const denom = pB.y - pA.y;
+            if (Math.abs(denom) < 1e-8) continue;
+            const t = -pA.y / denom;
+            pts.push([pA.x + (pB.x - pA.x) * t, pA.z + (pB.z - pA.z) * t]);
+          }
+        }
+        if (pts.length >= 2) {
+          const dx = pts[1][0] - pts[0][0];
+          const dz = pts[1][1] - pts[0][1];
+          if (dx * dx + dz * dz > 1e-6) {
+            segCoords.push(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
+          }
+        }
+      }
+    }
+
+    this.waterBorderSegments = new Float32Array(segCoords);
+    this.waterBorderGrid.clear();
+    const cs = this.waterBorderCellSize;
+    for (let off = 0; off < this.waterBorderSegments.length; off += 4) {
+      const x1 = this.waterBorderSegments[off];
+      const z1 = this.waterBorderSegments[off + 1];
+      const x2 = this.waterBorderSegments[off + 2];
+      const z2 = this.waterBorderSegments[off + 3];
+      const minCx = Math.floor(Math.min(x1, x2) / cs);
+      const maxCx = Math.floor(Math.max(x1, x2) / cs);
+      const minCz = Math.floor(Math.min(z1, z2) / cs);
+      const maxCz = Math.floor(Math.max(z1, z2) / cs);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cz = minCz; cz <= maxCz; cz++) {
+          const key = `${cx}:${cz}`;
+          let bucket = this.waterBorderGrid.get(key);
+          if (!bucket) {
+            bucket = [];
+            this.waterBorderGrid.set(key, bucket);
+          }
+          bucket.push(off);
+        }
+      }
+    }
+  }
+
+  private getTerrainElevation(x: number, z: number): number | null {
+    if (this.terrainOnlyMeshes.length === 0) return null;
+    const key = `${this.terrainOnlyMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
+    if (key === this.cachedTerrainKey) return this.cachedTerrainY;
+    this.downOrigin.set(x, 320, z);
+    this.downRaycaster.set(this.downOrigin, this.downDir);
+    const hits = this.downRaycaster.intersectObjects(this.terrainOnlyMeshes, false);
+    const val = hits.length === 0 ? null : hits[0].point.y;
+    this.cachedTerrainKey = key;
+    this.cachedTerrainY = val;
+    return val;
+  }
+
+  private getPierDeckHeight(x: number, z: number): number | null {
+    if (this.pierMeshes.length === 0) return null;
+    const key = `${this.pierMeshes.length}:${Math.round(x * 20)}:${Math.round(z * 20)}`;
+    if (key === this.cachedPierKey) return this.cachedPierY;
+    this.downOrigin.set(x, 12, z);
+    this.downRaycaster.set(this.downOrigin, this.downDir);
+    const hits = this.downRaycaster.intersectObjects(this.pierMeshes, false);
+    let val: number | null = null;
+    for (const hit of hits) {
+      if (hit.point.y > 0.05 && hit.point.y < 4.0) {
+        val = hit.point.y;
+        break;
+      }
+    }
+    this.cachedPierKey = key;
+    this.cachedPierY = val;
+    return val;
+  }
+
+  private nearestWaterBorder(
+    x: number,
+    z: number
+  ): { distM: number; tangentX: number; tangentZ: number } | null {
+    const segs = this.waterBorderSegments;
+    if (segs.length === 0) return null;
+    const cs = this.waterBorderCellSize;
+    const ccx = Math.floor(x / cs);
+    const ccz = Math.floor(z / cs);
+
+    let bestDistSq = Infinity;
+    let bestTx = 1;
+    let bestTz = 0;
+    const checkSeg = (off: number) => {
+      const x1 = segs[off];
+      const z1 = segs[off + 1];
+      const x2 = segs[off + 2];
+      const z2 = segs[off + 3];
+      const abx = x2 - x1;
+      const abz = z2 - z1;
+      const lenSq = abx * abx + abz * abz;
+      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - x1) * abx + (z - z1) * abz) / lenSq)) : 0;
+      const dx = x - (x1 + abx * t);
+      const dz = z - (z1 + abz * t);
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        const len = Math.sqrt(lenSq) || 1;
+        bestTx = abx / len;
+        bestTz = abz / len;
+      }
+    };
+
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const bucket = this.waterBorderGrid.get(`${ccx + ox}:${ccz + oz}`);
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          checkSeg(bucket[i]);
+        }
+      }
+    }
+
+    if (!Number.isFinite(bestDistSq)) {
+      for (let off = 0; off < segs.length; off += 4) {
+        checkSeg(off);
+      }
+    }
+
+    if (!Number.isFinite(bestDistSq)) return null;
+    return { distM: Math.sqrt(bestDistSq), tangentX: bestTx, tangentZ: bestTz };
+  }
+
+  /** Casts vertical rays against the loaded lake geometry + y=0 water-border segments. */
+  public sampleWaterBorder(x: number, z: number): WaterBorderSample | null {
+    if (this.terrainOnlyMeshes.length === 0 || this.waterBorderSegments.length === 0) return null;
+    const terrainY = this.getTerrainElevation(x, z);
+    const pierY = this.getPierDeckHeight(x, z);
+    const nearest = this.nearestWaterBorder(x, z);
+    if (!nearest) return null;
+
+    let slopeTan = 0;
+    if (terrainY !== null && pierY === null) {
+      const hxp = this.getTerrainElevation(x + 0.6, z) ?? terrainY;
+      const hxm = this.getTerrainElevation(x - 0.6, z) ?? terrainY;
+      const hzp = this.getTerrainElevation(x, z + 0.6) ?? terrainY;
+      const hzm = this.getTerrainElevation(x, z - 0.6) ?? terrainY;
+      const maxNeighbor = Math.max(hxp, hxm, hzp, hzm);
+      slopeTan = Math.max(
+        Math.abs(hxp - hxm) / 1.2,
+        Math.abs(hzp - hzm) / 1.2,
+        (maxNeighbor - terrainY) / 0.6
+      );
+    }
+
+    return {
+      terrainY,
+      pierY,
+      distToBorderM: nearest.distM,
+      tangentX: nearest.tangentX,
+      tangentZ: nearest.tangentZ,
+      slopeTan,
+    };
+  }
+
+  /** Vertical-ray check: true iff (x, z) is strictly inside open water with >= marginM clearance. */
+  public isPointInWaterBorder(x: number, z: number, marginM = 0.25): boolean | null {
+    if (this.terrainOnlyMeshes.length === 0 || this.waterBorderSegments.length === 0) return null;
+    const terrainY = this.getTerrainElevation(x, z);
+    const pierY = this.getPierDeckHeight(x, z);
+    if (terrainY === null || terrainY >= -0.04 || pierY !== null) return false;
+    if (marginM > 0) {
+      const nearest = this.nearestWaterBorder(x, z);
+      return (nearest?.distM ?? 0) >= marginM;
+    }
+    return true;
+  }
+
+  /**
+   * Intersects a cast ray with the exact 3D water-plane (y = 0) × terrain border segments
+   * and verifies open water via vertical rays. Returns 0 when facing away from water.
+   */
+  public getMaxWaterDistanceAlongRay3D(
+    originX: number,
+    originZ: number,
+    yaw: number,
+    maxDistM = 200
+  ): number | null {
+    const segs = this.waterBorderSegments;
+    if (this.terrainOnlyMeshes.length === 0 || segs.length === 0) return null;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+
+    const rawCrossings: number[] = [];
+    for (let off = 0; off < segs.length; off += 4) {
+      const x1 = segs[off];
+      const z1 = segs[off + 1];
+      const sx = segs[off + 2] - x1;
+      const sz = segs[off + 3] - z1;
+      const denom = fx * sz - fz * sx;
+      if (Math.abs(denom) < 1e-8) continue;
+      const qpx = x1 - originX;
+      const qpz = z1 - originZ;
+      const t = (qpx * sz - qpz * sx) / denom;
+      if (t <= 0.05 || t > maxDistM) continue;
+      const u = (qpx * fz - qpz * fx) / denom;
+      if (u >= -1e-4 && u <= 1 + 1e-4) {
+        rawCrossings.push(t);
+      }
+    }
+    rawCrossings.sort((a, b) => a - b);
+    const crossings: number[] = [];
+    for (let i = 0; i < rawCrossings.length; i++) {
+      if (crossings.length === 0 || rawCrossings[i] - crossings[crossings.length - 1] > 0.15) {
+        crossings.push(rawCrossings[i]);
+      }
+    }
+
+    const originTerrainY = this.getTerrainElevation(originX, originZ);
+    const originPierY = this.getPierDeckHeight(originX, originZ);
+    const isWaterAt = (d: number) => {
+      const wx = originX + fx * d;
+      const wz = originZ + fz * d;
+      const ty = this.getTerrainElevation(wx, wz);
+      const py = this.getPierDeckHeight(wx, wz);
+      return ty !== null && ty < -0.04 && py === null;
+    };
+    const isDryAt = (d: number) => {
+      const ty = this.getTerrainElevation(originX + fx * d, originZ + fz * d);
+      return ty === null || ty >= -0.04;
+    };
+
+    // Case A: standing on a pier over water
+    if (originPierY !== null && (originTerrainY === null || originTerrainY < -0.04)) {
+      let foundOpenWater = false;
+      let startCheck = 2.0;
+      for (const probe of [2.0, 4.0, 6.0]) {
+        if (crossings.length > 0 && crossings[0] < probe && isDryAt(crossings[0] + 0.6)) {
+          break;
+        }
+        if (isWaterAt(probe)) {
+          foundOpenWater = true;
+          startCheck = probe;
+          break;
+        }
+      }
+      if (!foundOpenWater) return 0;
+      for (const c of crossings) {
+        if (c > startCheck - 0.5 && isDryAt(c + 0.6)) {
+          return Math.max(0, c - 0.75);
+        }
+      }
+      return maxDistM;
+    }
+
+    // Case B: standing on shore (or slightly near shallow water edge)
+    let dEnter: number | null = null;
+    if (originTerrainY !== null && originTerrainY < -0.04 && isWaterAt(1.5)) {
+      dEnter = 0.5;
+    } else {
+      for (let i = 0; i < crossings.length; i++) {
+        const c = crossings[i];
+        if (c > 24) break;
+        const nextC = crossings[i + 1] ?? maxDistM;
+        const probeD = c + Math.min(0.6, Math.max(0.15, (nextC - c) * 0.5));
+        if (isWaterAt(probeD)) {
+          dEnter = c;
+          break;
+        }
+      }
+    }
+    if (dEnter === null) return 0;
+
+    for (const c of crossings) {
+      if (c > dEnter + 0.25 && isDryAt(c + 0.6)) {
+        return Math.max(0, c - 0.75);
+      }
+    }
+    return maxDistM;
   }
 
   public updateState(state: SceneVisualState): void {

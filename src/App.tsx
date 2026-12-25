@@ -32,6 +32,7 @@ import {
 import {
   ALL_LAKE_IDS,
   MAX_SPOT_WALK_RADIUS_M,
+  MAX_WALK_BACK_FROM_WATER_M,
   getLakeConfig,
   getLakeMaxDepthM,
   isInsideReedBedFor,
@@ -267,7 +268,16 @@ function resolveValidLakeId(raw?: string): LakeId {
   return ALL_LAKE_IDS.includes(raw as LakeId) ? (raw as LakeId) : 'lisi_lake';
 }
 
-function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number, lakeId: LakeId): number {
+function getMaxWaterDistanceAlongRay(
+  spot: FishingSpot,
+  yaw: number,
+  lakeId: LakeId,
+  scene?: LakeScene | null
+): number {
+  const ray3d = scene?.getMaxWaterDistanceAlongRay3D(spot.x, spot.z, yaw, 200);
+  if (ray3d !== null && ray3d !== undefined) {
+    return ray3d;
+  }
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   let maxWater = 0;
@@ -1273,7 +1283,12 @@ export default function App() {
         }
       }
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
-      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, latestPropsRef.current.lakeId);
+      const waterAhead = getMaxWaterDistanceAlongRay(
+        sp,
+        totalYaw,
+        latestPropsRef.current.lakeId,
+        sceneRef.current
+      );
       if (waterAhead < 3.5) {
         showToast(`Turn toward ${getLakeConfig(latestPropsRef.current.lakeId).shortName} water to cast!`, 'warn', 2000);
         return;
@@ -1298,7 +1313,7 @@ export default function App() {
     if (s.phase === 'aiming') {
       const { loadout: ld, physics: ph, spot: sp, lakeId: activeLakeId } = latestPropsRef.current;
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
-      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId);
+      const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId, sceneRef.current);
       if (waterAhead < 3.5) {
         resetToIdle();
         showToast('Cannot cast onto land — face the water!', 'warn', 2200);
@@ -2058,7 +2073,7 @@ export default function App() {
       const fx = -Math.sin(totalYaw);
       const fz = -Math.cos(totalYaw);
 
-      // Walk smoothly inside a 10m radius of the active fishing spot (outside water, outside NW reeds)
+      // Walk smoothly along the 3D water-geometry border: 30m across shore, 5m back (stops at mountains)
       if (!mapLoadingRef.current && s.phase === 'idle' && (s.moveForward !== 0 || s.moveStrafe !== 0)) {
         const rx = Math.cos(totalYaw);
         const rz = -Math.sin(totalYaw);
@@ -2076,11 +2091,16 @@ export default function App() {
             anchorX: spotAnchorRef.current.x,
             anchorZ: spotAnchorRef.current.z,
             maxRadiusM: MAX_SPOT_WALK_RADIUS_M,
-          }
+            maxBackFromWaterM: MAX_WALK_BACK_FROM_WATER_M,
+            anchorTerrainY:
+              sceneRef.current?.getGroundHeight(spotAnchorRef.current.x, spotAnchorRef.current.z) ??
+              null,
+          },
+          (x, z) => sceneRef.current?.sampleWaterBorder(x, z) ?? null
         );
         if (moved.hitZoneLimit && now - lastWalkLimitToastMsRef.current > 5000) {
           lastWalkLimitToastMsRef.current = now;
-          showToast('10m fishing zone edge — open Map to move to another spot.', 'info', 2600);
+          showToast('30m shore zone edge — open Map to move to another spot.', 'info', 2600);
         }
         if (moved.moved) {
           sp.x = Number(moved.x.toFixed(2));
@@ -2100,7 +2120,7 @@ export default function App() {
         }
       }
 
-      const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId);
+      const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId, sceneRef.current);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
       // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
@@ -2372,8 +2392,9 @@ export default function App() {
 
         lureWorldY = -s.lureDepthM;
 
-        // Retrieved all the way back to bank?
-        if (s.lureDistanceM <= 1.15 && s.phase === 'in_water') {
+        // Retrieved all the way back to the 3D water-geometry border / bank?
+        const lureInWater = sceneRef.current?.isPointInWaterBorder(lureWorldX, lureWorldZ, 0.22);
+        if ((s.lureDistanceM <= 1.15 || (isReeling && lureInWater === false)) && s.phase === 'in_water') {
           resetToIdle();
         } else if (s.phase === 'in_water') {
           s.biteCooldownS = Math.max(0, s.biteCooldownS - dt);
@@ -2985,10 +3006,19 @@ export default function App() {
         const maxAngularSpeed = stateSpeed * speciesAgility * (0.35 + 0.65 * fish.stamina);
         const desiredVel = Math.max(-maxAngularSpeed, Math.min(maxAngularSpeed, angleErr * 1.75));
         fish.lateralVelRad += (desiredVel - fish.lateralVelRad) * Math.min(1, dt * 3.8);
-        fish.lateralAngleRad = Math.max(
-          -0.62,
-          Math.min(0.62, fish.lateralAngleRad + fish.lateralVelRad * dt)
-        );
+        const nextLat = Math.max(-0.62, Math.min(0.62, fish.lateralAngleRad + fish.lateralVelRad * dt));
+        const candYaw = totalYaw + nextLat;
+        const candFishX = sp.x + -Math.sin(candYaw) * fish.distanceM;
+        const candFishZ = sp.z + -Math.cos(candYaw) * fish.distanceM;
+        if (
+          fish.distanceM > 2.0 &&
+          sceneRef.current?.isPointInWaterBorder(candFishX, candFishZ, 0.55) === false
+        ) {
+          fish.lateralVelRad *= -0.35;
+          fish.targetLateralAngleRad = -Math.sign(nextLat || 1) * 0.15;
+        } else {
+          fish.lateralAngleRad = nextLat;
+        }
 
         const staminaMult = 0.28 + 0.72 * fish.stamina;
         const burstMult = fish.isFatigued
@@ -3092,7 +3122,12 @@ export default function App() {
               6.5,
               (fish.pullForceKg - dragKg) * 0.62 * fightFactors.peelSpeedMult
             );
-            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            const peelX = sp.x + lfx * nextDist;
+            const peelZ = sp.z + lfz * nextDist;
+            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
+              fish.distanceM = nextDist;
+            }
             s.effectiveLineOutM += peelSpeed * dt;
           }
 
@@ -3276,7 +3311,12 @@ export default function App() {
               10.5,
               Math.max(0.6, (fish.pullForceKg - dragKg) * 1.15 * fightFactors.peelSpeedMult)
             );
-            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
+            const peelX = sp.x + lfx * nextDist;
+            const peelZ = sp.z + lfz * nextDist;
+            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
+              fish.distanceM = nextDist;
+            }
             s.effectiveLineOutM += peelSpeed * dt;
             // Spool-out check: if fish strips all remaining line on the spool!
             const curSpoolRem = latestPropsRef.current.remainingLineM;
@@ -3407,7 +3447,12 @@ export default function App() {
               5.2,
               Math.max(0.4, fish.pullForceKg - dragKg * 0.55) * 0.48 * fightFactors.peelSpeedMult
             );
-            fish.distanceM = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
+            const nextDist = Math.min(maxLakeRay, fish.distanceM + burstPeel * dt);
+            const peelX = sp.x + lfx * nextDist;
+            const peelZ = sp.z + lfz * nextDist;
+            if (sceneRef.current?.isPointInWaterBorder(peelX, peelZ, 0.55) !== false) {
+              fish.distanceM = nextDist;
+            }
             s.effectiveLineOutM += burstPeel * dt;
             fish.stamina = Math.max(
               0.05,
