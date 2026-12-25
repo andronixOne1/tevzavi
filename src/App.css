@@ -3029,16 +3029,31 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .loot-bonus-name { font-size: 0.84rem; font-weight: 700; color: #fff; }
 .loot-reward-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 
-.loot-tier-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
-@media (min-width: 600px) { .loot-tier-grid { grid-template-columns: 1fr 1fr; } }
-.loot-tier-card { padding: 13px; border-radius: var(--r-md); background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 9px; }
+.loot-carousel-shell { border-radius: var(--r-lg); background: var(--bg-card); border: 1.5px solid var(--border-subtle); overflow: hidden; display: flex; flex-direction: column; transition: border-color 0.22s ease, box-shadow 0.22s ease; }
+.loot-carousel-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 10px 10px 8px; background: rgba(9, 13, 22, 0.55); border-bottom: 1px solid var(--border-hair); }
+.loot-carousel-pill { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; border-radius: var(--r-pill); border: 1px solid var(--border-hair); background: var(--bg-card-elev); color: var(--text-muted); font-size: 0.64rem; font-weight: 800; white-space: nowrap; transition: all 0.18s ease; }
+.loot-carousel-pill:disabled { opacity: 0.45; cursor: not-allowed; }
+.loot-pill-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.loot-carousel-stage { position: relative; width: 100%; height: clamp(230px, 36vh, 300px); display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: pan-y; }
+.loot-3d-canvas { width: 100%; height: 100%; }
+.loot-3d-canvas canvas { display: block; width: 100% !important; height: 100% !important; }
+.loot-nav-btn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border-subtle); background: rgba(11, 15, 26, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.15s ease, background 0.15s ease; }
+.loot-nav-btn.prev { left: 10px; }
+.loot-nav-btn.next { right: 10px; }
+.loot-nav-btn:active:not(:disabled) { transform: translateY(-50%) scale(0.92); }
+.loot-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.loot-opening-badge { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: var(--r-pill); border: 1px solid currentColor; background: rgba(9, 13, 22, 0.82); backdrop-filter: blur(8px); font-family: var(--font-display); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; animation: lootPulse 0.45s ease-in-out infinite alternate; }
+.loot-carousel-dots { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; z-index: 2; }
+.loot-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); transition: all 0.2s ease; }
+.loot-dot.active { width: 18px; border-radius: var(--r-pill); }
+.loot-carousel-details { padding: 13px 14px 14px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border-hair); }
 .loot-tier-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.loot-tier-head h3 { margin: 0; font-family: var(--font-display); font-size: 0.96rem; }
+.loot-tier-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.04rem; }
 .loot-tier-head p { margin: 2px 0 0; font-size: 0.68rem; color: var(--text-muted); }
 .loot-key-cost { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 800; padding: 4px 9px; border-radius: var(--r-pill); background: var(--amber-bg); color: var(--amber-bright); white-space: nowrap; }
 .loot-rates-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .loot-rate-chip { font-size: 0.58rem; font-weight: 700; padding: 2px 7px; border-radius: var(--r-pill); border: 1px solid currentColor; background: rgba(255, 255, 255, 0.04); }
-.loot-open-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border-radius: var(--r-pill); border: none; font-size: 0.74rem; font-weight: 800; background: var(--bg-card-elev); color: var(--text-muted); }
+.loot-open-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 14px; border-radius: var(--r-pill); border: none; font-size: 0.78rem; font-weight: 800; background: var(--bg-card-elev); color: var(--text-muted); }
 .loot-open-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ==================== MAP LOADING OVERLAY ==================== */
