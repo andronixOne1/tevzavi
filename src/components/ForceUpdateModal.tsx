@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { runAutoUpdate, type UpdateRequirement } from '../engine/appVersion';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ForceUpdateModalProps {
   requirement: UpdateRequirement;
 }
 
 export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement }) => {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -39,11 +41,11 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
               )}
             </div>
           </div>
-          <h2 className="display-brand sm">New Version Available</h2>
+          <h2 className="display-brand sm">{t('update.title')}</h2>
           <p className="brand-motto">
             {isApk
-              ? `Android App v${requirement.latestVersion} Required`
-              : `Live Update v${requirement.latestVersion} Ready`}
+              ? `Android App v${requirement.latestVersion}`
+              : `v${requirement.latestVersion}`}
           </p>
         </div>
 
@@ -55,9 +57,7 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
             margin: '10px 0 12px',
           }}
         >
-          {isApk
-            ? 'A required update is available with improved Android vibration & account sync. Please update to continue playing.'
-            : 'A newer version of Tevzavi has been released. Tap below to update and continue fishing.'}
+          {t('update.desc')}
         </p>
 
         {isApk && (
@@ -78,7 +78,7 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
             onClick={handleUpdate}
           >
             {isApk ? <Download size={16} /> : <RefreshCw size={16} className={busy ? 'spin' : ''} />}
-            {busy ? 'UPDATING...' : 'UPDATE NOW'}
+            {busy ? t('update.updating') : t('update.btn')}
           </button>
         </div>
       </div>

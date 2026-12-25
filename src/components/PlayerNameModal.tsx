@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Coins, Fish, User } from 'lucide-react';
 import { STARTING_FISHCOINS } from '../engine/economy';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PlayerNameModalProps {
   initialName?: string;
@@ -21,6 +22,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
   onConfirm,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [name, setName] = useState(initialName);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isComposingRef = useRef(false);
@@ -61,10 +63,10 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
             </div>
           </div>
           <h2 className="display-brand sm">
-            {isFirstTime ? 'Tevzavi' : 'Angler Profile'}
+            {isFirstTime ? t('name.titleFirst') : t('name.titleEdit')}
           </h2>
           <p className="brand-motto">
-            {isFirstTime ? 'Lisi Lake · Tbilisi, Georgia' : 'Update your display name'}
+            {isFirstTime ? t('name.subFirst') : t('name.subEdit')}
           </p>
         </div>
 
@@ -72,23 +74,19 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
           <div className="starter-budget-banner">
             <Coins size={16} strokeWidth={1.6} className="text-gold" />
             <div>
-              <strong>Starting Balance · {STARTING_FISHCOINS.toLocaleString()} FC</strong>
-              <span>
-                New angler? Pick a name. Returning? Enter your old username to restore your account on this phone.
-              </span>
+              <strong>{STARTING_FISHCOINS.toLocaleString()} {t('common.coins')}</strong>
+              <span>{t('name.subFirst')}</span>
             </div>
           </div>
         )}
 
         {checkingDevice && (
-          <div className="modal-notice-info">
-            Checking for an account linked to this phone...
-          </div>
+          <div className="modal-notice-info">{t('name.checking')}</div>
         )}
 
         <form onSubmit={handleSubmit} className="name-modal-form">
           <label className="field-label">
-            <User size={12} strokeWidth={1.6} /> ANGLER NAME
+            <User size={12} strokeWidth={1.6} /> {t('name.titleEdit')}
           </label>
           <input
             ref={inputRef}
@@ -103,7 +101,7 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
               isComposingRef.current = false;
               setName(e.currentTarget.value);
             }}
-            placeholder="e.g. LisiSpinner"
+            placeholder={t('name.placeholder')}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"
@@ -119,14 +117,14 @@ export const PlayerNameModal: React.FC<PlayerNameModalProps> = ({
           <div className="name-modal-actions">
             <button type="submit" className="btn-gold-pill full" disabled={!valid || busy}>
               {busy
-                ? 'CHECKING ACCOUNT...'
+                ? t('name.checking')
                 : isFirstTime
-                ? 'ENTER / RESTORE ACCOUNT'
-                : 'SAVE NAME'}
+                ? t('name.btnConfirm')
+                : t('name.btnSave')}
             </button>
             {!isFirstTime && onClose && (
               <button type="button" className="btn-ghost full" disabled={busy} onClick={onClose}>
-                Cancel
+                {t('common.cancel')}
               </button>
             )}
           </div>

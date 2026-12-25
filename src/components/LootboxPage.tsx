@@ -15,6 +15,7 @@ import {
   type LootboxReward,
   type PlayerProfile,
 } from '../engine/economy';
+import { useI18n } from '../i18n/I18nContext';
 
 interface LootboxPageProps {
   profile: PlayerProfile;
@@ -33,6 +34,7 @@ export function LootboxPage({
   onEquipReward,
   onBack,
 }: LootboxPageProps) {
+  const { t } = useI18n();
   const [openingTier, setOpeningTier] = useState<LootboxTierId | null>(null);
   const [rouletteIdx, setRouletteIdx] = useState(0);
   const [reward, setReward] = useState<LootboxReward | null>(null);
@@ -79,11 +81,11 @@ export function LootboxPage({
     <div className="rpg-page-screen">
       <div className="rpg-page-header">
         <button className="rpg-back-btn" onClick={onBack}>
-          <ArrowLeft size={14} strokeWidth={1.8} /> Back
+          <ArrowLeft size={14} strokeWidth={1.8} /> {t('common.back')}
         </button>
         <div className="rpg-header-title">
-          <h2>Lootboxes</h2>
-          <span>Open with Fishing Keys Only</span>
+          <h2>{t('lb.title')}</h2>
+          <span>{t('lb.sub')}</span>
         </div>
         <div className="rpg-header-currencies">
           <span className="coin-pill">
@@ -109,8 +111,8 @@ export function LootboxPage({
         {/* Buy Keys Strip */}
         <div className="loot-key-shop-strip">
           <div className="loot-key-shop-head">
-            <span>Buy Lootbox Keys</span>
-            <span className="rpg-muted">Packs save up to 13%</span>
+            <span>{t('shop.buyKeys')}</span>
+            <span className="rpg-muted">{t('common.keys')}: {keys}</span>
           </div>
           <div className="loot-key-pack-grid">
             {LOOTBOX_KEY_PACKS.map((pack) => {

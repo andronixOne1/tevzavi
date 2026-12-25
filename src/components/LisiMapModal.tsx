@@ -8,6 +8,8 @@ import {
   snapToLakeShore,
   type LakeId,
 } from '../data/lakesRegistry';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName } from '../i18n/translations';
 
 interface LisiMapModalProps {
   lakeId?: LakeId;
@@ -29,6 +31,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
   onTeleport,
   onClose,
 }) => {
+  const { lang, t } = useI18n();
   const [zoom, setZoom] = React.useState<number>(1);
   const [expanded, setExpanded] = React.useState<boolean>(false);
   const [blockedNote, setBlockedNote] = React.useState<string | null>(null);
@@ -96,7 +99,9 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
           <div className="map-modal-title">
             <Compass size={17} strokeWidth={1.6} className="text-gold" />
             <div>
-              <strong className="display-modal-title">{lakeCfg.name} Map</strong>
+              <strong className="display-modal-title">
+                {t('map.title', { lake: translateLakeName(lakeId, lang) })}
+              </strong>
               <span>
                 {lakeCfg.coords.lat.toFixed(3)}°N {lakeCfg.coords.lon.toFixed(3)}°E · {lakeCfg.elevationM}m ·
                 Max {getLakeMaxDepthM(lakeId)}m

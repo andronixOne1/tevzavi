@@ -3891,6 +3891,157 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .ch-cd-num { font-family: var(--font-display); font-size: 4.2rem; font-weight: 800; line-height: 1; color: #fff; text-shadow: 0 0 24px rgba(245, 158, 11, 0.55); }
 .ch-cd-sub { font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
 
+/* ==================== LANGUAGE SWITCHER (GYRO GATE & OPTIONS) ==================== */
+.gyro-lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px;
+  margin: 4px 0 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-subtle);
+  background: rgba(11, 13, 20, 0.72);
+}
+.lang-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border-hair);
+}
+.lang-pill-btn {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.lang-pill-btn.active {
+  background: #ffffff;
+  color: #0b0d14;
+  border-color: #ffffff;
+}
+
+/* ==================== OUT OF LURE ("CHANGE LURE") MODAL ==================== */
+.out-of-lure-backdrop {
+  z-index: 95;
+}
+.out-of-lure-card {
+  width: min(90vw, 350px);
+  gap: 12px;
+  text-align: center;
+}
+.out-of-lure-body {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+.out-of-lure-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ==================== 2% CELEBRATION: "არი ნანინაააა" ==================== */
+.ari-nanina-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.28), rgba(11, 13, 20, 0.45) 72%);
+  animation: ariOverlayFade 2s ease both;
+}
+.ari-nanina-burst {
+  position: absolute;
+  width: 140vmax;
+  height: 140vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.24) 0deg 10deg,
+    transparent 10deg 22deg
+  );
+  animation: ariSpin 2s linear both;
+  opacity: 0.7;
+}
+.ari-nanina-text {
+  position: relative;
+  z-index: 3;
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 11vw, 4.4rem);
+  font-weight: 900;
+  text-align: center;
+  padding: 12px 24px;
+  color: #fef08a;
+  text-shadow:
+    0 0 18px rgba(251, 191, 36, 0.95),
+    0 0 42px rgba(244, 63, 94, 0.75),
+    0 6px 24px rgba(0, 0, 0, 0.85);
+  animation: ariPopBounce 2s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+.ari-nanina-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.ari-confetti-piece {
+  position: absolute;
+  top: -18px;
+  width: 9px;
+  height: 16px;
+  border-radius: 3px;
+  animation: ariConfettiFall 1.95s ease-in forwards;
+}
+.ari-nanina-sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.ari-sparkle {
+  position: absolute;
+  font-size: clamp(1.2rem, 4.5vw, 2.2rem);
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(255, 255, 255, 0.9);
+  animation: ariSparklePulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes ariOverlayFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes ariSpin {
+  from { transform: rotate(0deg) scale(0.85); }
+  to { transform: rotate(75deg) scale(1.12); }
+}
+@keyframes ariPopBounce {
+  0% { transform: scale(0.2) rotate(-6deg); opacity: 0; }
+  18% { transform: scale(1.18) rotate(3deg); opacity: 1; }
+  32% { transform: scale(0.96) rotate(-2deg); }
+  48% { transform: scale(1.06) rotate(1deg); }
+  84% { transform: scale(1.0) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1.18) translateY(-14px); opacity: 0; }
+}
+@keyframes ariConfettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(108vh) rotate(680deg); opacity: 0.25; }
+}
+@keyframes ariSparklePulse {
+  from { transform: scale(0.55) rotate(0deg); opacity: 0.35; }
+  to { transform: scale(1.3) rotate(45deg); opacity: 1; }
+}
+
 /* ==================== BACK TO GAME BAR ==================== */
 .resume-game-bar {
   width: 100%;

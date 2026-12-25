@@ -40,6 +40,7 @@ import {
   type PlayerProfile,
   type StarterBundleId,
 } from '../engine/economy';
+import { useI18n } from '../i18n/I18nContext';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
 
@@ -56,6 +57,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyStarterBundle,
   onClose,
 }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<ShopTab>('rods');
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
   const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
@@ -289,9 +291,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 onClick={() => buyLure(lure)}
               >
                 <Coins size={14} />
-                {lure.packSize > 1
-                  ? `Buy ${lure.packSize}-Pack · ${lure.priceFc.toLocaleString()} FC`
-                  : `Buy Lure · ${lure.priceFc.toLocaleString()} FC`}
+                {t('common.buy')} · {lure.priceFc.toLocaleString()} {t('common.coins')}
               </button>
             </div>
           );
@@ -306,12 +306,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <ShoppingBag size={17} strokeWidth={1.6} className="text-gold" />
-            <h3 className="display-modal-title">Tackle Shop</h3>
+            <h3 className="display-modal-title">{t('shop.title')}</h3>
             <span className="fc-balance-pill">
               <Coins size={13} /> {profile.coins.toLocaleString()} FC
             </span>
           </div>
-        <button type="button" className="btn-icon-sm" onClick={onClose} title="Close Shop">
+        <button type="button" className="btn-icon-sm" onClick={onClose} title={t('common.close')}>
           <X size={15} strokeWidth={1.6} />
         </button>
         </div>
@@ -357,15 +357,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <div className="shop-tabs-bar">
           {(
             [
-              { id: 'rods', label: 'Rods', icon: Sliders },
-              { id: 'reels', label: 'Reels', icon: Disc },
-              { id: 'braids', label: 'Braids', icon: Waves },
-              { id: 'leaders', label: 'Leaders', icon: Shield },
-              { id: 'softbaits', label: 'Softbaits', icon: Fish },
-              { id: 'hardbaits', label: 'Hardbaits', icon: Layers },
-              { id: 'spoons', label: 'Spoons', icon: Sparkles },
-              { id: 'terminal', label: 'Rigs & Sinkers', icon: Anchor },
-              { id: 'keys', label: 'Keys', icon: KeyRound },
+              { id: 'rods', label: t('setup.rods'), icon: Sliders },
+              { id: 'reels', label: t('setup.reels'), icon: Disc },
+              { id: 'braids', label: t('setup.lines'), icon: Waves },
+              { id: 'leaders', label: t('setup.leaders'), icon: Shield },
+              { id: 'softbaits', label: t('setup.softbaits'), icon: Fish },
+              { id: 'hardbaits', label: t('setup.hardbaits'), icon: Layers },
+              { id: 'spoons', label: t('setup.spoons'), icon: Sparkles },
+              { id: 'terminal', label: t('setup.rigsSinkers'), icon: Anchor },
+              { id: 'keys', label: t('shop.keysTab'), icon: KeyRound },
             ] as Array<{
               id: ShopTab;
               label: string;

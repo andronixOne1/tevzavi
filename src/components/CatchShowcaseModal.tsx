@@ -21,6 +21,8 @@ import {
   type ItemRarity,
   type RolledLureStat,
 } from '../data/rpgItems';
+import { useI18n } from '../i18n/I18nContext';
+import { translateRarity, translateSpeciesName, translateWeatherCondition } from '../i18n/translations';
 
 export interface CaughtFishDetails {
   speciesId: FishSpeciesId;
@@ -90,6 +92,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   sceneRef,
   onSell,
 }) => {
+  const { lang, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragYawRef = useRef(0);
   const pointerDownRef = useRef<number | null>(null);
@@ -151,15 +154,17 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             <div className="catch-title-row">
               {prey && (
                 <span className="ambush-badge">
-                  <Zap size={10} strokeWidth={2.2} /> DOUBLE CATCH · PREDATOR AMBUSH
+                  <Zap size={10} strokeWidth={2.2} /> {t('catch.doubleCatch')}
                 </span>
               )}
               <h2 className="display-modal-title lg">
-                {prey ? `${fish.speciesName} + ${prey.speciesName}` : fish.speciesName}
+                {prey
+                  ? `${translateSpeciesName(fish.speciesId, lang)} + ${translateSpeciesName(prey.speciesId, lang)}`
+                  : translateSpeciesName(fish.speciesId, lang)}
               </h2>
               {fish.isTrophy && (
                 <span className="trophy-badge">
-                  <Award size={11} strokeWidth={1.6} /> TROPHY
+                  <Award size={11} strokeWidth={1.6} /> {t('catch.trophy')}
                 </span>
               )}
             </div>
@@ -174,9 +179,12 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {prey && (
           <div className="ambush-callout">
-            Ambush on the retrieve! This <strong>{fish.lengthCm.toFixed(1)} cm {fish.speciesName}</strong> clamped
-            onto your hooked <strong>{prey.lengthCm.toFixed(1)} cm {prey.speciesName}</strong> — and you landed
-            <strong> BOTH</strong>!
+            {t('catch.ambushCallout', {
+              predLen: fish.lengthCm.toFixed(1),
+              pred: translateSpeciesName(fish.speciesId, lang),
+              preyLen: prey.lengthCm.toFixed(1),
+              prey: translateSpeciesName(prey.speciesId, lang),
+            })}
           </div>
         )}
 
@@ -208,10 +216,10 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           <span className="stage-reticle br" aria-hidden="true" />
           <span className="catch-3d-hint">
             {modelStatus === 'loading'
-              ? 'Loading 3D model...'
+              ? t('catch.loadingModel')
               : modelStatus === 'error'
-              ? '3D model unavailable'
-              : 'Drag to inspect'}
+              ? t('catch.modelUnavailable')
+              : t('catch.dragInspect')}
           </span>
         </div>
 
@@ -219,18 +227,21 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         {hasBonus && bonus && (
           <div className="catch-bonus-card">
             <div className="catch-bonus-head">
-              <Sparkles size={11} strokeWidth={2} /> BONUS LOOT RECEIVED
+              <Sparkles size={11} strokeWidth={2} /> {t('catch.bonusLoot')}
             </div>
             {(bonus.keysFound > 0 || bonus.doubledPayout) && (
               <div className="catch-bonus-row">
                 {bonus.keysFound > 0 && (
                   <span className="catch-bonus-key-pill">
-                    <KeyRound size={11} strokeWidth={2} /> +{bonus.keysFound} Lootbox Key{bonus.keysFound > 1 ? 's' : ''} added
+                    <KeyRound size={11} strokeWidth={2} />{' '}
+                    {t(bonus.keysFound > 1 ? 'catch.keysAdded' : 'catch.keyAdded', {
+                      n: bonus.keysFound,
+                    })}
                   </span>
                 )}
                 {bonus.doubledPayout && (
                   <span className="catch-bonus-key-pill">
-                    <Coins size={11} strokeWidth={2} /> 2× PAYOUT!
+                    <Coins size={11} strokeWidth={2} /> {t('catch.doublePayout')}
                   </span>
                 )}
               </div>
@@ -251,12 +262,12 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                       borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
                     }}
                   >
-                    {RARITY_META[bonus.bonusLure.rarity].label}
+                    {translateRarity(bonus.bonusLure.rarity, lang)}
                   </span>
                   <strong>{bonus.bonusLure.name}</strong>
                   <span className="catch-bonus-lure-meta">
                     {bonus.bonusLure.colorName}
-                    {bonus.bonusLure.qty > 1 ? ` · ×${bonus.bonusLure.qty} Pack` : ''}
+                    {bonus.bonusLure.qty > 1 ? ` · ×${bonus.bonusLure.qty} ${t('catch.pack')}` : ''}
                   </span>
                 </div>
                 {bonus.bonusLure.stats.length > 0 && (
@@ -284,8 +295,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         {prey ? (
           <div className="double-catch-grid">
             <div className="double-catch-fish-box pred">
-              <span className="double-catch-role">PREDATOR</span>
-              <strong>{fish.speciesName}</strong>
+              <span className="double-catch-role">{t('catch.predator')}</span>
+              <strong>{translateSpeciesName(fish.speciesId, lang)}</strong>
               <span className="double-catch-stats">
                 {fish.lengthCm.toFixed(1)} cm · {fish.weightKg.toFixed(2)} kg
               </span>
@@ -294,8 +305,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
               </span>
             </div>
             <div className="double-catch-fish-box prey">
-              <span className="double-catch-role">HOOKED PREY</span>
-              <strong>{prey.speciesName}</strong>
+              <span className="double-catch-role">{t('catch.hookedPrey')}</span>
+              <strong>{translateSpeciesName(prey.speciesId, lang)}</strong>
               <span className="double-catch-stats">
                 {prey.lengthCm.toFixed(1)} cm · {prey.weightKg.toFixed(2)} kg
               </span>
@@ -303,7 +314,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             </div>
             <div className="catch-metric-box double-catch-depth">
               <span className="stat-label inline-icon">
-                <Waves size={11} /> Depth
+                <Waves size={11} /> {t('catch.depth')}
               </span>
               <strong className="catch-metric-val">{fish.depthM.toFixed(1)} m</strong>
             </div>
@@ -312,13 +323,13 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           <div className="catch-metrics-row">
             <div className="catch-metric-box">
               <span className="stat-label inline-icon">
-                <Ruler size={11} /> Length
+                <Ruler size={11} /> {t('catch.length')}
               </span>
               <strong className="catch-metric-val">{fish.lengthCm.toFixed(1)} cm</strong>
             </div>
             <div className="catch-metric-box">
               <span className="stat-label inline-icon">
-                <Scale size={11} /> Weight
+                <Scale size={11} /> {t('catch.weight')}
               </span>
               <strong className="catch-metric-val text-emerald-400">
                 {fish.weightKg.toFixed(2)} kg
@@ -326,7 +337,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             </div>
             <div className="catch-metric-box">
               <span className="stat-label inline-icon">
-                <Waves size={11} /> Depth
+                <Waves size={11} /> {t('catch.depth')}
               </span>
               <strong className="catch-metric-val">{fish.depthM.toFixed(1)} m</strong>
             </div>
@@ -336,31 +347,31 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         {/* Full Tackle & Lisi Lake Details */}
         <div className="catch-details-grid">
           <div className="catch-detail-item">
-            <span>Lure &amp; Color</span>
+            <span>{t('catch.lureColor')}</span>
             <strong>
               {fish.lureName} · {fish.colorName} ({fish.rigName})
             </strong>
           </div>
           <div className="catch-detail-item">
-            <span>Rod &amp; Reel</span>
+            <span>{t('catch.rodReel')}</span>
             <strong>
               {fish.rodName} · {fish.reelName}
             </strong>
           </div>
           <div className="catch-detail-item">
-            <span>Line &amp; Leader</span>
+            <span>{t('catch.lineLeader')}</span>
             <strong>
               {fish.braidLabel} · {fish.leaderName}
             </strong>
           </div>
           <div className="catch-detail-item">
             <span className="inline-icon">
-              <MapPin size={10} /> Spot &amp; Conditions
+              <MapPin size={10} /> {t('catch.spotCond')}
             </span>
             <strong>
               {fish.spotLabel} ·{' '}
               <Thermometer size={10} style={{ display: 'inline', verticalAlign: -1 }} />
-              {fish.waterTempC}°C {fish.weatherLabel}
+              {fish.waterTempC}°C {translateWeatherCondition(fish.weatherLabel, lang)}
             </strong>
           </div>
         </div>
@@ -368,11 +379,11 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         <div className="catch-action-row">
           {fish.challengePotMode ? (
             <button className="btn-gold-pill catch-sell-btn catch-save-pot-btn" onClick={onSell}>
-              <Trophy size={15} strokeWidth={1.8} /> SAVE TO POT (+{fish.sellPriceFc} FC)
+              <Trophy size={15} strokeWidth={1.8} /> {t('catch.savePotBtn', { price: fish.sellPriceFc })}
             </button>
           ) : (
             <button className="btn-gold-pill catch-sell-btn" onClick={onSell}>
-              <Coins size={15} strokeWidth={1.6} /> {prey ? 'SELL BOTH' : 'SELL'} +{fish.sellPriceFc} FC
+              <Coins size={15} strokeWidth={1.6} /> {prey ? t('catch.sellBothBtn') : t('catch.sellBtn')} +{fish.sellPriceFc} FC
               {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
                 <span className="catch-bonus-tag">
                   0{fish.recordRank} +{fish.recordBonusPct}%

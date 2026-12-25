@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.tsx'
 import { HapticsDiagnosticPage } from './components/HapticsDiagnosticPage.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
+import { I18nProvider } from './i18n/I18nContext.tsx'
 
 const isHapticsDiagRoute =
   typeof window !== 'undefined' &&
@@ -42,7 +43,9 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
-      {isHapticsDiagRoute ? <HapticsDiagnosticPage /> : <App />}
+      <I18nProvider>
+        {isHapticsDiagRoute ? <HapticsDiagnosticPage /> : <App />}
+      </I18nProvider>
     </AppErrorBoundary>
   </StrictMode>,
 )

@@ -132,6 +132,9 @@ import {
   showPartyInviteNotification,
   type NotifPermissionState,
 } from './services/notifications';
+import { useI18n } from './i18n/I18nContext';
+import { LANG_OPTIONS } from './i18n/translations';
+import type { SurfaceStrikeStyle } from './scene/LakeScene';
 import { getLureColorById } from './data/lureColors';
 import {
   computeLoadoutRpgBonuses,
@@ -153,6 +156,7 @@ import {
   evaluateSnagEvent,
   extractLoadoutIds,
   getGearInstanceById,
+  getOwnedLureStacks,
   getRecordSellBonusPct,
   getWeightStockQty,
   hasPlayableLoadout,
@@ -279,6 +283,20 @@ function getMaxWaterDistanceAlongRay(spot: FishingSpot, yaw: number, lakeId: Lak
 }
 
 export default function App() {
+  const { lang, setLang, t } = useI18n();
+  const [outOfLurePrompt, setOutOfLurePrompt] = useState<{
+    lureName: string;
+    hasOtherLures: boolean;
+  } | null>(null);
+  const [initialTackleFolder, setInitialTackleFolder] = useState<'rods' | 'lures' | undefined>(
+    undefined
+  );
+  const [ariNaninaActive, setAriNaninaActive] = useState(false);
+  const ariNaninaTimerRef = useRef<number | null>(null);
+  const pendingOutOfLureAfterShowcaseRef = useRef<{
+    lureName: string;
+    hasOtherLures: boolean;
+  } | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(() => {
     const local = loadLocalProfile();
     return local ? ensureWeightStockMigrated(local).profile : null;
@@ -906,10 +924,10 @@ export default function App() {
           );
           if (wear.remainingQty === 0) {
             resetToIdle();
-            if (!hasPlayableLoadout(wear.profile).ready) {
-              setScreen('setup');
-              setShowShop(true);
-            }
+            setOutOfLurePrompt({
+              lureName: ld.lure.name,
+              hasOtherLures: getOwnedLureStacks(wear.profile).length > 0,
+            });
           }
           return;
         } else if (wear.wornOut) {
@@ -920,10 +938,10 @@ export default function App() {
           );
           if (wear.remainingQty === 0) {
             resetToIdle();
-            if (!hasPlayableLoadout(wear.profile).ready) {
-              setScreen('setup');
-              setShowShop(true);
-            }
+            setOutOfLurePrompt({
+              lureName: ld.lure.name,
+              hasOtherLures: getOwnedLureStacks(wear.profile).length > 0,
+            });
           }
           return;
         }
@@ -991,9 +1009,11 @@ export default function App() {
         'danger',
         4200
       );
-      if (!hasPlayableLoadout(nextProf).ready) {
-        setScreen('setup');
-        setShowShop(true);
+      if (lost.remainingQty === 0) {
+        setOutOfLurePrompt({
+          lureName: ld.lure.name,
+          hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+        });
       }
     } else {
       showToast(`Line cut! Lost ${ld.lure.name}.`, 'danger', 3400);
@@ -1203,6 +1223,20 @@ export default function App() {
     if (broken || (rDur[ld.reel.id] ?? 100) <= 0) return;
 
     if (s.phase === 'idle') {
+      const curProfCheck = latestPropsRef.current.profile;
+      if (curProfCheck) {
+        const sKey = latestPropsRef.current.activeLureStackKey;
+        const stObj =
+          (sKey ? curProfCheck.ownedLures[sKey] : undefined) ??
+          curProfCheck.ownedLures[makeLureStackKey(ld.lure.id, ld.lureColorId)];
+        if (!stObj || stObj.qty <= 0) {
+          setOutOfLurePrompt({
+            lureName: ld.lure.name,
+            hasOtherLures: getOwnedLureStacks(curProfCheck).length > 0,
+          });
+          return;
+        }
+      }
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
       const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, latestPropsRef.current.lakeId);
       if (waterAhead < 3.5) {
@@ -2403,8 +2437,21 @@ export default function App() {
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
               s.biteTimer = winS;
               s.biteWindowMaxS = winS;
-              if (s.lureDepthM <= 0.45) {
-                s.splashPulse = Math.max(s.splashPulse, 0.95);
+              const isSurfaceStrike =
+                s.lureDepthM <= 0.45 ||
+                (ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2);
+              if (isSurfaceStrike) {
+                s.splashPulse = Math.max(s.splashPulse, 1.0);
+                const rStyle = Math.random();
+                const strikeStyle: SurfaceStrikeStyle =
+                  rStyle < 0.36 ? 'leap' : rStyle < 0.7 ? 'side_lunge' : 'splash';
+                sceneRef.current?.triggerSurfaceBiteStrike({
+                  x: lureWorldX,
+                  z: lureWorldZ,
+                  species: struck.baseSpecies,
+                  lengthCm: (struck.minLengthCm + struck.maxLengthCm) * 0.45,
+                  style: strikeStyle,
+                });
               }
               const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
               triggerBiteHaptic(struck.biteStyle, effSens);
@@ -2499,9 +2546,11 @@ export default function App() {
               'danger',
               4500
             );
-            if (!hasPlayableLoadout(nextProf).ready) {
-              setScreen('setup');
-              setShowShop(true);
+            if (lost.remainingQty === 0) {
+              setOutOfLurePrompt({
+                lureName: ld.lure.name,
+                hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+              });
             }
           } else {
             showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
@@ -3170,9 +3219,11 @@ export default function App() {
                 sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
               }
               updateProfile(nextProf);
-              if (!hasPlayableLoadout(nextProf).ready) {
-                setScreen('setup');
-                setShowShop(true);
+              if (lost.remainingQty === 0) {
+                setOutOfLurePrompt({
+                  lureName: ld.lure.name,
+                  hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+                });
               }
             }
             showToast(
@@ -3348,6 +3399,12 @@ export default function App() {
               latestPropsRef.current.activeLureStackKey,
               rpgEnd.softbaitSavePct
             );
+            if (wear.remainingQty === 0) {
+              pendingOutOfLureAfterShowcaseRef.current = {
+                lureName: ld.lure.name,
+                hasOtherLures: getOwnedLureStacks(wear.profile).length > 0,
+              };
+            }
             const dropRes = rollCatchLootDrops(
               wear.profile,
               fish.species.id,
@@ -3523,6 +3580,13 @@ export default function App() {
 
           const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
           const isTrophy = (fish.lengthCm - fish.species.minLengthCm) / lenSpan >= 0.72;
+          if (isTrophy && Math.random() < 0.02) {
+            setAriNaninaActive(true);
+            if (ariNaninaTimerRef.current) window.clearTimeout(ariNaninaTimerRef.current);
+            ariNaninaTimerRef.current = window.setTimeout(() => {
+              setAriNaninaActive(false);
+            }, 2000);
+          }
           const activePartyForPot = latestPropsRef.current.activeParty;
           const activeChForPot = activePartyForPot?.challenge;
           const challengePotMode = Boolean(
@@ -3870,7 +3934,11 @@ export default function App() {
         'success',
         3400
       );
-      if (!hasPlayableLoadout(nextProf).ready) {
+      const pendingLurePrompt = pendingOutOfLureAfterShowcaseRef.current;
+      pendingOutOfLureAfterShowcaseRef.current = null;
+      if (pendingLurePrompt) {
+        setOutOfLurePrompt(pendingLurePrompt);
+      } else if (!hasPlayableLoadout(nextProf).ready) {
         setScreen('setup');
         setShowShop(true);
       }
@@ -3928,26 +3996,33 @@ export default function App() {
           </div>
 
           <h1 className="display-brand">Tevzavi</h1>
-          <p className="brand-motto">Precision · Finesse · Lisi Lake</p>
+          <p className="brand-motto">{t('gyro.motto')}</p>
+
+          <div className="gyro-lang-switcher" role="group" aria-label={t('common.language')}>
+            {LANG_OPTIONS.map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                className={`lang-pill-btn ${lang === opt.code ? 'active' : ''}`}
+                onClick={() => setLang(opt.code)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
           <p className="gyro-gate-sub">
-            {gyroGate === 'denied'
-              ? 'Motion Access Required'
-              : 'Gyroscope & Haptic Telegraphing'}
+            {gyroGate === 'denied' ? t('gyro.titleDenied') : t('gyro.title')}
           </p>
 
-          <p className="gyro-gate-desc">
-            Jigging, twitching, and hooksets respond directly to your phone&apos;s{' '}
-            <strong>gyroscope</strong>. Bites, head shakes, and drag pulses transmit via{' '}
-            <strong>haptic feedback</strong>.
-          </p>
+          <p className="gyro-gate-desc">{t('gyro.desc')}</p>
 
           <div className="gyro-feature-pills">
             <span>
-              <Smartphone size={13} strokeWidth={1.6} /> Flick to Jig &amp; Set Hook
+              <Smartphone size={13} strokeWidth={1.6} /> {t('gyro.pillFlick')}
             </span>
             <span>
-              <Vibrate size={13} strokeWidth={1.6} /> CoreHaptics Bite Feel
+              <Vibrate size={13} strokeWidth={1.6} /> {t('gyro.pillHaptics')}
             </span>
           </div>
 
@@ -3962,10 +4037,10 @@ export default function App() {
           >
             <Smartphone size={16} strokeWidth={1.6} />
             {gyroGate === 'checking'
-              ? 'VERIFYING SENSORS...'
+              ? t('gyro.btnChecking')
               : gyroGate === 'denied'
-              ? 'RETRY GYROSCOPE ACCESS'
-              : 'ALLOW GYROSCOPE & ENTER'}
+              ? t('gyro.btnRetry')
+              : t('gyro.btnAllow')}
           </button>
 
           {!installPlatform.isNativeApp && !installPlatform.isIos && (
@@ -3976,7 +4051,7 @@ export default function App() {
                 className="btn-download-app"
               >
                 <Download size={15} strokeWidth={1.7} />
-                Download Android App (.apk)
+                {t('gyro.downloadApk')}
               </a>
               <span className="app-install-meta">
                 Full-screen · 255-level native haptics · Auto-updates
@@ -4144,18 +4219,62 @@ export default function App() {
     );
   }
 
+  const ariNaninaOverlayNode = ariNaninaActive ? (
+    <div className="ari-nanina-overlay" aria-live="polite">
+      <div className="ari-nanina-burst" aria-hidden="true" />
+      <div className="ari-nanina-confetti" aria-hidden="true">
+        {Array.from({ length: 32 }).map((_, i) => (
+          <span
+            key={i}
+            className="ari-confetti-piece"
+            style={
+              {
+                '--i': i,
+                left: `${((i * 19 + 7) % 94) + 3}%`,
+                background: ['#fbbf24', '#22d3ee', '#f43f5e', '#a78bfa', '#22c55e', '#fb923c'][
+                  i % 6
+                ],
+                animationDelay: `${(i % 8) * 0.06}s`,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </div>
+      <div className="ari-nanina-sparkles" aria-hidden="true">
+        {Array.from({ length: 16 }).map((_, i) => (
+          <span
+            key={i}
+            className="ari-sparkle"
+            style={
+              {
+                left: `${((i * 23 + 11) % 86) + 7}%`,
+                top: `${((i * 17 + 13) % 74) + 12}%`,
+                animationDelay: `${(i % 6) * 0.12}s`,
+              } as React.CSSProperties
+            }
+          >
+            ✦
+          </span>
+        ))}
+      </div>
+      <div className="ari-nanina-text">არი ნანინაააა</div>
+    </div>
+  ) : null;
+
   const activeIncomingInvite = incomingInvites.find((inv) => inv.partyId !== activePartyId) ?? null;
   const incomingInviteBannerNode = activeIncomingInvite ? (
     <div className="incoming-invite-banner" role="alert" aria-live="assertive">
       <div className="incoming-invite-top">
-        <span className="incoming-invite-kicker">PARTY INVITE</span>
+        <span className="incoming-invite-kicker">{t('party.inviteBannerTitle')}</span>
         <span className="incoming-invite-lake">
           {getLakeConfig(activeIncomingInvite.lakeId).shortName}
         </span>
       </div>
       <div className="incoming-invite-body">
-        <strong>{activeIncomingInvite.inviterName}</strong> invited you to{' '}
-        <strong>{activeIncomingInvite.partyName}</strong>
+        {t('party.inviteBannerBody', {
+          inviter: activeIncomingInvite.inviterName,
+          party: activeIncomingInvite.partyName,
+        })}
       </div>
       <div className="incoming-invite-actions">
         <button
@@ -4164,7 +4283,7 @@ export default function App() {
           disabled={joiningInviteId === activeIncomingInvite.id}
           onClick={() => handleDeclineInvite(activeIncomingInvite)}
         >
-          Decline
+          {t('party.decline')}
         </button>
         <button
           type="button"
@@ -4172,7 +4291,9 @@ export default function App() {
           disabled={joiningInviteId === activeIncomingInvite.id}
           onClick={() => handleAcceptInvite(activeIncomingInvite)}
         >
-          {joiningInviteId === activeIncomingInvite.id ? 'Joining...' : 'Accept & Join'}
+          {joiningInviteId === activeIncomingInvite.id
+            ? t('party.joining')
+            : t('party.acceptJoin')}
         </button>
       </div>
     </div>
@@ -4182,6 +4303,7 @@ export default function App() {
     return (
       <>
         <TackleSetup
+          initialFolder={initialTackleFolder}
           lakeId={lakeId}
           onChangeLake={handleChangeLake}
           onOpenLakePicker={() => setLakePickerMode('switch')}
@@ -4307,6 +4429,7 @@ export default function App() {
           />
         )}
         {incomingInviteBannerNode}
+        {ariNaninaOverlayNode}
       </>
     );
   }
@@ -4425,6 +4548,45 @@ export default function App() {
         />
       )}
       {incomingInviteBannerNode}
+      {outOfLurePrompt && (
+        <div className="modal-backdrop out-of-lure-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card out-of-lure-card">
+            <h3 className="display-modal-title">{t('lureLost.title')}</h3>
+            <p className="out-of-lure-body">
+              {outOfLurePrompt.hasOtherLures
+                ? t('lureLost.body', { lure: outOfLurePrompt.lureName })
+                : t('lureLost.bodyEmpty', { lure: outOfLurePrompt.lureName })}
+            </p>
+            <div className="out-of-lure-actions">
+              <button
+                type="button"
+                className="btn-white-pill full"
+                onClick={() => {
+                  const hasOthers = outOfLurePrompt.hasOtherLures;
+                  setOutOfLurePrompt(null);
+                  setInGameReturnReady(true);
+                  setInitialTackleFolder('lures');
+                  resetToIdle();
+                  setScreen('setup');
+                  if (!hasOthers) {
+                    setShowShop(true);
+                  }
+                }}
+              >
+                {outOfLurePrompt.hasOtherLures ? t('lureLost.goTackle') : t('lureLost.goShop')}
+              </button>
+              <button
+                type="button"
+                className="btn-glass-pill full"
+                onClick={() => setOutOfLurePrompt(null)}
+              >
+                {t('lureLost.stay')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {ariNaninaOverlayNode}
       {activeParty && showChallengeCreate && (
         <PartyChallengeModal
           mode="create"

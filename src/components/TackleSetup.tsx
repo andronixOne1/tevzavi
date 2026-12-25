@@ -96,6 +96,14 @@ import {
   getUpgradeCount,
   hasLureStat,
 } from '../data/rpgItems';
+import { useI18n } from '../i18n/I18nContext';
+import {
+  LANG_OPTIONS,
+  translateActivityLevel,
+  translateLakeName,
+  translateSpeciesName,
+  translateWeatherCondition,
+} from '../i18n/translations';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
 
@@ -139,6 +147,7 @@ interface TackleSetupProps {
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   canReturnToGame?: boolean;
   onReturnToGame?: () => void;
+  initialFolder?: InventoryFolder;
   onStartFishing: () => void;
 }
 
@@ -189,10 +198,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onChangeGraphicsQuality,
   canReturnToGame,
   onReturnToGame,
+  initialFolder,
   onStartFishing,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const installPlatform = useMemo(() => getAppInstallPlatform(), []);
-  const [activeFolder, setActiveFolder] = useState<InventoryFolder>('rods');
+  const [activeFolder, setActiveFolder] = useState<InventoryFolder>(initialFolder ?? 'rods');
+  React.useEffect(() => {
+    if (initialFolder) setActiveFolder(initialFolder);
+  }, [initialFolder]);
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
@@ -369,7 +383,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {(profile.name.trim()[0] || 'A').toUpperCase()}
               </span>
               <span className="player-greeting">
-                <span>Welcome back</span>
+                <span>{t('setup.welcomeBack')}</span>
                 <strong>{profile.name}</strong>
               </span>
             </button>
@@ -402,27 +416,27 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 disabled={!canStartFishing}
                 onClick={onStartFishing}
               >
-                <Play size={13} strokeWidth={2.2} fill="currentColor" /> Play {lakeCfg.shortName}
+                <Play size={13} strokeWidth={2.2} fill="currentColor" /> {t('setup.play')} {translateLakeName(lakeId, lang, true)}
               </button>
             </div>
 
             {showSetupSettings && (
               <div className="setup-settings-popover" onClick={(e) => e.stopPropagation()}>
                 <div className="setup-settings-head">
-                  <span>Settings</span>
+                  <span>{t('common.settings')}</span>
                   <button
                     type="button"
                     className="btn-icon-sm"
                     style={{ width: 24, height: 24 }}
                     onClick={() => setShowSetupSettings(false)}
-                    aria-label="Close settings"
+                    aria-label={t('common.close')}
                   >
                     <X size={13} strokeWidth={1.8} />
                   </button>
                 </div>
                 <div className="gfx-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
                   <span className="gfx-toggle-label">
-                    <Sliders size={11} strokeWidth={1.7} /> Graphics
+                    <Sliders size={11} strokeWidth={1.7} /> {t('common.graphics')}
                   </span>
                   <div className="gfx-toggle-pills">
                     {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
@@ -432,7 +446,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
                         onClick={() => onChangeGraphicsQuality(q)}
                       >
-                        {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
+                        {q === 'medium' ? t('common.med') : q === 'low' ? t('common.low') : t('common.high')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="lang-toggle-row">
+                  <span className="gfx-toggle-label">{t('common.language')}</span>
+                  <div className="gfx-toggle-pills">
+                    {LANG_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        className={`lang-pill-btn ${lang === opt.code ? 'active' : ''}`}
+                        onClick={() => setLang(opt.code)}
+                      >
+                        {opt.short}
                       </button>
                     ))}
                   </div>
@@ -446,7 +475,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 >
                   <span className="setup-settings-link-left">
                     <Vibrate size={13} strokeWidth={1.7} className="text-gold" />
-                    Haptics Diagnostic
+                    {t('setup.hapticsDiag')}
                   </span>
                   <ChevronRight size={13} />
                 </button>
@@ -476,12 +505,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             >
               <span className="resume-game-left">
                 <Play size={14} strokeWidth={2.2} fill="currentColor" />
-                <strong>Back to Game</strong>
+                <strong>{t('setup.backToGame')}</strong>
               </span>
               <span className="resume-game-meta">
                 {canStartFishing
-                  ? `${lakeCfg.shortName} · ${spot.label}`
-                  : 'Fix tackle to resume'}
+                  ? `${translateLakeName(lakeId, lang, true)} · ${spot.label}`
+                  : t('setup.fixTackle')}
               </span>
             </button>
           )}
@@ -497,21 +526,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <Users size={15} strokeWidth={1.9} />
                 </span>
                 <div className="quick-hub-text">
-                  <strong>{activeParty ? activeParty.name : 'Party Lobby'}</strong>
+                  <strong>{activeParty ? activeParty.name : t('setup.partyLobby')}</strong>
                   <span>
                     {activeParty
-                      ? `${activeParty.memberIds.length}/4 anglers · ${getLakeConfig(activeParty.lakeId).shortName} · Code ${activeParty.code}`
-                      : '4-player co-op & coin-bet challenges'}
+                      ? `${activeParty.memberIds.length}/4 ${t('setup.anglers')} · ${translateLakeName(activeParty.lakeId, lang, true)} · ${t('party.code')} ${activeParty.code}`
+                      : t('setup.partySub')}
                   </span>
                 </div>
               </div>
               <div className="quick-hub-right">
                 {activeParty ? (
                   <span className="quick-hub-badge cyan">
-                    {activeParty.status === 'in_game' ? 'LIVE' : 'LOBBY'} · {activeParty.memberIds.length}/4
+                    {activeParty.status === 'in_game' ? t('setup.live') : t('setup.lobby')} · {activeParty.memberIds.length}/4
                   </span>
                 ) : (
-                  <span className="quick-hub-badge">Join / Host</span>
+                  <span className="quick-hub-badge">{t('setup.joinHost')}</span>
                 )}
                 <ChevronRight size={14} />
               </div>
@@ -613,7 +642,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   ) : (
                     <Cloud size={11} strokeWidth={2} />
                   )}
-                  {scanner.weatherLabel} · {scanner.waterTempC}°C
+                  {translateWeatherCondition(scanner.weatherCondition, lang)} · {scanner.waterTempC}°C
                 </span>
                 <button
                   type="button"
@@ -658,14 +687,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </svg>
                 <div className="hero-ring-val">
                   <strong>{scanner.overallActivityScore}%</strong>
-                  <span>{scanner.overallLevel}</span>
+                  <span>{translateActivityLevel(scanner.overallLevel, lang)}</span>
                 </div>
               </div>
             </div>
 
             <div className="hero-lake-bottom">
               <div>
-                <h2 className="hero-lake-title">{lakeCfg.name}</h2>
+                <h2 className="hero-lake-title">{translateLakeName(lakeId, lang)}</h2>
                 <p className="hero-lake-meta">
                   <span className="inline-icon">
                     <MapPin size={11} /> {spot.label}
@@ -684,7 +713,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   disabled={!canStartFishing}
                   onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
                 >
-                  <Play size={13} strokeWidth={2.2} fill="currentColor" /> Cast Now
+                  <Play size={13} strokeWidth={2.2} fill="currentColor" /> {t('setup.castNow')}
                 </button>
                 {onOpenLakePicker && (
                   <button
@@ -692,7 +721,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     className="btn-glass-pill"
                     onClick={onOpenLakePicker}
                   >
-                    <Compass size={13} strokeWidth={2} /> Change Lake
+                    <Compass size={13} strokeWidth={2} /> {t('setup.changeLake')}
                   </button>
                 )}
               </div>
@@ -740,7 +769,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <strong className="bento-val">
                 {playable.ready ? `${report.maxCastDistanceM}m · ${report.totalWeightG}g` : '—'}
               </strong>
-              <span className="bento-label">Cast / Rig</span>
+              <span className="bento-label">{t('setup.castRig')}</span>
             </div>
             <div className="bento-stat-card violet">
               <span className="bento-icon violet">
@@ -750,7 +779,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {playable.ready ? `${Math.round(report.tackleSensitivity * 100)}%` : '—'}
               </strong>
               <span className="bento-label">
-                {playable.ready && !report.canFeelBottomTap ? 'Feel (Muted)' : 'Haptic Feel'}
+                {playable.ready && !report.canFeelBottomTap ? t('setup.feelMuted') : t('setup.hapticFeel')}
               </span>
             </div>
             <div
@@ -769,8 +798,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <ShieldAlert size={14} strokeWidth={2} />
                 )}
               </span>
-              <strong className="bento-val">{report.pikeBiteOffRiskLabel}</strong>
-              <span className="bento-label">Pike Safety</span>
+              <strong className="bento-val">
+                {report.pikeBiteOffRiskLabel === 'Safe' ? t('common.safe') : t('common.extreme')}
+              </strong>
+              <span className="bento-label">{t('setup.pikeSafety')}</span>
             </div>
           </div>
 
@@ -801,29 +832,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <div className="species-activity-strip" aria-label="Live species activity">
                   {lakeCfg.allowedSpecies.map((spId) => {
                     const score = scanner.speciesActivity[spId] ?? 0;
-                    const spMeta = FISH_SPECIES[spId];
-                    const shortLabel =
-                      spId === 'small_perch'
-                        ? 'Perch (S)'
-                        : spId === 'big_perch'
-                        ? 'Big Perch'
-                        : spId === 'small_pike'
-                        ? 'Pike (S)'
-                        : spId === 'large_pike'
-                        ? 'Big Pike'
-                        : spId === 'common_carp'
-                        ? 'Carp'
-                        : spId === 'crucian_carp'
-                        ? 'Crucian'
-                        : spId === 'grass_carp'
-                        ? 'Grass Carp'
-                        : spId === 'european_chub'
-                        ? 'Chub'
-                        : spId === 'common_roach'
-                        ? 'Roach'
-                        : spId === 'wels_catfish'
-                        ? 'Catfish'
-                        : spMeta?.name ?? spId;
+                    const shortLabel = translateSpeciesName(spId, lang);
                     const tone =
                       score === 0 ? 'off' : score >= 65 ? 'high' : score <= 38 ? 'low' : 'mid';
                     const isNative = Boolean(scanner.scannerNativeSpecies?.includes(spId));
@@ -873,8 +882,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <Wrench size={15} strokeWidth={1.9} />
                 </span>
                 <div className="quick-hub-text">
-                  <strong>Workshop</strong>
-                  <span>Upgrade rods &amp; reels</span>
+                  <strong>{t('setup.workshop')}</strong>
+                  <span>{t('setup.workshopSub')}</span>
                 </div>
               </div>
               <div className="quick-hub-right">
@@ -891,8 +900,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <Package size={15} strokeWidth={1.9} />
                 </span>
                 <div className="quick-hub-text">
-                  <strong>Lootboxes</strong>
-                  <span>Crates &amp; rare drops</span>
+                  <strong>{t('setup.lootboxes')}</strong>
+                  <span>{t('setup.lootboxesSub')}</span>
                 </div>
               </div>
               <div className="quick-hub-right">
@@ -911,44 +920,44 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {
                   id: 'rods',
                   icon: Sliders,
-                  label: `Rods (${ownedRods.length})`,
-                  sub: ownedRods.length ? loadout.rod.name : 'Shop',
+                  label: `${t('setup.rods')} (${ownedRods.length})`,
+                  sub: ownedRods.length ? loadout.rod.name : t('setup.navShop'),
                 },
                 {
                   id: 'reels',
                   icon: Disc,
-                  label: `Reels (${ownedReels.length})`,
+                  label: `${t('setup.reels')} (${ownedReels.length})`,
                   sub: ownedReels.length
                     ? `${loadout.reel.name} ${loadout.gearRatio.code}`
-                    : 'Shop',
+                    : t('setup.navShop'),
                 },
                 {
                   id: 'lines',
                   icon: Waves,
-                  label: `Lines (${ownedBraids.length})`,
-                  sub: ownedBraids.length ? loadout.braid.label : 'Shop',
+                  label: `${t('setup.lines')} (${ownedBraids.length})`,
+                  sub: ownedBraids.length ? loadout.braid.label : t('setup.navShop'),
                 },
                 {
                   id: 'leaders',
                   icon: Shield,
-                  label: `Leaders (${ownedLeaders.length})`,
+                  label: `${t('setup.leaders')} (${ownedLeaders.length})`,
                   sub: loadout.leader.name,
                 },
                 {
                   id: 'lures',
                   icon: Fish,
-                  label: `Lures (${ownedStacks.length})`,
+                  label: `${t('setup.lures')} (${ownedStacks.length})`,
                   sub: ownedStacks.length
                     ? `${loadout.lure.name} (${activeColor.shortName})`
-                    : 'Shop',
+                    : t('setup.navShop'),
                 },
                 {
                   id: 'sinkers',
                   icon: Anchor,
-                  label: `Rigs & Sinkers`,
+                  label: t('setup.rigsSinkers'),
                   sub: ownedWeights.length
                     ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
-                    : 'Shop',
+                    : t('setup.navShop'),
                 },
               ] as Array<{
                 id: InventoryFolder;
@@ -1895,11 +1904,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           onClick={() => setActiveFolder('rods')}
         >
           <Sliders size={18} strokeWidth={1.6} />
-          <span>Tackle</span>
+          <span>{t('setup.navTackle')}</span>
         </button>
         <button type="button" className="nav-slot" onClick={onOpenShop}>
           <ShoppingBag size={18} strokeWidth={1.6} />
-          <span>Shop</span>
+          <span>{t('setup.navShop')}</span>
         </button>
         <button
           type="button"
@@ -1908,18 +1917,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
           title={
             canStartFishing
-              ? `Choose lake & fish (${report.maxCastDistanceM}m)`
+              ? `${translateLakeName(lakeId, lang, true)} (${report.maxCastDistanceM}m)`
               : !rigCheck.ok
-              ? 'Select a sinker weight for jigging'
-              : 'Equip gear in Shop first'
+              ? t('setup.sinkerRequired')
+              : t('setup.openShop')
           }
         >
           <Play size={14} strokeWidth={2.2} fill="currentColor" />
-          <span>Fish</span>
+          <span>{t('setup.navFish')}</span>
         </button>
         <button type="button" className="nav-slot" onClick={onOpenLeaderboard}>
           <Trophy size={18} strokeWidth={1.6} />
-          <span>Records</span>
+          <span>{t('setup.navRecords')}</span>
         </button>
         <button
           type="button"
@@ -1927,7 +1936,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           onClick={() => setActiveFolder('lake')}
         >
           <Compass size={18} strokeWidth={1.6} />
-          <span>Spot</span>
+          <span>{t('setup.navSpot')}</span>
         </button>
       </nav>
 
@@ -1940,19 +1949,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         >
           <div className="modal-card sell-confirm-card" onClick={(e) => e.stopPropagation()}>
             <div className="sell-confirm-head">
-              <h3>Sell Item?</h3>
+              <h3>{t('setup.sellItemTitle')}</h3>
               <button
                 type="button"
                 className="btn-icon-sm"
                 onClick={() => setPendingSell(null)}
-                aria-label="Cancel sell"
+                aria-label={t('common.cancel')}
               >
                 <X size={14} strokeWidth={2} />
               </button>
             </div>
             <p className="sell-confirm-body">
-              Are you sure you want to sell <strong>{pendingSell.label}</strong> for{' '}
-              <strong className="text-gold">+{pendingSell.refundFc.toLocaleString()} FC</strong>?
+              {t('setup.sellItemConfirm', {
+                item: pendingSell.label,
+                price: pendingSell.refundFc.toLocaleString(),
+              })}
             </p>
             <div className="sell-confirm-actions">
               <button
@@ -1960,7 +1971,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 className="btn-ghost sell-confirm-cancel"
                 onClick={() => setPendingSell(null)}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1971,7 +1982,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
                 }}
               >
-                <Coins size={14} strokeWidth={1.8} /> Sell +{pendingSell.refundFc.toLocaleString()} FC
+                <Coins size={14} strokeWidth={1.8} /> {t('setup.sellFor', { price: pendingSell.refundFc.toLocaleString() })}
               </button>
             </div>
           </div>

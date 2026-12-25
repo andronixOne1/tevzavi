@@ -32,6 +32,8 @@ import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { getLakeDepth } from '../engine/physics';
 import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
 import type { GraphicsQuality, LakeScene } from '../scene/LakeScene';
+import { useI18n } from '../i18n/I18nContext';
+import { LANG_OPTIONS, translateSpeciesName } from '../i18n/translations';
 import {
   PARTY_COLOR_SCHEMES,
   rankChallengeContenders,
@@ -164,6 +166,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   challengeRemainingMs = null,
   sceneRef,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [showLog, setShowLog] = React.useState(false);
   const [showMap, setShowMap] = React.useState(false);
   const [showMoreMenu, setShowMoreMenu] = React.useState(false);
@@ -378,22 +381,22 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {/* SLEEK SINGLE-ROW TOP BAR */}
       <div className="hud-top">
         <div className="hud-top-left">
-          <button className="hud-btn glass" onClick={onOpenSetup} aria-label="Tackle">
-            <SlidersHorizontal size={14} strokeWidth={1.7} /> <span className="hud-btn-label">Tackle</span>
+          <button className="hud-btn glass" onClick={onOpenSetup} aria-label={t('hud.tackle')}>
+            <SlidersHorizontal size={14} strokeWidth={1.7} /> <span className="hud-btn-label">{t('hud.tackle')}</span>
           </button>
           <button
             className="hud-btn glass"
             onClick={() => setShowMap(true)}
-            aria-label="Map"
-            title="Open Lake Map & Teleport"
+            aria-label={t('hud.map')}
+            title={t('hud.map')}
           >
-            <Map size={14} strokeWidth={1.7} /> <span className="hud-btn-label">Map</span>
+            <Map size={14} strokeWidth={1.7} /> <span className="hud-btn-label">{t('hud.map')}</span>
           </button>
           {activeParty && onOpenPartyModal && (
             <button
               className="hud-btn glass party-pill"
               onClick={onOpenPartyModal}
-              aria-label="Party"
+              aria-label={t('hud.party')}
               title={`${activeParty.name} (${activeParty.code})`}
             >
               <Users size={13} strokeWidth={1.9} className="text-cyan" />{' '}
@@ -428,8 +431,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <button
             className={`hud-btn glass icon-only ${showMoreMenu ? 'active-sky' : ''}`}
             onClick={() => setShowMoreMenu((v) => !v)}
-            aria-label="More options"
-            title="More options (Rig, Board, Audio, Log)"
+            aria-label={t('hud.moreOptions')}
+            title={t('hud.moreOptions')}
           >
             <MoreHorizontal size={16} />
           </button>
@@ -461,7 +464,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 onOpenLeaderboard();
               }}
             >
-              <Trophy size={15} className="text-amber-400" /> Board
+              <Trophy size={15} className="text-amber-400" /> {t('hud.board')}
             </button>
             <button
               className="hud-more-item"
@@ -470,7 +473,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               }}
             >
               {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {soundEnabled ? 'Sound On' : 'Muted'}
+              {soundEnabled ? t('hud.soundOn') : t('hud.muted')}
             </button>
             <button
               className="hud-more-item"
@@ -479,12 +482,12 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 setShowLog((v) => !v);
               }}
             >
-              <Fish size={15} className="text-sky-400" /> Log ({catches.length})
+              <Fish size={15} className="text-sky-400" /> {t('hud.log')} ({catches.length})
             </button>
           </div>
           <div className="gfx-toggle-row">
             <span className="gfx-toggle-label">
-              <Sliders size={11} strokeWidth={1.7} /> Graphics
+              <Sliders size={11} strokeWidth={1.7} /> {t('common.graphics')}
             </span>
             <div className="gfx-toggle-pills">
               {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
@@ -494,7 +497,22 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                   className={`gfx-pill-btn ${graphicsQuality === q ? 'active' : ''}`}
                   onClick={() => onChangeGraphicsQuality(q)}
                 >
-                  {q === 'medium' ? 'Med' : q === 'low' ? 'Low' : 'High'}
+                  {q === 'medium' ? t('common.med') : q === 'low' ? t('common.low') : t('common.high')}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="lang-toggle-row">
+            <span className="gfx-toggle-label">{t('common.language')}</span>
+            <div className="gfx-toggle-pills">
+              {LANG_OPTIONS.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  className={`lang-pill-btn ${lang === opt.code ? 'active' : ''}`}
+                  onClick={() => setLang(opt.code)}
+                >
+                  {opt.short}
                 </button>
               ))}
             </div>
@@ -518,24 +536,24 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {showLog && (
         <div className="catch-log-panel">
           <div className="catch-log-head">
-            <strong>Catch Log ({catches.length})</strong>
+            <strong>{t('hud.catchLog')} ({catches.length})</strong>
             <button
               type="button"
               className="btn-icon-sm"
               style={{ width: 24, height: 24 }}
               onClick={() => setShowLog(false)}
-              aria-label="Close catch log"
+              aria-label={t('common.close')}
             >
               <X size={13} strokeWidth={1.8} />
             </button>
           </div>
           {catches.length === 0 ? (
-            <p className="empty-log">No fish landed yet. Cast out and jig/retrieve!</p>
+            <p className="empty-log">{t('hud.emptyLog')}</p>
           ) : (
             <ul>
               {catches.slice(0, 10).map((c) => (
                 <li key={c.id}>
-                  <span className="fish-name">{c.speciesName}</span>
+                  <span className="fish-name">{translateSpeciesName(c.speciesName, lang)}</span>
                   <span className="fish-wt">
                     {Number(c.lengthCm).toFixed(1)} cm · {c.weightKg.toFixed(2)} kg
                   </span>
@@ -580,7 +598,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 <Swords size={13} className="text-amber" />
                 <strong>{mm}:{ss}</strong>
                 <span className="ch-hud-rule">
-                  {ch.ruleMode === 'species' ? ch.targetSpeciesLabel ?? 'Species' : 'Total cm'}
+                  {ch.ruleMode === 'species'
+                    ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
+                    : t('hud.totalCm')}
                 </span>
               </div>
               <div className="ch-hud-right">
@@ -604,9 +624,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {challengeCountdownSec !== null && challengeCountdownSec > 0 && (
         <div className="challenge-countdown-overlay" role="alert">
           <div className="challenge-countdown-card">
-            <span className="ch-cd-kicker">CHALLENGE STARTING</span>
+            <span className="ch-cd-kicker">{t('hud.challengeStarting')}</span>
             <strong className="ch-cd-num">{challengeCountdownSec}</strong>
-            <span className="ch-cd-sub">Get ready — casting unlocked at GO!</span>
+            <span className="ch-cd-sub">{t('hud.challengeReady')}</span>
           </div>
         </div>
       )}
@@ -621,7 +641,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {/* SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
       {phase === 'bite' && (
         <div className="bite-alert">
-          <Activity size={16} /> BITE! — FLICK PHONE TO HOOK!
+          <Activity size={16} /> {t('hud.biteAlert')}
         </div>
       )}
 
@@ -630,15 +650,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <div className="snag-alert snag-struggle">
           <div className="snag-head">
             <Anchor size={15} />
-            <span>SNAGGED! Pull phone &amp; tap/hold REEL to pop free</span>
+            <span>{t('hud.snagAlert')}</span>
             <button className="btn-snag-cut" onClick={onCutSnag}>
-              <Scissors size={11} /> Cut Line
+              <Scissors size={11} /> {t('hud.cutLine')}
             </button>
           </div>
           <div className="snag-bars">
             <div className="snag-bar-group">
               <div className="tension-row">
-                <span>Freeing Progress</span>
+                <span>{t('hud.freeingProgress')}</span>
                 <span>{Math.round(snagProgress * 100)}%</span>
               </div>
               <div className="bar-track thin">
@@ -650,7 +670,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </div>
             <div className="snag-bar-group">
               <div className="tension-row">
-                <span>Overload Risk</span>
+                <span>{t('hud.overloadRisk')}</span>
                 <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
                   {Math.round(snagOverloadPct)}%
                 </span>
@@ -673,11 +693,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         <div className="broken-banner">
           <span>
             {rodBroken
-              ? `${loadout.rod.name} rod snapped!`
-              : `Reel ${loadout.reel.size} gears stripped!`}
+              ? t('hud.rodSnapped', { rod: loadout.rod.name })
+              : t('hud.reelStripped', { size: loadout.reel.size })}
           </span>
           <button className="btn-repair" onClick={onRepairGear}>
-            <Wrench size={14} /> Repair Now
+            <Wrench size={14} /> {t('hud.repairNow')}
           </button>
         </div>
       )}
@@ -1088,37 +1108,37 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             >
               <span className="action-main">
                 {phase === 'snagged'
-                  ? 'PULL!'
+                  ? t('hud.hook')
                   : phase === 'aiming'
                   ? inCastCancelZone
-                    ? 'CANCEL'
-                    : 'RELEASE'
+                    ? t('common.cancel')
+                    : t('hud.releaseToCast')
                   : isCastPhase
-                  ? 'CAST'
+                  ? t('hud.cast')
                   : phase === 'fight'
                   ? fightBoost > 0.72
-                    ? 'MAX!'
+                    ? t('hud.max')
                     : fightBoost > 0.12
                     ? `${(1 + fightBoost * 1.15).toFixed(1)}×`
-                    : 'REEL!'
-                  : 'REEL'}
+                    : t('hud.reel')
+                  : t('hud.reel')}
               </span>
               <span className="action-sub">
                 {phase === 'snagged'
-                  ? 'Free snag'
+                  ? t('hud.freeingProgress')
                   : phase === 'aiming'
                   ? inCastCancelZone
-                    ? `Hold ${Math.max(0.1, 1 - castCancelProgress).toFixed(1)}s`
-                    : `${crosshairDistanceM.toFixed(0)}m · ▲ Cancel`
+                    ? `${t('hud.cancelCast')} ${Math.max(0.1, 1 - castCancelProgress).toFixed(1)}s`
+                    : `${crosshairDistanceM.toFixed(0)}m · ${t('hud.slideCancel')}`
                   : isCastPhase
-                  ? 'Hold to aim'
+                  ? t('hud.holdToAim')
                   : phase === 'fight'
                   ? fightBoost > 0.72
-                    ? 'High tension!'
+                    ? t('hud.overloadRisk')
                     : fightBoost > 0.12
                     ? '+Tension'
-                    : 'Slide ▲ faster'
-                  : 'Hold to retrieve'}
+                    : t('hud.slideBoost')
+                  : t('hud.holdToRetrieve')}
               </span>
             </button>
           </div>

@@ -112,6 +112,8 @@ export function saveGraphicsQuality(q: GraphicsQuality): void {
   }
 }
 
+export type SurfaceStrikeStyle = 'splash' | 'side_lunge' | 'leap';
+
 export interface SceneVisualState {
   spot: FishingSpot;
   aimYawOffsetRad: number;
@@ -615,6 +617,23 @@ export class LakeScene {
     onStatus?: (status: 'loading' | 'ready' | 'error') => void;
   } | null = null;
   private catchShowcaseSeq = 0;
+  private surfaceStrike: {
+    group: THREE.Group;
+    fishPivot: THREE.Group;
+    realFish: AnimatedFishInstance | null;
+    fallbackMesh: THREE.Group;
+    sprayPoints: THREE.Points;
+    sprayVel: Float32Array;
+    x: number;
+    z: number;
+    yaw: number;
+    side: number;
+    style: SurfaceStrikeStyle;
+    elapsed: number;
+    duration: number;
+    splashdownDone: boolean;
+  } | null = null;
+  private surfaceStrikeSeq = 0;
 
   // Fishing line
   private fishingLine: THREE.Line;
@@ -2302,6 +2321,155 @@ export class LakeScene {
     return geo;
   }
 
+  private buildProceduralSurfaceFish(species: BaseSpeciesId, lengthM: number): THREE.Group {
+    const g = new THREE.Group();
+    const palette: Record<BaseSpeciesId, { body: string; fin: string }> = {
+      pike: { body: '#3f5a3c', fin: '#a15a34' },
+      perch: { body: '#4d6f44', fin: '#d9532f' },
+      zander: { body: '#5a6b65', fin: '#94a3b8' },
+      common_carp: { body: '#9a7b45', fin: '#b45309' },
+      crucian_carp: { body: '#b0894a', fin: '#92400e' },
+      grass_carp: { body: '#7c8d64', fin: '#a3a88b' },
+      european_chub: { body: '#6e7e7a', fin: '#c2573d' },
+      common_roach: { body: '#9aa4ad', fin: '#d95e3d' },
+      wels_catfish: { body: '#3b403c', fin: '#525852' },
+    };
+    const pal = palette[species] ?? palette.pike;
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: pal.body,
+      roughness: 0.32,
+      metalness: 0.25,
+    });
+    const finMat = new THREE.MeshStandardMaterial({
+      color: pal.fin,
+      roughness: 0.48,
+    });
+    const r = Math.max(0.032, lengthM * 0.11);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), bodyMat);
+    body.scale.set(0.65, 1.0, (lengthM * 0.5) / r);
+    g.add(body);
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(r * 1.15, lengthM * 0.28, 4), finMat);
+    tail.rotation.x = Math.PI / 2;
+    tail.scale.set(0.28, 1, 1);
+    tail.position.set(0, 0, lengthM * 0.48);
+    g.add(tail);
+
+    const dorsal = new THREE.Mesh(new THREE.BoxGeometry(r * 0.14, r * 0.85, lengthM * 0.32), finMat);
+    dorsal.position.set(0, r * 0.82, lengthM * 0.08);
+    g.add(dorsal);
+
+    return g;
+  }
+
+  private clearSurfaceStrike(): void {
+    const ss = this.surfaceStrike;
+    if (!ss) return;
+    this.surfaceStrike = null;
+    this.scene.remove(ss.group);
+    ss.realFish?.dispose();
+    ss.sprayPoints.geometry.dispose();
+    (ss.sprayPoints.material as THREE.Material).dispose();
+    this.disposeObject3D(ss.fallbackMesh);
+  }
+
+  public triggerSurfaceBiteStrike(opts: {
+    x: number;
+    z: number;
+    species: BaseSpeciesId;
+    lengthCm: number;
+    style: SurfaceStrikeStyle;
+  }): void {
+    if (this.disposed) return;
+    this.clearSurfaceStrike();
+    const seq = ++this.surfaceStrikeSeq;
+
+    const group = new THREE.Group();
+    const fishPivot = new THREE.Group();
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const camDx = opts.x - this.camera.position.x;
+    const camDz = opts.z - this.camera.position.z;
+    const yaw = Math.atan2(camDx, camDz) + (side * Math.PI) / 2;
+    const targetLenM = Math.max(0.45, Math.min(1.4, (opts.lengthCm / 100) * 1.25));
+
+    const fallbackMesh = this.buildProceduralSurfaceFish(opts.species, targetLenM);
+    fishPivot.add(fallbackMesh);
+    fishPivot.position.set(opts.x, -0.18, opts.z);
+    fishPivot.rotation.y = yaw;
+    group.add(fishPivot);
+
+    // 28 water spray droplets shooting upward & outward from the surface strike
+    const dropCount = 28;
+    const dropPos = new Float32Array(dropCount * 3);
+    const sprayVel = new Float32Array(dropCount * 3);
+    const upBoost = opts.style === 'splash' ? 4.8 : opts.style === 'leap' ? 3.8 : 3.2;
+    for (let i = 0; i < dropCount; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.7 + Math.random() * 2.1;
+      dropPos[i * 3] = opts.x + Math.cos(ang) * 0.14;
+      dropPos[i * 3 + 1] = 0.04;
+      dropPos[i * 3 + 2] = opts.z + Math.sin(ang) * 0.14;
+      sprayVel[i * 3] = Math.cos(ang) * spd;
+      sprayVel[i * 3 + 1] = upBoost * (0.55 + Math.random() * 0.65);
+      sprayVel[i * 3 + 2] = Math.sin(ang) * spd;
+    }
+    const dropGeo = new THREE.BufferGeometry();
+    dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
+    const dropMat = new THREE.PointsMaterial({
+      color: '#e0f2fe',
+      size: opts.style === 'splash' ? 0.19 : 0.15,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const sprayPoints = new THREE.Points(dropGeo, dropMat);
+    group.add(sprayPoints);
+
+    this.scene.add(group);
+    const duration =
+      opts.style === 'leap' ? 0.88 : opts.style === 'side_lunge' ? 0.72 : 0.65;
+
+    this.surfaceStrike = {
+      group,
+      fishPivot,
+      realFish: null,
+      fallbackMesh,
+      sprayPoints,
+      sprayVel,
+      x: opts.x,
+      z: opts.z,
+      yaw,
+      side,
+      style: opts.style,
+      elapsed: 0,
+      duration,
+      splashdownDone: false,
+    };
+
+    // Energetic impact ripples right at the lure
+    this.emitWaterRipple(opts.x, opts.z, opts.style === 'splash' ? 1.42 : 1.28, true);
+    this.emitWaterRipple(
+      opts.x + (Math.random() - 0.5) * 0.55,
+      opts.z + (Math.random() - 0.5) * 0.55,
+      0.95,
+      false
+    );
+
+    // Swap in the real cached 3D fish model seamlessly if available while strike plays
+    createAnimatedFishInstance(opts.species, targetLenM, false, 1)
+      .then((inst) => {
+        if (this.disposed || !this.surfaceStrike || this.surfaceStrikeSeq !== seq) {
+          inst.dispose();
+          return;
+        }
+        inst.playMode('swim', 2.4);
+        this.surfaceStrike.fallbackMesh.visible = false;
+        this.surfaceStrike.fishPivot.add(inst.root);
+        this.surfaceStrike.realFish = inst;
+      })
+      .catch(() => {});
+  }
+
   private emitWaterRipple(x: number, z: number, intensity: number, isFishThrash = false): void {
     const idx = this.rippleCursor % MAX_WATER_RIPPLES;
     this.rippleCursor = (this.rippleCursor + 1) % MAX_WATER_RIPPLES;
@@ -2432,6 +2600,55 @@ export class LakeScene {
     }
     if (this.dustPoints) {
       this.dustPoints.rotation.y = elapsed * 0.008;
+    }
+
+    // Animate active 3D surface lure strike (leap / side lunge / big splash)
+    const ss = this.surfaceStrike;
+    if (ss) {
+      ss.elapsed += dt;
+      const t = Math.min(1, ss.elapsed / ss.duration);
+      const posAttr = ss.sprayPoints.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < ss.sprayVel.length / 3; i++) {
+        const i3 = i * 3;
+        ss.sprayVel[i3 + 1] -= 9.8 * dt;
+        const nx = posAttr.getX(i) + ss.sprayVel[i3] * dt;
+        const ny = Math.max(-0.08, posAttr.getY(i) + ss.sprayVel[i3 + 1] * dt);
+        const nz = posAttr.getZ(i) + ss.sprayVel[i3 + 2] * dt;
+        posAttr.setXYZ(i, nx, ny, nz);
+      }
+      posAttr.needsUpdate = true;
+      (ss.sprayPoints.material as THREE.PointsMaterial).opacity = Math.max(0, (1 - t) * 0.95);
+
+      const dirX = Math.sin(ss.yaw);
+      const dirZ = Math.cos(ss.yaw);
+      if (ss.style === 'leap') {
+        const travel = (t - 0.5) * 1.45;
+        const arcH = Math.sin(t * Math.PI) * 0.82 - 0.22;
+        ss.fishPivot.position.set(ss.x + dirX * travel, arcH, ss.z + dirZ * travel);
+        ss.fishPivot.rotation.set(-Math.cos(t * Math.PI) * 0.78, ss.yaw, Math.sin(t * Math.PI * 2) * 0.14);
+        if (t >= 0.78 && !ss.splashdownDone) {
+          ss.splashdownDone = true;
+          this.emitWaterRipple(ss.x + dirX * 0.6, ss.z + dirZ * 0.6, 1.25, true);
+        }
+      } else if (ss.style === 'side_lunge') {
+        const travel = (t - 0.5) * 1.85;
+        const breachY = Math.sin(t * Math.PI) * 0.24 - 0.14;
+        ss.fishPivot.position.set(ss.x + dirX * travel, breachY, ss.z + dirZ * travel);
+        ss.fishPivot.rotation.set(-Math.cos(t * Math.PI) * 0.3, ss.yaw, ss.side * 0.35 * Math.sin(t * Math.PI));
+        if (t >= 0.45 && !ss.splashdownDone) {
+          ss.splashdownDone = true;
+          this.emitWaterRipple(ss.x, ss.z, 1.12, true);
+        }
+      } else {
+        const breachY = Math.sin(t * Math.PI) * 0.32 - 0.18;
+        ss.fishPivot.position.set(ss.x, breachY, ss.z);
+        ss.fishPivot.rotation.set(-Math.cos(t * Math.PI) * 0.65, ss.yaw, Math.sin(t * 14) * 0.12);
+      }
+
+      if (ss.realFish) ss.realFish.update(dt);
+      if (t >= 1) {
+        this.clearSurfaceStrike();
+      }
     }
 
     const st = this.latestState;
@@ -3026,6 +3243,7 @@ export class LakeScene {
     this.unsubTackleReady?.();
     this.unsubTackleReady = null;
     this.stopCatchShowcase();
+    this.clearSurfaceStrike();
     for (const [, entry] of this.partyMeshes.entries()) {
       this.scene.remove(entry.group);
       this.disposeObject3D(entry.group);

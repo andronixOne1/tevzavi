@@ -7,6 +7,8 @@ import {
   type LakeId,
 } from '../data/lakesRegistry';
 import type { FishSpeciesId } from '../data/tackle';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName, translateSpeciesName } from '../i18n/translations';
 
 interface LakePickerModalProps {
   currentLakeId: LakeId;
@@ -42,6 +44,7 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
   onSelectLake,
   onClose,
 }) => {
+  const { lang, t } = useI18n();
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card lake-picker-modal" onClick={(e) => e.stopPropagation()}>
@@ -49,26 +52,23 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
           <div className="modal-title-row">
             <Compass size={17} strokeWidth={1.6} className="text-gold" />
             <h3 className="display-modal-title">
-              {mode === 'launch' ? 'Choose Where to Fish' : 'Select Lake'}
+              {mode === 'launch' ? t('lake.chooseLaunch') : t('lake.switchLake')}
             </h3>
-            <span className="meta-pill">{ALL_LAKE_IDS.length} Waters</span>
+            <span className="meta-pill">{ALL_LAKE_IDS.length}</span>
           </div>
-          <button className="btn-icon-sm" onClick={onClose} title="Close">
+          <button className="btn-icon-sm" onClick={onClose} title={t('common.close')}>
             <X size={15} strokeWidth={1.6} />
           </button>
         </div>
 
-        <p className="lake-picker-hint">
-          {mode === 'launch'
-            ? 'Tap a lake below to launch straight onto the shore. Top-3 sell bonuses apply per lake.'
-            : 'Switch your active water to check its live activity, spots, and species roster.'}
-        </p>
+        <p className="lake-picker-hint">{t('rec.bonusHint')}</p>
 
         <div className="lake-picker-grid">
           {ALL_LAKE_IDS.map((id) => {
             const cfg = getLakeConfig(id);
             const isActive = id === currentLakeId;
             const species = summarizeSpecies(cfg.allowedSpecies);
+            const localizedName = translateLakeName(id, lang);
             return (
               <button
                 key={id}
@@ -79,7 +79,7 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
                 <div className="lake-pick-thumb-wrap">
                   <img
                     src={cfg.thumbnailUrl}
-                    alt={cfg.name}
+                    alt={localizedName}
                     className="lake-pick-thumb"
                     loading="eager"
                   />
@@ -87,28 +87,28 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
                   <div className="lake-pick-badges">
                     <span className="lake-pick-pill">0–{getLakeMaxDepthM(id)}m</span>
                     <span className="lake-pick-pill">
-                      <MapPin size={10} strokeWidth={2} /> {cfg.presetSpots.length} spots
+                      <MapPin size={10} strokeWidth={2} /> {cfg.presetSpots.length}
                     </span>
                   </div>
                   {isActive && (
                     <span className="lake-pick-active-tag">
-                      <Check size={10} strokeWidth={2.5} /> ACTIVE
+                      <Check size={10} strokeWidth={2.5} /> {t('common.active')}
                     </span>
                   )}
                 </div>
 
                 <div className="lake-pick-body">
                   <div className="lake-pick-title-row">
-                    <strong>{cfg.name}</strong>
+                    <strong>{localizedName}</strong>
                     <span className="lake-pick-cta">
                       {mode === 'launch' ? (
                         <>
-                          Fish <ArrowRight size={12} strokeWidth={2.2} />
+                          {t('setup.navFish')} <ArrowRight size={12} strokeWidth={2.2} />
                         </>
                       ) : isActive ? (
-                        'Selected'
+                        t('common.equipped')
                       ) : (
-                        'Select'
+                        t('common.equip')
                       )}
                     </span>
                   </div>
@@ -116,7 +116,7 @@ export const LakePickerModal: React.FC<LakePickerModalProps> = ({
                   <div className="lake-pick-species">
                     {species.map((sp) => (
                       <span key={sp} className="lake-species-chip">
-                        {sp}
+                        {translateSpeciesName(sp === 'Carps' ? 'common_carp' : sp, lang)}
                       </span>
                     ))}
                   </div>

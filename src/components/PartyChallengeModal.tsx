@@ -11,6 +11,8 @@ import {
   type ChallengeRuleMode,
   type PartyDoc,
 } from '../services/partyService';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName, translateSpeciesName } from '../i18n/translations';
 
 interface PartyChallengeModalProps {
   mode: 'create' | 'prompt' | 'result';
@@ -51,6 +53,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
   onDismissResult,
   onClose,
 }) => {
+  const { lang, t } = useI18n();
   const lakeCfg = getLakeConfig(party.lakeId);
   const availableSpecies = useMemo(() => {
     const seen = new Set<BaseSpeciesId>();
@@ -105,7 +108,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
           <div className="modal-header">
             <div className="modal-title-row">
               <Swords size={17} className="text-amber" />
-              <h3 className="display-modal-title">Start Challenge</h3>
+              <h3 className="display-modal-title">{t('ch.createTitle')}</h3>
             </div>
             <button className="btn-icon-sm" onClick={onClose}>
               <X size={15} />
@@ -115,28 +118,28 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
           {error && <div className="party-error-box">{error}</div>}
 
           <div className="party-field">
-            <span>Winning Rule</span>
+            <span>{t('ch.ruleMode')}</span>
             <div className="party-tabs">
               <button
                 type="button"
                 className={`lb-tab ${ruleMode === 'total_cm' ? 'active' : ''}`}
                 onClick={() => setRuleMode('total_cm')}
               >
-                Total cm
+                {t('hud.totalCm')}
               </button>
               <button
                 type="button"
                 className={`lb-tab ${ruleMode === 'species' ? 'active' : ''}`}
                 onClick={() => setRuleMode('species')}
               >
-                <Fish size={12} /> Specific Species
+                <Fish size={12} /> {t('ch.targetSpecies')}
               </button>
             </div>
           </div>
 
           {ruleMode === 'species' && (
             <div className="party-field">
-              <span>Target Species ({lakeCfg.shortName})</span>
+              <span>{t('ch.targetSpecies')} ({translateLakeName(party.lakeId, lang, true)})</span>
               <div className="challenge-chip-grid">
                 {availableSpecies.map((sp) => (
                   <button
@@ -145,7 +148,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                     className={`challenge-opt-chip ${targetSpecies === sp.id ? 'active' : ''}`}
                     onClick={() => setTargetSpecies(sp.id)}
                   >
-                    {sp.label}
+                    {translateSpeciesName(sp.id, lang)}
                   </button>
                 ))}
               </div>
@@ -154,7 +157,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
 
           <div className="party-field">
             <span>
-              <Clock size={12} /> Duration
+              <Clock size={12} /> {t('ch.duration')}
             </span>
             <div className="challenge-chip-grid five">
               {CHALLENGE_DURATIONS_MIN.map((m) => (
@@ -217,7 +220,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
             disabled={busy || !canAfford || memberCount < 2}
             onClick={handleSend}
           >
-            <Swords size={14} /> Send Challenge to Party
+            <Swords size={14} /> {t('ch.sendChallenge')}
           </button>
         </div>
       </div>
@@ -237,24 +240,26 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
           <div className="modal-header">
             <div className="modal-title-row">
               <Swords size={17} className="text-amber" />
-              <h3 className="display-modal-title">Challenge Invite</h3>
+              <h3 className="display-modal-title">{t('ch.inviteTitle')}</h3>
             </div>
             <span className="party-count-pill">{ch.durationMin} min</span>
           </div>
 
           <div className="challenge-summary-grid">
             <div className="stat-box">
-              <span className="stat-label">Rule</span>
+              <span className="stat-label">{t('ch.ruleMode')}</span>
               <strong className="stat-val">
-                {ch.ruleMode === 'species' ? ch.targetSpeciesLabel ?? 'Species' : 'Total cm'}
+                {ch.ruleMode === 'species'
+                  ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
+                  : t('hud.totalCm')}
               </strong>
             </div>
             <div className="stat-box">
-              <span className="stat-label">Bet Each</span>
+              <span className="stat-label">{t('ch.bet')}</span>
               <strong className="stat-val">{ch.betFc.toLocaleString()} FC</strong>
             </div>
             <div className="stat-box">
-              <span className="stat-label">Total Pot</span>
+              <span className="stat-label">{t('ch.pot')}</span>
               <strong className="stat-val text-gold">{ch.potFc.toLocaleString()} FC</strong>
             </div>
           </div>

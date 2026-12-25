@@ -15,6 +15,8 @@ import {
   type LakeLeaderboardEntry,
   type LeaderboardEntry,
 } from '../services/firebaseDb';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName, translateSpeciesName } from '../i18n/translations';
 
 interface LeaderboardModalProps {
   currentPlayerId: string;
@@ -37,6 +39,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   lakeId = DEFAULT_LAKE_ID as LakeId,
   onClose,
 }) => {
+  const { lang, t } = useI18n();
   const [selectedLake, setSelectedLake] = useState<LakeId>(lakeId);
   const [tab, setTab] = useState<LeaderboardTab>('total_length');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
@@ -78,8 +81,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <Trophy size={17} strokeWidth={1.6} className="text-gold" />
-            <h3 className="display-modal-title">{lakeCfg.shortName} Records</h3>
-            <span className="meta-pill">Top {LEADERBOARD_TOP_CAP}</span>
+            <h3 className="display-modal-title">
+              {t('rec.title', { lake: translateLakeName(selectedLake, lang, true) })}
+            </h3>
+            <span className="meta-pill">{t('rec.top20')}</span>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem' }}>
             <button
@@ -97,14 +102,13 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
         <div className="modal-pill-strip">
           {ALL_LAKE_IDS.map((id) => {
-            const cfg = getLakeConfig(id);
             return (
               <button
                 key={id}
                 className={`lb-tab ${selectedLake === id ? 'active' : ''}`}
                 onClick={() => setSelectedLake(id)}
               >
-                {cfg.shortName}
+                {translateLakeName(id, lang, true)}
               </button>
             );
           })}
@@ -115,7 +119,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             className={`lb-tab ${tab === 'total_length' ? 'active' : ''}`}
             onClick={() => setTab('total_length')}
           >
-            <Ruler size={12} strokeWidth={1.7} /> Total Length
+            <Ruler size={12} strokeWidth={1.7} /> {t('rec.totalLength')}
           </button>
           {lakeCfg.leaderboardBuckets.map((bucket) => (
             <button
@@ -128,24 +132,19 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
               ) : (
                 <Fish size={12} strokeWidth={1.7} />
               )}{' '}
-              {BUCKET_META[bucket].label}
+              {translateSpeciesName(bucket, lang)}
             </button>
           ))}
         </div>
 
-        <div className="lb-bonus-strip">
-          Top 3 Record Sell Bonus (this lake only) &nbsp;·&nbsp; <strong>01 +20%</strong> &nbsp;·&nbsp;{' '}
-          <strong>02 +10%</strong> &nbsp;·&nbsp; <strong>03 +5%</strong>
-        </div>
+        <div className="lb-bonus-strip">{t('rec.bonusHint')}</div>
 
         <div className="lb-list">
           {loading ? (
-            <div className="lb-empty">Loading {lakeCfg.name} records...</div>
+            <div className="lb-empty">{t('common.loading')}</div>
           ) : tab === 'total_length' ? (
             lakeEntries.length === 0 ? (
-              <div className="lb-empty">
-                No cumulative length records for {lakeCfg.name} yet. Land a fish to claim 01.
-              </div>
+              <div className="lb-empty">{t('rec.empty')}</div>
             ) : (
               lakeEntries.map((entry, idx) => {
                 const isMe = entry.playerId === currentPlayerId;

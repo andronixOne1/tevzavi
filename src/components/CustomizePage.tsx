@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Coins, Disc, Sliders, Sparkles } from 'lucide-react';
 import { REELS, RODS } from '../data/tackle';
 import { Workshop3DPreview } from './Workshop3DPreview';
+import { useI18n } from '../i18n/I18nContext';
+import { translateRarity, translateUpgradeSlot } from '../i18n/translations';
 import {
   MAX_ITEM_UPGRADES,
   RARITY_META,
@@ -47,6 +49,7 @@ export function CustomizePage({
   onEquipInstance,
   onBack,
 }: CustomizePageProps) {
+  const { lang, t } = useI18n();
   const [kind, setKind] = useState<'rod' | 'reel'>(initialKind);
   const instances = useMemo<OwnedGearInstance[]>(
     () => (kind === 'rod' ? profile.rodInstances ?? [] : profile.reelInstances ?? []),
@@ -128,11 +131,11 @@ export function CustomizePage({
     <div className="rpg-page-screen">
       <div className="rpg-page-header">
         <button className="rpg-back-btn" onClick={onBack}>
-          <ArrowLeft size={14} strokeWidth={1.8} /> Back
+          <ArrowLeft size={14} strokeWidth={1.8} /> {t('common.back')}
         </button>
         <div className="rpg-header-title">
-          <h2>Workshop</h2>
-          <span>Rod &amp; Reel Customization</span>
+          <h2>{t('ws.title')}</h2>
+          <span>{t('ws.sub')}</span>
         </div>
         <div className="rpg-header-currencies">
           <span className="coin-pill">
@@ -146,13 +149,13 @@ export function CustomizePage({
           className={`rpg-tab-btn ${kind === 'rod' ? 'active' : ''}`}
           onClick={() => switchKind('rod')}
         >
-          <Sliders size={14} strokeWidth={1.7} /> Rods ({profile.rodInstances?.length ?? 0})
+          <Sliders size={14} strokeWidth={1.7} /> {t('setup.rods')} ({profile.rodInstances?.length ?? 0})
         </button>
         <button
           className={`rpg-tab-btn ${kind === 'reel' ? 'active' : ''}`}
           onClick={() => switchKind('reel')}
         >
-          <Disc size={14} strokeWidth={1.7} /> Reels ({profile.reelInstances?.length ?? 0})
+          <Disc size={14} strokeWidth={1.7} /> {t('setup.reels')} ({profile.reelInstances?.length ?? 0})
         </button>
       </div>
 
@@ -188,7 +191,7 @@ export function CustomizePage({
                   >
                     <div className="rpg-inst-top">
                       <span className="rarity-pill" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                        {rm.label}
+                        {translateRarity(inst.rarity ?? 'basic', lang)}
                       </span>
                       {eq && <span className="rpg-eq-tag">EQ</span>}
                     </div>
@@ -213,7 +216,7 @@ export function CustomizePage({
                   <div>
                     <div className="rpg-bp-title-row">
                       <span className="rarity-pill" style={{ color: meta.color, borderColor: meta.borderColor, background: meta.bgTint }}>
-                        {meta.label}
+                        {translateRarity(rarity, lang)}
                       </span>
                       <h3>{baseName}</h3>
                     </div>
@@ -224,7 +227,7 @@ export function CustomizePage({
                       className="rpg-equip-btn"
                       onClick={() => onEquipInstance(kind, activeInst.instanceId)}
                     >
-                      Equip
+                      {t('common.equip')}
                     </button>
                   )}
                 </div>
@@ -286,15 +289,15 @@ export function CustomizePage({
                 {/* Rolled Stats */}
                 <div className="rpg-stats-box">
                   <div className="rpg-section-label">
-                    Rolled Stats ({activeInst.stats.length}/{meta.targetStats})
+                    {t('ws.rolledStats')} ({activeInst.stats.length}/{meta.targetStats})
                     {(rarity === 'basic' || rarity === 'uncommon') && curUpgrades < MAX_ITEM_UPGRADES && (
                       <span className="rpg-promote-hint">
-                        {Math.round(UPGRADE_RARITY_PROMOTE_CHANCE * 100)}% promote chance / upgrade
+                        {t('ws.promoteHint', { pct: Math.round(UPGRADE_RARITY_PROMOTE_CHANCE * 100) })}
                       </span>
                     )}
                   </div>
                   {activeInst.stats.length === 0 ? (
-                    <span className="rpg-muted">No bonus stats yet — upgrade or find higher rarity in Lootboxes!</span>
+                    <span className="rpg-muted">{t('ws.noStats')}</span>
                   ) : (
                     <div className="rpg-stat-chips">
                       {activeInst.stats.map((st) => {
@@ -318,14 +321,14 @@ export function CustomizePage({
                 <div className="rpg-slot-panel">
                   <div className="rpg-slot-head">
                     <div>
-                      <h4>{activeSlot.label}</h4>
+                      <h4>{translateUpgradeSlot(activeSlot.id, lang)}</h4>
                       <p>{activeSlot.description}</p>
                     </div>
                     <div className="rpg-cost-badge">
                       {slotInstalledOptId
-                        ? 'INSTALLED'
+                        ? t('ws.installed')
                         : curUpgrades >= MAX_ITEM_UPGRADES
-                        ? 'MAXED 5/5'
+                        ? t('ws.maxed')
                         : `${nextCostFc.toLocaleString()} FC`}
                     </div>
                   </div>
@@ -349,7 +352,7 @@ export function CustomizePage({
                           </div>
                           {isInstalled ? (
                             <span className="rpg-installed-tag">
-                              Fitted <Check size={12} strokeWidth={2.2} />
+                              {t('ws.fitted')} <Check size={12} strokeWidth={2.2} />
                             </span>
                           ) : (
                             <button
@@ -360,8 +363,8 @@ export function CustomizePage({
                               {curUpgrades >= MAX_ITEM_UPGRADES
                                 ? '5/5'
                                 : slotInstalledOptId
-                                ? 'Filled'
-                                : `Fit · ${nextCostFc} FC`}
+                                ? t('ws.filled')
+                                : t('ws.fitCost', { cost: nextCostFc })}
                             </button>
                           )}
                         </div>

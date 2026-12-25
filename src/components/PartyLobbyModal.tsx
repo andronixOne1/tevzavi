@@ -33,6 +33,8 @@ import {
   type SearchablePlayerEntry,
 } from '../services/partyService';
 import type { NotifPermissionState } from '../services/notifications';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName } from '../i18n/translations';
 
 interface PartyLobbyModalProps {
   profile: PlayerProfile;
@@ -80,6 +82,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   onEnableNotifications,
   onClose,
 }) => {
+  const { lang, t } = useI18n();
   const [tab, setTab] = useState<'browse' | 'create'>('browse');
   const [partyName, setPartyName] = useState(`${profile.name.slice(0, 20)}'s Party`);
   const [createLakeId, setCreateLakeId] = useState<LakeId>(currentLakeId);
@@ -348,11 +351,13 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               >
                 <span className="party-invite-toggle-left">
                   <UserPlus size={15} strokeWidth={1.9} />
-                  {showInvitePanel ? 'Hide Invite Panel' : 'Invite Player'}
+                  {showInvitePanel ? t('party.hideInvite') : t('party.invitePlayer')}
                 </span>
                 <span className="party-online-count-pill">
                   <span className="online-status-dot online" />
-                  {onlineListExcludingMe.length > 0 ? `${onlineListExcludingMe.length} Online` : 'Search & Online'}
+                  {onlineListExcludingMe.length > 0
+                    ? `${onlineListExcludingMe.length} ${t('common.online')}`
+                    : t('party.onlineNow')}
                 </span>
               </button>
 
@@ -360,7 +365,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                 <div className="party-invite-panel">
                   <div className="party-invite-head">
                     <span className="party-section-label" style={{ margin: 0 }}>
-                      Online Now ({onlineListExcludingMe.length})
+                      {t('party.onlineNow')} ({onlineListExcludingMe.length})
                     </span>
                     {notifPermission === 'default' && (
                       <button
@@ -368,7 +373,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                         className="party-notif-enable-btn"
                         onClick={onEnableNotifications}
                       >
-                        <Bell size={11} /> Enable Push Alerts
+                        <Bell size={11} /> {t('party.enablePush')}
                       </button>
                     )}
                   </div>
@@ -378,7 +383,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                     <input
                       type="text"
                       className="party-invite-search"
-                      placeholder="Search online or offline players..."
+                      placeholder={t('party.searchPlayers')}
                       value={inviteSearch}
                       onChange={(e) => setInviteSearch(e.target.value)}
                     />
@@ -403,9 +408,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                   <div className="party-invite-list">
                     {mergedInviteCandidates.length === 0 ? (
                       <div className="party-invite-empty">
-                        {inviteSearch.trim()
-                          ? 'No matching players found.'
-                          : 'No other players online right now. Search by name to invite anyone.'}
+                        {inviteSearch.trim() ? t('party.noMatches') : t('party.noOnline')}
                       </div>
                     ) : (
                       mergedInviteCandidates.map((cand) => {
@@ -434,7 +437,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                               </span>
                             </div>
                             {cand.inMyParty ? (
-                              <span className="party-in-badge">In Party</span>
+                              <span className="party-in-badge">{t('party.inParty')}</span>
                             ) : (
                               <button
                                 type="button"
@@ -450,7 +453,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                                   setInvitingId(null);
                                   if (res.ok) {
                                     setInviteNotice({
-                                      text: `Invite sent to ${cand.name}!`,
+                                      text: `${t('party.invite')} → ${cand.name}`,
                                       tone: 'ok',
                                     });
                                   } else {
@@ -462,10 +465,10 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                                 }}
                               >
                                 {isSending
-                                  ? 'Sending...'
+                                  ? t('party.sending')
                                   : remSec > 0
                                   ? `${remSec}s`
-                                  : 'Invite'}
+                                  : t('party.invite')}
                               </button>
                             )}
                           </div>
@@ -534,7 +537,8 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                     onReturnToGame();
                   }}
                 >
-                  <Play size={14} fill="currentColor" /> Back to {lakeCfg.shortName}
+                  <Play size={14} fill="currentColor" />{' '}
+                  {t('party.backToLake', { lake: translateLakeName(activeParty.lakeId, lang, true) })}
                 </button>
               )}
               {isLeader && (
@@ -549,36 +553,27 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                 >
                   <Swords size={15} />
                   {isChallengeBlocking
-                    ? 'Challenge In Progress'
+                    ? t('party.challengeInProgress')
                     : activeParty.memberIds.length < 2
-                    ? 'Need 2+ Players for Challenge'
-                    : 'Start Challenge'}
+                    ? t('party.needTwo')
+                    : t('party.startChallenge')}
                 </button>
               )}
-              <p className="party-static-note">
-                Teammates appear as static fishermen on their chosen fishing spot. Pick any spot on
-                the map — zero movement lag or data waste.
-              </p>
+              <p className="party-static-note">{t('party.staticNote')}</p>
             </div>
           )}
 
           {confirmDisband && (
             <div className="party-forfeit-warning">
-              <strong>Disband Party?</strong>
-              <span>
-                This will remove all {activeParty.memberIds.length} member
-                {activeParty.memberIds.length === 1 ? '' : 's'} and end the party immediately.
-              </span>
+              <strong>{t('party.disbandTitle')}</strong>
+              <span>{t('party.disbandBody', { n: activeParty.memberIds.length })}</span>
             </div>
           )}
 
           {confirmLeaveForfeit && ch && !confirmDisband && (
             <div className="party-forfeit-warning">
-              <strong>Challenge Active!</strong>
-              <span>
-                Leaving now will forfeit your <strong>{ch.betFc.toLocaleString()} FC</strong> bet
-                into the pot.
-              </span>
+              <strong>{t('party.forfeitTitle')}</strong>
+              <span>{t('party.forfeitBody', { bet: ch.betFc.toLocaleString() })}</span>
             </div>
           )}
 
@@ -590,7 +585,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                   className="btn-glass-pill"
                   onClick={() => setConfirmDisband(false)}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -603,7 +598,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                     setConfirmDisband(false);
                   }}
                 >
-                  <Trash2 size={13} /> Confirm Disband
+                  <Trash2 size={13} /> {t('party.confirmDisband')}
                 </button>
               </>
             ) : confirmLeaveForfeit ? (
@@ -613,7 +608,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                   className="btn-glass-pill"
                   onClick={() => setConfirmLeaveForfeit(false)}
                 >
-                  Stay in Party
+                  {t('party.stay')}
                 </button>
                 <button
                   type="button"
@@ -621,7 +616,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                   disabled={busy}
                   onClick={handleLeaveClick}
                 >
-                  <LogOut size={13} /> Leave &amp; Forfeit
+                  <LogOut size={13} /> {t('party.leaveForfeit')}
                 </button>
               </>
             ) : (
@@ -632,7 +627,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                   disabled={busy}
                   onClick={handleLeaveClick}
                 >
-                  <LogOut size={14} /> Leave Party
+                  <LogOut size={14} /> {t('party.leaveParty')}
                 </button>
                 {isLeader && (
                   <button
@@ -644,7 +639,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                       setConfirmDisband(true);
                     }}
                   >
-                    <Trash2 size={13} /> Disband Party
+                    <Trash2 size={13} /> {t('party.disbandParty')}
                   </button>
                 )}
               </>
