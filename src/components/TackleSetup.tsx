@@ -16,6 +16,7 @@ import {
   Download,
   Fish,
   Gauge,
+  Info,
   KeyRound,
   MapPin,
   Package,
@@ -117,6 +118,14 @@ import {
   translateSpeciesName,
   translateWeatherCondition,
 } from '../i18n/translations';
+import {
+  formatSetPieceLabel,
+  getLocalizedSetBonus,
+} from '../i18n/bonusTranslations';
+import {
+  ItemInfoModal,
+  type InspectableInventoryItem,
+} from './ItemInfoModal';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'lake';
 
@@ -279,6 +288,59 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [marketEstLoading, setMarketEstLoading] = useState(false);
   const heroSwipeStartXRef = React.useRef<number | null>(null);
   const heroSwipeStartYRef = React.useRef<number | null>(null);
+  const [inspectedItem, setInspectedItem] = useState<InspectableInventoryItem | null>(null);
+  const longPressTimerRef = React.useRef<number | null>(null);
+  const longPressStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = React.useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  };
+
+  useEffect(() => () => clearLongPress(), []);
+
+  const makeLongPressProps = (
+    item: InspectableInventoryItem,
+    onShortTap: () => void
+  ) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      clearLongPress();
+      longPressFiredRef.current = false;
+      longPressStartRef.current = { x: e.clientX, y: e.clientY };
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        longPressFiredRef.current = true;
+        try {
+          navigator.vibrate?.(18);
+        } catch {
+          // ignore if unsupported
+        }
+        setInspectedItem(item);
+      }, 1000);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const start = longPressStartRef.current;
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+        clearLongPress();
+      }
+    },
+    onPointerUp: () => clearLongPress(),
+    onPointerCancel: () => clearLongPress(),
+    onPointerLeave: () => clearLongPress(),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: () => {
+      if (longPressFiredRef.current) {
+        longPressFiredRef.current = false;
+        return;
+      }
+      onShortTap();
+    },
+  });
 
   const cycleLake = (dir: -1 | 1) => {
     if (!onChangeLake || activeParty) return;
@@ -511,7 +573,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             <div className="header-actions">
               {(rodBroken || isReelBroken) && (
                 <button className="btn-repair" onClick={onRepairGear}>
-                  <Wrench size={13} strokeWidth={1.8} /> Repair
+                  <Wrench size={13} strokeWidth={1.8} /> {t('common.repair')}
                 </button>
               )}
               <button
@@ -1083,9 +1145,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <span className="active-set-count">{count}/4</span>
                       </div>
                       <div className="active-set-tiers">
-                        <span className={count >= 2 ? 'unlocked' : 'locked'}>2pc: {def.bonusLabels.two}</span>
-                        <span className={count >= 3 ? 'unlocked' : 'locked'}>3pc: {def.bonusLabels.three}</span>
-                        <span className={count >= 4 ? 'unlocked' : 'locked'}>4pc: {def.bonusLabels.four}</span>
+                        <span className={count >= 2 ? 'unlocked' : 'locked'}>
+                          {formatSetPieceLabel(2, lang)}: {getLocalizedSetBonus(setId, 'two', lang)}
+                        </span>
+                        <span className={count >= 3 ? 'unlocked' : 'locked'}>
+                          {formatSetPieceLabel(3, lang)}: {getLocalizedSetBonus(setId, 'three', lang)}
+                        </span>
+                        <span className={count >= 4 ? 'unlocked' : 'locked'}>
+                          {formatSetPieceLabel(4, lang)}: {getLocalizedSetBonus(setId, 'four', lang)}
+                        </span>
                       </div>
                     </div>
                   );
@@ -1165,6 +1233,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             })}
           </div>
 
+          {/* LONG PRESS HINT STRIP */}
+          {activeFolder !== 'lake' && (
+            <div className="inventory-longpress-hint">
+              <Info size={12} strokeWidth={2} />
+              <span>{t('setup.longPressHint')}</span>
+            </div>
+          )}
+
           {/* OWNED RODS */}
           {activeFolder === 'rods' && (
             <section className="card">
@@ -1238,19 +1314,35 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 <button
                                   className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
                                   style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
-                                  onClick={() => {
-                                    onChangeLoadout(
-                                      { ...loadout, rod: r },
-                                      inst ? { rodInstanceId: inst.instanceId } : undefined
-                                    );
-                                  }}
+                                  {...makeLongPressProps(
+                                    {
+                                      kind: 'rod',
+                                      spec: r,
+                                      instance: inst,
+                                      active,
+                                      refundFc: refund,
+                                      onEquip: () =>
+                                        onChangeLoadout(
+                                          { ...loadout, rod: r },
+                                          inst ? { rodInstanceId: inst.instanceId } : undefined
+                                        ),
+                                    },
+                                    () => {
+                                      onChangeLoadout(
+                                        { ...loadout, rod: r },
+                                        inst ? { rodInstanceId: inst.instanceId } : undefined
+                                      );
+                                    }
+                                  )}
                                 >
                                   <div className="lure-chip-top">
                                     <span className="chip-title">
                                       {r.brand} {r.name}
                                     </span>
                                     <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {inst?.setId ? `SET · ${GEAR_SETS[inst.setId].shortName}` : translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      {inst?.setId
+                                        ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                        : translateRarity(inst?.rarity ?? 'basic', lang)}
                                       {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
                                     </span>
                                   </div>
@@ -1268,7 +1360,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                             className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                                           >
                                             {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                            {formatStatLabel(st)}
+                                            {formatStatLabel(st, lang)}
                                           </span>
                                         );
                                       })}
@@ -1328,7 +1420,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <h2>{t('setup.spinningReels')}</h2>
                 {ownedReels.length > 0 && (
                   <span className="meta-pill">
-                    Drag {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}cm/turn ·{' '}
+                    {t('hud.drag')} {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}{t('setup.cmTurn')} ·{' '}
                     {Math.round(currentReelHp)}%
                   </span>
                 )}
@@ -1344,7 +1436,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               ) : (
                 <>
                   <div className="sub-label">
-                    <Gauge size={14} /> Gear Ratio ({loadout.gearRatio.name})
+                    <Gauge size={14} /> {t('setup.gearRatio')} ({loadout.gearRatio.name})
                   </div>
                   <div className="chip-grid-4" style={{ marginBottom: 10 }}>
                     {REEL_GEAR_RATIOS.map((gr) => {
@@ -1361,7 +1453,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <div className="chip-title">
                             {gr.code} {gr.ratio}:1
                           </div>
-                          <div className="chip-sub">{cmTurn} cm/turn</div>
+                          <div className="chip-sub">{cmTurn} {t('setup.cmTurn')}</div>
                         </button>
                       );
                     })}
@@ -1406,19 +1498,36 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 <button
                                   className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''} rarity-${inst?.rarity ?? 'basic'}`}
                                   style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
-                                  onClick={() => {
-                                    onChangeLoadout(
-                                      { ...loadout, reel: rl },
-                                      inst ? { reelInstanceId: inst.instanceId } : undefined
-                                    );
-                                  }}
+                                  {...makeLongPressProps(
+                                    {
+                                      kind: 'reel',
+                                      spec: rl,
+                                      instance: inst,
+                                      hpPct: hp,
+                                      active,
+                                      refundFc: refund,
+                                      onEquip: () =>
+                                        onChangeLoadout(
+                                          { ...loadout, reel: rl },
+                                          inst ? { reelInstanceId: inst.instanceId } : undefined
+                                        ),
+                                    },
+                                    () => {
+                                      onChangeLoadout(
+                                        { ...loadout, reel: rl },
+                                        inst ? { reelInstanceId: inst.instanceId } : undefined
+                                      );
+                                    }
+                                  )}
                                 >
                                   <div className="lure-chip-top">
                                     <span className="chip-title">
                                       {rl.brand} {rl.name}
                                     </span>
                                     <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      {inst?.setId
+                                        ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                        : translateRarity(inst?.rarity ?? 'basic', lang)}
                                       {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
                                     </span>
                                   </div>
@@ -1436,7 +1545,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                             className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                                           >
                                             {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                            {formatStatLabel(st)}
+                                            {formatStatLabel(st, lang)}
                                           </span>
                                         );
                                       })}
@@ -1496,7 +1605,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <h2>{t('setup.braidedLines')}</h2>
                 {ownedBraids.length > 0 && (
                   <span className="meta-pill">
-                    {loadout.braid.diameterMm}mm · {loadout.braid.breakKg}kg test · Sens{' '}
+                    {loadout.braid.diameterMm}mm · {loadout.braid.breakKg}kg {t('setup.test')} · {t('setup.sens')}{' '}
                     {Math.round(loadout.braid.sensitivity * 100)}%
                   </span>
                 )}
@@ -1504,9 +1613,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               {ownedBraids.length === 0 ? (
                 <div className="empty-folder-box">
-                  <p>You don't own any PE braided line yet.</p>
+                  <p>{t('setup.noLines')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} /> Buy PE Braid in Shop
+                    <ShoppingBag size={14} /> {t('setup.buyLines')}
                   </button>
                 </div>
               ) : (
@@ -1541,19 +1650,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <button
                           className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
                           style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
-                          onClick={() =>
-                            onChangeLoadout(
-                              { ...loadout, braid: b },
-                              inst ? { braidInstanceId: inst.instanceId } : undefined
-                            )
-                          }
+                          {...makeLongPressProps(
+                            {
+                              kind: 'braid',
+                              spec: b,
+                              instance: inst,
+                              active,
+                              refundFc: refund,
+                              onEquip: () =>
+                                onChangeLoadout(
+                                  { ...loadout, braid: b },
+                                  inst ? { braidInstanceId: inst.instanceId } : undefined
+                                ),
+                            },
+                            () =>
+                              onChangeLoadout(
+                                { ...loadout, braid: b },
+                                inst ? { braidInstanceId: inst.instanceId } : undefined
+                              )
+                          )}
                         >
                           <div className="lure-chip-top">
                             <span className="chip-title">
                               {b.brand} {b.label}
                             </span>
                             <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                              {translateRarity(inst?.rarity ?? 'basic', lang)}
+                              {inst?.setId
+                                ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                : translateRarity(inst?.rarity ?? 'basic', lang)}
                             </span>
                           </div>
                           <div className="chip-sub">
@@ -1570,7 +1694,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     className={`mini-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
                                   >
                                     {isSpecial ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                    {formatBraidStatLabel(st)}
+                                    {formatBraidStatLabel(st, lang)}
                                   </span>
                                 );
                               })}
@@ -1625,7 +1749,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     <div key={ld.id} className="gear-chip-wrap">
                       <button
                         className={`select-chip ${active ? 'active' : ''}`}
-                        onClick={() => onChangeLoadout({ ...loadout, leader: ld })}
+                        {...makeLongPressProps(
+                          {
+                            kind: 'leader',
+                            spec: ld,
+                            active,
+                            refundFc: refund,
+                            onEquip: () => onChangeLoadout({ ...loadout, leader: ld }),
+                          },
+                          () => onChangeLoadout({ ...loadout, leader: ld })
+                        )}
                       >
                         <div className="chip-title">{ld.name}</div>
                         <div className="chip-sub">
@@ -1676,9 +1809,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               {filteredOwnedStacks.length === 0 ? (
                 <div className="empty-folder-box">
-                  <p>No owned {lureTab}s in your tackle box yet.</p>
+                  <p>{t('setup.noOwnedCat', { cat: lureTab })}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} /> Buy {lureTab}s in Shop
+                    <ShoppingBag size={14} /> {t('setup.buyCategoryInShop', { cat: lureTab })}
                   </button>
                 </div>
               ) : (
@@ -1699,9 +1832,20 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <button
                           className={`select-chip ${active ? 'active' : ''} rarity-${stack.rarity ?? 'basic'}`}
                           style={active ? { borderColor: rm.color } : stack.rarity && stack.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
-                          onClick={() => {
-                            handleSelectOwnedLure(lure.id, stack.colorId, sKey);
-                          }}
+                          {...makeLongPressProps(
+                            {
+                              kind: 'lure',
+                              spec: lure,
+                              stack,
+                              active,
+                              refundFc: refund,
+                              onEquip: () =>
+                                handleSelectOwnedLure(lure.id, stack.colorId, sKey),
+                            },
+                            () => {
+                              handleSelectOwnedLure(lure.id, stack.colorId, sKey);
+                            }
+                          )}
                         >
                           <div className="lure-chip-top">
                             <span className="chip-title inline-icon">
@@ -1720,14 +1864,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <div className="chip-sub">
                             {stack.rarity && stack.rarity !== 'basic' && (
                               <span style={{ color: rm.color, fontWeight: 700, marginRight: 5 }}>
-                                [{rm.label}]
+                                [
+                                {stack.setId
+                                  ? `${translateRarity('set', lang)} · ${GEAR_SETS[stack.setId].shortName}`
+                                  : translateRarity(stack.rarity, lang)}
+                                ]
                               </span>
                             )}
                             {col.shortName} · {lure.weightG} g · {lure.lengthMm} mm
                             {lure.category === 'softbait'
                               ? isInfinite
-                                ? ' · ∞ Dur'
-                                : ` · Dur ${stack.durability}%`
+                                ? ` · ∞ ${t('setup.durShort')}`
+                                : ` · ${t('setup.durShort')} ${stack.durability}%`
                               : ''}
                           </div>
                           {stack.stats && stack.stats.length > 0 && (
@@ -1740,7 +1888,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     className={`mini-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
                                   >
                                     {def?.isChase ? '✦' : ''}
-                                    {formatLureStatLabel(ls)}
+                                    {formatLureStatLabel(ls, lang)}
                                   </span>
                                 );
                               })}
@@ -1802,9 +1950,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     }}
                   />
                   <span>
-                    <strong>{activeColor.name}</strong> in {scanner.weatherLabel}: Perch{' '}
-                    <strong>×{colorFitPerch.toFixed(2)}</strong> · Pike{' '}
-                    <strong>×{colorFitPike.toFixed(2)}</strong> — {activeColor.hint}
+                    {t('setup.colorFit', {
+                      color: activeColor.name,
+                      weather: translateWeatherCondition(scanner.weatherCondition, lang),
+                      perch: colorFitPerch.toFixed(2),
+                      pike: colorFitPike.toFixed(2),
+                    })}
                   </span>
                 </div>
               )}
@@ -1899,19 +2050,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
 
               <div className="sub-label">
-                <Anchor size={13} strokeWidth={1.6} className="text-gold" /> Sinker / Rig Type
+                <Anchor size={13} strokeWidth={1.6} className="text-gold" /> {t('setup.sinkerRigType')}
               </div>
               {!loadout.lure.supportsRig && (
                 <div className="direct-rig-note" style={{ marginBottom: 8 }}>
-                  Hardbait/spoon is currently mounted on <strong>Direct Snap</strong> — pre-select
-                  your preferred softbait rig type below for jigging.
+                  {t('setup.hardbaitDirectNote')}
                 </div>
               )}
               {ownedRigs.filter((r) => r.requiresSoftbait).length === 0 ? (
                 <div className="empty-folder-box" style={{ marginBottom: 14 }}>
-                  <p>No softbait rig types owned yet (only Direct Snap).</p>
+                  <p>{t('setup.noSoftRigsOwned')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} strokeWidth={1.6} /> Shop → Rigs &amp; Sinkers
+                    <ShoppingBag size={14} strokeWidth={1.6} /> {t('setup.shopRigsBtn')}
                   </button>
                 </div>
               ) : (
@@ -1925,7 +2075,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <div key={rg.id} className="gear-chip-wrap">
                           <button
                             className={`select-chip ${active ? 'active' : ''}`}
-                            onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
+                            {...makeLongPressProps(
+                              {
+                                kind: 'rig',
+                                spec: rg,
+                                active,
+                                refundFc: refund,
+                                onEquip: () => onChangeLoadout({ ...loadout, rig: rg }),
+                              },
+                              () => onChangeLoadout({ ...loadout, rig: rg })
+                            )}
                           >
                             <div className="chip-title">{rg.name}</div>
                             <div className="chip-sub">{rg.description}</div>
@@ -1963,7 +2122,17 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       <div key={w.id} className="gear-chip-wrap">
                         <button
                           className={`select-chip compact ${active ? 'active' : ''}`}
-                          onClick={() => onChangeLoadout({ ...loadout, weight: w })}
+                          {...makeLongPressProps(
+                            {
+                              kind: 'weight',
+                              spec: w,
+                              qty,
+                              active,
+                              refundFc: refund,
+                              onEquip: () => onChangeLoadout({ ...loadout, weight: w }),
+                            },
+                            () => onChangeLoadout({ ...loadout, weight: w })
+                          )}
                         >
                           <div className="chip-title">{w.label}</div>
                           <div className="chip-sub">×{qty}</div>
@@ -2012,9 +2181,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '8px 10px' }}
                         onClick={() => onChangeLake(id)}
                       >
-                        <strong style={{ fontSize: '0.78rem' }}>{c.shortName}</strong>
+                        <strong style={{ fontSize: '0.78rem' }}>{translateLakeName(id, lang, true)}</strong>
                         <span style={{ fontSize: '0.64rem', opacity: 0.78 }}>
-                          Max {getLakeMaxDepthM(id)}m · {c.presetSpots.length} spots
+                          {t('lake.maxDepth')} {getLakeMaxDepthM(id)}m · {c.presetSpots.length} {t('setup.spots')}
                         </span>
                       </button>
                     );
@@ -2030,12 +2199,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   return (
                     <div key={spId} className="stat-box">
                       <span className="stat-label">
-                        {sp.name} ({sp.minLengthCm}–{sp.maxLengthCm}cm)
+                        {translateSpeciesName(spId, lang)} ({sp.minLengthCm}–{sp.maxLengthCm}cm)
                       </span>
                       <span
                         className={`stat-val ${isNightSleep ? 'text-slate-500' : 'text-sky-400'}`}
                       >
-                        {isNightSleep ? 'Sun down (Night)' : `${actPct}% live`}
+                        {isNightSleep ? t('setup.nightSleep') : t('setup.livePct', { pct: actPct })}
                       </span>
                       <span className="chip-sub">{sp.schoolingLabel}</span>
                     </div>
@@ -2212,6 +2381,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           <span>{t('setup.navSpot')}</span>
         </button>
       </nav>
+
+      {inspectedItem && (
+        <ItemInfoModal
+          item={inspectedItem}
+          rpgBonuses={rpgBonuses}
+          onClose={() => setInspectedItem(null)}
+        />
+      )}
 
       {pendingSell && (() => {
         const parsedMarketPrice = Math.max(0, Math.round(Number(marketPriceInput) || 0));

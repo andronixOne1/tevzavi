@@ -975,7 +975,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             {phase === 'fight' && hookedFish && (
               <div className="fight-status-block">
                 <div className="tension-row">
-                  <span>Fish</span>
+                  <span>{t('hud.fish')}</span>
                   <span
                     className={
                       hookedFish.isFatigued
@@ -986,10 +986,10 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                     }
                   >
                     {hookedFish.isFatigued
-                      ? 'FATIGUED · PUMP'
+                      ? t('hud.fatiguedPump')
                       : hookedFish.isBursting
-                      ? 'BURST'
-                      : 'PULL'}
+                      ? t('hud.burstState')
+                      : t('hud.pullState')}
                   </span>
                 </div>
                 <div className="bar-track thin">
@@ -1002,11 +1002,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 </div>
                 {isPumpAndReelDanger ? (
                   <div className="pump-alert danger">
-                    <AlertTriangle size={11} /> STOP REELING WHILE LIFTING!
+                    <AlertTriangle size={11} /> {t('hud.stopReelingLift')}
                   </div>
                 ) : isPumpingRod ? (
                   <div className="pump-alert good">
-                    <ArrowUp size={11} /> PUMPING — Lower &amp; Reel
+                    <ArrowUp size={11} /> {t('hud.pumpingLowerReel')}
                   </div>
                 ) : null}
               </div>
@@ -1015,15 +1015,15 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             {phase === 'fight' && !hookedFish && (
               <div className="fight-status-block">
                 <div className="tension-row">
-                  <span>On Line</span>
-                  <span className="text-amber-400 font-bold">LIGHT WEIGHT · REEL IN</span>
+                  <span>{t('hud.onLine')}</span>
+                  <span className="text-amber-400 font-bold">{t('hud.lightWeightReelIn')}</span>
                 </div>
               </div>
             )}
 
             <div className="drag-control">
               <label>
-                Drag <strong>{dragPercent}%</strong> ({dragKg}kg)
+                {t('hud.dragLabel')} <strong>{dragPercent}%</strong> ({dragKg}kg)
               </label>
               <MultiTouchDragSlider
                 value={dragPercent}

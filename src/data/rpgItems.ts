@@ -1,5 +1,10 @@
 import { getCurrentLang } from '../i18n/I18nContext';
-import { translateStatShort } from '../i18n/translations';
+import type { AppLang } from '../i18n/translations';
+import {
+  getLocalizedBraidStat,
+  getLocalizedGearStat,
+  getLocalizedLureStat,
+} from '../i18n/bonusTranslations';
 
 export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set';
 
@@ -1140,15 +1145,16 @@ export function getBraidStatDef(id: BraidStatId): BraidStatDef | undefined {
   return BRAID_STAT_MAP.get(id);
 }
 
-export function formatBraidStatLabel(stat: RolledBraidStat): string {
+export function formatBraidStatLabel(stat: RolledBraidStat, lang: AppLang = getCurrentLang()): string {
   const def = BRAID_STAT_MAP.get(stat.id);
   if (!def) return `+${stat.value}%`;
-  if (def.isBoolean) return def.label;
+  const loc = getLocalizedBraidStat(stat.id, lang);
+  if (def.isBoolean) return loc.label;
   if (def.isMultiplier) {
     const mult = (1 + stat.value / 100).toFixed(2).replace(/0$/, '');
-    return `${mult}× ${def.label}`;
+    return `${mult}× ${loc.label}`;
   }
-  return `+${stat.value}% ${def.label}`;
+  return `+${stat.value}% ${loc.label}`;
 }
 
 export function getBraidEffectiveMaxLengthM(
@@ -1446,16 +1452,16 @@ export function getLureStatDef(id: LureStatId): LureStatDef | undefined {
   return LURE_STAT_MAP.get(id);
 }
 
-export function formatStatLabel(stat: RolledStat): string {
+export function formatStatLabel(stat: RolledStat, lang: AppLang = getCurrentLang()): string {
   const def = GEAR_STAT_MAP.get(stat.id);
   if (!def) return `+${stat.value}%`;
-  return `+${stat.value}% ${translateStatShort(stat.id, getCurrentLang())}`;
+  return `+${stat.value}% ${getLocalizedGearStat(stat.id, lang).short}`;
 }
 
-export function formatLureStatLabel(stat: RolledLureStat): string {
+export function formatLureStatLabel(stat: RolledLureStat, lang: AppLang = getCurrentLang()): string {
   const def = LURE_STAT_MAP.get(stat.id);
   if (!def) return '';
-  const lbl = translateStatShort(stat.id, getCurrentLang());
+  const lbl = getLocalizedLureStat(stat.id, lang).short;
   if (def.isBoolean) return lbl;
   return `+${stat.value}% ${lbl}`;
 }

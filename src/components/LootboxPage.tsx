@@ -327,7 +327,7 @@ export function LootboxPage({
                         className={`rpg-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
                       >
                         {def?.tier === 'extra_rare' ? <Sparkles size={10} strokeWidth={2} /> : null}
-                        {formatStatLabel(st)}
+                        {formatStatLabel(st, lang)}
                       </span>
                     );
                   })}
@@ -344,7 +344,7 @@ export function LootboxPage({
                         className={`rpg-stat-chip ${def?.tier !== 'standard' ? 'extra-rare' : ''}`}
                       >
                         {def?.tier !== 'standard' ? <Sparkles size={10} strokeWidth={2} /> : null}
-                        {formatBraidStatLabel(bs)}
+                        {formatBraidStatLabel(bs, lang)}
                       </span>
                     );
                   })}
@@ -361,7 +361,7 @@ export function LootboxPage({
                         className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
                       >
                         {def?.isChase ? <Sparkles size={10} strokeWidth={2} /> : null}
-                        {formatLureStatLabel(ls)}
+                        {formatLureStatLabel(ls, lang)}
                       </span>
                     );
                   })}
@@ -409,7 +409,7 @@ export function LootboxPage({
                             className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
                           >
                             {def?.isChase ? '✦ ' : ''}
-                            {formatLureStatLabel(ls)}
+                            {formatLureStatLabel(ls, lang)}
                           </span>
                         );
                       })}
@@ -425,7 +425,7 @@ export function LootboxPage({
                 >
                   <div className="loot-bonus-lure-head">
                     <span className="loot-bonus-label">
-                      <Sparkles size={10} strokeWidth={2} /> Complimentary Line
+                      <Sparkles size={10} strokeWidth={2} /> {t('lb.complimentaryLine')}
                     </span>
                     <span
                       className="rarity-pill"
@@ -450,7 +450,7 @@ export function LootboxPage({
                             className={`rpg-stat-chip ${def?.tier !== 'standard' ? 'extra-rare' : ''}`}
                           >
                             {def?.tier !== 'standard' ? '✦ ' : ''}
-                            {formatBraidStatLabel(bs)}
+                            {formatBraidStatLabel(bs, lang)}
                           </span>
                         );
                       })}
@@ -510,14 +510,28 @@ export function LootboxPage({
                       setError(res.error ?? 'Could not buy keys.');
                       setBuyNotice(null);
                     } else {
-                      setBuyNotice(`Bought ${pack.label}! (+${pack.qty} 🔑)`);
+                      setBuyNotice(
+                        t('lb.boughtKeys', {
+                          label: `${pack.qty} ${pack.qty === 1 ? t('lb.keySingle') : t('lb.keysPlural')}`,
+                          qty: pack.qty,
+                        })
+                      );
                       window.setTimeout(() => setBuyNotice(null), 2400);
                     }
                   }}
                 >
-                  {pack.badge && <span className="key-pack-badge">{pack.badge}</span>}
+                  {pack.badge && (
+                    <span className="key-pack-badge">
+                      {/best/i.test(pack.badge)
+                        ? t('lb.bestValue')
+                        : /pop/i.test(pack.badge)
+                        ? t('lb.popular')
+                        : pack.badge}
+                    </span>
+                  )}
                   <span className="key-pack-qty">
-                    <KeyRound size={12} strokeWidth={1.9} /> {pack.label}
+                    <KeyRound size={12} strokeWidth={1.9} /> {pack.qty}{' '}
+                    {pack.qty === 1 ? t('lb.keySingle') : t('lb.keysPlural')}
                   </span>
                   <span className="key-pack-price">{pack.priceFc.toLocaleString()} FC</span>
                 </button>

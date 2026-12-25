@@ -3,7 +3,12 @@ import { ArrowLeft, Check, Coins, Disc, Sliders, Sparkles } from 'lucide-react';
 import { REELS, RODS } from '../data/tackle';
 import { Workshop3DPreview } from './Workshop3DPreview';
 import { useI18n } from '../i18n/I18nContext';
-import { translateRarity, translateUpgradeSlot } from '../i18n/translations';
+import { translateRarity } from '../i18n/translations';
+import {
+  formatUpgradePartBonus,
+  getLocalizedGearStat,
+  getLocalizedUpgradeSlot,
+} from '../i18n/bonusTranslations';
 import {
   MAX_ITEM_UPGRADES,
   RARITY_META,
@@ -83,7 +88,7 @@ export function CustomizePage({
   const baseSub = baseRod
     ? `${baseRod.brand} · ${baseRod.variantLabel} · ${baseRod.shopSource}`
     : baseReel
-    ? `${baseReel.brand} · Size ${baseReel.size} · ${baseReel.shopSource}`
+    ? `${baseReel.brand} · ${t('ws.size')} ${baseReel.size} · ${baseReel.shopSource}`
     : '';
 
   const curUpgrades = activeInst ? getUpgradeCount(activeInst) : 0;
@@ -106,17 +111,24 @@ export function CustomizePage({
     if (!activeInst) return;
     const res = onUpgrade(kind, activeInst.instanceId, activeSlot.id, optionId);
     if (!res.ok) {
-      setFeedback({ text: res.error ?? 'Upgrade failed.', tone: 'err' });
+      setFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
       return;
     }
     if (res.promoted && res.newRarity && res.newStat) {
       setFeedback({
-        text: `PROMOTED TO ${RARITY_META[res.newRarity].label.toUpperCase()}! Rolled ${formatStatLabel(res.newStat)}`,
+        text: t('ws.promoted', {
+          rarity: translateRarity(res.newRarity, lang).toUpperCase(),
+          stat: formatStatLabel(res.newStat, lang),
+        }),
         tone: 'promote',
       });
     } else {
       setFeedback({
-        text: `Installed ${activeSlot.label} upgrade (${curUpgrades + 1}/${MAX_ITEM_UPGRADES}).`,
+        text: t('ws.installedUpgrade', {
+          slot: getLocalizedUpgradeSlot(kind, activeSlot.id, lang).label,
+          count: curUpgrades + 1,
+          max: MAX_ITEM_UPGRADES,
+        }),
         tone: 'ok',
       });
     }
@@ -162,7 +174,7 @@ export function CustomizePage({
       <div className="rpg-page-scroll">
         {instances.length === 0 ? (
           <div className="rpg-empty-card">
-            <p>{t('ws.noGear', { kind })}</p>
+            <p>{t('ws.noGear', { kind: kind === 'rod' ? t('ws.rodWord') : t('ws.reelWord') })}</p>
           </div>
         ) : (
           <>
@@ -193,7 +205,7 @@ export function CustomizePage({
                       <span className="rarity-pill" style={{ color: rm.color, borderColor: rm.borderColor }}>
                         {translateRarity(inst.rarity ?? 'basic', lang)}
                       </span>
-                      {eq && <span className="rpg-eq-tag">EQ</span>}
+                      {eq && <span className="rpg-eq-tag">{t('ws.eq')}</span>}
                     </div>
                     <div className="rpg-inst-name">{spec.name}</div>
                     <div className="rpg-inst-pips">
@@ -245,6 +257,7 @@ export function CustomizePage({
                     {slots.map((slot) => {
                       const installed = Boolean(activeInst.upgrades?.[slot.id]);
                       const isSel = activeSlot.id === slot.id;
+                      const slotLabel = getLocalizedUpgradeSlot(kind, slot.id, lang).label;
                       return (
                         <button
                           key={slot.id}
@@ -254,8 +267,8 @@ export function CustomizePage({
                             left: `${slot.svgPos.x}%`,
                             top: `${(slot.svgPos.y / 72) * 100}%`,
                           }}
-                          title={slot.label}
-                          aria-label={slot.label}
+                          title={slotLabel}
+                          aria-label={slotLabel}
                           onClick={() => {
                             setSelectedSlotId(slot.id);
                             setFeedback(null);
@@ -279,7 +292,7 @@ export function CustomizePage({
                           }}
                         >
                           {installed ? <Check size={11} strokeWidth={2.2} /> : null}
-                          {translateUpgradeSlot(slot.id, lang)}
+                          {getLocalizedUpgradeSlot(kind, slot.id, lang).label}
                         </button>
                       );
                     })}
@@ -306,10 +319,10 @@ export function CustomizePage({
                           <span
                             key={st.id}
                             className={`rpg-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
-                            title={def?.description}
+                            title={getLocalizedGearStat(st.id, lang).desc}
                           >
                             {def?.tier === 'extra_rare' ? <Sparkles size={10} strokeWidth={2} /> : null}
-                            {formatStatLabel(st)}
+                            {formatStatLabel(st, lang)}
                           </span>
                         );
                       })}
@@ -321,8 +334,8 @@ export function CustomizePage({
                 <div className="rpg-slot-panel">
                   <div className="rpg-slot-head">
                     <div>
-                      <h4>{translateUpgradeSlot(activeSlot.id, lang)}</h4>
-                      <p>{activeSlot.description}</p>
+                      <h4>{getLocalizedUpgradeSlot(kind, activeSlot.id, lang).label}</h4>
+                      <p>{getLocalizedUpgradeSlot(kind, activeSlot.id, lang).desc}</p>
                     </div>
                     <div className="rpg-cost-badge">
                       {slotInstalledOptId
@@ -348,7 +361,7 @@ export function CustomizePage({
                         >
                           <div className="rpg-part-info">
                             <span className="rpg-part-name">{opt.label}</span>
-                            <span className="rpg-part-bonus">{opt.bonusLabel}</span>
+                            <span className="rpg-part-bonus">{formatUpgradePartBonus(opt.bonus, lang)}</span>
                           </div>
                           {isInstalled ? (
                             <span className="rpg-installed-tag">

@@ -702,7 +702,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
           {tab === 'terminal' && (
             <div className="shop-terminal-wrap">
-              <h4 className="shop-subhead">Softbait Rigs</h4>
+              <h4 className="shop-subhead">{t('shop.softbaitRigs')}</h4>
               <div className="shop-items-grid">
                 {RIGS.filter((r) => r.priceFc > 0)
                   .sort((a, b) => a.priceFc - b.priceFc)
@@ -789,7 +789,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {tab === 'keys' && (
             <div className="shop-terminal-wrap">
               <div className="shop-subhead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Lootbox Keys</span>
+                <span>{t('shop.lootboxKeys')}</span>
                 <span className="key-pill">
                   <KeyRound size={12} strokeWidth={1.8} /> {profile.lootboxKeys ?? 0}
                 </span>

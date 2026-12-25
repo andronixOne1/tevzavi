@@ -48,11 +48,12 @@ interface MarketplaceModalProps {
 
 function renderListingStatLabel(
   kind: MarketplaceListing['kind'],
-  stat: RolledStat | RolledBraidStat | RolledLureStat
+  stat: RolledStat | RolledBraidStat | RolledLureStat,
+  lang: 'en' | 'ru' | 'ka'
 ): string {
-  if (kind === 'braid') return formatBraidStatLabel(stat as RolledBraidStat);
-  if (kind === 'lure') return formatLureStatLabel(stat as RolledLureStat);
-  return formatStatLabel(stat as RolledStat);
+  if (kind === 'braid') return formatBraidStatLabel(stat as RolledBraidStat, lang);
+  if (kind === 'lure') return formatLureStatLabel(stat as RolledLureStat, lang);
+  return formatStatLabel(stat as RolledStat, lang);
 }
 
 export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
@@ -161,7 +162,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         <div className="market-card-top">
           <div className="market-card-title-col">
             <div className="market-card-badges">
-              <span className="market-kind-pill">{listing.kind.toUpperCase()}</span>
+              <span className="market-kind-pill">
+                {listing.kind === 'rod'
+                  ? t('mkt.kindRod')
+                  : listing.kind === 'reel'
+                  ? t('mkt.kindReel')
+                  : listing.kind === 'braid'
+                  ? t('mkt.kindBraid')
+                  : t('mkt.kindLure')}
+              </span>
               <span
                 className="rarity-pill"
                 style={{
@@ -170,7 +179,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   background: 'rgba(10,12,20,0.45)',
                 }}
               >
-                {listing.setId ? 'SET' : translateRarity(listing.rarity, lang)}
+                {listing.setId ? translateRarity('set', lang) : translateRarity(listing.rarity, lang)}
               </span>
               {setDef && (
                 <span className="set-name-pill" style={{ color: setDef.accentColor }}>
@@ -191,7 +200,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 ? listing.status === 'cancelled'
                   ? t('mkt.removed')
                   : isSellerHistory
-                  ? `${t('mkt.soldTo')} ${listing.buyerName ?? 'Angler'}`
+                  ? `${t('mkt.soldTo')} ${listing.buyerName ?? t('mkt.angler')}`
                   : isBuyerHistory
                   ? `${t('mkt.boughtFrom')} ${listing.sellerName}`
                   : ''
@@ -206,7 +215,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
             {listing.stats.map((st, idx) => (
               <span key={`${listing.id}_${idx}`} className="rpg-stat-chip">
-                {renderListingStatLabel(listing.kind, st)}
+                {renderListingStatLabel(listing.kind, st, lang)}
               </span>
             ))}
           </div>
@@ -214,7 +223,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
         {listing.upgrades && Object.keys(listing.upgrades).length > 0 && (
           <div className="market-upgrade-note">
-            <Sparkles size={10} /> {Object.keys(listing.upgrades).length}/5 upgrades installed
+            <Sparkles size={10} /> {t('mkt.upgradesInstalled', { n: Object.keys(listing.upgrades).length })}
           </div>
         )}
 
@@ -382,7 +391,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   className={`pill-btn ${kindFilter === k ? 'active' : ''}`}
                   onClick={() => setKindFilter(k)}
                 >
-                  {k === 'all' ? t('mkt.all') : k.toUpperCase()}
+                  {k === 'all'
+                    ? t('mkt.all')
+                    : k === 'rod'
+                    ? t('mkt.kindRod')
+                    : k === 'reel'
+                    ? t('mkt.kindReel')
+                    : k === 'braid'
+                    ? t('mkt.kindBraid')
+                    : t('mkt.kindLure')}
                 </button>
               ))}
               {(['all', 'set', 'unique', 'rare'] as const).map((r) => (
@@ -392,7 +409,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   className={`pill-btn ${rarityFilter === r ? 'active' : ''}`}
                   onClick={() => setRarityFilter(r)}
                 >
-                  {r === 'all' ? t('mkt.anyRarity') : r === 'set' ? 'SET' : translateRarity(r, lang)}
+                  {r === 'all' ? t('mkt.anyRarity') : translateRarity(r, lang)}
                 </button>
               ))}
             </div>

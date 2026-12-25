@@ -290,7 +290,7 @@ export function evaluateSetup(
   const maxCastDistanceM = Number(cappedBySpoolM.toFixed(1));
   if (typeof remainingLineM === 'number' && remainingLineM < 30 && !rpg?.braidInfiniteSpool) {
     warnings.push(
-      `LOW LINE (${Math.round(remainingLineM)}m left): Buy or refill your braided line!`
+      translateKey(getCurrentLang(), 'warn.lowLine', { m: Math.round(remainingLineM) })
     );
   }
 
@@ -374,12 +374,15 @@ export function evaluateSetup(
 
   if (activity === 'passive' && (gearRatio.id === 'hg' || gearRatio.id === 'xg')) {
     warnings.push(
-      `High gear ratio (${gearRatio.code} ${gearRatio.ratio}:1) reduces bites from Passive fish — switch to PG/STD or slow down.`
+      translateKey(getCurrentLang(), 'warn.highGearPassive', {
+        code: gearRatio.code,
+        ratio: gearRatio.ratio,
+      })
     );
   }
   if (!canFeelBottomTap) {
     warnings.push(
-      `${rod.name} is a budget blank — weak bite haptics and no jig bottom-tap feedback.`
+      translateKey(getCurrentLang(), 'warn.budgetBlank', { rod: rod.name })
     );
   }
 
