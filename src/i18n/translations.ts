@@ -1452,6 +1452,12 @@ const STAT_SHORT_LABELS: Record<string, Record<AppLang, string>> = {
   lure_predator_strike: { en: 'Pred+', ru: 'Хищник+', ka: 'მტაცებ.+' },
   lure_chameleon: { en: 'Chameleon', ru: 'Хамелеон', ka: 'ქამელეონი' },
   lure_cannot_lose: { en: 'Cannot Lose', ru: 'Нетеряемая', ka: 'უკარგავი' },
+  lure_perch_2x: { en: '+100% Perch', ru: '+100% Окунь', ka: '+100% ქორჭილა' },
+  lure_whitefish_2x: { en: '+100% Whitefish', ru: '+100% Белая рыба', ka: '+100% თეთრი თევზი' },
+  lure_big_zander_2x: { en: '+100% Big Zander', ru: '+100% Крупн. судак', ka: '+100% დიდი ფარგა' },
+  lure_big_pike_2x: { en: '+100% Big Pike', ru: '+100% Крупн. щука', ka: '+100% დიდი ქარიყლ.' },
+  lure_big_perch_2x: { en: '+100% Big Perch', ru: '+100% Крупн. окунь', ka: '+100% დიდი ქორჭ.' },
+  lure_big_catfish_2x: { en: '+100% Big Catfish', ru: '+100% Крупн. сом', ka: '+100% დიდი ლოქო' },
 };
 
 export function translateStatShort(statId: string, lang: AppLang): string {

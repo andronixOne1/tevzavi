@@ -856,6 +856,13 @@ export function evaluateFishBite(
       sp.baseSpecies === 'pike' ||
       sp.baseSpecies === 'zander' ||
       sp.baseSpecies === 'wels_catfish';
+    const uniqueLureSpeciesMult =
+      (sp.baseSpecies === 'perch' && rpg?.lurePerch2x ? 2.0 : 1.0) *
+      (isCyprinid && rpg?.lureWhitefish2x ? 2.0 : 1.0) *
+      (id === 'zander' && rpg?.lureBigZander2x ? 2.0 : 1.0) *
+      (id === 'large_pike' && rpg?.lureBigPike2x ? 2.0 : 1.0) *
+      (id === 'big_perch' && rpg?.lureBigPerch2x ? 2.0 : 1.0) *
+      (id === 'wels_catfish' && rpg?.lureBigCatfish2x ? 2.0 : 1.0);
     const speciesRpgMult =
       (sp.baseSpecies === 'pike' ? 1 + (rpg?.pikeHunterPct ?? 0) / 100 : 1) *
       (id === 'big_perch' ? 1 + (rpg?.bigPerchPct ?? 0) / 100 : 1) *
@@ -863,7 +870,8 @@ export function evaluateFishBite(
         ? 1 + rpg.lurePredatorStrikePct / 100
         : 1) *
       (1 + (rpg?.lureAttractPct ?? 0) / 100) *
-      (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1);
+      (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1) *
+      uniqueLureSpeciesMult;
 
     const topwaterMult =
       isTopwaterHardbait && isSurfaceStriker(id)
@@ -1121,6 +1129,12 @@ export function createHookedFish(
     0,
     Math.min(0.85, ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) / 100)
   );
+  const hasSpeciesBig2x = Boolean(
+    (species.id === 'zander' && rpg?.lureBigZander2x) ||
+      (species.id === 'large_pike' && rpg?.lureBigPike2x) ||
+      (species.id === 'big_perch' && rpg?.lureBigPerch2x) ||
+      (species.id === 'wels_catfish' && rpg?.lureBigCatfish2x)
+  );
 
   const weightedTiers: Array<{ cat: FishSizeCategory; min: number; max: number; exp: number; w: number }> = [];
   if (tiers.small) {
@@ -1138,7 +1152,10 @@ export function createHookedFish(
       min: tiers.big.minLengthCm,
       max: tiers.big.maxLengthCm,
       exp: tiers.big.rarityExponent,
-      w: tiers.big.baseShare * Math.min(1.85, 1 + (lureRatio - 0.5) * 0.22 + depthRatio * 0.12 + rpgBigBoost * 0.45),
+      w:
+        tiers.big.baseShare *
+        Math.min(1.85, 1 + (lureRatio - 0.5) * 0.22 + depthRatio * 0.12 + rpgBigBoost * 0.45) *
+        (hasSpeciesBig2x && tiers.small ? 1.65 : 1.0),
     });
   }
   if (tiers.trophy) {
@@ -1147,7 +1164,10 @@ export function createHookedFish(
       min: tiers.trophy.minLengthCm,
       max: tiers.trophy.maxLengthCm,
       exp: tiers.trophy.rarityExponent,
-      w: tiers.trophy.baseShare * Math.min(2.1, 1 + (lureRatio - 0.5) * 0.3 + depthRatio * 0.16 + rpgBigBoost * 0.72),
+      w:
+        tiers.trophy.baseShare *
+        Math.min(2.1, 1 + (lureRatio - 0.5) * 0.3 + depthRatio * 0.16 + rpgBigBoost * 0.72) *
+        (hasSpeciesBig2x ? 2.0 : 1.0),
     });
   }
 
@@ -1164,7 +1184,10 @@ export function createHookedFish(
 
   const tierRoll = Math.pow(
     Math.random(),
-    Math.max(1.15, chosen.exp - Math.min(0.45, rpgBigBoost * 0.32))
+    Math.max(
+      hasSpeciesBig2x ? 1.05 : 1.15,
+      chosen.exp - Math.min(0.45, rpgBigBoost * 0.32) - (hasSpeciesBig2x ? 0.22 : 0)
+    )
   );
   const lengthCm = Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
   const sizeCategory = getFishSizeCategory(species.id, lengthCm);

@@ -101,7 +101,13 @@ export type LureStatId =
   | 'lure_deep_runner'
   | 'lure_predator_strike'
   | 'lure_chameleon'
-  | 'lure_cannot_lose';
+  | 'lure_cannot_lose'
+  | 'lure_perch_2x'
+  | 'lure_whitefish_2x'
+  | 'lure_big_zander_2x'
+  | 'lure_big_pike_2x'
+  | 'lure_big_perch_2x'
+  | 'lure_big_catfish_2x';
 
 export interface GearStatDef {
   id: GearStatId;
@@ -119,6 +125,8 @@ export interface LureStatDef {
   shortLabel: string;
   isBoolean?: boolean;
   isChase?: boolean;
+  uniqueOnly?: boolean;
+  lurePool?: 'light' | 'heavy';
   minPct: number;
   maxPct: number;
   description: string;
@@ -457,6 +465,78 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     maxPct: 1,
     description: 'Cannot be lost to pike bite-offs or snags; softbaits never wear out.',
   },
+  {
+    id: 'lure_perch_2x',
+    label: '2× Perch (+100%)',
+    shortLabel: '+100% Perch',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'light',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch Perch (2× multiplier stacking with all gear catch stats).',
+  },
+  {
+    id: 'lure_whitefish_2x',
+    label: '2× Whitefish (+100%)',
+    shortLabel: '+100% Whitefish',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'light',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch Whitefish — Carp, Crucian, Grass Carp, Chub & Roach (2× multiplier stacking with all gear catch stats).',
+  },
+  {
+    id: 'lure_big_zander_2x',
+    label: '2× Bigger Zander (+100%)',
+    shortLabel: '+100% Big Zander',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'heavy',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch bigger Zander (2× Zander catch & Big/Trophy size multiplier stacking with all gear stats).',
+  },
+  {
+    id: 'lure_big_pike_2x',
+    label: '2× Bigger Pike (+100%)',
+    shortLabel: '+100% Big Pike',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'heavy',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch bigger Pike (2× Big Pike catch & Trophy size multiplier stacking with all gear stats).',
+  },
+  {
+    id: 'lure_big_perch_2x',
+    label: '2× Bigger Perch (+100%)',
+    shortLabel: '+100% Big Perch',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'heavy',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch bigger Perch (2× Big Perch catch & Trophy size multiplier stacking with all gear stats).',
+  },
+  {
+    id: 'lure_big_catfish_2x',
+    label: '2× Bigger Catfish (+100%)',
+    shortLabel: '+100% Big Catfish',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'heavy',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch bigger Wels Catfish (2× Catfish catch & Big/Trophy size multiplier stacking with all gear stats).',
+  },
 ];
 
 const LURE_STAT_MAP = new Map<LureStatId, LureStatDef>(LURE_SPECIAL_STATS.map((s) => [s.id, s]));
@@ -691,6 +771,12 @@ export interface AggregatedRpgBonuses {
   lurePredatorStrikePct: number;
   lureChameleon: boolean;
   lureCannotLose: boolean;
+  lurePerch2x: boolean;
+  lureWhitefish2x: boolean;
+  lureBigZander2x: boolean;
+  lureBigPike2x: boolean;
+  lureBigPerch2x: boolean;
+  lureBigCatfish2x: boolean;
   // Braid specials & rarity bonuses
   braidUnbreakable: boolean;
   braidInfiniteSpool: boolean;
@@ -745,6 +831,12 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   lurePredatorStrikePct: 0,
   lureChameleon: false,
   lureCannotLose: false,
+  lurePerch2x: false,
+  lureWhitefish2x: false,
+  lureBigZander2x: false,
+  lureBigPike2x: false,
+  lureBigPerch2x: false,
+  lureBigCatfish2x: false,
   braidUnbreakable: false,
   braidInfiniteSpool: false,
   braidCastDistMult: 1.0,
@@ -1059,11 +1151,27 @@ export function rollAdditionalStandardStat(existingStats: RolledStat[]): RolledS
  * - rare: 2 regular lure stats (12% chance one upgrades to Chameleon or Cannot Lose)
  * - unique: 3 stats (GUARANTEED 1 chase stat: Chameleon or Cannot Lose + 2 regular, small chance for both!)
  */
-export function rollLureStatsForRarity(rarity: ItemRarity): RolledLureStat[] {
+export function rollLureStatsForRarity(
+  rarity: ItemRarity,
+  lure?: { category: 'softbait' | 'hardbait' | 'spoon'; lengthMm: number; weightG: number }
+): RolledLureStat[] {
   const target = RARITY_META[rarity].targetStats;
   if (target <= 0) return [];
   const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
-  const chase = LURE_SPECIAL_STATS.filter((s) => s.isChase);
+  const generalChase = LURE_SPECIAL_STATS.filter((s) => s.isChase && !s.uniqueOnly);
+  const isLight = lure
+    ? lure.category === 'softbait'
+      ? lure.lengthMm <= 76
+      : lure.weightG <= 15
+    : false;
+  const isHeavy = lure
+    ? lure.category === 'softbait'
+      ? lure.lengthMm >= 76
+      : lure.weightG >= 15
+    : false;
+  const speciesChasePool = LURE_SPECIAL_STATS.filter(
+    (s) => s.uniqueOnly && ((s.lurePool === 'light' && isLight) || (s.lurePool === 'heavy' && isHeavy))
+  );
   const used = new Set<LureStatId>();
   const out: RolledLureStat[] = [];
 
@@ -1079,10 +1187,14 @@ export function rollLureStatsForRarity(rarity: ItemRarity): RolledLureStat[] {
   };
 
   if (rarity === 'unique') {
-    const c1 = rollFrom(chase);
+    const pickSpeciesFirst = speciesChasePool.length > 0 && Math.random() < 0.55;
+    const c1 = rollFrom(pickSpeciesFirst ? speciesChasePool : generalChase);
     if (c1) out.push(c1);
     const secondChase = Math.random() < 0.28;
-    const r2 = rollFrom(secondChase ? chase : regular);
+    const secondChasePool = pickSpeciesFirst
+      ? generalChase
+      : [...generalChase, ...speciesChasePool];
+    const r2 = rollFrom(secondChase ? secondChasePool : regular);
     if (r2) out.push(r2);
     const r3 = rollFrom(regular);
     if (r3) out.push(r3);
@@ -1090,9 +1202,9 @@ export function rollLureStatsForRarity(rarity: ItemRarity): RolledLureStat[] {
   }
 
   if (rarity === 'rare') {
-    // Small 14% chance a Rare lure rolls one chase stat (Chameleon or Cannot Lose)
+    // Small 14% chance a Rare lure rolls one general chase stat (Chameleon or Cannot Lose) — NEVER uniqueOnly species 2x perks
     if (Math.random() < 0.14) {
-      const c = rollFrom(chase);
+      const c = rollFrom(generalChase);
       if (c) out.push(c);
     }
     while (out.length < target) {
@@ -1208,6 +1320,12 @@ export function computeLoadoutRpgBonuses(
       case 'lure_predator_strike': b.lurePredatorStrikePct += ls.value; break;
       case 'lure_chameleon': b.lureChameleon = true; break;
       case 'lure_cannot_lose': b.lureCannotLose = true; break;
+      case 'lure_perch_2x': b.lurePerch2x = true; break;
+      case 'lure_whitefish_2x': b.lureWhitefish2x = true; break;
+      case 'lure_big_zander_2x': b.lureBigZander2x = true; break;
+      case 'lure_big_pike_2x': b.lureBigPike2x = true; break;
+      case 'lure_big_perch_2x': b.lureBigPerch2x = true; break;
+      case 'lure_big_catfish_2x': b.lureBigCatfish2x = true; break;
     }
   }
 

@@ -852,7 +852,7 @@ export function openLootbox(
   const chosenColor =
     colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
   const lureRarity = rollRarityFromLootbox(tierId);
-  const lureStats = rollLureStatsForRarity(lureRarity);
+  const lureStats = rollLureStatsForRarity(lureRarity, lure);
   const qty = lure.category === 'softbait' ? lure.packSize : 1;
   const addedLure = addSpecialLureStack(working, lure.id, chosenColor.id, qty, lureRarity, lureStats);
 
@@ -1038,7 +1038,7 @@ export function rollCatchLootDrops(
         : 0.10 + sizeFrac * 0.25) + (tier === 'trophy' ? 0.1 : 0);
     const rarity: ItemRarity =
       r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
-    const stats = rollLureStatsForRarity(rarity);
+    const stats = rollLureStatsForRarity(rarity, lure);
     const qty = lure.category === 'softbait' ? lure.packSize : 1;
     const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
     working = added.profile;
