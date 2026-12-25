@@ -93,7 +93,9 @@ import { LootboxPage } from './components/LootboxPage';
 import { PartyLobbyModal } from './components/PartyLobbyModal';
 import { PartyChallengeModal } from './components/PartyChallengeModal';
 import {
+  INVITE_COOLDOWN_MS,
   PARTY_HEARTBEAT_MS,
+  PRESENCE_HEARTBEAT_MS,
   activateChallengeIfReady,
   claimChallengePayout,
   clearSettledChallenge,
@@ -102,20 +104,32 @@ import {
   findPartyByCode,
   joinParty,
   leaveParty,
+  markPlayerOffline,
   proposeChallenge,
   recordPartyCatch,
   respondToChallenge,
+  respondToPartyInvite,
   sendPartyHeartbeat,
+  sendPartyInvite,
   settleChallengeIfReady,
   startPartySession,
+  subscribeIncomingInvites,
   subscribeOpenParties,
   subscribeParty,
   updatePartyLakeInLobby,
   updatePartyMemberSpot,
+  upsertPlayerPresence,
   type ChallengeDurationMin,
   type ChallengeRuleMode,
   type PartyDoc,
+  type PartyInvite,
 } from './services/partyService';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  showPartyInviteNotification,
+  type NotifPermissionState,
+} from './services/notifications';
 import { getLureColorById } from './data/lureColors';
 import {
   computeLoadoutRpgBonuses,
@@ -282,6 +296,13 @@ export default function App() {
   const [showPartyModal, setShowPartyModal] = useState(false);
   const [showChallengeCreate, setShowChallengeCreate] = useState(false);
   const [dismissedResultId, setDismissedResultId] = useState<string | null>(null);
+  const [incomingInvites, setIncomingInvites] = useState<PartyInvite[]>([]);
+  const [inviteCooldowns, setInviteCooldowns] = useState<Record<string, number>>({});
+  const [notifPermission, setNotifPermission] = useState<NotifPermissionState>(() =>
+    getNotificationPermission()
+  );
+  const [joiningInviteId, setJoiningInviteId] = useState<string | null>(null);
+  const seenInviteKeyRef = useRef<Set<string>>(new Set());
   const [partyCatchToast, setPartyCatchToast] = useState<{
     text: string;
     colorSlot: number;
@@ -1675,6 +1696,154 @@ export default function App() {
     },
     [activePartyId, profile, showToast]
   );
+
+  // Live online presence heartbeat (only while visible & signed in)
+  useEffect(() => {
+    const pid = profile?.playerId;
+    const pname = profile?.name;
+    if (!pid || !pname) return;
+
+    const presenceStatus: 'lobby' | 'fishing' = screen === 'fishing' ? 'fishing' : 'lobby';
+    const pushPresence = () => {
+      if (document.visibilityState === 'hidden') return;
+      upsertPlayerPresence({
+        playerId: pid,
+        name: pname,
+        lakeId,
+        status: presenceStatus,
+        partyId: activePartyId,
+      });
+    };
+
+    pushPresence();
+    const iv = window.setInterval(pushPresence, PRESENCE_HEARTBEAT_MS);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') pushPresence();
+    };
+    const onHide = () => {
+      markPlayerOffline(pid);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [profile?.playerId, profile?.name, screen, lakeId, activePartyId]);
+
+  // Real-time incoming party invites + OS/Service Worker push notification trigger
+  useEffect(() => {
+    const pid = profile?.playerId;
+    if (!pid) {
+      setIncomingInvites([]);
+      return;
+    }
+    const unsub = subscribeIncomingInvites(pid, (invites) => {
+      setIncomingInvites(invites);
+      for (const inv of invites) {
+        const key = `${inv.id}:${inv.createdAt}`;
+        if (seenInviteKeyRef.current.has(key)) continue;
+        seenInviteKeyRef.current.add(key);
+        if (inv.partyId === activePartyId) continue;
+        triggerJigFlickHaptic(0.65, 0.8);
+        showPartyInviteNotification(inv);
+      }
+    });
+    return () => unsub();
+  }, [profile?.playerId, activePartyId]);
+
+  const handleEnableNotifications = useCallback(async () => {
+    const next = await requestNotificationPermission();
+    setNotifPermission(next);
+    if (next === 'granted') {
+      showToast('Push alerts enabled for party invites!', 'success', 2600);
+    } else if (next === 'denied') {
+      showToast('Notifications blocked in browser/device settings.', 'warn', 3200);
+    }
+  }, [showToast]);
+
+  const handleSendPartyInvite = useCallback(
+    async (invitee: {
+      playerId: string;
+      name: string;
+    }): Promise<{ ok: boolean; cooldownRemainingSec?: number; error?: string }> => {
+      if (!activeParty || !profile) return { ok: false, error: 'Create or join a party first.' };
+      const res = await sendPartyInvite({
+        party: activeParty,
+        inviter: { playerId: profile.playerId, name: profile.name },
+        invitee,
+      });
+      if (res.ok) {
+        setInviteCooldowns((prev) => ({
+          ...prev,
+          [invitee.playerId]: (res.createdAt ?? Date.now()) + INVITE_COOLDOWN_MS,
+        }));
+        showToast(`Invited ${invitee.name} to ${activeParty.name}!`, 'success', 2800);
+      } else if (res.cooldownRemainingSec) {
+        setInviteCooldowns((prev) => ({
+          ...prev,
+          [invitee.playerId]: Date.now() + res.cooldownRemainingSec! * 1000,
+        }));
+      }
+      return res;
+    },
+    [activeParty, profile, showToast]
+  );
+
+  const handleAcceptInvite = useCallback(
+    async (invite: PartyInvite) => {
+      if (!profile) return;
+      if (activeParty && activeParty.id !== invite.partyId) {
+        const ch = activeParty.challenge;
+        if (ch && (ch.status === 'countdown' || ch.status === 'active')) {
+          showToast(
+            'Cannot switch parties while your current challenge is active.',
+            'warn',
+            3200
+          );
+          return;
+        }
+      }
+      setJoiningInviteId(invite.id);
+      try {
+        if (activeParty && activeParty.id !== invite.partyId) {
+          await leaveParty(activeParty.id, profile.playerId);
+        }
+        const res = await joinParty({
+          partyId: invite.partyId,
+          password: '',
+          inviteId: invite.id,
+          player: { playerId: profile.playerId, name: profile.name },
+          currentLakeId: lakeId,
+          initialSpot: spot,
+        });
+        if (res.error || !res.party) {
+          showToast(res.error ?? 'Could not join invited party.', 'danger', 3200);
+          return;
+        }
+        setIncomingInvites((prev) => prev.filter((x) => x.id !== invite.id));
+        seenCatchIdRef.current = res.party.lastCatch?.id ?? null;
+        autoJoinedPartyRef.current = null;
+        setActiveParty(res.party);
+        setActivePartyId(res.party.id);
+        setShowPartyModal(res.party.status === 'lobby');
+        if (res.party.status === 'in_game') {
+          handleChangeLake(res.party.lakeId);
+          setScreen('fishing');
+        }
+        showToast(`Joined ${res.party.name}!`, 'success', 2800);
+      } finally {
+        setJoiningInviteId(null);
+      }
+    },
+    [profile, activeParty, lakeId, spot, handleChangeLake, showToast]
+  );
+
+  const handleDeclineInvite = useCallback(async (invite: PartyInvite) => {
+    setIncomingInvites((prev) => prev.filter((x) => x.id !== invite.id));
+    await respondToPartyInvite(invite.id, 'declined');
+  }, []);
 
   const challengeCountdownSec =
     activeParty?.challenge?.status === 'countdown' && activeParty.challenge.countdownEndsAt
@@ -3906,6 +4075,40 @@ export default function App() {
     );
   }
 
+  const activeIncomingInvite = incomingInvites.find((inv) => inv.partyId !== activePartyId) ?? null;
+  const incomingInviteBannerNode = activeIncomingInvite ? (
+    <div className="incoming-invite-banner" role="alert" aria-live="assertive">
+      <div className="incoming-invite-top">
+        <span className="incoming-invite-kicker">PARTY INVITE</span>
+        <span className="incoming-invite-lake">
+          {getLakeConfig(activeIncomingInvite.lakeId).shortName}
+        </span>
+      </div>
+      <div className="incoming-invite-body">
+        <strong>{activeIncomingInvite.inviterName}</strong> invited you to{' '}
+        <strong>{activeIncomingInvite.partyName}</strong>
+      </div>
+      <div className="incoming-invite-actions">
+        <button
+          type="button"
+          className="btn-glass-pill incoming-invite-decline"
+          disabled={joiningInviteId === activeIncomingInvite.id}
+          onClick={() => handleDeclineInvite(activeIncomingInvite)}
+        >
+          Decline
+        </button>
+        <button
+          type="button"
+          className="btn-white-pill incoming-invite-accept"
+          disabled={joiningInviteId === activeIncomingInvite.id}
+          onClick={() => handleAcceptInvite(activeIncomingInvite)}
+        >
+          {joiningInviteId === activeIncomingInvite.id ? 'Joining...' : 'Accept & Join'}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   if (screen === 'setup') {
     return (
       <>
@@ -4016,9 +4219,14 @@ export default function App() {
             onChangePartyLake={handleChangePartyLake}
             onStartSession={handleStartPartySession}
             onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+            onSendInvite={handleSendPartyInvite}
+            inviteCooldowns={inviteCooldowns}
+            notifPermission={notifPermission}
+            onEnableNotifications={handleEnableNotifications}
             onClose={() => setShowPartyModal(false)}
           />
         )}
+        {incomingInviteBannerNode}
       </>
     );
   }
@@ -4125,9 +4333,14 @@ export default function App() {
           onChangePartyLake={handleChangePartyLake}
           onStartSession={handleStartPartySession}
           onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+          onSendInvite={handleSendPartyInvite}
+          inviteCooldowns={inviteCooldowns}
+          notifPermission={notifPermission}
+          onEnableNotifications={handleEnableNotifications}
           onClose={() => setShowPartyModal(false)}
         />
       )}
+      {incomingInviteBannerNode}
       {activeParty && showChallengeCreate && (
         <PartyChallengeModal
           mode="create"

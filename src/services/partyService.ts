@@ -517,21 +517,36 @@ function pickFreeColorSlot(members: Record<string, PartyMember>): PartyColorSlot
 export async function joinParty(opts: {
   partyId: string;
   password: string;
+  inviteId?: string;
   player: { playerId: string; name: string };
   initialSpot?: FishingSpot;
   currentLakeId?: LakeId;
 }): Promise<{ party?: PartyDoc; error?: string }> {
   const pwHash = opts.password.trim() ? await hashPartyPassword(opts.password.trim()) : '';
   const ref = doc(db, PARTIES_COLLECTION, opts.partyId);
+  const inviteRef = opts.inviteId ? doc(db, INVITES_COLLECTION, opts.inviteId) : null;
 
   try {
     const joinedParty = await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
+      const inviteSnap = inviteRef ? await tx.get(inviteRef) : null;
       if (!snap.exists()) {
         throw new Error('PARTY_NOT_FOUND');
       }
       const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
       const alreadyIn = party.memberIds.includes(opts.player.playerId);
+
+      const inviteData = inviteSnap?.exists()
+        ? (inviteSnap.data() as Omit<PartyInvite, 'id'>)
+        : null;
+      const now = Date.now();
+      const validInviteBypass = Boolean(
+        inviteData &&
+          inviteData.partyId === opts.partyId &&
+          inviteData.inviteeId === opts.player.playerId &&
+          inviteData.status === 'pending' &&
+          inviteData.expiresAt > now
+      );
 
       if (!alreadyIn) {
         if (party.memberIds.length >= PARTY_MAX_MEMBERS) {
@@ -540,12 +555,16 @@ export async function joinParty(opts: {
         if (isChallengeBlockingJoin(party)) {
           throw new Error('CHALLENGE_ACTIVE');
         }
-        if (party.hasPassword && party.passwordHash && pwHash !== party.passwordHash) {
+        if (
+          !validInviteBypass &&
+          party.hasPassword &&
+          party.passwordHash &&
+          pwHash !== party.passwordHash
+        ) {
           throw new Error('WRONG_PASSWORD');
         }
       }
 
-      const now = Date.now();
       const spot =
         opts.currentLakeId === party.lakeId && opts.initialSpot
           ? opts.initialSpot
@@ -579,6 +598,10 @@ export async function joinParty(opts: {
         members: nextMembers,
         updatedAt: now,
       });
+
+      if (inviteRef && validInviteBypass) {
+        tx.update(inviteRef, { status: 'accepted' });
+      }
 
       return {
         ...party,
@@ -1036,5 +1059,251 @@ export async function clearSettledChallenge(partyId: string, leaderId: string): 
     });
   } catch {
     // ignore
+  }
+}
+
+// ==================== ONLINE PRESENCE & PARTY INVITES ====================
+
+export const PRESENCE_COLLECTION = 'presence';
+export const INVITES_COLLECTION = 'party_invites';
+export const ONLINE_TTL_MS = 120_000;
+export const PRESENCE_HEARTBEAT_MS = 50_000;
+export const INVITE_COOLDOWN_MS = 30_000;
+export const INVITE_TTL_MS = 120_000;
+
+export interface OnlinePlayerPresence {
+  playerId: string;
+  name: string;
+  nameLower: string;
+  lakeId: LakeId;
+  status: 'lobby' | 'fishing';
+  partyId: string | null;
+  lastSeenAt: number;
+}
+
+export interface PartyInvite {
+  id: string;
+  partyId: string;
+  partyName: string;
+  partyCode: string;
+  lakeId: LakeId;
+  hasPassword: boolean;
+  inviterId: string;
+  inviterName: string;
+  inviteeId: string;
+  inviteeName: string;
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface SearchablePlayerEntry {
+  playerId: string;
+  name: string;
+  nameLower: string;
+  lastLakeId?: LakeId;
+}
+
+let cachedPlayersList: { fetchedAt: number; rows: SearchablePlayerEntry[] } | null = null;
+
+export async function upsertPlayerPresence(opts: {
+  playerId: string;
+  name: string;
+  lakeId: LakeId;
+  status: 'lobby' | 'fishing';
+  partyId: string | null;
+}): Promise<void> {
+  if (!opts.playerId) return;
+  const cleanName = (opts.name || 'Angler').trim().slice(0, 32) || 'Angler';
+  try {
+    await setDoc(doc(db, PRESENCE_COLLECTION, opts.playerId), {
+      playerId: opts.playerId,
+      name: cleanName,
+      nameLower: cleanName.toLowerCase(),
+      lakeId: opts.lakeId,
+      status: opts.status,
+      partyId: opts.partyId,
+      lastSeenAt: Date.now(),
+    });
+  } catch (err) {
+    console.warn('[Party] upsertPlayerPresence skipped:', err);
+  }
+}
+
+export async function markPlayerOffline(playerId: string): Promise<void> {
+  if (!playerId) return;
+  try {
+    await updateDoc(doc(db, PRESENCE_COLLECTION, playerId), {
+      lastSeenAt: 0,
+    });
+  } catch {
+    // ignore on unload
+  }
+}
+
+export function subscribeOnlinePlayers(
+  onUpdate: (players: OnlinePlayerPresence[]) => void
+): () => void {
+  const cutoff = Date.now() - ONLINE_TTL_MS;
+  const q = query(
+    collection(db, PRESENCE_COLLECTION),
+    where('lastSeenAt', '>=', cutoff),
+    orderBy('lastSeenAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const rows: OnlinePlayerPresence[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as OnlinePlayerPresence;
+        if (data && typeof data.lastSeenAt === 'number' && now - data.lastSeenAt <= ONLINE_TTL_MS) {
+          rows.push(data);
+        }
+      });
+      onUpdate(rows);
+    },
+    (err) => {
+      console.warn('[Party] subscribeOnlinePlayers error:', err);
+    }
+  );
+}
+
+export async function fetchRegisteredPlayersForSearch(): Promise<SearchablePlayerEntry[]> {
+  const now = Date.now();
+  if (cachedPlayersList && now - cachedPlayersList.fetchedAt < 30_000) {
+    return cachedPlayersList.rows;
+  }
+  try {
+    const snap = await getDocs(query(collection(db, 'players'), limit(150)));
+    const rows: SearchablePlayerEntry[] = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() as {
+        playerId?: string;
+        name?: string;
+        nameLower?: string;
+        lastLakeId?: LakeId;
+      };
+      const pid = d.playerId || docSnap.id;
+      const nm = (d.name || '').trim();
+      if (pid && nm) {
+        rows.push({
+          playerId: pid,
+          name: nm,
+          nameLower: (d.nameLower || nm).toLowerCase(),
+          lastLakeId: d.lastLakeId,
+        });
+      }
+    });
+    cachedPlayersList = { fetchedAt: now, rows };
+    return rows;
+  } catch (err) {
+    console.warn('[Party] fetchRegisteredPlayersForSearch error:', err);
+    return cachedPlayersList?.rows ?? [];
+  }
+}
+
+export async function sendPartyInvite(opts: {
+  party: PartyDoc;
+  inviter: { playerId: string; name: string };
+  invitee: { playerId: string; name: string };
+}): Promise<{ ok: boolean; createdAt?: number; cooldownRemainingSec?: number; error?: string }> {
+  if (opts.inviter.playerId === opts.invitee.playerId) {
+    return { ok: false, error: 'You cannot invite yourself.' };
+  }
+  const inviteId = `${opts.party.id}_${opts.invitee.playerId}`;
+  const partyRef = doc(db, PARTIES_COLLECTION, opts.party.id);
+  const inviteRef = doc(db, INVITES_COLLECTION, inviteId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const partySnap = await tx.get(partyRef);
+      const prevInviteSnap = await tx.get(inviteRef);
+      if (!partySnap.exists()) {
+        return { ok: false, error: 'Party no longer exists.' };
+      }
+      const party = normalizePartyDoc(partySnap.id, partySnap.data() as Record<string, unknown>);
+      if (party.memberIds.length >= PARTY_MAX_MEMBERS) {
+        return { ok: false, error: 'Party is already full (4/4).' };
+      }
+      if (isChallengeBlockingJoin(party)) {
+        return { ok: false, error: 'Cannot invite while a challenge is active.' };
+      }
+      if (party.memberIds.includes(opts.invitee.playerId)) {
+        return { ok: false, error: 'Player is already in your party.' };
+      }
+
+      const now = Date.now();
+      if (prevInviteSnap.exists()) {
+        const prev = prevInviteSnap.data() as Partial<PartyInvite>;
+        if (typeof prev.createdAt === 'number' && now - prev.createdAt < INVITE_COOLDOWN_MS) {
+          const rem = Math.ceil((INVITE_COOLDOWN_MS - (now - prev.createdAt)) / 1000);
+          return {
+            ok: false,
+            cooldownRemainingSec: rem,
+            error: `Wait ${rem}s before inviting ${opts.invitee.name} again.`,
+          };
+        }
+      }
+
+      const inviterName = (opts.inviter.name || 'Angler').trim().slice(0, 32) || 'Angler';
+      const inviteeName = (opts.invitee.name || 'Angler').trim().slice(0, 32) || 'Angler';
+      tx.set(inviteRef, {
+        partyId: party.id,
+        partyName: party.name.slice(0, 40),
+        partyCode: party.code,
+        lakeId: party.lakeId,
+        hasPassword: Boolean(party.hasPassword),
+        inviterId: opts.inviter.playerId,
+        inviterName,
+        inviteeId: opts.invitee.playerId,
+        inviteeName,
+        status: 'pending',
+        createdAt: now,
+        expiresAt: now + INVITE_TTL_MS,
+      });
+
+      return { ok: true, createdAt: now };
+    });
+  } catch (err) {
+    console.error('[Party] sendPartyInvite error:', err);
+    return { ok: false, error: 'Could not send invite right now.' };
+  }
+}
+
+export function subscribeIncomingInvites(
+  playerId: string,
+  onUpdate: (invites: PartyInvite[]) => void
+): () => void {
+  const q = query(collection(db, INVITES_COLLECTION), where('inviteeId', '==', playerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const rows: PartyInvite[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as Omit<PartyInvite, 'id'>;
+        if (data && data.status === 'pending' && data.expiresAt > now) {
+          rows.push({ id: docSnap.id, ...data });
+        }
+      });
+      rows.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(rows);
+    },
+    (err) => {
+      console.warn('[Party] subscribeIncomingInvites error:', err);
+    }
+  );
+}
+
+export async function respondToPartyInvite(
+  inviteId: string,
+  status: 'accepted' | 'declined'
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, INVITES_COLLECTION, inviteId), { status });
+  } catch (err) {
+    console.warn('[Party] respondToPartyInvite skipped:', err);
   }
 }

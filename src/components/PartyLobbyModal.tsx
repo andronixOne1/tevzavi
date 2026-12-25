@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   Copy,
   Check,
   Crown,
@@ -8,7 +9,9 @@ import {
   MapPin,
   Play,
   Plus,
+  Search,
   Swords,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -21,9 +24,14 @@ import {
 import {
   PARTY_COLOR_SCHEMES,
   PARTY_MAX_MEMBERS,
+  fetchRegisteredPlayersForSearch,
   isChallengeBlockingJoin,
+  subscribeOnlinePlayers,
+  type OnlinePlayerPresence,
   type PartyDoc,
+  type SearchablePlayerEntry,
 } from '../services/partyService';
+import type { NotifPermissionState } from '../services/notifications';
 
 interface PartyLobbyModalProps {
   profile: PlayerProfile;
@@ -37,6 +45,13 @@ interface PartyLobbyModalProps {
   onChangePartyLake: (lakeId: LakeId) => Promise<void>;
   onStartSession: (lakeId: LakeId) => Promise<void>;
   onOpenChallengeCreator: () => void;
+  onSendInvite: (invitee: {
+    playerId: string;
+    name: string;
+  }) => Promise<{ ok: boolean; cooldownRemainingSec?: number; error?: string }>;
+  inviteCooldowns: Record<string, number>;
+  notifPermission: NotifPermissionState;
+  onEnableNotifications: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -52,6 +67,10 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   onChangePartyLake,
   onStartSession,
   onOpenChallengeCreator,
+  onSendInvite,
+  inviteCooldowns,
+  notifPermission,
+  onEnableNotifications,
   onClose,
 }) => {
   const [tab, setTab] = useState<'browse' | 'create'>('browse');
@@ -67,6 +86,89 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmLeaveForfeit, setConfirmLeaveForfeit] = useState(false);
+
+  // Invite Player panel state (ALL hooks declared unconditionally before any early return!)
+  const [showInvitePanel, setShowInvitePanel] = useState(false);
+  const [inviteSearch, setInviteSearch] = useState('');
+  const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayerPresence[]>([]);
+  const [allPlayers, setAllPlayers] = useState<SearchablePlayerEntry[]>([]);
+  const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!activeParty || !showInvitePanel) return;
+    const unsub = subscribeOnlinePlayers(setOnlinePlayers);
+    let cancelled = false;
+    fetchRegisteredPlayersForSearch().then((rows) => {
+      if (!cancelled) setAllPlayers(rows);
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [activeParty?.id, showInvitePanel]);
+
+  useEffect(() => {
+    if (!showInvitePanel) return;
+    setNowMs(Date.now());
+    const iv = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(iv);
+  }, [showInvitePanel]);
+
+  const onlineListExcludingMe = useMemo(
+    () => onlinePlayers.filter((p) => p.playerId !== profile.playerId),
+    [onlinePlayers, profile.playerId]
+  );
+
+  const mergedInviteCandidates = useMemo(() => {
+    const q = inviteSearch.trim().toLowerCase();
+    const onlineById = new Map<string, OnlinePlayerPresence>();
+    for (const p of onlineListExcludingMe) {
+      onlineById.set(p.playerId, p);
+    }
+
+    const out: Array<{
+      playerId: string;
+      name: string;
+      online: boolean;
+      lakeId?: LakeId;
+      status?: 'lobby' | 'fishing';
+      inMyParty: boolean;
+    }> = [];
+    const seen = new Set<string>();
+    const memberSet = new Set(activeParty?.memberIds ?? []);
+
+    for (const p of onlineListExcludingMe) {
+      if (q && !p.nameLower.includes(q) && !p.name.toLowerCase().includes(q)) continue;
+      seen.add(p.playerId);
+      out.push({
+        playerId: p.playerId,
+        name: p.name,
+        online: true,
+        lakeId: p.lakeId,
+        status: p.status,
+        inMyParty: memberSet.has(p.playerId),
+      });
+    }
+
+    if (q.length > 0) {
+      for (const reg of allPlayers) {
+        if (reg.playerId === profile.playerId || seen.has(reg.playerId)) continue;
+        if (!reg.nameLower.includes(q) && !reg.name.toLowerCase().includes(q)) continue;
+        seen.add(reg.playerId);
+        out.push({
+          playerId: reg.playerId,
+          name: reg.name,
+          online: onlineById.has(reg.playerId),
+          lakeId: reg.lastLakeId,
+          inMyParty: memberSet.has(reg.playerId),
+        });
+      }
+    }
+
+    return out.slice(0, 40);
+  }, [inviteSearch, onlineListExcludingMe, allPlayers, activeParty?.memberIds, profile.playerId]);
 
   const handleCreate = async () => {
     setBusy(true);
@@ -225,6 +327,148 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               );
             })}
           </div>
+
+          {activeParty.memberIds.length < PARTY_MAX_MEMBERS && !isChallengeBlocking && (
+            <>
+              <button
+                type="button"
+                className={`party-invite-toggle-btn ${showInvitePanel ? 'open' : ''}`}
+                onClick={() => {
+                  setShowInvitePanel((v) => !v);
+                  setInviteNotice(null);
+                }}
+              >
+                <span className="party-invite-toggle-left">
+                  <UserPlus size={15} strokeWidth={1.9} />
+                  {showInvitePanel ? 'Hide Invite Panel' : 'Invite Player'}
+                </span>
+                <span className="party-online-count-pill">
+                  <span className="online-status-dot online" />
+                  {onlineListExcludingMe.length > 0 ? `${onlineListExcludingMe.length} Online` : 'Search & Online'}
+                </span>
+              </button>
+
+              {showInvitePanel && (
+                <div className="party-invite-panel">
+                  <div className="party-invite-head">
+                    <span className="party-section-label" style={{ margin: 0 }}>
+                      Online Now ({onlineListExcludingMe.length})
+                    </span>
+                    {notifPermission === 'default' && (
+                      <button
+                        type="button"
+                        className="party-notif-enable-btn"
+                        onClick={onEnableNotifications}
+                      >
+                        <Bell size={11} /> Enable Push Alerts
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="party-invite-search-wrap">
+                    <Search size={13} className="party-invite-search-icon" />
+                    <input
+                      type="text"
+                      className="party-invite-search"
+                      placeholder="Search online or offline players..."
+                      value={inviteSearch}
+                      onChange={(e) => setInviteSearch(e.target.value)}
+                    />
+                    {inviteSearch && (
+                      <button
+                        type="button"
+                        className="party-invite-clear"
+                        onClick={() => setInviteSearch('')}
+                        aria-label="Clear search"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+
+                  {inviteNotice && (
+                    <div className={`party-invite-notice ${inviteNotice.tone}`}>
+                      {inviteNotice.text}
+                    </div>
+                  )}
+
+                  <div className="party-invite-list">
+                    {mergedInviteCandidates.length === 0 ? (
+                      <div className="party-invite-empty">
+                        {inviteSearch.trim()
+                          ? 'No matching players found.'
+                          : 'No other players online right now. Search by name to invite anyone.'}
+                      </div>
+                    ) : (
+                      mergedInviteCandidates.map((cand) => {
+                        const cdEnd = inviteCooldowns[cand.playerId] ?? 0;
+                        const remSec = cdEnd > nowMs ? Math.ceil((cdEnd - nowMs) / 1000) : 0;
+                        const isSending = invitingId === cand.playerId;
+                        const disabled = cand.inMyParty || remSec > 0 || isSending;
+                        const lakeLabel = cand.lakeId
+                          ? getLakeConfig(cand.lakeId).shortName
+                          : undefined;
+                        return (
+                          <div key={cand.playerId} className="party-invite-row">
+                            <span
+                              className={`online-status-dot ${cand.online ? 'online' : 'offline'}`}
+                            />
+                            <div className="party-invite-info">
+                              <strong>{cand.name}</strong>
+                              <span>
+                                {cand.inMyParty
+                                  ? 'Already in party'
+                                  : cand.online
+                                  ? cand.status === 'fishing' && lakeLabel
+                                    ? `Online · ${lakeLabel} (Fishing)`
+                                    : 'Online · In Lobby'
+                                  : 'Offline'}
+                              </span>
+                            </div>
+                            {cand.inMyParty ? (
+                              <span className="party-in-badge">In Party</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="party-invite-send-btn"
+                                disabled={disabled}
+                                onClick={async () => {
+                                  setInvitingId(cand.playerId);
+                                  setInviteNotice(null);
+                                  const res = await onSendInvite({
+                                    playerId: cand.playerId,
+                                    name: cand.name,
+                                  });
+                                  setInvitingId(null);
+                                  if (res.ok) {
+                                    setInviteNotice({
+                                      text: `Invite sent to ${cand.name}!`,
+                                      tone: 'ok',
+                                    });
+                                  } else {
+                                    setInviteNotice({
+                                      text: res.error ?? 'Could not send invite.',
+                                      tone: 'err',
+                                    });
+                                  }
+                                }}
+                              >
+                                {isSending
+                                  ? 'Sending...'
+                                  : remSec > 0
+                                  ? `${remSec}s`
+                                  : 'Invite'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
 
           {activeParty.status === 'lobby' && (
             <div className="party-lobby-lake-section">
