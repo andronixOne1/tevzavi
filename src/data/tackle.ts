@@ -111,6 +111,8 @@ export interface BraidSpec {
   weightPer100mG: number;
   /** Aerodynamic & guide friction penalty (higher = shorter cast) */
   castDrag: number;
+  /** Total spool length in meters (100m for ultra-thin PE up to 250m for heavy PE) */
+  spoolLengthM: number;
 }
 
 export type LeaderCategory = 'fluorocarbon' | 'string_steel' | 'none';
@@ -2549,6 +2551,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 3.9,
     weightPer100mG: 0.85,
     castDrag: 0.34,
+    spoolLengthM: 125,
   },
   {
     id: 'sh_pitbull4_08',
@@ -2565,6 +2568,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 7.4,
     weightPer100mG: 1.7,
     castDrag: 0.66,
+    spoolLengthM: 155,
   },
   {
     id: 'sh_pitbull4_15',
@@ -2581,6 +2585,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 13.5,
     weightPer100mG: 3.2,
     castDrag: 1.24,
+    spoolLengthM: 190,
   },
   {
     id: 'sh_pitbull4_30',
@@ -2597,6 +2602,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 23.0,
     weightPer100mG: 6.4,
     castDrag: 2.45,
+    spoolLengthM: 220,
   },
 
   // MID-RANGE 8-STRAND
@@ -2615,6 +2621,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 2.1,
     weightPer100mG: 0.42,
     castDrag: 0.18,
+    spoolLengthM: 105,
   },
   {
     id: 'ygk_upgrade_06',
@@ -2631,6 +2638,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 6.3,
     weightPer100mG: 1.25,
     castDrag: 0.46,
+    spoolLengthM: 145,
   },
   {
     id: 'ygk_upgrade_10',
@@ -2647,6 +2655,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 10.0,
     weightPer100mG: 2.1,
     castDrag: 0.78,
+    spoolLengthM: 170,
   },
   {
     id: 'ygk_upgrade_20',
@@ -2663,6 +2672,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 18.0,
     weightPer100mG: 4.2,
     castDrag: 1.55,
+    spoolLengthM: 205,
   },
   {
     id: 'ygk_upgrade_40',
@@ -2679,6 +2689,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 31.0,
     weightPer100mG: 8.5,
     castDrag: 3.1,
+    spoolLengthM: 235,
   },
 
   // FLAGSHIP ULTRA-SENSITIVE JDM BRAIDS
@@ -2697,6 +2708,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 1.35,
     weightPer100mG: 0.22,
     castDrag: 0.09,
+    spoolLengthM: 100,
   },
   {
     id: 'vr_finesse_03',
@@ -2713,6 +2725,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 3.4,
     weightPer100mG: 0.64,
     castDrag: 0.23,
+    spoolLengthM: 115,
   },
   {
     id: 'ygk_bornrush_05',
@@ -2729,6 +2742,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 5.4,
     weightPer100mG: 1.05,
     castDrag: 0.36,
+    spoolLengthM: 135,
   },
   {
     id: 'ygk_bornrush_08',
@@ -2745,6 +2759,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 8.2,
     weightPer100mG: 1.65,
     castDrag: 0.56,
+    spoolLengthM: 155,
   },
   {
     id: 'ygk_bornrush_10',
@@ -2761,6 +2776,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 10.5,
     weightPer100mG: 2.05,
     castDrag: 0.72,
+    spoolLengthM: 170,
   },
   {
     id: 'vr_smp_50',
@@ -2777,6 +2793,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 38.0,
     weightPer100mG: 10.4,
     castDrag: 3.7,
+    spoolLengthM: 245,
   },
   {
     id: 'vr_smp_80',
@@ -2793,6 +2810,7 @@ export const BRAIDS: BraidSpec[] = [
     breakKg: 56.0,
     weightPer100mG: 16.5,
     castDrag: 5.9,
+    spoolLengthM: 250,
   },
 ];
 

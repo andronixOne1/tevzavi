@@ -691,6 +691,20 @@ export interface AggregatedRpgBonuses {
   lurePredatorStrikePct: number;
   lureChameleon: boolean;
   lureCannotLose: boolean;
+  // Braid specials & rarity bonuses
+  braidUnbreakable: boolean;
+  braidCastDistMult: number;
+  braidIgnoreRodLimit: boolean;
+  braidCastWeightPct: number;
+  braidStealthFinesse: boolean;
+  braidActivityPct: number;
+  braidKnotStrengthPct: number;
+  braidAbrasionPct: number;
+  braidHooksetPct: number;
+  braidSpoolCapacityPct: number;
+  braidHydroGlide: boolean;
+  braidTrophyMagnet: boolean;
+  braidDragOverdrive: boolean;
 }
 
 export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
@@ -730,7 +744,159 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   lurePredatorStrikePct: 0,
   lureChameleon: false,
   lureCannotLose: false,
+  braidUnbreakable: false,
+  braidCastDistMult: 1.0,
+  braidIgnoreRodLimit: false,
+  braidCastWeightPct: 0,
+  braidStealthFinesse: false,
+  braidActivityPct: 0,
+  braidKnotStrengthPct: 0,
+  braidAbrasionPct: 0,
+  braidHooksetPct: 0,
+  braidSpoolCapacityPct: 0,
+  braidHydroGlide: false,
+  braidTrophyMagnet: false,
+  braidDragOverdrive: false,
 };
+
+export type BraidStatId =
+  | 'braid_cast_distance'
+  | 'braid_cast_weight'
+  | 'braid_stealth'
+  | 'braid_activity'
+  | 'braid_knot_strength'
+  | 'braid_spool_capacity'
+  | 'braid_abrasion_guard'
+  | 'braid_zero_stretch'
+  | 'braid_ignore_rod_limit'
+  | 'braid_unbreakable'
+  | 'braid_hydro_glide'
+  | 'braid_trophy_magnet'
+  | 'braid_drag_overdrive';
+
+export interface BraidStatDef {
+  id: BraidStatId;
+  label: string;
+  tier: 'standard' | 'rare' | 'chase';
+  minVal: number;
+  maxVal: number;
+  isBoolean?: boolean;
+  isMultiplier?: boolean;
+}
+
+export const BRAID_STAT_DEFS: BraidStatDef[] = [
+  // Standard pool (Uncommon / Rare / Unique)
+  { id: 'braid_cast_distance', label: 'Cast Distance', tier: 'standard', minVal: 10, maxVal: 50, isMultiplier: true },
+  { id: 'braid_cast_weight', label: 'Cast Weight Cap', tier: 'standard', minVal: 15, maxVal: 45 },
+  { id: 'braid_stealth', label: 'Ghost Stealth (No Spook)', tier: 'standard', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'braid_activity', label: 'Fish Activity', tier: 'standard', minVal: 8, maxVal: 22 },
+  { id: 'braid_knot_strength', label: 'Knot Break Load', tier: 'standard', minVal: 12, maxVal: 30 },
+  { id: 'braid_spool_capacity', label: 'Spool Capacity', tier: 'standard', minVal: 20, maxVal: 50 },
+  { id: 'braid_abrasion_guard', label: 'Abrasion & Snag Shield', tier: 'standard', minVal: 20, maxVal: 45 },
+  { id: 'braid_zero_stretch', label: 'Zero-Stretch Hookset', tier: 'standard', minVal: 10, maxVal: 24 },
+  // Rare+ extra-rare perk
+  { id: 'braid_ignore_rod_limit', label: 'Ignores Rod Limit', tier: 'rare', minVal: 1, maxVal: 1, isBoolean: true },
+  // Unique chase perks
+  { id: 'braid_unbreakable', label: 'Unbreakable Line', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'braid_hydro_glide', label: 'Hydro-Glide (Zero Water Drag)', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'braid_trophy_magnet', label: 'Apex Trophy Resonance (+25% Size)', tier: 'chase', minVal: 25, maxVal: 25, isBoolean: true },
+  { id: 'braid_drag_overdrive', label: 'Drag Overdrive (+30% Tire Speed)', tier: 'chase', minVal: 30, maxVal: 30, isBoolean: true },
+];
+
+const BRAID_STAT_MAP = new Map<BraidStatId, BraidStatDef>(
+  BRAID_STAT_DEFS.map((d) => [d.id, d])
+);
+
+export interface RolledBraidStat {
+  id: BraidStatId;
+  value: number;
+}
+
+export interface OwnedBraidInstance {
+  instanceId: string;
+  baseId: string;
+  rarity: ItemRarity;
+  stats: RolledBraidStat[];
+  maxLengthM: number;
+  remainingLengthM: number;
+  obtainedAt: number;
+  source: 'shop' | 'lootbox' | 'migrated';
+}
+
+export function getBraidStatDef(id: BraidStatId): BraidStatDef | undefined {
+  return BRAID_STAT_MAP.get(id);
+}
+
+export function formatBraidStatLabel(stat: RolledBraidStat): string {
+  const def = BRAID_STAT_MAP.get(stat.id);
+  if (!def) return `+${stat.value}%`;
+  if (def.isBoolean) return def.label;
+  if (def.isMultiplier) {
+    const mult = (1 + stat.value / 100).toFixed(2).replace(/0$/, '');
+    return `${mult}× ${def.label}`;
+  }
+  return `+${stat.value}% ${def.label}`;
+}
+
+export function getBraidEffectiveMaxLengthM(
+  baseSpoolLengthM: number,
+  stats?: RolledBraidStat[] | null
+): number {
+  let capPct = 0;
+  for (const s of stats ?? []) {
+    if (s.id === 'braid_spool_capacity') capPct += s.value;
+  }
+  return Math.round(baseSpoolLengthM * (1 + capPct / 100));
+}
+
+export function rollBraidStatsForRarity(rarity: ItemRarity): RolledBraidStat[] {
+  const target = RARITY_META[rarity].targetStats;
+  if (target <= 0) return [];
+
+  const result: RolledBraidStat[] = [];
+  const used = new Set<BraidStatId>();
+
+  const rollVal = (def: BraidStatDef, rar: ItemRarity): number => {
+    if (def.isBoolean) return 1;
+    // Scale roll range gently with rarity so Unique rolls higher within min..max (e.g. 1.30x-1.50x distance!)
+    const loFrac = rar === 'unique' ? 0.55 : rar === 'rare' ? 0.30 : 0.0;
+    const hiFrac = rar === 'unique' ? 1.0 : rar === 'rare' ? 0.78 : 0.52;
+    const lo = def.minVal + (def.maxVal - def.minVal) * loFrac;
+    const hi = def.minVal + (def.maxVal - def.minVal) * hiFrac;
+    return Math.round(lo + Math.random() * (hi - lo));
+  };
+
+  // Unique: guaranteed 1 Unique chase perk (Unbreakable, Hydro-Glide, Trophy Resonance, or Drag Overdrive),
+  // plus a 35% chance for Ignores Rod Limit as a second rare perk!
+  if (rarity === 'unique') {
+    const chasePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase');
+    const chasePick = chasePool[Math.floor(Math.random() * chasePool.length)];
+    if (chasePick) {
+      result.push({ id: chasePick.id, value: chasePick.minVal });
+      used.add(chasePick.id);
+    }
+    if (Math.random() < 0.35) {
+      const def = BRAID_STAT_MAP.get('braid_ignore_rod_limit')!;
+      result.push({ id: def.id, value: 1 });
+      used.add(def.id);
+    }
+  } else if (rarity === 'rare' && Math.random() < 0.30) {
+    const def = BRAID_STAT_MAP.get('braid_ignore_rod_limit')!;
+    result.push({ id: def.id, value: 1 });
+    used.add(def.id);
+  }
+
+  const stdPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  while (result.length < target) {
+    const avail = stdPool.filter((d) => !used.has(d.id));
+    if (avail.length === 0) break;
+    const pick = avail[Math.floor(Math.random() * avail.length)];
+    used.add(pick.id);
+    result.push({ id: pick.id, value: rollVal(pick, rarity) });
+  }
+
+  return result;
+}
 
 export type LootboxTierId = 'basic' | 'uncommon' | 'rare' | 'unique';
 
@@ -998,7 +1164,8 @@ function applyGearStatToBonuses(target: AggregatedRpgBonuses, stat: RolledStat):
 export function computeLoadoutRpgBonuses(
   rodInstance?: OwnedGearInstance | null,
   reelInstance?: OwnedGearInstance | null,
-  lureStats?: RolledLureStat[] | null
+  lureStats?: RolledLureStat[] | null,
+  braidInstance?: OwnedBraidInstance | null
 ): AggregatedRpgBonuses {
   const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES };
 
@@ -1033,6 +1200,47 @@ export function computeLoadoutRpgBonuses(
       case 'lure_predator_strike': b.lurePredatorStrikePct += ls.value; break;
       case 'lure_chameleon': b.lureChameleon = true; break;
       case 'lure_cannot_lose': b.lureCannotLose = true; break;
+    }
+  }
+
+  for (const bs of braidInstance?.stats ?? []) {
+    switch (bs.id) {
+      case 'braid_unbreakable': b.braidUnbreakable = true; break;
+      case 'braid_cast_distance': b.braidCastDistMult *= 1 + bs.value / 100; break;
+      case 'braid_ignore_rod_limit': b.braidIgnoreRodLimit = true; break;
+      case 'braid_cast_weight': b.braidCastWeightPct += bs.value; break;
+      case 'braid_stealth': b.braidStealthFinesse = true; break;
+      case 'braid_activity':
+        b.braidActivityPct += bs.value;
+        b.fishActivityPct += bs.value;
+        break;
+      case 'braid_knot_strength': b.braidKnotStrengthPct += bs.value; break;
+      case 'braid_abrasion_guard':
+        b.braidAbrasionPct += bs.value;
+        b.snagResistPct += Math.round(bs.value * 0.6);
+        b.razorGuardPct += Math.round(bs.value * 0.6);
+        break;
+      case 'braid_zero_stretch':
+        b.braidHooksetPct += bs.value;
+        b.hooksetPct += bs.value;
+        b.biteSensPct += Math.round(bs.value * 0.5);
+        break;
+      case 'braid_spool_capacity': b.braidSpoolCapacityPct += bs.value; break;
+      case 'braid_hydro_glide':
+        b.braidHydroGlide = true;
+        b.finessePct += 18;
+        b.jigCrispPct += 20;
+        break;
+      case 'braid_trophy_magnet':
+        b.braidTrophyMagnet = true;
+        b.biggerFishPct += 25;
+        b.trophyPayoutPct += 18;
+        break;
+      case 'braid_drag_overdrive':
+        b.braidDragOverdrive = true;
+        b.dragSmoothPct += 25;
+        b.fatiguePct += 30;
+        break;
     }
   }
 

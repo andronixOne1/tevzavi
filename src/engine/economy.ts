@@ -20,18 +20,22 @@ import {
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
+  getBraidEffectiveMaxLengthM,
   getUpgradeCostFc,
   getUpgradeCount,
   hasLureStat,
   makeInstanceId,
   rollAdditionalStandardStat,
+  rollBraidStatsForRarity,
   rollGearStatsForRarity,
   rollLureStatsForRarity,
   rollRarityFromLootbox,
   type AggregatedRpgBonuses,
   type ItemRarity,
   type LootboxTierId,
+  type OwnedBraidInstance,
   type OwnedGearInstance,
+  type RolledBraidStat,
   type RolledLureStat,
   type RolledStat,
 } from '../data/rpgItems';
@@ -62,6 +66,7 @@ export interface SavedLoadoutIds {
   reelInstanceId?: string;
   gearRatioId: string;
   braidId: string;
+  braidInstanceId?: string;
   leaderId: string;
   lureId: string;
   lureColorId: string;
@@ -108,6 +113,7 @@ export interface PlayerProfile {
   lootboxKeys?: number;
   rodInstances?: OwnedGearInstance[];
   reelInstances?: OwnedGearInstance[];
+  braidInstances?: OwnedBraidInstance[];
   rpgProfileVersion?: number;
   bestPerchKg: number;
   bestPerchCm: number;
@@ -183,10 +189,12 @@ export function ensureRpgProfileMigrated(profile: PlayerProfile): {
     (profile.rpgProfileVersion ?? 0) < RPG_PROFILE_VERSION ||
     !Array.isArray(profile.rodInstances) ||
     !Array.isArray(profile.reelInstances) ||
+    !Array.isArray(profile.braidInstances) ||
     typeof profile.lootboxKeys !== 'number';
 
   let rodInstances = Array.isArray(profile.rodInstances) ? [...profile.rodInstances] : [];
   let reelInstances = Array.isArray(profile.reelInstances) ? [...profile.reelInstances] : [];
+  let braidInstances = Array.isArray(profile.braidInstances) ? [...profile.braidInstances] : [];
   let changed = needsInit;
 
   // Ensure every ownedRod baseId has at least one OwnedGearInstance
@@ -224,6 +232,25 @@ export function ensureRpgProfileMigrated(profile: PlayerProfile): {
     }
   }
 
+  // Ensure every ownedBraid baseId has at least one OwnedBraidInstance with full spoolLengthM
+  for (const braidId of profile.ownedBraids ?? []) {
+    if (!braidInstances.some((inst) => inst.baseId === braidId)) {
+      const spec = BRAIDS.find((b) => b.id === braidId);
+      const maxM = spec?.spoolLengthM ?? 150;
+      braidInstances.push({
+        instanceId: makeInstanceId('braid'),
+        baseId: braidId,
+        rarity: 'basic',
+        stats: [],
+        maxLengthM: maxM,
+        remainingLengthM: maxM,
+        obtainedAt: profile.createdAt || Date.now(),
+        source: 'migrated',
+      });
+      changed = true;
+    }
+  }
+
   // Ensure every ownedLure stack has its stackKey populated
   const nextLures: Record<string, OwnedLureStack> = {};
   for (const [k, st] of Object.entries(profile.ownedLures ?? {})) {
@@ -241,6 +268,7 @@ export function ensureRpgProfileMigrated(profile: PlayerProfile): {
 
   const syncedRods = Array.from(new Set(rodInstances.map((i) => i.baseId)));
   const syncedReels = Array.from(new Set(reelInstances.map((i) => i.baseId)));
+  const syncedBraids = Array.from(new Set(braidInstances.map((i) => i.baseId)));
   const lootboxKeys =
     typeof profile.lootboxKeys === 'number'
       ? Math.max(0, profile.lootboxKeys)
@@ -251,8 +279,10 @@ export function ensureRpgProfileMigrated(profile: PlayerProfile): {
       ...profile,
       ownedRods: syncedRods,
       ownedReels: syncedReels,
+      ownedBraids: syncedBraids,
       rodInstances,
       reelInstances,
+      braidInstances,
       ownedLures: nextLures,
       lootboxKeys,
       rpgProfileVersion: RPG_PROFILE_VERSION,
@@ -365,6 +395,141 @@ export function getGearInstanceById(
   return list.find((i) => i.instanceId === instanceId);
 }
 
+export function addBraidInstance(
+  profile: PlayerProfile,
+  baseId: string,
+  opts?: {
+    rarity?: ItemRarity;
+    stats?: RolledBraidStat[];
+    source?: 'shop' | 'lootbox' | 'migrated';
+  }
+): { profile: PlayerProfile; instance: OwnedBraidInstance } {
+  const spec = BRAIDS.find((b) => b.id === baseId);
+  const rarity: ItemRarity = opts?.rarity ?? 'basic';
+  const stats = opts?.stats ? [...opts.stats] : [];
+  const maxLengthM = getBraidEffectiveMaxLengthM(spec?.spoolLengthM ?? 150, stats);
+  const instance: OwnedBraidInstance = {
+    instanceId: makeInstanceId('braid'),
+    baseId,
+    rarity,
+    stats,
+    maxLengthM,
+    remainingLengthM: maxLengthM,
+    obtainedAt: Date.now(),
+    source: opts?.source ?? 'shop',
+  };
+  const braidInstances = [...(profile.braidInstances ?? []), instance];
+  const ownedBraids = profile.ownedBraids.includes(baseId)
+    ? profile.ownedBraids
+    : [...profile.ownedBraids, baseId];
+  return {
+    profile: { ...profile, ownedBraids, braidInstances, updatedAt: Date.now() },
+    instance,
+  };
+}
+
+export function getBraidInstanceById(
+  profile: PlayerProfile,
+  instanceId?: string | null,
+  fallbackBaseId?: string
+): OwnedBraidInstance | undefined {
+  const list = profile.braidInstances ?? [];
+  if (list.length === 0) return undefined;
+  if (instanceId) {
+    const exact = list.find((b) => b.instanceId === instanceId);
+    if (exact) return exact;
+  }
+  if (fallbackBaseId) {
+    return list.find((b) => b.baseId === fallbackBaseId);
+  }
+  return list[0];
+}
+
+export const LOW_LINE_THRESHOLD_M = 30;
+
+export function getBraidRefillCostFc(instance: OwnedBraidInstance): number {
+  const spec = BRAIDS.find((b) => b.id === instance.baseId);
+  const missingM = Math.max(0, instance.maxLengthM - instance.remainingLengthM);
+  if (missingM < 1) return 0;
+  const basePrice = spec?.priceFc ?? 160;
+  const frac = Math.min(1, missingM / Math.max(1, instance.maxLengthM));
+  return Math.max(25, Math.round(basePrice * frac * 0.85));
+}
+
+export function refillBraidInstance(
+  profile: PlayerProfile,
+  instanceId: string
+): { profile: PlayerProfile; costFc: number; refilledM: number; error?: string } {
+  const list = [...(profile.braidInstances ?? [])];
+  const idx = list.findIndex((b) => b.instanceId === instanceId);
+  if (idx < 0) return { profile, costFc: 0, refilledM: 0, error: 'Braided line not found.' };
+  const cur = list[idx];
+  const missingM = Math.max(0, Math.round(cur.maxLengthM - cur.remainingLengthM));
+  if (missingM < 1) {
+    return { profile, costFc: 0, refilledM: 0, error: 'Spool is already full!' };
+  }
+  const costFc = getBraidRefillCostFc(cur);
+  if (profile.coins < costFc) {
+    return { profile, costFc, refilledM: 0, error: `Need ${costFc.toLocaleString()} FC to refill line.` };
+  }
+  list[idx] = { ...cur, remainingLengthM: cur.maxLengthM };
+  return {
+    profile: { ...profile, coins: profile.coins - costFc, braidInstances: list, updatedAt: Date.now() },
+    costFc,
+    refilledM: missingM,
+  };
+}
+
+/**
+ * Deducts lost line length (m) when a fish or snag snaps the line.
+ * Respects `braid_unbreakable` (loses 0m).
+ */
+export function consumeBraidLength(
+  profile: PlayerProfile,
+  instanceId: string | null | undefined,
+  baseId: string,
+  lostMeters: number
+): {
+  profile: PlayerProfile;
+  lostM: number;
+  remainingM: number;
+  maxM: number;
+  isLowLine: boolean;
+  protected: boolean;
+} {
+  const list = [...(profile.braidInstances ?? [])];
+  let idx = instanceId ? list.findIndex((b) => b.instanceId === instanceId) : -1;
+  if (idx < 0) idx = list.findIndex((b) => b.baseId === baseId);
+  if (idx < 0) {
+    const spec = BRAIDS.find((b) => b.id === baseId);
+    const maxM = spec?.spoolLengthM ?? 150;
+    return { profile, lostM: 0, remainingM: maxM, maxM, isLowLine: false, protected: false };
+  }
+  const cur = list[idx];
+  const isUnbreakable = cur.stats.some((s) => s.id === 'braid_unbreakable');
+  if (isUnbreakable) {
+    return {
+      profile,
+      lostM: 0,
+      remainingM: cur.remainingLengthM,
+      maxM: cur.maxLengthM,
+      isLowLine: cur.remainingLengthM < LOW_LINE_THRESHOLD_M,
+      protected: true,
+    };
+  }
+  const actualLoss = Math.max(2, Math.round(lostMeters));
+  const nextRem = Math.max(0, Number((cur.remainingLengthM - actualLoss).toFixed(1)));
+  list[idx] = { ...cur, remainingLengthM: nextRem };
+  return {
+    profile: { ...profile, braidInstances: list, updatedAt: Date.now() },
+    lostM: actualLoss,
+    remainingM: nextRem,
+    maxM: cur.maxLengthM,
+    isLowLine: nextRem < LOW_LINE_THRESHOLD_M,
+    protected: false,
+  };
+}
+
 export interface GearUpgradeResult {
   profile: PlayerProfile;
   updatedInstance?: OwnedGearInstance;
@@ -475,18 +640,30 @@ export interface LootboxBonusLure {
   lureStats: RolledLureStat[];
 }
 
+export interface LootboxBonusBraid {
+  rarity: ItemRarity;
+  baseId: string;
+  name: string;
+  subtitle: string;
+  braidInstance: OwnedBraidInstance;
+  braidStats: RolledBraidStat[];
+}
+
 export interface LootboxReward {
-  kind: 'rod' | 'reel' | 'lure';
+  kind: 'rod' | 'reel' | 'braid' | 'lure';
   rarity: ItemRarity;
   baseId: string;
   name: string;
   subtitle: string;
   qty: number;
   instance?: OwnedGearInstance;
+  braidInstance?: OwnedBraidInstance;
+  braidStats?: RolledBraidStat[];
   lureStackKey?: string;
   lureColorId?: string;
   lureStats?: RolledLureStat[];
   bonusLure?: LootboxBonusLure;
+  bonusBraid?: LootboxBonusBraid;
 }
 
 export interface LootboxKeyPackSpec {
@@ -645,7 +822,7 @@ export function openLootbox(
     };
   }
 
-  // Complimentary bonus lure drop on every single crate! (Higher crates favor 3–7" softbaits & 20–80g hardbaits)
+  // Complimentary bonus lure drop on every single crate!
   const lure = pickWeightedLootLure(tierId);
   const colors = getColorsForCategory(lure.category);
   const chosenColor =
@@ -655,8 +832,18 @@ export function openLootbox(
   const qty = lure.category === 'softbait' ? lure.packSize : 1;
   const addedLure = addSpecialLureStack(working, lure.id, chosenColor.id, qty, lureRarity, lureStats);
 
+  // Complimentary bonus braided line drop on every crate!
+  const braid = pickWeightedGear(BRAIDS, tierId);
+  const braidRarity = rollRarityFromLootbox(tierId);
+  const braidStats = rollBraidStatsForRarity(braidRarity);
+  const addedBraid = addBraidInstance(addedLure.profile, braid.id, {
+    rarity: braidRarity,
+    stats: braidStats,
+    source: 'lootbox',
+  });
+
   return {
-    profile: addedLure.profile,
+    profile: addedBraid.profile,
     reward: {
       ...primaryReward,
       bonusLure: {
@@ -668,6 +855,14 @@ export function openLootbox(
         lureStackKey: addedLure.stackKey,
         lureColorId: chosenColor.id,
         lureStats,
+      },
+      bonusBraid: {
+        rarity: braidRarity,
+        baseId: braid.id,
+        name: `${braid.brand} ${braid.label}`,
+        subtitle: `PE #${braid.pe} · ${braid.breakKg}kg · ${addedBraid.instance.maxLengthM}m spool`,
+        braidInstance: addedBraid.instance,
+        braidStats,
       },
     },
   };

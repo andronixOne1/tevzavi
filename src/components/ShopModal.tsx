@@ -29,14 +29,17 @@ import {
   LOOTBOX_KEY_PACKS,
   SINKER_PACK_SIZE,
   STARTER_BUNDLES,
+  addBraidInstance,
   addGearInstance,
   addLureToInventory,
   addWeightToInventory,
   computeBundleRemainingCost,
+  getBraidRefillCostFc,
   getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
   purchaseLootboxKeys,
+  refillBraidInstance,
   type PlayerProfile,
   type StarterBundleId,
 } from '../engine/economy';
@@ -138,18 +141,28 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const buyBraid = (id: string, priceFc: number, label: string) => {
-    if (profile.ownedBraids.includes(id)) return;
+    const existing = (profile.braidInstances ?? []).find((b) => b.baseId === id);
+    if (existing && existing.remainingLengthM < existing.maxLengthM - 1) {
+      const res = refillBraidInstance(profile, existing.instanceId);
+      if (res.error) {
+        showNotice(res.error);
+        return;
+      }
+      onUpdateProfile(res.profile);
+      showNotice(`Refilled ${label} (+${res.refilledM}m) for ${res.costFc.toLocaleString()} FC!`);
+      return;
+    }
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedBraids: [...profile.ownedBraids, id],
-      updatedAt: Date.now(),
-    });
-    showNotice(`Bought ${label}!`);
+    const added = addBraidInstance(
+      { ...profile, coins: profile.coins - priceFc },
+      id,
+      { rarity: 'basic', stats: [], source: 'shop' }
+    );
+    onUpdateProfile(added.profile);
+    showNotice(`Bought ${label} (${added.instance.maxLengthM}m spool)!`);
   };
 
   const buyLeader = (id: string, priceFc: number, name: string) => {
@@ -515,8 +528,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {[...BRAIDS]
                 .sort((a, b) => a.priceFc - b.priceFc)
                 .map((b) => {
-                const owned = profile.ownedBraids.includes(b.id);
-                const canAfford = profile.coins >= b.priceFc;
+                const inst = (profile.braidInstances ?? []).find((x) => x.baseId === b.id);
+                const owned = Boolean(inst) || profile.ownedBraids.includes(b.id);
+                const needsRefill = Boolean(inst && inst.remainingLengthM < inst.maxLengthM - 1);
+                const refillCost = inst ? getBraidRefillCostFc(inst) : b.priceFc;
+                const activeCost = needsRefill ? refillCost : b.priceFc;
+                const canAfford = profile.coins >= activeCost;
                 return (
                   <div key={b.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
                     <div className="shop-item-top">
@@ -528,20 +545,27 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           </span>
                         </div>
                         <div className="shop-item-meta">
-                          PE #{b.pe} · {b.diameterMm}mm · {b.breakKg}kg · Sens{' '}
-                          {Math.round(b.sensitivity * 100)}%
+                          PE #{b.pe} · {b.diameterMm}mm · {b.breakKg}kg ·{' '}
+                          {inst
+                            ? `${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`
+                            : `${b.spoolLengthM}m`}{' '}
+                          · Sens {Math.round(b.sensitivity * 100)}%
                         </div>
                       </div>
                       <span className={`tier-pill tier-${b.tier}`}>{b.tier}</span>
                     </div>
                     <button
-                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
-                      disabled={owned}
+                      className={`btn-buy ${owned && !needsRefill ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
+                      disabled={owned && !needsRefill}
                       onClick={() => buyBraid(b.id, b.priceFc, `${b.brand} ${b.label}`)}
                     >
-                      {owned ? (
+                      {needsRefill ? (
                         <>
-                          <Check size={14} /> Owned
+                          <Coins size={14} /> Refill ({refillCost.toLocaleString()} FC)
+                        </>
+                      ) : owned ? (
+                        <>
+                          <Check size={14} /> Full ({inst?.maxLengthM ?? b.spoolLengthM}m)
                         </>
                       ) : (
                         <>

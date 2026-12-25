@@ -124,7 +124,8 @@ export function isInsideLake(
 export function evaluateSetup(
   loadout: TackleLoadout,
   activity: FishActivityLevel = 'neutral',
-  rpg?: AggregatedRpgBonuses
+  rpg?: AggregatedRpgBonuses,
+  remainingLineM?: number
 ): SetupPhysicsReport {
   const { rod, reel, gearRatio, braid, leader, lure, rig, weight } = loadout;
   const sinkerG = lure.supportsRig ? weight.grams : 0;
@@ -132,14 +133,17 @@ export function evaluateSetup(
   const warnings: string[] = [];
 
   // RPG stat modifiers (default cleanly to 0 when omitted)
-  const effHeavyTolMult = 1 + (rpg?.heavyTolPct ?? 0) / 100;
+  const effHeavyTolMult = 1 + ((rpg?.heavyTolPct ?? 0) + (rpg?.braidCastWeightPct ?? 0) * 0.5) / 100;
   const effDurabilityMult = Math.max(0.45, 1 - (rpg?.durabilityPct ?? 0) / 100);
   const effLightCastMult = 1 + (rpg?.lightCastPct ?? 0) / 100;
-  const effCastDistMult = 1 + ((rpg?.castDistPct ?? 0) + (rpg?.lureCastDistPct ?? 0)) / 100;
+  const effCastDistMult =
+    (1 + ((rpg?.castDistPct ?? 0) + (rpg?.lureCastDistPct ?? 0)) / 100) *
+    (rpg?.braidCastDistMult ?? 1.0);
   const effJigCrispMult = 1 + (rpg?.jigCrispPct ?? 0) / 100;
   const effShockAbsBonus = (rpg?.shockAbsPct ?? 0) / 100;
   const effBiteSensBonus = (rpg?.biteSensPct ?? 0) / 100;
-  const effMaxTestG = rod.maxTestG * effHeavyTolMult;
+  const effMaxTestG =
+    rod.maxTestG * effHeavyTolMult * (rpg?.braidIgnoreRodLimit ? 1.45 : 1.0);
   const effReelMaxWeightG = reel.optimalMaxWeightG * effHeavyTolMult;
 
   // 1. Rod loading & tip-response physics
@@ -229,9 +233,12 @@ export function evaluateSetup(
   // 3. Braid physics
   const weightMomentum = Math.pow(Math.max(0.2, totalWeightG), 0.52);
   const braidDragRatio = braid.castDrag / (0.35 + 0.22 * weightMomentum);
-  const braidDistanceFactor = Math.max(0.16, 1 / (1 + 0.72 * braidDragRatio));
+  const rawBraidDistanceFactor = Math.max(0.16, 1 / (1 + 0.72 * braidDragRatio));
+  const braidDistanceFactor = rpg?.braidIgnoreRodLimit
+    ? Math.max(0.92, rawBraidDistanceFactor)
+    : rawBraidDistanceFactor;
 
-  if (braidDistanceFactor < 0.62) {
+  if (braidDistanceFactor < 0.62 && !rpg?.braidIgnoreRodLimit) {
     warnings.push(
       translateKey(getCurrentLang(), 'warn.braidThick', {
         braid: braid.label,
@@ -242,9 +249,9 @@ export function evaluateSetup(
     );
   }
 
-  const safeCastWeightG = braid.breakKg * 4.2;
+  const safeCastWeightG = braid.breakKg * 4.2 * (1 + (rpg?.braidCastWeightPct ?? 0) / 100);
   let braidSnapChanceOnCast = 0;
-  if (totalWeightG > safeCastWeightG) {
+  if (totalWeightG > safeCastWeightG && !rpg?.braidUnbreakable) {
     const excess = (totalWeightG - safeCastWeightG) / safeCastWeightG;
     braidSnapChanceOnCast = Math.min(0.92, 0.08 * excess + 0.18 * Math.pow(excess, 1.35));
     warnings.push(
@@ -257,7 +264,7 @@ export function evaluateSetup(
     );
   }
 
-  // 4. Max cast distance
+  // 4. Max cast distance (capped by remaining line length on the spool!)
   const lengthBonus = 0.72 + (rod.lengthM / 2.4) * 0.34;
   const rawBallisticM = 11.5 + 16.5 * Math.pow(Math.max(0.1, totalWeightG), 0.37);
   const rawDistance =
@@ -270,7 +277,17 @@ export function evaluateSetup(
     braidDistanceFactor *
     effCastDistMult;
 
-  const maxCastDistanceM = Number(Math.max(2.5, Math.min(125, rawDistance)).toFixed(1));
+  const ballisticMaxM = Math.max(2.5, Math.min(165, rawDistance));
+  const cappedBySpoolM =
+    typeof remainingLineM === 'number'
+      ? Math.max(0, Math.min(ballisticMaxM, remainingLineM))
+      : ballisticMaxM;
+  const maxCastDistanceM = Number(cappedBySpoolM.toFixed(1));
+  if (typeof remainingLineM === 'number' && remainingLineM < 30) {
+    warnings.push(
+      `LOW LINE (${Math.round(remainingLineM)}m left): Buy or refill your braided line!`
+    );
+  }
 
   // 5. Realistic weight-differentiated sink / float physics:
   //    Light nano sinkers (0.3-1g) hover/glide gently (0.18-0.36 m/s);
@@ -281,12 +298,14 @@ export function evaluateSetup(
     const weightSink = sinkerG > 0 ? 0.34 * Math.pow(sinkerG, 0.56) : 0;
     // Bulky softbaits create more hydrodynamic drag than slim nano worms
     const softbaitWaterDrag = 1 / (1 + Math.max(0, lure.lengthMm - 28) * 0.0045);
-    // Thick PE line slows down ultra-light sinkers much more than heavy sinkers
-    const lineWaterDrag = 1 / (1 + braid.castDrag * (0.26 / (1 + sinkerG * 0.14)));
+    // Thick PE line slows down ultra-light sinkers much more than heavy sinkers (Hydro-Glide removes drag!)
+    const lineWaterDrag = rpg?.braidHydroGlide
+      ? 1.0
+      : 1 / (1 + braid.castDrag * (0.26 / (1 + sinkerG * 0.14)));
     const rawSink = (lure.baseSinkRateMs * 0.7 + weightSink) * rig.sinkRateMultiplier;
     sinkRateMs = Number((rawSink * softbaitWaterDrag * lineWaterDrag).toFixed(2));
   } else {
-    const lineWaterDrag = 1 / (1 + braid.castDrag * 0.12);
+    const lineWaterDrag = rpg?.braidHydroGlide ? 1.0 : 1 / (1 + braid.castDrag * 0.12);
     const nonRigScale = lure.baseSinkRateMs > 0 ? 1.18 : 1.0;
     sinkRateMs = Number((lure.baseSinkRateMs * nonRigScale * lineWaterDrag).toFixed(2));
   }
@@ -294,7 +313,8 @@ export function evaluateSetup(
     sinkRateMs = Number((sinkRateMs * (1 + rpg.lureDeepRunnerPct / 100)).toFixed(2));
   }
 
-  const effectiveBreakKg = Number(Math.min(braid.breakKg, leader.breakKg).toFixed(2));
+  const braidBreakBoosted = braid.breakKg * (1 + (rpg?.braidKnotStrengthPct ?? 0) / 100);
+  const effectiveBreakKg = Number(Math.min(braidBreakBoosted, leader.breakKg).toFixed(2));
   const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.14 : 0;
   const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.22;
   const shockCushionMultiplier = Number(
@@ -806,6 +826,16 @@ export function evaluateFishBite(
       const rawImpact = 1 + (leader.stealthFactor - 1) * act.leaderScrutiny;
       leaderImpact =
         rawImpact < 1 ? 1 - (1 - rawImpact) * stealthSoften : rawImpact;
+    }
+
+    // Thick braided line can spook smaller fish unless the braid has Ghost Stealth bonus!
+    if (isSmallFish) {
+      if (rpg?.braidStealthFinesse) {
+        leaderImpact = Math.max(1.12, leaderImpact);
+      } else if (loadout.braid.pe >= 1.5) {
+        const thickSpook = Math.min(0.38, (loadout.braid.pe - 1.2) * 0.12);
+        leaderImpact *= 1 - thickSpook;
+      }
     }
 
     const liveActMult = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;

@@ -11,8 +11,10 @@ import {
   LOOTBOX_TIERS,
   RARITY_META,
   RARITY_ORDER,
+  formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
   type LootboxTierId,
@@ -302,6 +304,8 @@ export function LootboxPage({
                     ? t('lb.kindRod')
                     : reward.kind === 'reel'
                     ? t('lb.kindReel')
+                    : reward.kind === 'braid'
+                    ? t('setup.lines')
                     : t('lb.kindLure')}
                 </span>
                 {reward.qty > 1 && (
@@ -324,6 +328,23 @@ export function LootboxPage({
                       >
                         {def?.tier === 'extra_rare' ? <Sparkles size={10} strokeWidth={2} /> : null}
                         {formatStatLabel(st)}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              {reward.braidStats && reward.braidStats.length > 0 && (
+                <div className="rpg-stat-chips center">
+                  {reward.braidStats.map((bs) => {
+                    const def = getBraidStatDef(bs.id);
+                    return (
+                      <span
+                        key={bs.id}
+                        className={`rpg-stat-chip ${def?.tier !== 'standard' ? 'extra-rare' : ''}`}
+                      >
+                        {def?.tier !== 'standard' ? <Sparkles size={10} strokeWidth={2} /> : null}
+                        {formatBraidStatLabel(bs)}
                       </span>
                     );
                   })}
@@ -389,6 +410,47 @@ export function LootboxPage({
                           >
                             {def?.isChase ? '✦ ' : ''}
                             {formatLureStatLabel(ls)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {reward.bonusBraid && (
+                <div
+                  className="loot-bonus-lure-box"
+                  style={{ borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor }}
+                >
+                  <div className="loot-bonus-lure-head">
+                    <span className="loot-bonus-label">
+                      <Sparkles size={10} strokeWidth={2} /> Complimentary Line
+                    </span>
+                    <span
+                      className="rarity-pill"
+                      style={{
+                        color: RARITY_META[reward.bonusBraid.rarity].color,
+                        borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor,
+                        background: RARITY_META[reward.bonusBraid.rarity].bgTint,
+                      }}
+                    >
+                      {translateRarity(reward.bonusBraid.rarity, lang)}
+                    </span>
+                  </div>
+                  <div className="loot-bonus-name">{reward.bonusBraid.name}</div>
+                  <div className="loot-reward-sub">{reward.bonusBraid.subtitle}</div>
+                  {reward.bonusBraid.braidStats.length > 0 && (
+                    <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
+                      {reward.bonusBraid.braidStats.map((bs) => {
+                        const def = getBraidStatDef(bs.id);
+                        return (
+                          <span
+                            key={bs.id}
+                            className={`rpg-stat-chip ${def?.tier !== 'standard' ? 'extra-rare' : ''}`}
+                          >
+                            {def?.tier !== 'standard' ? '✦ ' : ''}
+                            {formatBraidStatLabel(bs)}
                           </span>
                         );
                       })}

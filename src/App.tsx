@@ -149,6 +149,7 @@ import {
   applySavedLoadoutIds,
   applySoftbaitHitWear,
   calculateFishSellPrice,
+  consumeBraidLength,
   consumeOneLureUnit,
   consumeOneWeightUnit,
   createStarterProfile,
@@ -156,15 +157,19 @@ import {
   evaluateReedCastSnag,
   evaluateSnagEvent,
   extractLoadoutIds,
+  getBraidInstanceById,
+  getBraidRefillCostFc,
   getGearInstanceById,
   getOwnedLureStacks,
   getRecordSellBonusPct,
   getWeightStockQty,
   hasPlayableLoadout,
+  LOW_LINE_THRESHOLD_M,
   makeLureStackKey,
   openLootbox,
   purchaseLootboxKeys,
   purchaseStarterBundle,
+  refillBraidInstance,
   resolveOwnedLoadout,
   rollCatchLootDrops,
   rollRandomFoundLure,
@@ -289,6 +294,14 @@ export default function App() {
     lureName: string;
     hasOtherLures: boolean;
   } | null>(null);
+  const [lowLinePrompt, setLowLinePrompt] = useState<{
+    braidName: string;
+    remainingM: number;
+    maxM: number;
+    instanceId: string;
+    refillCostFc: number;
+  } | null>(null);
+  const [braidInstanceId, setBraidInstanceId] = useState<string | null>(null);
   const [initialTackleFolder, setInitialTackleFolder] = useState<'rods' | 'lures' | undefined>(
     undefined
   );
@@ -473,19 +486,27 @@ export default function App() {
     return profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)] ?? null;
   }, [profile, lureStackKey, loadout.lure.id, loadout.lureColorId]);
 
+  const activeBraidInstance = useMemo(() => {
+    if (!profile) return null;
+    return getBraidInstanceById(profile, braidInstanceId, loadout.braid.id) ?? null;
+  }, [profile, braidInstanceId, loadout.braid.id]);
+
+  const remainingLineM = activeBraidInstance?.remainingLengthM ?? loadout.braid.spoolLengthM;
+
   const rpgBonuses = useMemo(
     () =>
       computeLoadoutRpgBonuses(
         activeRodInstance,
         activeReelInstance,
-        activeLureStackObj?.stats
+        activeLureStackObj?.stats,
+        activeBraidInstance
       ),
-    [activeRodInstance, activeReelInstance, activeLureStackObj]
+    [activeRodInstance, activeReelInstance, activeLureStackObj, activeBraidInstance]
   );
 
   const physics = useMemo(
-    () => evaluateSetup(loadout, activity, rpgBonuses),
-    [loadout, activity, rpgBonuses]
+    () => evaluateSetup(loadout, activity, rpgBonuses, remainingLineM),
+    [loadout, activity, rpgBonuses, remainingLineM]
   );
 
   // Mutable high-frequency simulation ref
@@ -583,6 +604,8 @@ export default function App() {
     rpgBonuses,
     activeRodInstance,
     activeReelInstance,
+    activeBraidInstance,
+    remainingLineM,
     activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
     retrieveSpeed,
@@ -625,6 +648,8 @@ export default function App() {
     rpgBonuses,
     activeRodInstance,
     activeReelInstance,
+    activeBraidInstance,
+    remainingLineM,
     activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
     retrieveSpeed,
@@ -2522,50 +2547,90 @@ export default function App() {
         lineSlack = reelingSnag || pullingRod ? 0 : 0.18;
 
         if (s.snagOverloadS >= 1.15) {
-          triggerSnapHaptic();
-          resetToIdle();
-          const curProf = latestPropsRef.current.profile;
-          const salvaged = rpgSnag.luckySalvagePct > 0 && Math.random() < rpgSnag.luckySalvagePct / 100;
-          if (salvaged) {
-            showToast(`SNAG SNAPPED — Lucky Salvage saved your ${ld.lure.name}!`, 'success', 4000);
-          } else if (curProf) {
-            const lost = consumeOneLureUnit(
-              curProf,
-              ld.lure.id,
-              ld.lureColorId,
-              latestPropsRef.current.activeLureStackKey
-            );
-            if (lost.protected) {
-              showToast(
-                `SNAG SNAPPED — Indestructible ${ld.lure.name} survived!`,
-                'success',
-                4000
-              );
-              return;
-            }
-            let nextProf = lost.profile;
-            let sinkerNote = '';
-            if (ld.lure.supportsRig && ld.weight.grams > 0) {
-              const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
-              nextProf = lostW.profile;
-              sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
-            }
-            updateProfile(nextProf);
-            showToast(
-              `SNAG SNAPPED! Over-tensioned too long — lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}.`,
-              'danger',
-              4500
-            );
-            if (lost.remainingQty === 0) {
-              setOutOfLurePrompt({
-                lureName: ld.lure.name,
-                hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
-              });
-            }
+          if (rpgSnag.braidUnbreakable) {
+            // Unbreakable line resists snag overload — cools overload and nudges progress!
+            s.snagOverloadS = 0.55;
+            s.snagProgress = Math.min(1, s.snagProgress + 0.18);
+            showToast('Unbreakable Line held strong against the snag!', 'success', 2200);
           } else {
-            showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
+            triggerSnapHaptic();
+            const lostMeters = Math.max(4, s.lureDistanceM);
+            resetToIdle();
+            const curProf = latestPropsRef.current.profile;
+            const salvaged = rpgSnag.luckySalvagePct > 0 && Math.random() < rpgSnag.luckySalvagePct / 100;
+            if (curProf) {
+              const braidLoss = consumeBraidLength(
+                curProf,
+                latestPropsRef.current.activeBraidInstance?.instanceId,
+                ld.braid.id,
+                lostMeters
+              );
+              let nextProf = braidLoss.profile;
+              const lineNote =
+                braidLoss.lostM > 0
+                  ? ` (-${braidLoss.lostM}m line, ${Math.round(braidLoss.remainingM)}m left)`
+                  : '';
+              if (braidLoss.isLowLine && latestPropsRef.current.activeBraidInstance) {
+                const inst = {
+                  ...latestPropsRef.current.activeBraidInstance,
+                  remainingLengthM: braidLoss.remainingM,
+                };
+                setLowLinePrompt({
+                  braidName: `${ld.braid.brand} ${ld.braid.label}`,
+                  remainingM: Math.round(braidLoss.remainingM),
+                  maxM: braidLoss.maxM,
+                  instanceId: inst.instanceId,
+                  refillCostFc: getBraidRefillCostFc(inst),
+                });
+              }
+              if (salvaged) {
+                updateProfile(nextProf);
+                showToast(
+                  `SNAG SNAPPED${lineNote} — Lucky Salvage saved your ${ld.lure.name}!`,
+                  'success',
+                  4000
+                );
+              } else {
+                const lost = consumeOneLureUnit(
+                  nextProf,
+                  ld.lure.id,
+                  ld.lureColorId,
+                  latestPropsRef.current.activeLureStackKey
+                );
+                if (lost.protected) {
+                  updateProfile(nextProf);
+                  showToast(
+                    `SNAG SNAPPED${lineNote} — Indestructible ${ld.lure.name} survived!`,
+                    'success',
+                    4000
+                  );
+                  return;
+                }
+                nextProf = lost.profile;
+                let sinkerNote = '';
+                if (ld.lure.supportsRig && ld.weight.grams > 0) {
+                  const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
+                  nextProf = lostW.profile;
+                  sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
+                }
+                updateProfile(nextProf);
+                showToast(
+                  `SNAG SNAPPED! Lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}${lineNote}.`,
+                  'danger',
+                  4500
+                );
+                if (lost.remainingQty === 0) {
+                  setOutOfLurePrompt({
+                    lureName: ld.lure.name,
+                    hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+                  });
+                }
+              }
+            } else {
+              showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
+            }
+            return;
           }
-          return;
         }
 
         if (s.snagProgress >= 1.0) {
@@ -2777,8 +2842,21 @@ export default function App() {
           ld.braid.pe,
           ld.leader.breakKg
         );
+        // Big slow herbivores (carp, grass carp, crucian) tire out MUCH slower than active sprint predators!
+        const isActivePredator =
+          spId === 'pike' || spId === 'perch' || isZander || isChub;
         const staminaDrainMult =
-          (isCatfish ? 0.42 : isBigCarp ? 0.56 : isCrucian ? 0.85 : 1.0) *
+          (isBigCarp
+            ? 0.26
+            : isCatfish
+            ? 0.36
+            : isCrucian
+            ? 0.48
+            : isRoach
+            ? 0.65
+            : isActivePredator
+            ? 1.28
+            : 1.0) *
           (isAmbushFight ? 0.72 : 1.0) *
           fightFactors.staminaDrainScale;
         fish.fightElapsedS += dt;
@@ -3019,17 +3097,47 @@ export default function App() {
           }
 
           // Taper grace buffer: brief fast pull warns you; sustained pull+reel snaps the line!
-          if (s.tensionKg > effectiveLimitKg * 0.85) {
+          // Never snap on the initial 2.2s hookset run, and Unbreakable Line never snaps!
+          const rpgPump = latestPropsRef.current.rpgBonuses;
+          if (
+            !rpgPump.braidUnbreakable &&
+            fish.fightElapsedS >= 2.2 &&
+            s.tensionKg > effectiveLimitKg * 0.88
+          ) {
             s.overloadDurationS += dt;
-            const graceWindowS = 0.36 * ph.shockCushionMultiplier;
+            const graceWindowS = 0.48 * ph.shockCushionMultiplier;
             if (s.overloadDurationS > graceWindowS) {
-              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.85;
-              const snapProbThisTick = Math.min(0.6, (0.75 + overFrac * 4.2) * dt);
+              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.88;
+              const snapProbThisTick = Math.min(0.55, (0.65 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
+                const lostMeters = Math.max(5, s.effectiveLineOutM);
                 resetToIdle();
+                const curProf = latestPropsRef.current.profile;
+                if (curProf) {
+                  const braidLoss = consumeBraidLength(
+                    curProf,
+                    latestPropsRef.current.activeBraidInstance?.instanceId,
+                    ld.braid.id,
+                    lostMeters
+                  );
+                  updateProfile(braidLoss.profile);
+                  if (braidLoss.isLowLine && latestPropsRef.current.activeBraidInstance) {
+                    const inst = {
+                      ...latestPropsRef.current.activeBraidInstance,
+                      remainingLengthM: braidLoss.remainingM,
+                    };
+                    setLowLinePrompt({
+                      braidName: `${ld.braid.brand} ${ld.braid.label}`,
+                      remainingM: Math.round(braidLoss.remainingM),
+                      maxM: braidLoss.maxM,
+                      instanceId: inst.instanceId,
+                      refillCostFc: getBraidRefillCostFc(inst),
+                    });
+                  }
+                }
                 showToast(
-                  'LINE SNAPPED! Never reel while pulling the rod up — pause reeling to pump, then reel as you lower the tip!',
+                  `LINE SNAPPED (-${Math.round(lostMeters)}m)! Never reel while pulling the rod up — pause reeling to pump!`,
                   'danger',
                   5400
                 );
@@ -3040,11 +3148,11 @@ export default function App() {
             s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 1.8);
           }
         } else if (reeling) {
-          // Proper wind phase: reeling while keeping rod steady/lowering (bonus if right after a pump!)
-          // Slide-up boost speeds up retrieve gain up to 2.15× while raising tension up to +62%
+          // Proper wind phase: when a big fish overpowers drag, the reel drag SLIPS & peels line out
+          // instead of snapping instantly on hookset!
           const boostSpeedMult = 1 + reelBoost * 1.15;
           const boostForceMult = 1 + reelBoost * 0.42;
-          const boostTensionMult = 1 + reelBoost * 0.62;
+          const boostTensionMult = 1 + reelBoost * 0.45;
           const boostStaminaMult = 1 + reelBoost * 0.28;
           const postPumpBonus = s.pumpSlackTimer > 0 ? 1.45 : 1.0;
           const postPumpRelief = s.pumpSlackTimer > 0 ? 0.84 : 1.0;
@@ -3052,50 +3160,73 @@ export default function App() {
           const rpgFight = latestPropsRef.current.rpgBonuses;
           const dragSmoothMult = Math.max(0.75, 1 - rpgFight.dragSmoothPct / 100);
           const fatigueMult = 1 + rpgFight.fatiguePct / 100;
+          // Drag clutch caps steady tension near dragKg so big fish peel line instead of instant hookset snaps!
           const surgeBypassKg = fish.isBursting
-            ? Math.max(0, fish.pullForceKg - dragKg * 0.68) *
-              (0.45 + reelBoost * 0.38) *
-              fightFactors.burstShockMult *
+            ? Math.max(0, fish.pullForceKg - dragKg) *
+              (0.10 + reelBoost * 0.16) *
               shockDamp
             : 0;
           const boostedTensionCap = Math.min(
-            ph.effectiveFightBreakKg * 1.28,
-            dragKg * (1.08 + reelBoost * 0.58) + surgeBypassKg
+            ph.effectiveFightBreakKg * 1.18,
+            dragKg * (1.04 + reelBoost * 0.34) + surgeBypassKg
           );
           const rawTargetTension = Math.min(
             boostedTensionCap,
-            ((fish.pullForceKg * 0.78 + dragKg * 0.36) *
+            ((Math.min(fish.pullForceKg, dragKg * 1.06) * 0.82 + dragKg * 0.22) *
               postPumpRelief *
               dragSmoothMult *
               boostTensionMult +
-              surgeBypassKg * 0.65) *
+              surgeBypassKg * 0.5) *
               headShakeSpike
           );
-          s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (8 + reelBoost * 3.5));
+          s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (7 + reelBoost * 3.0));
 
-          // Reeling into near-limit tension (especially during a big fish's surge on thin line) can snap!
-          if (s.tensionKg > effectiveLimitKg * 0.86) {
+          // Only snap from reeling overload AFTER the 2.2s hookset run AND when drag/boost pushes past break limit
+          if (
+            !rpgFight.braidUnbreakable &&
+            fish.fightElapsedS >= 2.2 &&
+            s.tensionKg > effectiveLimitKg * 0.92
+          ) {
             s.overloadDurationS +=
-              dt *
-              (0.65 +
-                reelBoost * 0.75 +
-                (fish.isBursting ? 0.45 : 0) +
-                Math.min(0.55, fightFactors.underGunned * 0.22));
-            const reelGraceS = Math.max(
-              0.32,
-              (0.72 - Math.min(0.28, fightFactors.underGunned * 0.1)) * ph.shockCushionMultiplier
-            );
-            if (s.overloadDurationS > reelGraceS && s.tensionKg > effectiveLimitKg * 0.88) {
-              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.86;
-              const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
+              dt * (0.55 + reelBoost * 0.75 + (fish.isBursting ? 0.35 : 0));
+            const reelGraceS = Math.max(0.45, 0.85 * ph.shockCushionMultiplier);
+            if (s.overloadDurationS > reelGraceS && s.tensionKg > effectiveLimitKg * 0.94) {
+              const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.92;
+              const snapProbThisTick = Math.min(0.45, (0.45 + overFrac * 3.4) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
+                const lostMeters = Math.max(5, s.effectiveLineOutM);
                 resetToIdle();
+                const curProf = latestPropsRef.current.profile;
+                if (curProf) {
+                  const braidLoss = consumeBraidLength(
+                    curProf,
+                    latestPropsRef.current.activeBraidInstance?.instanceId,
+                    ld.braid.id,
+                    lostMeters
+                  );
+                  updateProfile(braidLoss.profile);
+                  if (braidLoss.isLowLine && latestPropsRef.current.activeBraidInstance) {
+                    const inst = {
+                      ...latestPropsRef.current.activeBraidInstance,
+                      remainingLengthM: braidLoss.remainingM,
+                    };
+                    setLowLinePrompt({
+                      braidName: `${ld.braid.brand} ${ld.braid.label}`,
+                      remainingM: Math.round(braidLoss.remainingM),
+                      maxM: braidLoss.maxM,
+                      instanceId: inst.instanceId,
+                      refillCostFc: getBraidRefillCostFc(inst),
+                    });
+                  }
+                }
                 const tFn = latestPropsRef.current.t;
                 showToast(
-                  fightFactors.isThinLine
-                    ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
-                    : tFn('toast.lineSnappedSurge'),
+                  `${
+                    fightFactors.isThinLine
+                      ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
+                      : tFn('toast.lineSnappedSurge')
+                  } (-${Math.round(lostMeters)}m line)`,
                   'danger',
                   5400
                 );
@@ -3103,7 +3234,7 @@ export default function App() {
               }
             }
           } else {
-            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.0);
+            s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
           }
 
           const requiredForce = fish.isFatigued
@@ -3140,12 +3271,48 @@ export default function App() {
                 dt * 0.10 * staminaDrainMult * boostStaminaMult * Math.max(0.22, appliedPressureRatio)
             );
           } else {
+            // Big fish overpowers drag -> peels line out fast and dramatically!
             const peelSpeed = Math.min(
-              6.5,
-              (fish.pullForceKg - dragKg) * 0.78 * fightFactors.peelSpeedMult
+              10.5,
+              Math.max(0.6, (fish.pullForceKg - dragKg) * 1.15 * fightFactors.peelSpeedMult)
             );
             fish.distanceM = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             s.effectiveLineOutM += peelSpeed * dt;
+            // Spool-out check: if fish strips all remaining line on the spool!
+            const curSpoolRem = latestPropsRef.current.remainingLineM;
+            if (s.effectiveLineOutM >= curSpoolRem && !rpgFight.braidUnbreakable) {
+              triggerSnapHaptic();
+              resetToIdle();
+              const curProf = latestPropsRef.current.profile;
+              if (curProf) {
+                const braidLoss = consumeBraidLength(
+                  curProf,
+                  latestPropsRef.current.activeBraidInstance?.instanceId,
+                  ld.braid.id,
+                  curSpoolRem
+                );
+                updateProfile(braidLoss.profile);
+                if (latestPropsRef.current.activeBraidInstance) {
+                  const inst = {
+                    ...latestPropsRef.current.activeBraidInstance,
+                    remainingLengthM: braidLoss.remainingM,
+                  };
+                  setLowLinePrompt({
+                    braidName: `${ld.braid.brand} ${ld.braid.label}`,
+                    remainingM: Math.round(braidLoss.remainingM),
+                    maxM: braidLoss.maxM,
+                    instanceId: inst.instanceId,
+                    refillCostFc: getBraidRefillCostFc(inst),
+                  });
+                }
+              }
+              showToast(
+                `SPOOLED! The huge fish peeled out all ${Math.round(curSpoolRem)}m of your line and snapped at the arbor!`,
+                'danger',
+                5600
+              );
+              return;
+            }
             fish.stamina = Math.max(
               0.05,
               fish.stamina -
@@ -4032,6 +4199,13 @@ export default function App() {
           setReelInstanceId(nextReelInstId);
           equippedNames.push(reel.name);
         }
+      } else if (reward.kind === 'braid' && reward.braidInstance) {
+        const braid = BRAIDS.find((b) => b.id === reward.baseId);
+        if (braid) {
+          nextLoadout = { ...nextLoadout, braid };
+          setBraidInstanceId(reward.braidInstance.instanceId);
+          equippedNames.push(`${braid.brand} ${braid.label}`);
+        }
       } else if (reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
         const lure = LURES.find((l) => l.id === reward.baseId);
         if (lure) {
@@ -4039,6 +4213,15 @@ export default function App() {
           nextLureKey = reward.lureStackKey;
           setLureStackKey(nextLureKey);
           equippedNames.push(lure.name);
+        }
+      }
+
+      if (equipBonusLure && reward.bonusBraid) {
+        const bBraid = BRAIDS.find((b) => b.id === reward.bonusBraid!.baseId);
+        if (bBraid) {
+          nextLoadout = { ...nextLoadout, braid: bBraid };
+          setBraidInstanceId(reward.bonusBraid.braidInstance.instanceId);
+          equippedNames.push(`${bBraid.brand} ${bBraid.label}`);
         }
       }
 
@@ -4722,6 +4905,62 @@ export default function App() {
         />
       )}
       {incomingInviteBannerNode}
+      {lowLinePrompt && (
+        <div className="modal-backdrop out-of-lure-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card out-of-lure-card">
+            <h3 className="display-modal-title">Low Braided Line!</h3>
+            <p className="out-of-lure-body">
+              Only <strong>{lowLinePrompt.remainingM}m</strong> / {lowLinePrompt.maxM}m left on your{' '}
+              <strong>{lowLinePrompt.braidName}</strong> (under {LOW_LINE_THRESHOLD_M}m). Refill your
+              spool or buy a new line before casting!
+            </p>
+            <div className="out-of-lure-actions">
+              <button
+                type="button"
+                className="btn-white-pill full"
+                disabled={!profile || profile.coins < lowLinePrompt.refillCostFc}
+                onClick={() => {
+                  if (!profile) return;
+                  const res = refillBraidInstance(profile, lowLinePrompt.instanceId);
+                  if (res.error) {
+                    showToast(res.error, 'warn', 3200);
+                    return;
+                  }
+                  updateProfile(res.profile);
+                  setLowLinePrompt(null);
+                  showToast(
+                    `Refilled ${lowLinePrompt.braidName} (+${res.refilledM}m) for ${res.costFc.toLocaleString()} FC!`,
+                    'success',
+                    3600
+                  );
+                }}
+              >
+                Refill Spool ({lowLinePrompt.refillCostFc.toLocaleString()} FC)
+              </button>
+              <button
+                type="button"
+                className="btn-glass-pill full"
+                onClick={() => {
+                  setLowLinePrompt(null);
+                  setInGameReturnReady(true);
+                  resetToIdle();
+                  setScreen('setup');
+                  setShowShop(true);
+                }}
+              >
+                Buy New Line (Shop)
+              </button>
+              <button
+                type="button"
+                className="btn-glass-pill full"
+                onClick={() => setLowLinePrompt(null)}
+              >
+                {t('lureLost.stay')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {outOfLurePrompt && (
         <div className="modal-backdrop out-of-lure-backdrop" role="dialog" aria-modal="true">
           <div className="modal-card out-of-lure-card">
