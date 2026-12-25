@@ -209,10 +209,16 @@ export function cloneReelModel(reel: ReelSpec): THREE.Object3D | null {
 }
 
 export function cloneLureModel(lure: LureSpec, colorHex: string): THREE.Object3D | null {
-  const tpl = lureTemplates.get(lure.id);
+  const directTpl = lureTemplates.get(lure.id);
+  const tpl =
+    directTpl ?? (lure.modelAssetId ? lureTemplates.get(lure.modelAssetId) : undefined);
   if (!tpl) return null;
 
   const clone = deepCloneWithMaterials(tpl);
+  if (!directTpl && lure.modelBaseLengthMm && lure.modelBaseLengthMm > 0) {
+    const scaleRatio = Math.max(0.42, Math.min(4.5, lure.lengthMm / lure.modelBaseLengthMm));
+    clone.scale.setScalar(scaleRatio);
+  }
   const tint = new THREE.Color(colorHex);
 
   // Tint primary lure body material so player-selected lure color applies cleanly

@@ -169,6 +169,12 @@ export type FishSpeciesId =
 
 export interface LureSpec {
   id: string;
+  modelGroup: string;
+  variantLabel: string;
+  /** Optional base GLB template ID from tackle_lures.glb (for size variants & new models) */
+  modelAssetId?: string;
+  /** Reference lengthMm of the template mesh in tackle_lures.glb for 1:1 metric scaling */
+  modelBaseLengthMm?: number;
   brand: string;
   name: string;
   shopSource: ShopSource;
@@ -2896,10 +2902,12 @@ export const LEADERS: LeaderSpec[] = [
 ];
 
 // ==================== LURES (SOFTBAITS = 10-PACK · HARDBAITS & SPOONS = 1 PC) ====================
-export const LURES: LureSpec[] = [
+const BASE_LURES: LureSpec[] = [
   // SOFTBAITS (10-PACKS WITH DURABILITY!)
   {
     id: 'sb_mt_larva',
+    modelGroup: 'M.T. Baits Nano Larva',
+    variantLabel: '1.1" · 0.25g',
     brand: 'M.T. Baits',
     name: 'Nano Larva 1.1"',
     shopSource: 'Meteori.ge',
@@ -2928,6 +2936,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_cf_angry_spin',
+    modelGroup: 'Crazy Fish Angry Spin',
+    variantLabel: '1.5" · 0.5g',
     brand: 'Crazy Fish',
     name: 'Angry Spin 1.5"',
     shopSource: 'Ebisu.ge',
@@ -2955,6 +2965,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_cf_polaris',
+    modelGroup: 'Crazy Fish Polaris',
+    variantLabel: '1.8" · 0.65g',
     brand: 'Crazy Fish',
     name: 'Polaris 1.8"',
     shopSource: 'Ebisu.ge',
@@ -2975,6 +2987,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_fishup_ajiscale',
+    modelGroup: 'FishUp Aji Scale',
+    variantLabel: '1.6" · 0.55g',
     brand: 'FishUp',
     name: 'Aji Scale 1.6"',
     shopSource: 'Ebisu.ge',
@@ -2995,6 +3009,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_cf_vibrofat',
+    modelGroup: 'Crazy Fish Vibro Fat',
+    variantLabel: '2.8" · 2.6g',
     brand: 'Crazy Fish',
     name: 'Vibro Fat 2.8"',
     shopSource: 'Ebisu.ge',
@@ -3015,6 +3031,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_nano_worm',
+    modelGroup: 'Reins Aji Ringer Worm',
+    variantLabel: '1.2" · 0.3g',
     brand: 'Reins',
     name: 'Aji Ringer Worm 1.2"',
     shopSource: 'Digitaka',
@@ -3043,6 +3061,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_finesse_shad',
+    modelGroup: 'Keitech Swing Impact',
+    variantLabel: '2.5" · 1.4g',
     brand: 'Keitech',
     name: 'Swing Impact 2.5"',
     shopSource: 'Digitaka',
@@ -3063,6 +3083,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_craw',
+    modelGroup: 'Crazy Fish Nimble Craw',
+    variantLabel: '2.5" · 3.0g',
     brand: 'Crazy Fish',
     name: 'Nimble Craw 2.5"',
     shopSource: 'Ebisu.ge',
@@ -3083,6 +3105,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_keitech_easyshiner_3',
+    modelGroup: 'Keitech Easy Shiner',
+    variantLabel: '3" · 2.2g',
     brand: 'Keitech',
     name: 'Easy Shiner 3"',
     shopSource: 'Digitaka',
@@ -3103,6 +3127,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_cf_vibroworm_34',
+    modelGroup: 'Crazy Fish Vibro Worm',
+    variantLabel: '3.4" · 3.8g',
     brand: 'Crazy Fish',
     name: 'Vibro Worm 3.4"',
     shopSource: 'Ebisu.ge',
@@ -3123,6 +3149,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_keitech_swing_35',
+    modelGroup: 'Keitech Swing Impact Fat',
+    variantLabel: '3.8" · 8.2g',
     brand: 'Keitech',
     name: 'Swing Impact Fat 3.8"',
     shopSource: 'Digitaka',
@@ -3143,6 +3171,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_sawamura_oneup_4',
+    modelGroup: "Sawamura One'Up Shad",
+    variantLabel: '4" · 7.4g',
     brand: 'Sawamura',
     name: 'One\'Up Shad 4"',
     shopSource: 'Ebisu.ge',
@@ -3163,6 +3193,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_narval_commander_47',
+    modelGroup: 'Narval Commander Shad',
+    variantLabel: '4.7" · 13.5g',
     brand: 'Narval',
     name: 'Commander Shad 4.7"',
     shopSource: 'Pikemaster.ua',
@@ -3183,6 +3215,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_keitech_easyshiner_5',
+    modelGroup: 'Keitech Easy Shiner',
+    variantLabel: '5" · 11.5g',
     brand: 'Keitech',
     name: 'Easy Shiner 5"',
     shopSource: 'Digitaka',
@@ -3203,6 +3237,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_savage_cannibal_6',
+    modelGroup: 'Savage Gear Cannibal Shad',
+    variantLabel: '6" · 33g',
     brand: 'Savage Gear',
     name: 'Cannibal Shad 6"',
     shopSource: 'Meteori.ge',
@@ -3223,6 +3259,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_westin_shadteez_7',
+    modelGroup: 'Westin ShadTeez',
+    variantLabel: '7" · 46g',
     brand: 'Westin',
     name: 'ShadTeez 7"',
     shopSource: 'Pikemaster.ua',
@@ -3243,6 +3281,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'sb_big_swimbait',
+    modelGroup: 'Keitech Swing Impact Fat',
+    variantLabel: '6.8" · 36g',
     brand: 'Keitech',
     name: 'Fat Swing Impact 6.8"',
     shopSource: 'Digitaka',
@@ -3265,6 +3305,8 @@ export const LURES: LureSpec[] = [
   // SPOONS (1 PC EACH)
   {
     id: 'spoon_veduta_25',
+    modelGroup: 'Veduta Grace Area',
+    variantLabel: '2.5g',
     brand: 'Veduta',
     name: 'Grace Area Spoon 2.5g',
     shopSource: 'Ebisu.ge',
@@ -3285,6 +3327,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'spoon_micro',
+    modelGroup: 'Yarie Dexter Micro',
+    variantLabel: '1.5g',
     brand: 'Yarie',
     name: 'Dexter Micro Spoon 1.5g',
     shopSource: 'Meteori.ge',
@@ -3305,6 +3349,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'spoon_smith_pure',
+    modelGroup: 'Smith Pure Spoon',
+    variantLabel: '5g',
     brand: 'Smith',
     name: 'Pure Spoon 5g',
     shopSource: 'Ebisu.ge',
@@ -3325,6 +3371,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'spoon_pike_18',
+    modelGroup: 'SV Fishing Pike Wobbler',
+    variantLabel: '18g',
     brand: 'SV Fishing',
     name: 'Pike Wobbler Spoon 18g',
     shopSource: 'Meteori.ge',
@@ -3345,6 +3393,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'spoon_heavy_36',
+    modelGroup: 'Daiwa Chinook Spoon',
+    variantLabel: '36g',
     brand: 'Daiwa',
     name: 'Chinook Deep Spoon 36g',
     shopSource: 'Digitaka',
@@ -3367,6 +3417,8 @@ export const LURES: LureSpec[] = [
   // HARDBAITS (1 PC EACH — TOP PIKE, ZANDER & CATFISH PRODUCERS!)
   {
     id: 'hb_smith_towadi_43f',
+    modelGroup: 'Smith Towadi',
+    variantLabel: '43F · 1.8g',
     brand: 'Smith',
     name: 'Towadi 43F',
     shopSource: 'Digitaka',
@@ -3388,6 +3440,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_chubby_popper_42f',
+    modelGroup: 'Jackall Chubby Popper',
+    variantLabel: '42F · 3.3g',
     brand: 'Jackall',
     name: 'Chubby Popper 42F',
     shopSource: 'Ebisu.ge',
@@ -3409,6 +3463,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_chubby_38f',
+    modelGroup: 'Jackall Chubby',
+    variantLabel: '38F · 4g',
     brand: 'Jackall',
     name: 'Chubby 38F',
     shopSource: 'Ebisu.ge',
@@ -3430,6 +3486,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_tricoroll_45s',
+    modelGroup: 'Jackall Tricoroll',
+    variantLabel: '45S · 3.4g',
     brand: 'Jackall',
     name: 'Tricoroll Mai 45S',
     shopSource: 'Ebisu.ge',
@@ -3451,6 +3509,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_dcontact_50s',
+    modelGroup: 'Smith D-Contact',
+    variantLabel: '50S · 4.5g',
     brand: 'Smith',
     name: 'D-Contact 50S',
     shopSource: 'Ebisu.ge',
@@ -3472,6 +3532,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_popper_f',
+    modelGroup: 'Duo Realis Popper',
+    variantLabel: '64F · 9g',
     brand: 'Duo',
     name: 'Realis Popper 64 (F)',
     shopSource: 'Digitaka',
@@ -3493,6 +3555,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_tn60',
+    modelGroup: 'Jackall TN Vib',
+    variantLabel: 'TN60 · 12.7g',
     brand: 'Jackall',
     name: 'TN60 Full Tungsten (S)',
     shopSource: 'Ebisu.ge',
@@ -3513,6 +3577,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_magsquad_115sp',
+    modelGroup: 'Jackall Magsquad',
+    variantLabel: '115SP · 16g',
     brand: 'Jackall',
     name: 'Magsquad 115SP',
     shopSource: 'Ebisu.ge',
@@ -3534,6 +3600,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_osp_rudra_130sp',
+    modelGroup: 'O.S.P Rudra',
+    variantLabel: '130SP · 20g',
     brand: 'O.S.P',
     name: 'Rudra 130SP',
     shopSource: 'Ebisu.ge',
@@ -3555,6 +3623,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_jackall_tn70_s',
+    modelGroup: 'Jackall TN Vib',
+    variantLabel: 'TN70 Trigon · 26.5g',
     brand: 'Jackall',
     name: 'TN70 Trigon (S)',
     shopSource: 'Ebisu.ge',
@@ -3575,6 +3645,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_rapala_xrap_deep_32',
+    modelGroup: 'Rapala X-Rap Magnum',
+    variantLabel: 'Deep 14 · 32g',
     brand: 'Rapala',
     name: 'X-Rap Magnum Deep (S)',
     shopSource: 'Meteori.ge',
@@ -3596,6 +3668,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_strikepro_buster_42',
+    modelGroup: 'Strike Pro Buster Jerk',
+    variantLabel: 'Orig · 44g',
     brand: 'Strike Pro',
     name: 'Buster Jerk II (S)',
     shopSource: 'Pikemaster.ua',
@@ -3617,6 +3691,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_salmo_slider_12s',
+    modelGroup: 'Salmo Slider',
+    variantLabel: '12S · 60g',
     brand: 'Salmo',
     name: 'Slider 12S (S)',
     shopSource: 'Meteori.ge',
@@ -3638,6 +3714,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_glide_ss',
+    modelGroup: 'Megabass I-Slide',
+    variantLabel: '185SS · 62g',
     brand: 'Megabass',
     name: 'I-Slide 185 Glidebait (SS)',
     shopSource: 'Digitaka',
@@ -3659,6 +3737,8 @@ export const LURES: LureSpec[] = [
   },
   {
     id: 'hb_deps_slideswimmer_175',
+    modelGroup: 'Deps Slide Swimmer',
+    variantLabel: '175S · 78g',
     brand: 'Deps',
     name: 'Slide Swimmer 175 (S)',
     shopSource: 'Digitaka',
@@ -3679,6 +3759,1313 @@ export const LURES: LureSpec[] = [
     description: '78g flagship JDM sinking swimbait (175 mm). Ultra-lifelike glide designed for record-class pike & giant wels catfish.',
   },
 ];
+
+type LureVariantSeed = {
+  id: string;
+  label: string;
+  name: string;
+  weightG: number;
+  lengthMm: number;
+  priceFc: number;
+  buoyancy?: BuoyancyType;
+  baseSinkRateMs?: number;
+  targetRunDepthM?: number;
+  aeroFactor?: number;
+  speciesAffinity?: LureSpec['speciesAffinity'];
+  description?: string;
+};
+
+function makeLureVariants(
+  base: {
+    modelGroup: string;
+    brand: string;
+    shopSource: ShopSource;
+    category: LureCategory;
+    modelAssetId: string;
+    modelBaseLengthMm: number;
+    defaultColorId: string;
+    colorHex: string;
+    supportsRig: boolean;
+    packSize: number;
+    buoyancy: BuoyancyType;
+    baseSinkRateMs: number;
+    targetRunDepthM?: number;
+    aeroFactor: number;
+    speciesAffinity: LureSpec['speciesAffinity'];
+    description: string;
+  },
+  variants: LureVariantSeed[]
+): LureSpec[] {
+  return variants.map((v) => ({
+    id: v.id,
+    modelGroup: base.modelGroup,
+    variantLabel: v.label,
+    modelAssetId: base.modelAssetId,
+    modelBaseLengthMm: base.modelBaseLengthMm,
+    brand: base.brand,
+    name: v.name,
+    shopSource: base.shopSource,
+    priceJpy: v.priceFc * 10,
+    priceFc: v.priceFc,
+    packSize: base.packSize,
+    category: base.category,
+    weightG: v.weightG,
+    lengthMm: v.lengthMm,
+    buoyancy: v.buoyancy ?? base.buoyancy,
+    baseSinkRateMs: v.baseSinkRateMs ?? base.baseSinkRateMs,
+    ...(v.targetRunDepthM !== undefined
+      ? { targetRunDepthM: v.targetRunDepthM }
+      : base.targetRunDepthM !== undefined
+      ? { targetRunDepthM: base.targetRunDepthM }
+      : {}),
+    aeroFactor: v.aeroFactor ?? base.aeroFactor,
+    supportsRig: base.supportsRig,
+    defaultColorId: base.defaultColorId,
+    colorHex: base.colorHex,
+    speciesAffinity: v.speciesAffinity ?? base.speciesAffinity,
+    description: v.description ?? base.description,
+  }));
+}
+
+const EXTRA_LURES: LureSpec[] = [
+  // ==================== A) EXTRA SIZING FOR EXISTING SOFTBAITS ====================
+  ...makeLureVariants(
+    {
+      modelGroup: 'M.T. Baits Nano Larva',
+      brand: 'M.T. Baits',
+      shopSource: 'Meteori.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_mt_larva',
+      modelBaseLengthMm: 28,
+      defaultColorId: 'violet_lox',
+      colorHex: '#6d28d9',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.08,
+      aeroFactor: 0.8,
+      speciesAffinity: { perch: 1.5, pike: 0.14, common_carp: 1.25, crucian_carp: 1.32, common_roach: 1.38, european_chub: 1.32 },
+      description: '10-pack micro-jig insect larva. Upsized profiles reach deeper schools of perch, roach, carp & chub.',
+    },
+    [
+      { id: 'sb_mt_larva_16', label: '1.6" · 0.6g', name: 'Nano Larva 1.6"', weightG: 0.6, lengthMm: 40, priceFc: gelToFc(8) },
+      { id: 'sb_mt_larva_20', label: '2.0" · 1.0g', name: 'Nano Larva 2.0"', weightG: 1.0, lengthMm: 51, priceFc: gelToFc(9), baseSinkRateMs: 0.09, speciesAffinity: { perch: 1.46, pike: 0.2, european_chub: 1.28, zander: 0.85 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Crazy Fish Angry Spin',
+      brand: 'Crazy Fish',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_cf_angry_spin',
+      modelBaseLengthMm: 38,
+      defaultColorId: 'motor_oil',
+      colorHex: '#5c4d18',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.1,
+      aeroFactor: 0.82,
+      speciesAffinity: { perch: 1.45, pike: 0.3, european_chub: 1.28, zander: 0.9 },
+      description: '10-pack fluttering curly-tail grub. Larger sizes add extra tail vibration for big perch, zander & pike.',
+    },
+    [
+      { id: 'sb_cf_angry_spin_20', label: '2.0" · 1.1g', name: 'Angry Spin 2.0"', weightG: 1.1, lengthMm: 50, priceFc: gelToFc(9) },
+      { id: 'sb_cf_angry_spin_30', label: '3.0" · 3.4g', name: 'Angry Spin 3.0"', weightG: 3.4, lengthMm: 76, priceFc: gelToFc(11), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.32, pike: 0.62, zander: 1.28, wels_catfish: 0.72 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Crazy Fish Polaris',
+      brand: 'Crazy Fish',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_cf_polaris',
+      modelBaseLengthMm: 45,
+      defaultColorId: 'violet_lox',
+      colorHex: '#6d28d9',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.1,
+      aeroFactor: 0.82,
+      speciesAffinity: { perch: 1.5, pike: 0.22, european_chub: 1.24, zander: 0.95 },
+      description: '10-pack segmented finesse slug. Finesse 1.2" shines for mormish; 3.0" draws deep perch & zander.',
+    },
+    [
+      { id: 'sb_cf_polaris_12', label: '1.2" · 0.35g', name: 'Polaris 1.2"', weightG: 0.35, lengthMm: 30, priceFc: gelToFc(10), baseSinkRateMs: 0.07, speciesAffinity: { perch: 1.52, pike: 0.08, common_carp: 1.28, crucian_carp: 1.35, common_roach: 1.42, european_chub: 1.28 } },
+      { id: 'sb_cf_polaris_30', label: '3.0" · 2.4g', name: 'Polaris 3.0"', weightG: 2.4, lengthMm: 76, priceFc: gelToFc(13), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.34, pike: 0.45, zander: 1.38 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'FishUp Aji Scale',
+      brand: 'FishUp',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_fishup_ajiscale',
+      modelBaseLengthMm: 41,
+      defaultColorId: 'chartreuse_acid',
+      colorHex: '#bef264',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.1,
+      aeroFactor: 0.82,
+      speciesAffinity: { perch: 1.44, pike: 0.26, european_chub: 1.18, zander: 1.05 },
+      description: '10-pack ribbed finesse shad. Upsized ribs push subtle pulses for pressured perch & twilight zander.',
+    },
+    [
+      { id: 'sb_fishup_ajiscale_22', label: '2.2" · 1.3g', name: 'Aji Scale 2.2"', weightG: 1.3, lengthMm: 56, priceFc: gelToFc(13) },
+      { id: 'sb_fishup_ajiscale_30', label: '3.0" · 2.8g', name: 'Aji Scale 3.0"', weightG: 2.8, lengthMm: 76, priceFc: gelToFc(15), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.3, pike: 0.55, zander: 1.36 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Crazy Fish Vibro Fat',
+      brand: 'Crazy Fish',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_cf_vibrofat',
+      modelBaseLengthMm: 71,
+      defaultColorId: 'motor_oil',
+      colorHex: '#a3e635',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.17,
+      aeroFactor: 0.87,
+      speciesAffinity: { perch: 0.65, pike: 1.18, zander: 1.56, wels_catfish: 1.28 },
+      description: '10-pack chunky paddle-tail built for deep drop-offs, heavy jigging, zander, pike & cruising catfish.',
+    },
+    [
+      { id: 'sb_cf_vibrofat_39', label: '3.9" · 10.2g', name: 'Vibro Fat 3.9"', weightG: 10.2, lengthMm: 100, priceFc: gelToFc(15) },
+      { id: 'sb_cf_vibrofat_47', label: '4.7" · 18g', name: 'Vibro Fat 4.7"', weightG: 18.0, lengthMm: 120, priceFc: gelToFc(19), baseSinkRateMs: 0.2, speciesAffinity: { perch: 0.3, pike: 1.32, zander: 1.58, wels_catfish: 1.48 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Reins Aji Ringer Worm',
+      brand: 'Reins',
+      shopSource: 'Digitaka',
+      category: 'softbait',
+      modelAssetId: 'sb_nano_worm',
+      modelBaseLengthMm: 30,
+      defaultColorId: 'bubblegum_pink',
+      colorHex: '#f472b6',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.09,
+      aeroFactor: 0.8,
+      speciesAffinity: { perch: 1.48, pike: 0.12, common_carp: 1.24, crucian_carp: 1.32, common_roach: 1.35, european_chub: 1.26 },
+      description: '10-pack scent-infused JDM ringed worm. Long-body sizes tempt cautious perch, chub & mormish species.',
+    },
+    [
+      { id: 'sb_nano_worm_16', label: '1.6" · 0.55g', name: 'Aji Ringer Worm 1.6"', weightG: 0.55, lengthMm: 40, priceFc: jpyToFc(820) },
+      { id: 'sb_nano_worm_22', label: '2.2" · 1.1g', name: 'Aji Ringer Worm 2.2"', weightG: 1.1, lengthMm: 55, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.44, pike: 0.2, european_chub: 1.2, zander: 0.9 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Keitech Swing Impact',
+      brand: 'Keitech',
+      shopSource: 'Digitaka',
+      category: 'softbait',
+      modelAssetId: 'sb_finesse_shad',
+      modelBaseLengthMm: 62,
+      defaultColorId: 'watermelon_gp',
+      colorHex: '#3f6212',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.14,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 1.2, pike: 0.85, zander: 1.54, wels_catfish: 1.15 },
+      description: '10-pack ribbed Keitech swimbait spanning micro perch finesse up to 4.5" zander & pike rigs.',
+    },
+    [
+      { id: 'sb_swing_impact_20', label: '2.0" · 0.9g', name: 'Swing Impact 2.0"', weightG: 0.9, lengthMm: 51, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, aeroFactor: 0.82, speciesAffinity: { perch: 1.45, pike: 0.25, european_chub: 1.22, zander: 1.0 } },
+      { id: 'sb_swing_impact_35', label: '3.5" · 3.6g', name: 'Swing Impact 3.5"', weightG: 3.6, lengthMm: 89, priceFc: jpyToFc(1020), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.12, pike: 0.85, zander: 1.56, wels_catfish: 1.05 } },
+      { id: 'sb_swing_impact_45', label: '4.5" · 10.5g', name: 'Swing Impact 4.5"', weightG: 10.5, lengthMm: 114, priceFc: jpyToFc(1180), baseSinkRateMs: 0.18, speciesAffinity: { perch: 0.48, pike: 1.2, zander: 1.62, wels_catfish: 1.38 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Crazy Fish Nimble Craw',
+      brand: 'Crazy Fish',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_craw',
+      modelBaseLengthMm: 66,
+      defaultColorId: 'cola_pepper',
+      colorHex: '#78350f',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.15,
+      aeroFactor: 0.82,
+      speciesAffinity: { perch: 1.15, pike: 0.48, zander: 1.5, wels_catfish: 1.15 },
+      description: '10-pack flapping creature craw. Big-claw sizes trigger aggressive bottom strikes from zander & catfish.',
+    },
+    [
+      { id: 'sb_craw_16', label: '1.6" · 1.1g', name: 'Nimble Craw 1.6"', weightG: 1.1, lengthMm: 40, priceFc: gelToFc(11), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.42, pike: 0.18, european_chub: 1.18, zander: 0.9 } },
+      { id: 'sb_craw_32', label: '3.2" · 6.2g', name: 'Nimble Craw 3.2"', weightG: 6.2, lengthMm: 80, priceFc: gelToFc(14), baseSinkRateMs: 0.16, speciesAffinity: { perch: 1.05, pike: 0.55, zander: 1.54, wels_catfish: 1.18 } },
+      { id: 'sb_craw_40', label: '4.0" · 11.5g', name: 'Nimble Craw 4.0"', weightG: 11.5, lengthMm: 102, priceFc: gelToFc(17), baseSinkRateMs: 0.19, speciesAffinity: { perch: 0.55, pike: 0.82, zander: 1.6, wels_catfish: 1.42 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Keitech Easy Shiner',
+      brand: 'Keitech',
+      shopSource: 'Digitaka',
+      category: 'softbait',
+      modelAssetId: 'sb_keitech_easyshiner_5',
+      modelBaseLengthMm: 127,
+      defaultColorId: 'pearl_white',
+      colorHex: '#e2e8f0',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.16,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.55, zander: 1.62, pike: 1.2, wels_catfish: 1.35 },
+      description: '10-pack JDM rolling minnow-shad. Complete 3"–6.5" lineup from perch jigging to trophy pike & catfish.',
+    },
+    [
+      { id: 'sb_keitech_easyshiner_4', label: '4" · 5.5g', name: 'Easy Shiner 4"', weightG: 5.5, lengthMm: 102, priceFc: jpyToFc(1140), baseSinkRateMs: 0.15, speciesAffinity: { perch: 0.82, zander: 1.64, pike: 1.05, wels_catfish: 1.2 } },
+      { id: 'sb_keitech_easyshiner_65', label: '6.5" · 24g', name: 'Easy Shiner 6.5"', weightG: 24.0, lengthMm: 165, priceFc: jpyToFc(1480), baseSinkRateMs: 0.21, aeroFactor: 0.83, speciesAffinity: { perch: 0.08, zander: 1.32, pike: 1.44, wels_catfish: 1.66 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Crazy Fish Vibro Worm',
+      brand: 'Crazy Fish',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_cf_vibroworm_34',
+      modelBaseLengthMm: 86,
+      defaultColorId: 'motor_oil',
+      colorHex: '#65a30d',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.18,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.45, zander: 1.6, pike: 1.18, wels_catfish: 1.42 },
+      description: '10-pack ribbed paddle-worm. Upsized 4.3" and 5.5" models thump hard in deep zander & catfish channels.',
+    },
+    [
+      { id: 'sb_cf_vibroworm_43', label: '4.3" · 10.5g', name: 'Vibro Worm 4.3"', weightG: 10.5, lengthMm: 110, priceFc: gelToFc(18) },
+      { id: 'sb_cf_vibroworm_55', label: '5.5" · 19g', name: 'Vibro Worm 5.5"', weightG: 19.0, lengthMm: 140, priceFc: gelToFc(23), baseSinkRateMs: 0.2, speciesAffinity: { perch: 0.18, zander: 1.56, pike: 1.32, wels_catfish: 1.58 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Keitech Swing Impact Fat',
+      brand: 'Keitech',
+      shopSource: 'Digitaka',
+      category: 'softbait',
+      modelAssetId: 'sb_keitech_swing_35',
+      modelBaseLengthMm: 96,
+      defaultColorId: 'chartreuse_acid',
+      colorHex: '#bef264',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.2,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.25, zander: 1.6, pike: 1.3, wels_catfish: 1.52 },
+      description: '10-pack thick-bodied vibrating swimbait. Heavy 4.8" and 5.8" sizes anchor deep predator jigging.',
+    },
+    [
+      { id: 'sb_keitech_swing_48', label: '4.8" · 16.5g', name: 'Swing Impact Fat 4.8"', weightG: 16.5, lengthMm: 122, priceFc: jpyToFc(1280) },
+      { id: 'sb_keitech_swing_58', label: '5.8" · 26g', name: 'Swing Impact Fat 5.8"', weightG: 26.0, lengthMm: 147, priceFc: jpyToFc(1380), baseSinkRateMs: 0.22, aeroFactor: 0.84, speciesAffinity: { perch: 0.12, zander: 1.46, pike: 1.4, wels_catfish: 1.64 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: "Sawamura One'Up Shad",
+      brand: 'Sawamura',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_sawamura_oneup_4',
+      modelBaseLengthMm: 102,
+      defaultColorId: 'watermelon_gp',
+      colorHex: '#4d7c0f',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.17,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.35, zander: 1.68, pike: 1.24, wels_catfish: 1.42 },
+      description: '10-pack iconic JDM zander magnet. Full 3"–6" size run covers finesse flats to deep canyon basins.',
+    },
+    [
+      { id: 'sb_sawamura_oneup_3', label: '3" · 3.4g', name: "One'Up Shad 3\"", weightG: 3.4, lengthMm: 76, priceFc: gelToFc(22), baseSinkRateMs: 0.14, speciesAffinity: { perch: 1.15, zander: 1.54, pike: 0.78, wels_catfish: 0.95 } },
+      { id: 'sb_sawamura_oneup_5', label: '5" · 14.5g', name: "One'Up Shad 5\"", weightG: 14.5, lengthMm: 127, priceFc: gelToFc(30), baseSinkRateMs: 0.19, speciesAffinity: { perch: 0.22, zander: 1.66, pike: 1.32, wels_catfish: 1.48 } },
+      { id: 'sb_sawamura_oneup_6', label: '6" · 26g', name: "One'Up Shad 6\"", weightG: 26.0, lengthMm: 152, priceFc: gelToFc(34), baseSinkRateMs: 0.21, aeroFactor: 0.84, speciesAffinity: { perch: 0.08, zander: 1.48, pike: 1.44, wels_catfish: 1.64 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Narval Commander Shad',
+      brand: 'Narval',
+      shopSource: 'Pikemaster.ua',
+      category: 'softbait',
+      modelAssetId: 'sb_narval_commander_47',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'violet_lox',
+      colorHex: '#7c3aed',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.21,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.12, zander: 1.58, pike: 1.38, wels_catfish: 1.58 },
+      description: '10-pack heavy jigging shad built for steep Algeti & Tbilisi Sea basins targeting zander, pike & catfish.',
+    },
+    [
+      { id: 'sb_narval_commander_55', label: '5.5" · 21g', name: 'Commander Shad 5.5"', weightG: 21.0, lengthMm: 140, priceFc: gelToFc(26) },
+      { id: 'sb_narval_commander_63', label: '6.3" · 31g', name: 'Commander Shad 6.3"', weightG: 31.0, lengthMm: 160, priceFc: gelToFc(31), baseSinkRateMs: 0.23, speciesAffinity: { perch: 0.06, zander: 1.42, pike: 1.48, wels_catfish: 1.68 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Savage Gear Cannibal Shad',
+      brand: 'Savage Gear',
+      shopSource: 'Meteori.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_savage_cannibal_6',
+      modelBaseLengthMm: 150,
+      defaultColorId: 'fire_orange',
+      colorHex: '#f97316',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.18,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.35, zander: 1.52, pike: 1.32, wels_catfish: 1.45 },
+      description: '10-pack versatile big-tail paddle shad. 4" and 5" fill the sweet 10–20g zander & pike slot.',
+    },
+    [
+      { id: 'sb_savage_cannibal_4', label: '4" · 10g', name: 'Cannibal Shad 4"', weightG: 10.0, lengthMm: 100, priceFc: gelToFc(18) },
+      { id: 'sb_savage_cannibal_5', label: '5" · 20g', name: 'Cannibal Shad 5"', weightG: 20.0, lengthMm: 125, priceFc: gelToFc(23), baseSinkRateMs: 0.2, speciesAffinity: { perch: 0.16, zander: 1.46, pike: 1.38, wels_catfish: 1.56 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Westin ShadTeez',
+      brand: 'Westin',
+      shopSource: 'Pikemaster.ua',
+      category: 'softbait',
+      modelAssetId: 'sb_westin_shadteez_7',
+      modelBaseLengthMm: 178,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#22c55e',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.2,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.15, zander: 1.48, pike: 1.36, wels_catfish: 1.58 },
+      description: '10-pack deep-body rolling swimbait. Mid-weight 4.7" and 5.5" pair ideally with 10–30g jig heads.',
+    },
+    [
+      { id: 'sb_westin_shadteez_47', label: '4.7" · 15g', name: 'ShadTeez 4.7"', weightG: 15.0, lengthMm: 120, priceFc: gelToFc(26) },
+      { id: 'sb_westin_shadteez_55', label: '5.5" · 26g', name: 'ShadTeez 5.5"', weightG: 26.0, lengthMm: 140, priceFc: gelToFc(32), baseSinkRateMs: 0.22, speciesAffinity: { perch: 0.08, zander: 1.38, pike: 1.44, wels_catfish: 1.66 } },
+    ]
+  ),
+
+  // ==================== B) 7 NEW SOFTBAIT MODELS (10–40g FOCUS) ====================
+  ...makeLureVariants(
+    {
+      modelGroup: 'Relax Kopyto',
+      brand: 'Relax',
+      shopSource: 'Meteori.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_savage_cannibal_6',
+      modelBaseLengthMm: 150,
+      defaultColorId: 'chartreuse_acid',
+      colorHex: '#bef264',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.19,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.28, zander: 1.54, pike: 1.42, wels_catfish: 1.52 },
+      description: '10-pack legendary notched-tail shad. Massive tail thump on heavy jig heads for pike, zander & catfish.',
+    },
+    [
+      { id: 'sb_relax_kopyto_3l', label: '3L · 6.2g', name: 'Kopyto 3L', weightG: 6.2, lengthMm: 75, priceFc: gelToFc(12), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.05, zander: 1.44, pike: 0.92, wels_catfish: 1.0 } },
+      { id: 'sb_relax_kopyto_4l', label: '4L · 11.5g', name: 'Kopyto 4L', weightG: 11.5, lengthMm: 100, priceFc: gelToFc(16) },
+      { id: 'sb_relax_kopyto_5', label: '5" · 21g', name: 'Kopyto 5"', weightG: 21.0, lengthMm: 125, priceFc: gelToFc(21), baseSinkRateMs: 0.21, speciesAffinity: { perch: 0.14, zander: 1.48, pike: 1.46, wels_catfish: 1.6 } },
+      { id: 'sb_relax_kopyto_6', label: '6" · 35g', name: 'Kopyto 6"', weightG: 35.0, lengthMm: 150, priceFc: gelToFc(27), baseSinkRateMs: 0.24, aeroFactor: 0.83, speciesAffinity: { perch: 0.06, zander: 1.28, pike: 1.54, wels_catfish: 1.72 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Fox Rage Zander Pro Shad',
+      brand: 'Fox Rage',
+      shopSource: 'Pikemaster.ua',
+      category: 'softbait',
+      modelAssetId: 'sb_sawamura_oneup_4',
+      modelBaseLengthMm: 102,
+      defaultColorId: 'pearl_white',
+      colorHex: '#e2e8f0',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.18,
+      aeroFactor: 0.87,
+      speciesAffinity: { perch: 0.22, zander: 1.74, pike: 1.28, wels_catfish: 1.48 },
+      description: '10-pack egg-shaped tail shad engineered for deep nocturnal zander with steady 115° tail oscillation.',
+    },
+    [
+      { id: 'sb_fox_zanderpro_4', label: '4" · 10g', name: 'Zander Pro Shad 4"', weightG: 10.0, lengthMm: 100, priceFc: gelToFc(20) },
+      { id: 'sb_fox_zanderpro_47', label: '4.7" · 16g', name: 'Zander Pro Shad 4.7"', weightG: 16.0, lengthMm: 120, priceFc: gelToFc(24), baseSinkRateMs: 0.2 },
+      { id: 'sb_fox_zanderpro_55', label: '5.5" · 24g', name: 'Zander Pro Shad 5.5"', weightG: 24.0, lengthMm: 140, priceFc: gelToFc(29), baseSinkRateMs: 0.22, speciesAffinity: { perch: 0.08, zander: 1.72, pike: 1.38, wels_catfish: 1.6 } },
+      { id: 'sb_fox_zanderpro_63', label: '6.3" · 36g', name: 'Zander Pro Shad 6.3"', weightG: 36.0, lengthMm: 160, priceFc: gelToFc(35), baseSinkRateMs: 0.24, aeroFactor: 0.84, speciesAffinity: { perch: 0.04, zander: 1.56, pike: 1.48, wels_catfish: 1.72 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Frapp Geko',
+      brand: 'Frapp',
+      shopSource: 'Pikemaster.ua',
+      category: 'softbait',
+      modelAssetId: 'sb_narval_commander_47',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'violet_lox',
+      colorHex: '#7c3aed',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.19,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.18, zander: 1.66, pike: 1.38, wels_catfish: 1.56 },
+      description: '10-pack heavy-duty ribbed shad from Pikemaster.ua. Dominates deep drop-off jigging across big reservoirs.',
+    },
+    [
+      { id: 'sb_frapp_geko_4', label: '4" · 10.5g', name: 'Geko 4"', weightG: 10.5, lengthMm: 102, priceFc: gelToFc(20) },
+      { id: 'sb_frapp_geko_45', label: '4.5" · 15g', name: 'Geko 4.5"', weightG: 15.0, lengthMm: 115, priceFc: gelToFc(23), baseSinkRateMs: 0.2 },
+      { id: 'sb_frapp_geko_5', label: '5" · 22g', name: 'Geko 5"', weightG: 22.0, lengthMm: 127, priceFc: gelToFc(27), baseSinkRateMs: 0.22 },
+      { id: 'sb_frapp_geko_69', label: '6.9" · 38g', name: 'Geko 6.9"', weightG: 38.0, lengthMm: 175, priceFc: gelToFc(36), baseSinkRateMs: 0.25, aeroFactor: 0.83, speciesAffinity: { perch: 0.03, zander: 1.36, pike: 1.52, wels_catfish: 1.78 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Keitech Mad Wag',
+      brand: 'Keitech',
+      shopSource: 'Digitaka',
+      category: 'softbait',
+      modelAssetId: 'sb_cf_vibroworm_34',
+      modelBaseLengthMm: 86,
+      defaultColorId: 'motor_oil',
+      colorHex: '#65a30d',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.17,
+      aeroFactor: 0.86,
+      speciesAffinity: { perch: 0.28, zander: 1.58, pike: 1.34, wels_catfish: 1.56 },
+      description: '10-pack JDM oversized curl-tail worm. Huge undulating silhouette excites passive trophy zander & catfish.',
+    },
+    [
+      { id: 'sb_keitech_madwag_45', label: '4.5" · 10.5g', name: 'Mad Wag 4.5"', weightG: 10.5, lengthMm: 114, priceFc: jpyToFc(1180) },
+      { id: 'sb_keitech_madwag_7', label: '7" · 24g', name: 'Mad Wag 7"', weightG: 24.0, lengthMm: 178, priceFc: jpyToFc(1380), baseSinkRateMs: 0.2, aeroFactor: 0.84, speciesAffinity: { perch: 0.06, zander: 1.48, pike: 1.42, wels_catfish: 1.68 } },
+      { id: 'sb_keitech_madwag_8', label: '8" · 34g', name: 'Mad Wag 8"', weightG: 34.0, lengthMm: 203, priceFc: jpyToFc(1520), baseSinkRateMs: 0.22, aeroFactor: 0.82, speciesAffinity: { perch: 0.02, zander: 1.24, pike: 1.5, wels_catfish: 1.82 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Berkley Pulse Shad',
+      brand: 'Berkley',
+      shopSource: 'Ebisu.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_keitech_swing_35',
+      modelBaseLengthMm: 96,
+      defaultColorId: 'watermelon_gp',
+      colorHex: '#3f6212',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.19,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.2, zander: 1.6, pike: 1.38, wels_catfish: 1.54 },
+      description: '10-pack scent-loaded PowerBait shad with high-angle belly roll on drop and heavy jig retrieve.',
+    },
+    [
+      { id: 'sb_berkley_pulse_43', label: '4.3" · 13g', name: 'Pulse Shad 4.3"', weightG: 13.0, lengthMm: 110, priceFc: gelToFc(22) },
+      { id: 'sb_berkley_pulse_55', label: '5.5" · 25g', name: 'Pulse Shad 5.5"', weightG: 25.0, lengthMm: 140, priceFc: gelToFc(28), baseSinkRateMs: 0.21 },
+      { id: 'sb_berkley_pulse_7', label: '7" · 39g', name: 'Pulse Shad 7"', weightG: 39.0, lengthMm: 178, priceFc: gelToFc(36), baseSinkRateMs: 0.24, aeroFactor: 0.83, speciesAffinity: { perch: 0.04, zander: 1.32, pike: 1.5, wels_catfish: 1.76 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Strike Pro Pig Shad',
+      brand: 'Strike Pro',
+      shopSource: 'Pikemaster.ua',
+      category: 'softbait',
+      modelAssetId: 'sb_westin_shadteez_7',
+      modelBaseLengthMm: 178,
+      defaultColorId: 'fire_orange',
+      colorHex: '#f97316',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.21,
+      aeroFactor: 0.84,
+      speciesAffinity: { perch: 0.06, zander: 1.24, pike: 1.58, wels_catfish: 1.74 },
+      description: '10-pack wide-rolling trophy pike & catfish swimbait inspired by classic Scandinavian jerkbaits.',
+    },
+    [
+      { id: 'sb_pigshad_59', label: '5.9" · 22g', name: 'Pig Shad Jr 5.9"', weightG: 22.0, lengthMm: 150, priceFc: gelToFc(30) },
+      { id: 'sb_pigshad_7', label: '7" · 38g', name: 'Pig Shad 7"', weightG: 38.0, lengthMm: 180, priceFc: gelToFc(38), baseSinkRateMs: 0.24, aeroFactor: 0.82, speciesAffinity: { perch: 0.02, zander: 1.08, pike: 1.66, wels_catfish: 1.84 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Savage Gear 3D Herring Shad',
+      brand: 'Savage Gear',
+      shopSource: 'Meteori.ge',
+      category: 'softbait',
+      modelAssetId: 'sb_big_swimbait',
+      modelBaseLengthMm: 172,
+      defaultColorId: 'pearl_white',
+      colorHex: '#cbd5e1',
+      supportsRig: true,
+      packSize: 10,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.2,
+      aeroFactor: 0.85,
+      speciesAffinity: { perch: 0.1, zander: 1.38, pike: 1.54, wels_catfish: 1.7 },
+      description: '10-pack lifelike 3D-scanned herring paddle-tail built for open-water pike, big zander & wels catfish.',
+    },
+    [
+      { id: 'sb_sg_herring_5', label: '5" · 17g', name: '3D Herring Shad 5"', weightG: 17.0, lengthMm: 127, priceFc: gelToFc(25) },
+      { id: 'sb_sg_herring_63', label: '6.3" · 28g', name: '3D Herring Shad 6.3"', weightG: 28.0, lengthMm: 160, priceFc: gelToFc(32), baseSinkRateMs: 0.22 },
+      { id: 'sb_sg_herring_75', label: '7.5" · 40g', name: '3D Herring Shad 7.5"', weightG: 40.0, lengthMm: 190, priceFc: gelToFc(39), baseSinkRateMs: 0.25, aeroFactor: 0.82, speciesAffinity: { perch: 0.02, zander: 1.12, pike: 1.64, wels_catfish: 1.82 } },
+    ]
+  ),
+
+  // ==================== C) EXTRA SIZING FOR EXISTING SPOONS ====================
+  ...makeLureVariants(
+    {
+      modelGroup: 'Veduta Grace Area',
+      brand: 'Veduta',
+      shopSource: 'Ebisu.ge',
+      category: 'spoon',
+      modelAssetId: 'spoon_veduta_25',
+      modelBaseLengthMm: 28,
+      defaultColorId: 'copper_brass',
+      colorHex: '#b45309',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.36,
+      aeroFactor: 1.14,
+      speciesAffinity: { perch: 1.32, pike: 0.36, european_chub: 1.24 },
+      description: 'Light area wobble spoon in multiple weights for shallow flats to breezy mid-water.',
+    },
+    [
+      { id: 'spoon_veduta_18', label: '1.8g', name: 'Grace Area Spoon 1.8g', weightG: 1.8, lengthMm: 24, priceFc: gelToFc(9), baseSinkRateMs: 0.3 },
+      { id: 'spoon_veduta_38', label: '3.8g', name: 'Grace Area Spoon 3.8g', weightG: 3.8, lengthMm: 34, priceFc: gelToFc(11), baseSinkRateMs: 0.45, aeroFactor: 1.16, speciesAffinity: { perch: 1.26, pike: 0.52, european_chub: 1.18 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Yarie Dexter Micro',
+      brand: 'Yarie',
+      shopSource: 'Meteori.ge',
+      category: 'spoon',
+      modelAssetId: 'spoon_micro',
+      modelBaseLengthMm: 24,
+      defaultColorId: 'gold_black',
+      colorHex: '#eab308',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.38,
+      aeroFactor: 1.14,
+      speciesAffinity: { perch: 1.34, pike: 0.32, european_chub: 1.28 },
+      description: 'Micro brass flutter spoon across 1.5g–3.5g for Nano/Micro rods, perch & cruising chub.',
+    },
+    [
+      { id: 'spoon_micro_25', label: '2.5g', name: 'Dexter Micro Spoon 2.5g', weightG: 2.5, lengthMm: 29, priceFc: gelToFc(15) },
+      { id: 'spoon_micro_35', label: '3.5g', name: 'Dexter Micro Spoon 3.5g', weightG: 3.5, lengthMm: 34, priceFc: gelToFc(16), baseSinkRateMs: 0.44, aeroFactor: 1.16 },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Smith Pure Spoon',
+      brand: 'Smith',
+      shopSource: 'Ebisu.ge',
+      category: 'spoon',
+      modelAssetId: 'spoon_smith_pure',
+      modelBaseLengthMm: 40,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.65,
+      aeroFactor: 1.2,
+      speciesAffinity: { perch: 0.88, pike: 1.25, zander: 1.05 },
+      description: 'Classic Japanese casting spoon spanning 3.5g finesse to 18g long-range pike & zander search.',
+    },
+    [
+      { id: 'spoon_smith_pure_35', label: '3.5g', name: 'Pure Spoon 3.5g', weightG: 3.5, lengthMm: 35, priceFc: gelToFc(19), baseSinkRateMs: 0.46, speciesAffinity: { perch: 1.3, pike: 0.62, european_chub: 1.2 } },
+      { id: 'spoon_smith_pure_95', label: '9.5g', name: 'Pure Spoon 9.5g', weightG: 9.5, lengthMm: 52, priceFc: gelToFc(24) },
+      { id: 'spoon_smith_pure_13', label: '13g', name: 'Pure Spoon 13g', weightG: 13.0, lengthMm: 58, priceFc: gelToFc(26), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.12 } },
+      { id: 'spoon_smith_pure_18', label: '18g', name: 'Pure Spoon 18g', weightG: 18.0, lengthMm: 66, priceFc: gelToFc(29), baseSinkRateMs: 0.92, aeroFactor: 1.22, speciesAffinity: { perch: 0.3, pike: 1.56, zander: 1.18 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'SV Fishing Pike Wobbler',
+      brand: 'SV Fishing',
+      shopSource: 'Meteori.ge',
+      category: 'spoon',
+      modelAssetId: 'spoon_pike_18',
+      modelBaseLengthMm: 78,
+      defaultColorId: 'firetiger',
+      colorHex: '#f59e0b',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.85,
+      aeroFactor: 1.18,
+      speciesAffinity: { perch: 0.28, pike: 1.64, zander: 1.1 },
+      description: 'Wide-thumping pike spoon in 12g–26g for weed edges, open flats & deep drop-offs.',
+    },
+    [
+      { id: 'spoon_pike_12', label: '12g', name: 'Pike Wobbler Spoon 12g', weightG: 12.0, lengthMm: 64, priceFc: gelToFc(21), baseSinkRateMs: 0.72, speciesAffinity: { perch: 0.45, pike: 1.52, zander: 1.0 } },
+      { id: 'spoon_pike_26', label: '26g', name: 'Pike Wobbler Spoon 26g', weightG: 26.0, lengthMm: 88, priceFc: gelToFc(28), baseSinkRateMs: 1.05, aeroFactor: 1.22, speciesAffinity: { perch: 0.14, pike: 1.7, zander: 1.18 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Daiwa Chinook Spoon',
+      brand: 'Daiwa',
+      shopSource: 'Digitaka',
+      category: 'spoon',
+      modelAssetId: 'spoon_heavy_36',
+      modelBaseLengthMm: 95,
+      defaultColorId: 'red_head',
+      colorHex: '#ef4444',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'fast_sinking',
+      baseSinkRateMs: 1.0,
+      aeroFactor: 1.24,
+      speciesAffinity: { perch: 0.24, pike: 1.52, zander: 1.18 },
+      description: 'Wind-cutting deep-sinking spoon across 10g–36g for long shore casts & steep canyon drops.',
+    },
+    [
+      { id: 'spoon_chinook_10', label: '10g', name: 'Chinook Deep Spoon 10g', weightG: 10.0, lengthMm: 56, priceFc: jpyToFc(1250), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.56, pike: 1.38, zander: 1.08 } },
+      { id: 'spoon_chinook_17', label: '17g', name: 'Chinook Deep Spoon 17g', weightG: 17.0, lengthMm: 68, priceFc: jpyToFc(1480), baseSinkRateMs: 0.94 },
+      { id: 'spoon_chinook_25', label: '25g', name: 'Chinook Deep Spoon 25g', weightG: 25.0, lengthMm: 82, priceFc: jpyToFc(1650), baseSinkRateMs: 1.12, aeroFactor: 1.26 },
+    ]
+  ),
+
+  // ==================== D) EXTRA SIZING FOR EXISTING HARDBAITS ====================
+  ...makeLureVariants(
+    {
+      modelGroup: 'Smith Towadi',
+      brand: 'Smith',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_smith_towadi_43f',
+      modelBaseLengthMm: 43,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.78,
+      targetRunDepthM: 0.05,
+      aeroFactor: 0.94,
+      speciesAffinity: { perch: 1.25, pike: 0.85, grass_carp: 1.25, european_chub: 1.32 },
+      description: 'Floating topwater walk-the-dog pencil. Larger 65F reaches distant surface feeders & shallow pike.',
+    },
+    [
+      { id: 'hb_smith_towadi_65f', label: '65F · 5.5g', name: 'Towadi 65F', weightG: 5.5, lengthMm: 65, priceFc: jpyToFc(1950) },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall Chubby Popper',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_chubby_popper_42f',
+      modelBaseLengthMm: 42,
+      defaultColorId: 'wakasagi',
+      colorHex: '#93c5fd',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.84,
+      targetRunDepthM: 0.05,
+      aeroFactor: 0.94,
+      speciesAffinity: { perch: 1.24, pike: 1.05, grass_carp: 1.15, european_chub: 1.26 },
+      description: 'Floating topwater popper. Upsized 60F throws louder surface spits for pike, perch & chub.',
+    },
+    [
+      { id: 'hb_chubby_popper_60f', label: '60F · 7.5g', name: 'Chubby Popper 60F', weightG: 7.5, lengthMm: 60, priceFc: gelToFc(45) },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall Chubby',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_chubby_38f',
+      modelBaseLengthMm: 38,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.4,
+      targetRunDepthM: 1.2,
+      aeroFactor: 0.9,
+      speciesAffinity: { perch: 1.32, pike: 0.95, european_chub: 1.22, zander: 0.92 },
+      description: 'Floating crankbait in shallow SR and deep-diving 10.5g DD models for perch, chub & pike.',
+    },
+    [
+      { id: 'hb_chubby_41sr', label: '41SR · 5.7g', name: 'Chubby 41SR', weightG: 5.7, lengthMm: 41, priceFc: gelToFc(43), targetRunDepthM: 1.2 },
+      { id: 'hb_chubby_48dd', label: '48DD · 10.5g', name: 'Chubby 48DD', weightG: 10.5, lengthMm: 48, priceFc: gelToFc(48), targetRunDepthM: 2.2, aeroFactor: 0.95, speciesAffinity: { perch: 1.18, pike: 1.22, zander: 1.15 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall Tricoroll',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_tricoroll_45s',
+      modelBaseLengthMm: 45,
+      defaultColorId: 'wakasagi',
+      colorHex: '#93c5fd',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.5,
+      targetRunDepthM: 1.6,
+      aeroFactor: 0.95,
+      speciesAffinity: { perch: 1.18, pike: 1.12, european_chub: 1.1, zander: 1.18 },
+      description: 'Sinking JDM minnow across 45S–88S covering finesse perch, chub & 14g pike/zander edges.',
+    },
+    [
+      { id: 'hb_tricoroll_55s', label: '55S · 4.7g', name: 'Tricoroll Mai 55S', weightG: 4.7, lengthMm: 55, priceFc: gelToFc(44), targetRunDepthM: 1.5 },
+      { id: 'hb_tricoroll_72s', label: '72S · 9.2g', name: 'Tricoroll Mai 72S', weightG: 9.2, lengthMm: 72, priceFc: gelToFc(49), baseSinkRateMs: 0.58, targetRunDepthM: 1.8, aeroFactor: 0.98 },
+      { id: 'hb_tricoroll_88s', label: '88S · 14.2g', name: 'Tricoroll Mai 88S', weightG: 14.2, lengthMm: 88, priceFc: gelToFc(55), baseSinkRateMs: 0.66, targetRunDepthM: 2.0, aeroFactor: 1.02, speciesAffinity: { perch: 0.72, pike: 1.48, zander: 1.32 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Smith D-Contact',
+      brand: 'Smith',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_dcontact_50s',
+      modelBaseLengthMm: 50,
+      defaultColorId: 'gold_black',
+      colorHex: '#eab308',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'fast_sinking',
+      baseSinkRateMs: 0.72,
+      targetRunDepthM: 2.0,
+      aeroFactor: 1.02,
+      speciesAffinity: { perch: 1.05, pike: 1.28, zander: 1.3, wels_catfish: 0.85 },
+      description: 'Heavy-sinking tungsten minnow scaling up to 85S (14.5g) for long casts & crisp deep darting.',
+    },
+    [
+      { id: 'hb_dcontact_63s', label: '63S · 7.0g', name: 'D-Contact 63S', weightG: 7.0, lengthMm: 63, priceFc: gelToFc(53), targetRunDepthM: 2.0 },
+      { id: 'hb_dcontact_72s', label: '72S · 9.5g', name: 'D-Contact 72S', weightG: 9.5, lengthMm: 72, priceFc: gelToFc(57), baseSinkRateMs: 0.8, targetRunDepthM: 2.3 },
+      { id: 'hb_dcontact_85s', label: '85S · 14.5g', name: 'D-Contact 85S', weightG: 14.5, lengthMm: 85, priceFc: gelToFc(64), baseSinkRateMs: 0.9, targetRunDepthM: 2.6, aeroFactor: 1.06, speciesAffinity: { perch: 0.62, pike: 1.54, zander: 1.46, wels_catfish: 1.05 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Duo Realis Popper',
+      brand: 'Duo',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_popper_f',
+      modelBaseLengthMm: 64,
+      defaultColorId: 'red_head',
+      colorHex: '#ef4444',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.92,
+      targetRunDepthM: 0.05,
+      aeroFactor: 0.98,
+      speciesAffinity: { perch: 0.68, pike: 1.62 },
+      description: 'Floating surface popper across 64F–105F. Larger cupped mouths push violent wakes for big pike.',
+    },
+    [
+      { id: 'hb_popper_90f', label: '90F · 14.5g', name: 'Realis Popper 90F', weightG: 14.5, lengthMm: 90, priceFc: jpyToFc(2350) },
+      { id: 'hb_popper_105f', label: '105F · 22g', name: 'Realis Popper 105F', weightG: 22.0, lengthMm: 105, priceFc: jpyToFc(2650), speciesAffinity: { perch: 0.32, pike: 1.78, wels_catfish: 0.9 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall TN Vib',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_tn60',
+      modelBaseLengthMm: 60,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#65a30d',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.88,
+      aeroFactor: 1.2,
+      speciesAffinity: { perch: 0.78, pike: 1.5, zander: 1.58, wels_catfish: 1.48 },
+      description: 'Lipless tungsten rattler lineup from TN50 finesse up to heavy TN80 canyon bomber.',
+    },
+    [
+      { id: 'hb_tn50', label: 'TN50 · 9.0g', name: 'TN50 Full Tungsten (S)', weightG: 9.0, lengthMm: 50, priceFc: gelToFc(50), baseSinkRateMs: 0.72, speciesAffinity: { perch: 1.12, pike: 1.32, zander: 1.42, wels_catfish: 1.1 } },
+      { id: 'hb_tn70', label: 'TN70 · 18.5g', name: 'TN70 Full Tungsten (S)', weightG: 18.5, lengthMm: 70, priceFc: gelToFc(60), baseSinkRateMs: 0.98, aeroFactor: 1.22 },
+      { id: 'hb_tn80', label: 'TN80 · 29.4g', name: 'TN80 Full Tungsten (FS)', weightG: 29.4, lengthMm: 80, priceFc: gelToFc(68), buoyancy: 'fast_sinking', baseSinkRateMs: 1.22, aeroFactor: 1.26, speciesAffinity: { perch: 0.35, pike: 1.58, zander: 1.66, wels_catfish: 1.72 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall Magsquad',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_magsquad_115sp',
+      modelBaseLengthMm: 115,
+      defaultColorId: 'mat_tiger',
+      colorHex: '#a3e635',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.8,
+      aeroFactor: 1.03,
+      speciesAffinity: { perch: 0.24, pike: 1.86, zander: 1.2 },
+      description: 'Suspending JDM jerkbait lineup (115SP–160SP). Hangs motionless on pause for big pike & twilight zander.',
+    },
+    [
+      { id: 'hb_magsquad_128sp', label: '128SP · 21g', name: 'Magsquad 128SP', weightG: 21.0, lengthMm: 128, priceFc: gelToFc(66) },
+      { id: 'hb_magsquad_160sp', label: '160SP · 33.5g', name: 'Magsquad 160SP', weightG: 33.5, lengthMm: 160, priceFc: gelToFc(78), targetRunDepthM: 2.0, aeroFactor: 1.05, speciesAffinity: { perch: 0.08, pike: 1.96, zander: 1.25, wels_catfish: 1.28 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'O.S.P Rudra',
+      brand: 'O.S.P',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_osp_rudra_130sp',
+      modelBaseLengthMm: 130,
+      defaultColorId: 'mat_tiger',
+      colorHex: '#a3e635',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.6,
+      aeroFactor: 1.04,
+      speciesAffinity: { perch: 0.35, pike: 1.8, zander: 1.22 },
+      description: 'Iconic O.S.P jerkbait family from compact Asura 92SP and Varuna 113SP to deep-sinking Rudra 130S.',
+    },
+    [
+      { id: 'hb_osp_asura_92sp', label: 'Asura 92SP · 8.5g', name: 'Asura 92SP', weightG: 8.5, lengthMm: 92, priceFc: gelToFc(62), targetRunDepthM: 1.2, speciesAffinity: { perch: 0.92, pike: 1.56, zander: 1.15 } },
+      { id: 'hb_osp_varuna_113sp', label: 'Varuna 113SP · 16g', name: 'Varuna 113SP', weightG: 16.0, lengthMm: 113, priceFc: gelToFc(68), targetRunDepthM: 1.6 },
+      { id: 'hb_osp_rudra_130s', label: '130S · 22g', name: 'Rudra 130S', weightG: 22.0, lengthMm: 130, priceFc: gelToFc(78), buoyancy: 'sinking', baseSinkRateMs: 0.42, targetRunDepthM: 2.6, speciesAffinity: { perch: 0.18, pike: 1.9, zander: 1.42, wels_catfish: 1.18 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Rapala X-Rap Magnum',
+      brand: 'Rapala',
+      shopSource: 'Meteori.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_rapala_xrap_deep_32',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'firetiger',
+      colorHex: '#f59e0b',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.55,
+      targetRunDepthM: 3.2,
+      aeroFactor: 1.02,
+      speciesAffinity: { perch: 0.25, pike: 1.6, zander: 1.56, wels_catfish: 1.52 },
+      description: 'Deep-diving Rapala predator minnow series across 13g–32g for drop-offs, zander & big pike.',
+    },
+    [
+      { id: 'hb_rapala_xrap_10', label: 'X-Rap 10 · 13g', name: 'X-Rap 10 (SP)', weightG: 13.0, lengthMm: 100, priceFc: gelToFc(44), buoyancy: 'suspending', baseSinkRateMs: 0.0, targetRunDepthM: 1.8, speciesAffinity: { perch: 0.62, pike: 1.56, zander: 1.38 } },
+      { id: 'hb_rapala_xrap_deep_12', label: 'Deep 12 · 22g', name: 'X-Rap Deep 12 (S)', weightG: 22.0, lengthMm: 120, priceFc: gelToFc(52) },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Strike Pro Buster Jerk',
+      brand: 'Strike Pro',
+      shopSource: 'Pikemaster.ua',
+      category: 'hardbait',
+      modelAssetId: 'hb_strikepro_buster_42',
+      modelBaseLengthMm: 150,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#65a30d',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.52,
+      targetRunDepthM: 1.8,
+      aeroFactor: 1.0,
+      speciesAffinity: { perch: 0.2, pike: 1.86, zander: 1.12, wels_catfish: 1.38 },
+      description: 'Classic European sinking jerkbait spanning Tiny (10.3g) and Baby (25g) to Buster II (37g) & Original (44g).',
+    },
+    [
+      { id: 'hb_buster_tiny', label: 'Tiny · 10.3g', name: 'Tiny Buster (S)', weightG: 10.3, lengthMm: 68, priceFc: gelToFc(36), targetRunDepthM: 1.2, speciesAffinity: { perch: 0.72, pike: 1.58, zander: 1.15 } },
+      { id: 'hb_buster_baby', label: 'Baby · 25g', name: 'Baby Buster (S)', weightG: 25.0, lengthMm: 100, priceFc: gelToFc(44), targetRunDepthM: 1.8 },
+      { id: 'hb_buster_ii_37', label: 'II · 37g', name: 'Buster Jerk II 120 (S)', weightG: 37.0, lengthMm: 120, priceFc: gelToFc(50), targetRunDepthM: 2.2 },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Salmo Slider',
+      brand: 'Salmo',
+      shopSource: 'Meteori.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_salmo_slider_12s',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'red_head',
+      colorHex: '#ef4444',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.68,
+      targetRunDepthM: 2.0,
+      aeroFactor: 1.1,
+      speciesAffinity: { perch: 0.14, pike: 1.88, zander: 1.22, wels_catfish: 1.58 },
+      description: 'World-famous lipless glider in 7S (21g), 10F (36g), 10S (46g) & 12S (60g) for explosive pike strikes.',
+    },
+    [
+      { id: 'hb_salmo_slider_7s', label: '7S · 21g', name: 'Slider 7S', weightG: 21.0, lengthMm: 70, priceFc: gelToFc(42), targetRunDepthM: 1.5, speciesAffinity: { perch: 0.45, pike: 1.72, zander: 1.32, wels_catfish: 1.28 } },
+      { id: 'hb_salmo_slider_10f', label: '10F · 36g', name: 'Slider 10F', weightG: 36.0, lengthMm: 100, priceFc: gelToFc(50), buoyancy: 'floating', baseSinkRateMs: -0.35, targetRunDepthM: 1.0 },
+      { id: 'hb_salmo_slider_10s', label: '10S · 46g', name: 'Slider 10S', weightG: 46.0, lengthMm: 100, priceFc: gelToFc(54), targetRunDepthM: 2.5 },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Megabass I-Slide',
+      brand: 'Megabass',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_glide_ss',
+      modelBaseLengthMm: 185,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#4ade80',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.22,
+      targetRunDepthM: 1.3,
+      aeroFactor: 0.9,
+      speciesAffinity: { perch: 0.14, pike: 1.88, zander: 1.05, wels_catfish: 1.55 },
+      description: 'Precision S-curve glidebait. Compact 135B (28.5g) runs on standard M/MH rods for big pike & catfish.',
+    },
+    [
+      { id: 'hb_islide_135b', label: '135B · 28.5g', name: 'I-Slide 135B (SS)', weightG: 28.5, lengthMm: 135, priceFc: jpyToFc(4400) },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Deps Slide Swimmer',
+      brand: 'Deps',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_deps_slideswimmer_175',
+      modelBaseLengthMm: 175,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.44,
+      targetRunDepthM: 2.4,
+      aeroFactor: 0.9,
+      speciesAffinity: { perch: 0.08, pike: 1.94, zander: 1.08, wels_catfish: 1.72 },
+      description: 'Flagship JDM jointed swimbait. Mid-size 115 (22g) and 145 (45g) target trophy pike & deep catfish.',
+    },
+    [
+      { id: 'hb_deps_slideswimmer_115', label: '115 · 22g', name: 'Slide Swimmer 115 (SS)', weightG: 22.0, lengthMm: 115, priceFc: jpyToFc(4200), buoyancy: 'slow_sinking', baseSinkRateMs: 0.24, targetRunDepthM: 1.6 },
+      { id: 'hb_deps_slideswimmer_145', label: '145 · 45g', name: 'Slide Swimmer 145 (S)', weightG: 45.0, lengthMm: 145, priceFc: jpyToFc(5200) },
+    ]
+  ),
+
+  // ==================== E) 10 NEW HARDBAIT MODELS (10–40g FOCUS) ====================
+  ...makeLureVariants(
+    {
+      modelGroup: 'Megabass Vision Oneten',
+      brand: 'Megabass',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_magsquad_115sp',
+      modelBaseLengthMm: 115,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.5,
+      aeroFactor: 1.04,
+      speciesAffinity: { perch: 0.3, pike: 1.88, zander: 1.32 },
+      description: 'Legendary Japanese darting jerkbait. Erratic flash-and-pause action triggers pressured pike & zander.',
+    },
+    [
+      { id: 'hb_mb_oneten_110sp', label: '110SP · 14g', name: 'Vision Oneten 110SP', weightG: 14.0, lengthMm: 110, priceFc: jpyToFc(2300) },
+      { id: 'hb_mb_oneten_plus1', label: '110+1 · 14.5g', name: 'Vision Oneten+1', weightG: 14.5, lengthMm: 110, priceFc: jpyToFc(2400), targetRunDepthM: 2.7, speciesAffinity: { perch: 0.25, pike: 1.84, zander: 1.48 } },
+      { id: 'hb_mb_oneten_magnum', label: 'Magnum · 18g', name: 'Vision Oneten Magnum', weightG: 18.0, lengthMm: 130, priceFc: jpyToFc(2550), targetRunDepthM: 1.6 },
+      { id: 'hb_mb_oneten_maxlbo', label: 'Max LBO · 21g', name: 'Vision Oneten Max LBO', weightG: 21.0, lengthMm: 135, priceFc: jpyToFc(2750), targetRunDepthM: 1.8, aeroFactor: 1.08, speciesAffinity: { perch: 0.2, pike: 1.94, zander: 1.38 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Deps Balisong Minnow',
+      brand: 'Deps',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_osp_rudra_130sp',
+      modelBaseLengthMm: 130,
+      defaultColorId: 'mat_tiger',
+      colorHex: '#a3e635',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.8,
+      aeroFactor: 1.03,
+      speciesAffinity: { perch: 0.16, pike: 1.92, zander: 1.36, wels_catfish: 1.24 },
+      description: 'Heavy-body JDM rattling jerkbait built for wide slashes and aggressive autumn/winter predator bites.',
+    },
+    [
+      { id: 'hb_deps_balisong_100sp', label: '100SP · 17.7g', name: 'Balisong Minnow 100SP', weightG: 17.7, lengthMm: 100, priceFc: jpyToFc(2450), targetRunDepthM: 1.5 },
+      { id: 'hb_deps_balisong_130sp', label: '130SP · 24.8g', name: 'Balisong Minnow 130SP', weightG: 24.8, lengthMm: 130, priceFc: jpyToFc(2700) },
+      { id: 'hb_deps_balisong_lb', label: 'Longbill 130SF · 26.5g', name: 'Balisong Longbill 130SF', weightG: 26.5, lengthMm: 130, priceFc: jpyToFc(2900), buoyancy: 'slow_floating', baseSinkRateMs: -0.12, targetRunDepthM: 3.0, speciesAffinity: { perch: 0.1, pike: 1.92, zander: 1.58, wels_catfish: 1.44 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'ZipBaits Orbit',
+      brand: 'ZipBaits',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_magsquad_115sp',
+      modelBaseLengthMm: 115,
+      defaultColorId: 'wakasagi',
+      colorHex: '#93c5fd',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.5,
+      aeroFactor: 1.07,
+      speciesAffinity: { perch: 0.38, pike: 1.84, zander: 1.3 },
+      description: 'Mag-Drive long-casting suspending minnow. Effortless distance and tight horizontal darting.',
+    },
+    [
+      { id: 'hb_zb_orbit_80sp', label: '80SP · 8.5g', name: 'Orbit 80SP', weightG: 8.5, lengthMm: 80, priceFc: gelToFc(54), targetRunDepthM: 1.2, speciesAffinity: { perch: 1.12, pike: 1.48, zander: 1.16 } },
+      { id: 'hb_zb_orbit_110sp', label: '110SP · 16.5g', name: 'Orbit 110SP', weightG: 16.5, lengthMm: 110, priceFc: gelToFc(64) },
+      { id: 'hb_zb_orbit_130sp', label: '130SP · 24.7g', name: 'Orbit 130SP', weightG: 24.7, lengthMm: 130, priceFc: gelToFc(74), targetRunDepthM: 1.8, speciesAffinity: { perch: 0.16, pike: 1.94, zander: 1.38 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Duo Realis Jerkbait',
+      brand: 'Duo',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_osp_rudra_130sp',
+      modelBaseLengthMm: 130,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#65a30d',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.8,
+      aeroFactor: 1.05,
+      speciesAffinity: { perch: 0.25, pike: 1.84, zander: 1.38 },
+      description: 'High-flash flat-sided jerkbait from 100SP up to deep-running 130DR for trophy pike & zander.',
+    },
+    [
+      { id: 'hb_duo_jerkbait_100sp', label: '100SP · 14.5g', name: 'Realis Jerkbait 100SP', weightG: 14.5, lengthMm: 100, priceFc: gelToFc(50), targetRunDepthM: 1.5 },
+      { id: 'hb_duo_jerkbait_120sp', label: '120SP · 18g', name: 'Realis Jerkbait 120SP', weightG: 18.0, lengthMm: 120, priceFc: gelToFc(56) },
+      { id: 'hb_duo_jerkbait_130sp', label: '130SP · 22g', name: 'Realis Jerkbait 130SP', weightG: 22.0, lengthMm: 130, priceFc: gelToFc(62), targetRunDepthM: 2.0 },
+      { id: 'hb_duo_jerkbait_130dr', label: '130DR · 24.5g', name: 'Realis Jerkbait 130DR', weightG: 24.5, lengthMm: 130, priceFc: gelToFc(66), targetRunDepthM: 3.2, speciesAffinity: { perch: 0.14, pike: 1.86, zander: 1.6, wels_catfish: 1.3 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Jackall Rerange',
+      brand: 'Jackall',
+      shopSource: 'Ebisu.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_magsquad_115sp',
+      modelBaseLengthMm: 115,
+      defaultColorId: 'gold_black',
+      colorHex: '#eab308',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'suspending',
+      baseSinkRateMs: 0.0,
+      targetRunDepthM: 1.8,
+      aeroFactor: 1.09,
+      speciesAffinity: { perch: 0.2, pike: 1.88, zander: 1.42 },
+      description: 'Tungsten-cylinder TG Zero Friction jerkbait that bombs into headwinds and suspends dead level.',
+    },
+    [
+      { id: 'hb_jackall_rerange_110sp', label: '110SP · 14.8g', name: 'Rerange 110SP', weightG: 14.8, lengthMm: 110, priceFc: gelToFc(58), targetRunDepthM: 1.5 },
+      { id: 'hb_jackall_rerange_130sp', label: '130SP · 21.5g', name: 'Rerange 130SP', weightG: 21.5, lengthMm: 130, priceFc: gelToFc(66) },
+      { id: 'hb_jackall_rerange_130mr', label: '130MR · 23.5g', name: 'Rerange 130MR', weightG: 23.5, lengthMm: 130, priceFc: gelToFc(70), targetRunDepthM: 2.8, speciesAffinity: { perch: 0.12, pike: 1.88, zander: 1.56, wels_catfish: 1.2 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Rapala Deep Tail Dancer',
+      brand: 'Rapala',
+      shopSource: 'Meteori.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_rapala_xrap_deep_32',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'firetiger',
+      colorHex: '#f59e0b',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.22,
+      targetRunDepthM: 6.0,
+      aeroFactor: 0.98,
+      speciesAffinity: { perch: 0.15, pike: 1.62, zander: 1.68, wels_catfish: 1.72 },
+      description: 'Extreme deep-diving banana crankbait built to hug steep canyon walls for zander, big pike & catfish.',
+    },
+    [
+      { id: 'hb_rapala_dtd_9', label: '9cm · 13g', name: 'Deep Tail Dancer 9', weightG: 13.0, lengthMm: 90, priceFc: gelToFc(40), targetRunDepthM: 4.5 },
+      { id: 'hb_rapala_dtd_11', label: '11cm · 22g', name: 'Deep Tail Dancer 11', weightG: 22.0, lengthMm: 110, priceFc: gelToFc(46), targetRunDepthM: 6.0 },
+      { id: 'hb_rapala_dtd_13', label: '13cm · 38g', name: 'Deep Tail Dancer 13', weightG: 38.0, lengthMm: 130, priceFc: gelToFc(56), buoyancy: 'sinking', baseSinkRateMs: 0.65, targetRunDepthM: 8.5, speciesAffinity: { perch: 0.04, pike: 1.72, zander: 1.66, wels_catfish: 1.88 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Megabass Giant Dog-X',
+      brand: 'Megabass',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_smith_towadi_43f',
+      modelBaseLengthMm: 43,
+      defaultColorId: 'red_head',
+      colorHex: '#ef4444',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'floating',
+      baseSinkRateMs: -0.92,
+      targetRunDepthM: 0.05,
+      aeroFactor: 1.02,
+      speciesAffinity: { perch: 0.35, pike: 1.82, wels_catfish: 0.95 },
+      description: 'Premium walk-the-dog topwater stickbait. Wide gliding turns draw explosive surface pike strikes.',
+    },
+    [
+      { id: 'hb_mb_giantdogx_98f', label: '98F · 14g', name: 'Giant Dog-X 98F', weightG: 14.0, lengthMm: 98, priceFc: jpyToFc(2200) },
+      { id: 'hb_mb_diamante_120f', label: 'Diamante 120F · 21g', name: 'Dog-X Diamante 120F', weightG: 21.0, lengthMm: 120, priceFc: jpyToFc(2550) },
+      { id: 'hb_mb_megadogx_180f', label: 'Megadog-X 180F · 39g', name: 'Megadog-X 180F', weightG: 39.0, lengthMm: 180, priceFc: jpyToFc(3400), speciesAffinity: { perch: 0.04, pike: 2.02, wels_catfish: 1.25 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Savage Gear 3D 4Play V2',
+      brand: 'Savage Gear',
+      shopSource: 'Meteori.ge',
+      category: 'hardbait',
+      modelAssetId: 'hb_deps_slideswimmer_175',
+      modelBaseLengthMm: 175,
+      defaultColorId: 'perch_stripe',
+      colorHex: '#22c55e',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'slow_sinking',
+      baseSinkRateMs: 0.28,
+      targetRunDepthM: 2.4,
+      aeroFactor: 0.9,
+      speciesAffinity: { perch: 0.1, pike: 1.92, zander: 1.15, wels_catfish: 1.62 },
+      description: 'Multi-jointed S-swimming herring hardbait. Hypnotic slow-roll swim draws giant pike & catfish.',
+    },
+    [
+      { id: 'hb_sg_4play_135', label: '13.5cm · 18g', name: '3D 4Play V2 135', weightG: 18.0, lengthMm: 135, priceFc: gelToFc(44), targetRunDepthM: 1.8 },
+      { id: 'hb_sg_4play_165', label: '16.5cm · 32g', name: '3D 4Play V2 165', weightG: 32.0, lengthMm: 165, priceFc: gelToFc(52), targetRunDepthM: 2.4 },
+      { id: 'hb_sg_4play_200', label: '20cm · 39g', name: '3D 4Play V2 200', weightG: 39.0, lengthMm: 200, priceFc: gelToFc(60), buoyancy: 'sinking', baseSinkRateMs: 0.42, targetRunDepthM: 3.0, speciesAffinity: { perch: 0.03, pike: 2.02, zander: 1.05, wels_catfish: 1.78 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Ima Koume Vibe',
+      brand: 'Ima',
+      shopSource: 'Digitaka',
+      category: 'hardbait',
+      modelAssetId: 'hb_jackall_tn70_s',
+      modelBaseLengthMm: 70,
+      defaultColorId: 'ayu_natural',
+      colorHex: '#cbd5e1',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.96,
+      aeroFactor: 1.24,
+      speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.68, wels_catfish: 1.62 },
+      description: 'Knife-edge silent JDM lipless vibe. Cuts deep basins cleanly for pressured zander, pike & catfish.',
+    },
+    [
+      { id: 'hb_ima_koume_70', label: '70 · 13g', name: 'Koume 70', weightG: 13.0, lengthMm: 70, priceFc: jpyToFc(1850), baseSinkRateMs: 0.85 },
+      { id: 'hb_ima_koume_80', label: '80 · 15g', name: 'Koume 80', weightG: 15.0, lengthMm: 80, priceFc: jpyToFc(1980), baseSinkRateMs: 0.92 },
+      { id: 'hb_ima_koume_90h', label: '90 Heavy · 24g', name: 'Koume 90 Heavy', weightG: 24.0, lengthMm: 90, priceFc: jpyToFc(2200), buoyancy: 'fast_sinking', baseSinkRateMs: 1.15 },
+      { id: 'hb_ima_koume_100', label: '100 · 32g', name: 'Koume 100', weightG: 32.0, lengthMm: 100, priceFc: jpyToFc(2400), buoyancy: 'fast_sinking', baseSinkRateMs: 1.28, speciesAffinity: { perch: 0.22, pike: 1.56, zander: 1.72, wels_catfish: 1.76 } },
+    ]
+  ),
+  ...makeLureVariants(
+    {
+      modelGroup: 'Salmo Fatso',
+      brand: 'Salmo',
+      shopSource: 'Pikemaster.ua',
+      category: 'hardbait',
+      modelAssetId: 'hb_salmo_slider_12s',
+      modelBaseLengthMm: 120,
+      defaultColorId: 'firetiger',
+      colorHex: '#f59e0b',
+      supportsRig: false,
+      packSize: 1,
+      buoyancy: 'sinking',
+      baseSinkRateMs: 0.62,
+      targetRunDepthM: 2.0,
+      aeroFactor: 1.06,
+      speciesAffinity: { perch: 0.12, pike: 1.9, zander: 1.26, wels_catfish: 1.66 },
+      description: 'Chunky high-body pike & catfish glider with booming side-roll action on steady or jerk retrieves.',
+    },
+    [
+      { id: 'hb_salmo_fatso_8s', label: '8S · 24g', name: 'Fatso 8S', weightG: 24.0, lengthMm: 80, priceFc: gelToFc(44), targetRunDepthM: 2.0 },
+      { id: 'hb_salmo_fatso_10f', label: '10F · 34g', name: 'Fatso 10F', weightG: 34.0, lengthMm: 100, priceFc: gelToFc(50), buoyancy: 'floating', baseSinkRateMs: -0.32, targetRunDepthM: 1.2 },
+      { id: 'hb_salmo_fatso_10s', label: '10S · 38g', name: 'Fatso 10S', weightG: 38.0, lengthMm: 100, priceFc: gelToFc(54), baseSinkRateMs: 0.72, targetRunDepthM: 2.8, speciesAffinity: { perch: 0.06, pike: 1.96, zander: 1.32, wels_catfish: 1.76 } },
+    ]
+  ),
+];
+
+export const LURES: LureSpec[] = [...BASE_LURES, ...EXTRA_LURES];
 
 export const RIGS: RigSpec[] = [
   {

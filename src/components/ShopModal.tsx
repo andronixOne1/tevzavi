@@ -63,6 +63,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const { t } = useI18n();
   const [tab, setTab] = useState<ShopTab>('rods');
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
+  const [selectedLureByGroup, setSelectedLureByGroup] = useState<Record<string, string>>({});
   const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
   const [selectedReelByGroup, setSelectedReelByGroup] = useState<Record<string, string>>({});
   const [selectedWeightId, setSelectedWeightId] = useState<string | null>(null);
@@ -108,7 +109,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const getChosenColorId = (lure: LureSpec): string =>
-    selectedColorByLure[lure.id] ?? lure.defaultColorId;
+    selectedColorByLure[lure.modelGroup] ?? selectedColorByLure[lure.id] ?? lure.defaultColorId;
 
   const buyRod = (id: string, priceFc: number, name: string) => {
     if (profile.coins < priceFc) {
@@ -243,31 +244,52 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const renderLureTab = (category: 'softbait' | 'hardbait' | 'spoon') => {
-    const items = LURES.filter((l) => l.category === category).sort(
-      (a, b) => a.priceFc - b.priceFc
-    );
+    const map = new Map<string, LureSpec[]>();
+    for (const l of LURES) {
+      if (l.category !== category) continue;
+      const list = map.get(l.modelGroup) ?? [];
+      list.push(l);
+      map.set(l.modelGroup, list);
+    }
+    const groups = Array.from(map.entries())
+      .map(([modelGroup, variants]) => ({
+        modelGroup,
+        variants: [...variants].sort(
+          (a, b) => a.weightG - b.weightG || a.lengthMm - b.lengthMm || a.priceFc - b.priceFc
+        ),
+      }))
+      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
     const colors = getColorsForCategory(category);
     return (
       <div className="shop-items-grid">
-        {items.map((lure) => {
+        {groups.map(({ modelGroup, variants }) => {
+          const chosenId = selectedLureByGroup[modelGroup] ?? variants[0].id;
+          const lure = variants.find((v) => v.id === chosenId) ?? variants[0];
           const chosenColorId = getChosenColorId(lure);
           const chosenColor = getLureColorById(chosenColorId, category);
           const stackKey = makeLureStackKey(lure.id, chosenColorId);
           const ownedQty = profile.ownedLures[stackKey]?.qty ?? 0;
           const canAfford = profile.coins >= lure.priceFc;
+          const depthTag =
+            lure.targetRunDepthM === 0.05
+              ? ' · topwater'
+              : lure.targetRunDepthM
+              ? ` · ${lure.targetRunDepthM}m`
+              : '';
 
           return (
-            <div key={lure.id} className="shop-item-card">
+            <div key={modelGroup} className="shop-item-card">
               <div className="shop-item-top">
                 <div>
                   <div className="shop-item-title">
-                    <strong>{lure.brand} {lure.name}</strong>
+                    <strong>{modelGroup}</strong>
                     <span className={`source-badge src-${lure.shopSource.replace('.', '').toLowerCase()}`}>
                       {lure.shopSource}
                     </span>
                   </div>
                   <div className="shop-item-meta">
                     {lure.weightG}g · {lure.lengthMm}mm · {lure.buoyancy.replace('_', ' ')}
+                    {depthTag}
                     {lure.packSize > 1 ? ` · ${t('setup.packOf', { n: lure.packSize })}` : ''}
                   </div>
                 </div>
@@ -275,6 +297,30 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   <span className="owned-qty-pill">{t('shop.ownQty', { n: ownedQty })}</span>
                 )}
               </div>
+
+              {variants.length > 1 && (
+                <div className="variant-pill-row" role="group" aria-label={`${modelGroup} sizes`}>
+                  {variants.map((v) => {
+                    const vOwned = Object.values(profile.ownedLures).some(
+                      (st) => st.lureId === v.id && st.qty > 0
+                    );
+                    const active = v.id === lure.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className={`variant-pill ${active ? 'active' : ''} ${vOwned ? 'owned' : ''}`}
+                        onClick={() =>
+                          setSelectedLureByGroup((prev) => ({ ...prev, [modelGroup]: v.id }))
+                        }
+                      >
+                        {v.variantLabel}
+                        {vOwned ? ' ✓' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <p className="shop-item-desc">{lure.description}</p>
 
@@ -290,7 +336,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     }}
                     title={`${c.name}: ${c.hint}`}
                     onClick={() =>
-                      setSelectedColorByLure((prev) => ({ ...prev, [lure.id]: c.id }))
+                      setSelectedColorByLure((prev) => ({ ...prev, [modelGroup]: c.id }))
                     }
                   />
                 ))}
