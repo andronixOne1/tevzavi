@@ -1776,8 +1776,8 @@ export class LakeScene {
     }
     this.fishTailPivot = null;
 
-    // True 1:1 metric fish length (10 cm roach = 0.10 m, 230 cm wels catfish = 2.30 m)
-    const targetLen = Math.max(0.09, Math.min(2.45, lengthCm / 100));
+    // True 1:1 metric fish length (10 cm roach = 0.10 m, 285 cm wels catfish = 2.85 m)
+    const targetLen = Math.max(0.09, Math.min(2.9, lengthCm / 100));
 
     // Load the real PBR-textured, skeletally animated FBX fish model!
     createAnimatedFishInstance(speciesId, targetLen, false, this.getSafeAnisotropy())
@@ -1796,7 +1796,7 @@ export class LakeScene {
       .catch(() => {
         // Fallback procedural mesh if FBX fails to load (1:1 metric length)
         if (seq !== this.fishLoadSeq) return;
-        const sc = Math.max(0.09, Math.min(2.45, lengthCm / 100));
+        const sc = Math.max(0.09, Math.min(2.9, lengthCm / 100));
         const fallbackColors: Record<BaseSpeciesId, { body: string; fin: string }> = {
           perch: { body: '#5c8a28', fin: '#dc2626' },
           pike: { body: '#2e5c34', fin: '#6b705c' },
