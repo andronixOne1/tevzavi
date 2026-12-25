@@ -2191,9 +2191,45 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .pump-alert.good { background: var(--ok-bg); border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0; }
 
 /* Range Sliders */
-.drag-control { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; }
+.drag-control { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; touch-action: none; user-select: none; }
 .drag-control label { font-size: 0.62rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .drag-control label strong { color: #fff; }
+.drag-touch-slider {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.drag-touch-rail {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  pointer-events: none;
+}
+.drag-touch-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  pointer-events: none;
+}
+.drag-touch-thumb {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #ffffff;
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 0 12px rgba(124, 92, 252, 0.65);
+  pointer-events: none;
+}
 .drag-control input[type='range'],
 .drag-popover input[type='range'] {
   -webkit-appearance: none;
@@ -2226,6 +2262,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 }
 
 .drag-pill-wrap { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.drag-pill-btn { touch-action: none; user-select: none; }
 .drag-popover {
   width: min(52vw, 186px);
   padding: 10px 12px;
@@ -2234,6 +2271,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-subtle);
+  touch-action: none;
+  user-select: none;
   animation: panelReveal 0.16s var(--ease-out) both;
 }
 
@@ -2278,6 +2317,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
+  touch-action: none;
+  user-select: none;
 }
 .spd-btn {
   border: none;
@@ -2288,6 +2329,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   padding: 7px 12px;
   border-radius: var(--r-pill);
   font-variant-numeric: tabular-nums;
+  touch-action: none;
+  user-select: none;
 }
 .spd-btn.active { background: #ffffff; color: #0b0d14; }
 

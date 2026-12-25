@@ -108,6 +108,103 @@ export interface FishingHudProps {
   sceneRef?: React.RefObject<LakeScene | null>;
 }
 
+interface MultiTouchDragSliderProps {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (next: number) => void;
+  ariaLabel?: string;
+}
+
+const MultiTouchDragSlider: React.FC<MultiTouchDragSliderProps> = ({
+  value,
+  min = 10,
+  max = 100,
+  step = 5,
+  onChange,
+  ariaLabel = 'Drag',
+}) => {
+  const pointerIdRef = React.useRef<number | null>(null);
+  const trackRef = React.useRef<HTMLDivElement | null>(null);
+
+  const updateFromClientX = React.useCallback(
+    (clientX: number) => {
+      const el = trackRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const raw = min + frac * (max - min);
+      const snapped = Math.max(min, Math.min(max, Math.round(raw / step) * step));
+      onChange(snapped);
+    },
+    [min, max, step, onChange]
+  );
+
+  const endPointer = React.useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    pointerIdRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore release errors on detached pointers
+    }
+  }, []);
+
+  const pct = Math.max(0, Math.min(100, ((value - min) / Math.max(1, max - min)) * 100));
+
+  return (
+    <div
+      ref={trackRef}
+      className="drag-touch-slider"
+      role="slider"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pointerIdRef.current !== null) return;
+        pointerIdRef.current = e.pointerId;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore capture errors on unsupported devices
+        }
+        updateFromClientX(e.clientX);
+      }}
+      onPointerMove={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateFromClientX(e.clientX);
+      }}
+      onPointerUp={endPointer}
+      onPointerCancel={endPointer}
+      onLostPointerCapture={endPointer}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          onChange(Math.max(min, value - step));
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          onChange(Math.min(max, value + step));
+        }
+      }}
+    >
+      <div className="drag-touch-rail">
+        <div className="drag-touch-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="drag-touch-thumb" style={{ left: `${pct}%` }} />
+    </div>
+  );
+};
+
 export const FishingHUD: React.FC<FishingHudProps> = ({
   lakeId = 'lisi_lake',
   onChangeLake,
@@ -274,7 +371,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   const handleEndPrimaryPointer = React.useCallback(
     (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (reelPointerIdRef.current !== null && e.pointerId !== reelPointerIdRef.current) {
+      if (reelPointerIdRef.current === null || e.pointerId !== reelPointerIdRef.current) {
         return;
       }
       try {
@@ -902,13 +999,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               <label>
                 Drag <strong>{dragPercent}%</strong> ({dragKg}kg)
               </label>
-              <input
-                type="range"
+              <MultiTouchDragSlider
+                value={dragPercent}
                 min={10}
                 max={100}
                 step={5}
-                value={dragPercent}
-                onChange={(e) => onDragChange(Number(e.target.value))}
+                onChange={onDragChange}
+                ariaLabel="Drag"
               />
             </div>
           </div>
@@ -920,19 +1017,26 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <button
               type="button"
               className={`hud-btn glass drag-pill-btn ${showDragDrawer ? 'active-sky' : ''}`}
-              onClick={() => setShowDragDrawer((v) => !v)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowDragDrawer((v) => !v);
+              }}
+              onClick={(e) => {
+                if (e.detail === 0) setShowDragDrawer((v) => !v);
+              }}
             >
               <Sliders size={12} /> Drag {dragPercent}% ({dragKg}kg)
             </button>
             {showDragDrawer && (
               <div className="drag-popover">
-                <input
-                  type="range"
+                <MultiTouchDragSlider
+                  value={dragPercent}
                   min={10}
                   max={100}
                   step={5}
-                  value={dragPercent}
-                  onChange={(e) => onDragChange(Number(e.target.value))}
+                  onChange={onDragChange}
+                  ariaLabel="Drag"
                 />
               </div>
             )}
@@ -1007,8 +1111,16 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               {([1, 2, 3] as const).map((spd) => (
                 <button
                   key={spd}
+                  type="button"
                   className={`spd-btn ${retrieveSpeed === spd ? 'active' : ''}`}
-                  onClick={() => onRetrieveSpeedChange(spd)}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onRetrieveSpeedChange(spd);
+                  }}
+                  onClick={(e) => {
+                    if (e.detail === 0) onRetrieveSpeedChange(spd);
+                  }}
                 >
                   {spd}x
                 </button>
@@ -1069,6 +1181,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               }
               onPointerDown={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
+                if (reelPointerIdRef.current !== null) return;
                 reelPointerIdRef.current = e.pointerId;
                 reelStartYRef.current = e.clientY;
                 castCancelledRef.current = false;
