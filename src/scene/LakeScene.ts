@@ -849,9 +849,9 @@ export class LakeScene {
     this.rodPivot.position.set(0.28, 1.28, -0.34);
     this.anglerGroup.add(this.rodPivot);
 
-    const corkMat = new THREE.MeshStandardMaterial({ color: '#b5895a', roughness: 0.85 });
-    const evaMat = new THREE.MeshStandardMaterial({ color: '#1a2433', roughness: 0.88 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.18 });
+    const corkMat = new THREE.MeshStandardMaterial({ color: '#b5895a', roughness: 0.88, envMapIntensity: 0.25 });
+    const evaMat = new THREE.MeshStandardMaterial({ color: '#1a2433', roughness: 0.9, envMapIntensity: 0.25 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.68, roughness: 0.34, envMapIntensity: 0.25 });
 
     const rearGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.014, 0.14, 10), evaMat.clone());
     rearGrip.rotation.x = Math.PI / 2;
@@ -882,7 +882,7 @@ export class LakeScene {
 
     this.rodButtAccent = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0075, 0.009, 0.15, 10),
-      new THREE.MeshStandardMaterial({ color: '#34d399', roughness: 0.28, metalness: 0.45 })
+      new THREE.MeshStandardMaterial({ color: '#34d399', roughness: 0.42, metalness: 0.32, envMapIntensity: 0.25 })
     );
     this.rodButtAccent.rotation.x = Math.PI / 2;
     this.rodButtAccent.position.set(0, 0, -0.17);
@@ -907,8 +907,9 @@ export class LakeScene {
     // Vertex-colored blank: dark carbon shaft transitioning cleanly into each rod's painted tip color (NO ball!)
     const blankMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.26,
-      metalness: 0.42,
+      roughness: 0.44,
+      metalness: 0.22,
+      envMapIntensity: 0.32,
     });
     this.rodBlankMesh = new THREE.Mesh(this.createPreallocatedRodGeometry(), blankMat);
     this.rodBlankMesh.frustumCulled = false;
@@ -1201,7 +1202,7 @@ export class LakeScene {
       const glbReel = cloneReelModel(reelSpec);
       if (glbReel) {
         // Align reel foot cleanly to the underside of the rod reel seat
-        glbReel.position.set(0, 0.042, 0.055);
+        glbReel.position.set(0, 0.042, 0.02);
         this.reelGroup.add(glbReel);
         this.reelRotorPivot = null;
         this.reelHandlePivot = null;
@@ -2157,7 +2158,7 @@ export class LakeScene {
     const segLen = visualLen / this.rodSegments;
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    const baseDir = new THREE.Vector3(0, 0, -1);
+    const baseDir = new THREE.Vector3(0, 0.04, -1).normalize();
     const targetDir = new THREE.Vector3();
     if (pullDirLocal) {
       targetDir.copy(pullDirLocal);
@@ -2178,8 +2179,7 @@ export class LakeScene {
     const segDir = new THREE.Vector3();
     for (let i = 1; i <= this.rodSegments; i++) {
       const t = i / this.rodSegments;
-      const flexT = Math.max(0, (t - 0.08) / 0.92);
-      const w = Math.min(1, Math.pow(flexT, curvePower) * tipAlign);
+      const w = Math.min(1, Math.pow(t, curvePower) * tipAlign);
       segDir.lerpVectors(baseDir, targetDir, w);
 
       if (shakeDown > 0.001) {

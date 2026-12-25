@@ -147,9 +147,8 @@ export function areTackleAssetsReady(): boolean {
 
 function deepCloneWithMaterials(src: THREE.Object3D): THREE.Object3D {
   const clone = src.clone(true);
-  clone.position.set(0, 0, 0);
-  clone.rotation.set(0, 0, 0);
-  clone.scale.set(1, 1, 1);
+  // IMPORTANT: Preserve `clone.position / rotation / scale` because KHR_mesh_quantization
+  // stores real mesh offset & scale directly on the glTF node!
   clone.traverse((child) => {
     if (child instanceof THREE.Mesh && child.material) {
       if (Array.isArray(child.material)) {
@@ -159,14 +158,47 @@ function deepCloneWithMaterials(src: THREE.Object3D): THREE.Object3D {
       }
     }
   });
-  return clone;
+  const wrapper = new THREE.Group();
+  wrapper.add(clone);
+  return wrapper;
 }
 
 export function cloneRodHandleModel(rod: RodSpec): THREE.Object3D | null {
   const baseId = ROD_GROUP_TO_ID[rod.modelGroup] ?? rod.id;
   const tpl = rodHandleTemplates.get(baseId) ?? rodHandleTemplates.get(rod.id);
   if (!tpl) return null;
-  return deepCloneWithMaterials(tpl);
+  const wrapper = deepCloneWithMaterials(tpl);
+
+  // Tone down overly glossy materials under live sky PMREM reflections (matte/satin finish)
+  wrapper.traverse((child) => {
+    if (child instanceof THREE.Mesh && child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (m instanceof THREE.MeshStandardMaterial) {
+          const n = m.name || '';
+          m.envMapIntensity = 0.22;
+          if ('clearcoat' in m) {
+            const pm = m as THREE.MeshPhysicalMaterial;
+            pm.clearcoat = 0;
+            pm.clearcoatRoughness = 0.7;
+          }
+          if (/EVA|Cork/i.test(n)) {
+            m.roughness = Math.max(m.roughness, 0.88);
+            m.metalness = 0;
+          } else if (/Chrome|Titanium|Gunmetal/i.test(n)) {
+            m.roughness = Math.max(m.roughness, 0.44);
+            m.metalness = Math.min(m.metalness, 0.62);
+          } else {
+            m.roughness = Math.max(m.roughness, 0.62);
+            m.metalness = Math.min(m.metalness, 0.28);
+          }
+          m.needsUpdate = true;
+        }
+      }
+    }
+  });
+
+  return wrapper;
 }
 
 export function cloneReelModel(reel: ReelSpec): THREE.Object3D | null {
