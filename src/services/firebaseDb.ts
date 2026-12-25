@@ -126,7 +126,7 @@ function sanitizeLeaderboardEntry(
   return {
     ...entry,
     playerName: (entry.playerName || 'Angler').trim().slice(0, 32) || 'Angler',
-    weightKg: Number(Math.max(0.01, Math.min(120, entry.weightKg || 0.01)).toFixed(2)),
+    weightKg: Number(Math.max(0.01, Math.min(150, entry.weightKg || 0.01)).toFixed(2)),
     lengthCm: Number(Math.max(1, entry.lengthCm || 1).toFixed(1)),
     caughtAt: typeof entry.caughtAt === 'number' && entry.caughtAt > 0 ? entry.caughtAt : Date.now(),
   };
@@ -348,23 +348,44 @@ export async function fetchSpeciesLeaderboard(
   lakeId: string = DEFAULT_LAKE_ID,
   maxResults = LEADERBOARD_TOP_CAP
 ): Promise<LeaderboardEntry[]> {
+  const capped = Math.min(LEADERBOARD_TOP_CAP, Math.max(1, maxResults));
+  const speciesKey = makeLeaderboardSpeciesKey(lakeId, bucket);
+  const sortByLength = (rows: LeaderboardEntry[]) =>
+    rows
+      .sort((a, b) => (b.lengthCm - a.lengthCm) || (b.weightKg - a.weightKg))
+      .slice(0, capped);
   try {
-    const capped = Math.min(LEADERBOARD_TOP_CAP, Math.max(1, maxResults));
-    const speciesKey = makeLeaderboardSpeciesKey(lakeId, bucket);
     const q = query(
       collection(db, 'leaderboard'),
       where('species', '==', speciesKey),
-      orderBy('weightKg', 'desc'),
+      orderBy('lengthCm', 'desc'),
       limit(capped)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<LeaderboardEntry, 'id'>),
-    }));
+    return sortByLength(
+      snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<LeaderboardEntry, 'id'>),
+      }))
+    );
   } catch (err) {
-    console.warn('[Tevzavi Firebase] Leaderboard fetch failed:', err);
-    return [];
+    console.warn('[Tevzavi Firebase] Indexed leaderboard fetch failed, using client-sort fallback:', err);
+    try {
+      const qFallback = query(
+        collection(db, 'leaderboard'),
+        where('species', '==', speciesKey)
+      );
+      const snap = await getDocs(qFallback);
+      return sortByLength(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<LeaderboardEntry, 'id'>),
+        }))
+      );
+    } catch (fallbackErr) {
+      console.warn('[Tevzavi Firebase] Leaderboard fallback fetch failed:', fallbackErr);
+      return [];
+    }
   }
 }
 

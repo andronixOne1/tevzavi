@@ -204,8 +204,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     </span>
                   </div>
                   <div className="lb-stats">
-                    <strong>{entry.weightKg.toFixed(2)} kg</strong>
-                    <span>{Number(entry.lengthCm).toFixed(1)} cm</span>
+                    <strong>{Number(entry.lengthCm).toFixed(1)} cm</strong>
+                    <span>{entry.weightKg.toFixed(2)} kg</span>
                   </div>
                 </div>
               );

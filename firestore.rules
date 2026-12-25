@@ -18,7 +18,7 @@ service cloud.firestore {
         && request.resource.data.species.matches('^(perch|pike|zander|catfish|other|[a-z0-9_]+::(perch|pike|zander|catfish|other))$')
         && request.resource.data.weightKg is number
         && request.resource.data.weightKg > 0
-        && request.resource.data.weightKg <= 120;
+        && request.resource.data.weightKg <= 150;
     }
     match /lake_leaderboards/{docId} {
       allow read: if true;
