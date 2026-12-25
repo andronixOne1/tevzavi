@@ -62,6 +62,7 @@ import {
   getLureColorById,
 } from '../data/lureColors';
 import type {
+  BaseSpeciesId,
   FishActivityLevel,
   FishingSpot,
   GearTier,
@@ -471,14 +472,46 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     () => getLureColorById(loadout.lureColorId, loadout.lure.category),
     [loadout.lureColorId, loadout.lure.category]
   );
-  const colorFitPerch = useMemo(
-    () => evaluateLureColorMultiplier(loadout.lureColorId, scanner, activity, 'perch'),
-    [loadout.lureColorId, scanner, activity]
-  );
-  const colorFitPike = useMemo(
-    () => evaluateLureColorMultiplier(loadout.lureColorId, scanner, activity, 'pike'),
-    [loadout.lureColorId, scanner, activity]
-  );
+  const { colorFitPredator, colorFitWhitefish } = useMemo(() => {
+    const PREDATORS: BaseSpeciesId[] = ['perch', 'pike', 'zander', 'wels_catfish'];
+    const WHITEFISH: BaseSpeciesId[] = [
+      'common_carp',
+      'crucian_carp',
+      'grass_carp',
+      'european_chub',
+      'common_roach',
+    ];
+    const lakeBaseSet = new Set<BaseSpeciesId>(
+      getLakeConfig(lakeId).allowedSpecies.map((id) => FISH_SPECIES[id].baseSpecies)
+    );
+    const predGroup = PREDATORS.filter((b) => lakeBaseSet.has(b));
+    const whiteGroup = WHITEFISH.filter((b) => lakeBaseSet.has(b));
+    const opts = {
+      chameleon: rpgBonuses?.lureChameleon,
+      allWeatherEdgePct: rpgBonuses?.allWeatherEdgePct,
+    };
+    const avgFor = (group: BaseSpeciesId[], fallback: BaseSpeciesId[]) => {
+      const list = group.length > 0 ? group : fallback;
+      const sum = list.reduce(
+        (acc, baseSp) =>
+          acc +
+          evaluateLureColorMultiplier(loadout.lureColorId, scanner, activity, baseSp, opts),
+        0
+      );
+      return sum / list.length;
+    };
+    return {
+      colorFitPredator: avgFor(predGroup, PREDATORS),
+      colorFitWhitefish: avgFor(whiteGroup, WHITEFISH),
+    };
+  }, [
+    lakeId,
+    loadout.lureColorId,
+    scanner,
+    activity,
+    rpgBonuses?.lureChameleon,
+    rpgBonuses?.allWeatherEdgePct,
+  ]);
 
   const activeStack =
     (lureStackKey ? profile.ownedLures[lureStackKey] : undefined) ??
@@ -1953,8 +1986,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     {t('setup.colorFit', {
                       color: activeColor.name,
                       weather: translateWeatherCondition(scanner.weatherCondition, lang),
-                      perch: colorFitPerch.toFixed(2),
-                      pike: colorFitPike.toFixed(2),
+                      predator: colorFitPredator.toFixed(2),
+                      whitefish: colorFitWhitefish.toFixed(2),
                     })}
                   </span>
                 </div>
