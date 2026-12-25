@@ -210,14 +210,6 @@ interface PendingCatchPayout {
   savedAt: number;
 }
 
-function savePendingCatchPayout(entry: PendingCatchPayout): void {
-  try {
-    window.localStorage.setItem(PENDING_CATCH_STORAGE_KEY, JSON.stringify(entry));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 function clearPendingCatchPayout(): void {
   try {
     window.localStorage.removeItem(PENDING_CATCH_STORAGE_KEY);
@@ -3908,6 +3900,19 @@ export default function App() {
 
           // Apply softbait durability wear on catch, update catch records & roll RPG loot drops!
           const curProf = latestPropsRef.current.profile;
+          const activePartyForPot = latestPropsRef.current.activeParty;
+          const activeChForPot = activePartyForPot?.challenge;
+          const caughtAtLanding = Date.now();
+          const challengePotMode = Boolean(
+            curProf &&
+              activePartyForPot &&
+              activeChForPot &&
+              activeChForPot.status === 'active' &&
+              activeChForPot.participantIds.includes(curProf.playerId) &&
+              !(activeChForPot.forfeitedIds ?? []).includes(curProf.playerId) &&
+              caughtAtLanding >= (activeChForPot.countdownEndsAt ?? 0) &&
+              caughtAtLanding <= (activeChForPot.endsAt ?? Infinity)
+          );
           let caughtBonusDrops: CaughtFishDetails['bonusDrops'];
           if (curProf) {
             const wearEvent =
@@ -3953,6 +3958,9 @@ export default function App() {
             }
             const updatedProf: PlayerProfile = {
               ...dropRes.profile,
+              coins: dropRes.profile.coins + (challengePotMode ? 0 : totalSellPriceFc),
+              totalEarnedCoins:
+                dropRes.profile.totalEarnedCoins + (challengePotMode ? 0 : totalSellPriceFc),
               totalCatches: dropRes.profile.totalCatches + (ambushPrey ? 2 : 1),
               bestPerchKg: Math.max(
                 dropRes.profile.bestPerchKg,
@@ -4107,29 +4115,6 @@ export default function App() {
             ariNaninaTimerRef.current = window.setTimeout(() => {
               setAriNaninaActive(false);
             }, 2000);
-          }
-          const activePartyForPot = latestPropsRef.current.activeParty;
-          const activeChForPot = activePartyForPot?.challenge;
-          const challengePotMode = Boolean(
-            curProf &&
-              activePartyForPot &&
-              activeChForPot &&
-              activeChForPot.status === 'active' &&
-              activeChForPot.participantIds.includes(curProf.playerId) &&
-              !(activeChForPot.forfeitedIds ?? []).includes(curProf.playerId) &&
-              Date.now() >= (activeChForPot.countdownEndsAt ?? 0) &&
-              Date.now() <= (activeChForPot.endsAt ?? Infinity)
-          );
-          if (curProf && totalSellPriceFc > 0 && !challengePotMode) {
-            savePendingCatchPayout({
-              playerId: curProf.playerId,
-              speciesName: ambushPrey
-                ? `${fish.species.name} + ${ambushPrey.species.name}`
-                : fish.species.name,
-              weightKg: fish.weightKg,
-              sellPriceFc: totalSellPriceFc,
-              savedAt: Date.now(),
-            });
           }
           setCaughtShowcase({
             speciesId: fish.species.id,
@@ -4461,13 +4446,6 @@ export default function App() {
     }
     if (profile) {
       const earned = caughtShowcase.sellPriceFc;
-      const nextProf: PlayerProfile = {
-        ...profile,
-        coins: profile.coins + earned,
-        totalEarnedCoins: profile.totalEarnedCoins + earned,
-        updatedAt: Date.now(),
-      };
-      updateProfile(nextProf);
       showToast(
         caughtShowcase.ambushPrey
           ? `Sold DOUBLE CATCH: ${caughtShowcase.speciesName} + ${caughtShowcase.ambushPrey.speciesName} for +${earned} FC!`
@@ -4479,13 +4457,13 @@ export default function App() {
       pendingOutOfLureAfterShowcaseRef.current = null;
       if (pendingLurePrompt) {
         setOutOfLurePrompt(pendingLurePrompt);
-      } else if (!hasPlayableLoadout(nextProf).ready) {
+      } else if (!hasPlayableLoadout(profile).ready) {
         setScreen('setup');
         setShowShop(true);
       }
     }
     setCaughtShowcase(null);
-  }, [caughtShowcase, profile, showToast, updateProfile]);
+  }, [caughtShowcase, profile, showToast]);
 
   // Auto-sell fish on screen lock / app background / tab close so nothing is lost
   useEffect(() => {

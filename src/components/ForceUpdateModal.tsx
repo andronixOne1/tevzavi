@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { runAutoUpdate, type UpdateRequirement } from '../engine/appVersion';
+import {
+  awaitPendingProfileSync,
+  flushPendingLeaderboardQueue,
+} from '../services/firebaseDb';
 import { useI18n } from '../i18n/I18nContext';
 
 interface ForceUpdateModalProps {
@@ -17,6 +21,11 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({ requirement 
   const handleUpdate = async () => {
     setBusy(true);
     setStatusMessage(null);
+
+    await Promise.allSettled([
+      awaitPendingProfileSync(3500),
+      flushPendingLeaderboardQueue(),
+    ]);
 
     const res = await runAutoUpdate(requirement);
     if (res.status === 'opened_browser') {

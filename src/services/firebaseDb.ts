@@ -218,6 +218,17 @@ export function saveLocalProfile(profile: PlayerProfile): void {
   }
 }
 
+let latestProfileSyncPromise: Promise<void> | null = null;
+
+export async function awaitPendingProfileSync(timeoutMs = 3500): Promise<void> {
+  const p = latestProfileSyncPromise;
+  if (!p) return;
+  await Promise.race([
+    p.catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
 export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> {
   const now = Date.now();
   const normalized: PlayerProfile = {
@@ -226,14 +237,24 @@ export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> 
     updatedAt: now,
   };
   saveLocalProfile(normalized);
+  const run = (async () => {
+    try {
+      const ref = doc(db, 'players', normalized.playerId);
+      const sanitized = JSON.parse(JSON.stringify(normalized));
+      // Full replace (no merge:true) so deleted map keys in ownedLures / weightStock
+      // are actually removed in Firestore instead of resurrecting on next reload.
+      await setDoc(ref, sanitized);
+    } catch (err) {
+      console.warn('[Tevzavi Firebase] Profile sync skipped:', err);
+    }
+  })();
+  latestProfileSyncPromise = run;
   try {
-    const ref = doc(db, 'players', normalized.playerId);
-    const sanitized = JSON.parse(JSON.stringify(normalized));
-    // Full replace (no merge:true) so deleted map keys in ownedLures / weightStock
-    // are actually removed in Firestore instead of resurrecting on next reload.
-    await setDoc(ref, sanitized);
-  } catch (err) {
-    console.warn('[Tevzavi Firebase] Profile sync skipped:', err);
+    await run;
+  } finally {
+    if (latestProfileSyncPromise === run) {
+      latestProfileSyncPromise = null;
+    }
   }
 }
 
