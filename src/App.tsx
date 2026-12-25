@@ -3588,13 +3588,17 @@ export default function App() {
           return;
         }
 
-        // 2a. Ambush predator can let go if line goes slack — reverting to your original hooked fish
+        const isSlackControl = !reeling && !isPullingRod;
+        const lowTensionThresholdKg = Math.max(0.18, Math.min(1.1, dragKg * 0.26));
+        const isLowTension = s.tensionKg < lowTensionThresholdKg;
+
+        // 2a. Ambush predator can let go if fatigued or line goes slack/low tension — reverting to your original hooked fish
         if (
           fish.ambushPrey &&
-          !reeling &&
-          !isPullingRod &&
+          isSlackControl &&
+          (fish.isFatigued || isLowTension) &&
           fish.fightElapsedS > 1.8 &&
-          Math.random() < 0.055 * dt
+          Math.random() < 0.065 * dt
         ) {
           const prey = fish.ambushPrey;
           triggerJigFlickHaptic(0.55, effFightSens);
@@ -3630,19 +3634,40 @@ export default function App() {
           return;
         }
 
-        // 2b. Realistic throw-hook chance (~5% mid-reel across fight, reduced by Hook Hold stat!)
+        // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (reduced by Hook Hold stat!)
         if (fish.fightElapsedS > 1.2) {
           const hookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
-          const baseThrowRatePerSec =
-            (reeling && !isPullingRod
-              ? 0.0045
-              : !reeling && isPullingRod
-              ? 0.007
-              : 0.032) * hookHoldMult;
-          const shakeMult = s.headShakeActiveTimer > 0 ? 2.2 : 1.0;
+          let rawThrowRatePerSec: number;
+          if (fish.isBursting) {
+            // Fish is surging hard against the line — very small chance to throw the hook
+            rawThrowRatePerSec = isLowTension ? 0.004 : 0.0014;
+          } else if (fish.isFatigued) {
+            // Fatigued fish with slack / low tension can easily shake free; keep reeling or pumping!
+            if (isSlackControl && isLowTension) {
+              rawThrowRatePerSec = 0.068;
+            } else if (isSlackControl) {
+              rawThrowRatePerSec = 0.048;
+            } else if (isLowTension) {
+              rawThrowRatePerSec = 0.036;
+            } else {
+              rawThrowRatePerSec = 0.0025;
+            }
+          } else {
+            // Steady pull — very small chance unless line goes slack with low tension
+            rawThrowRatePerSec =
+              isSlackControl && isLowTension
+                ? 0.012
+                : isLowTension
+                ? 0.0055
+                : 0.0018;
+          }
+          const baseThrowRatePerSec = rawThrowRatePerSec * hookHoldMult;
+          const shakeMult = s.headShakeActiveTimer > 0 ? (fish.isFatigued ? 1.8 : 1.35) : 1.0;
           if (Math.random() < baseThrowRatePerSec * shakeMult * dt) {
             triggerJigFlickHaptic(0.45, effFightSens);
-            const wasSlack = !reeling && !isPullingRod;
+            const wasSlack =
+              (fish.isFatigued && (isSlackControl || isLowTension)) ||
+              (isSlackControl && isLowTension);
             s.phase = 'in_water';
             s.lureDistanceM = fish.distanceM;
             s.lureDepthM = fish.depthM;
