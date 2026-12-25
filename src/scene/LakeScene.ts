@@ -1477,8 +1477,11 @@ export class LakeScene {
     camera.position.set(0, hasPrey ? 0.28 : 0.3, hasPrey ? 4.95 : 4.3);
     camera.lookAt(0, 0, 0);
 
-    // Rich 3-point studio lighting to highlight wet scales & bump relief
-    const hemi = new THREE.HemisphereLight('#e0f2fe', '#1e293b', 1.2);
+    // Rich 3-point studio lighting + subtle ambient fill to highlight wet scales & darker species
+    const ambient = new THREE.AmbientLight('#dbeafe', 0.42);
+    showcaseScene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight('#f0f9ff', '#334155', 1.35);
     showcaseScene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight('#fff4dd', 2.6);

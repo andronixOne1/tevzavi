@@ -1,4 +1,16 @@
-const CACHE_NAME = 'tevzavi-assets-v1';
+const CACHE_NAME = 'tevzavi-assets-v2';
+
+function isValidModelResponse(pathname, resp) {
+  if (!resp || !resp.ok) return false;
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (/\.(jpg|jpeg|png|webp)$/i.test(pathname)) {
+    return ct.startsWith('image/');
+  }
+  if (/\.(fbx|glb|gltf)$/i.test(pathname)) {
+    return !ct.includes('text/html');
+  }
+  return true;
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -21,20 +33,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Heavy 3D models & textures: cache-first with background refresh for instant repeat loads
+  // Heavy 3D models & textures: cache-first with content-type validation & background refresh
   if (url.pathname.startsWith('/models/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(req);
+        const validCached = isValidModelResponse(url.pathname, cached) ? cached : null;
+        if (cached && !validCached) {
+          cache.delete(req);
+        }
         const fetchPromise = fetch(req)
           .then((resp) => {
-            if (resp && resp.ok) {
+            if (isValidModelResponse(url.pathname, resp)) {
               cache.put(req, resp.clone());
             }
             return resp;
           })
-          .catch(() => cached);
-        return cached || fetchPromise;
+          .catch(() => validCached);
+        return validCached || fetchPromise;
       })
     );
     return;

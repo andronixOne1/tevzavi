@@ -20,59 +20,134 @@ interface CachedFishAsset {
 }
 
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
+const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+
+const SPECIES_FALLBACK_COLOR: Record<BaseSpeciesId, string> = {
+  perch: '#6b8e23',
+  pike: '#3f6234',
+  zander: '#7a8468',
+  common_carp: '#b4832c',
+  crucian_carp: '#c8a33a',
+  grass_carp: '#6b8e5e',
+  european_chub: '#94a3b8',
+  common_roach: '#b8c4d0',
+  wels_catfish: '#4c4f44',
+};
+
+async function decodeImageBlob(blob: Blob): Promise<HTMLImageElement> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    return await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          resolve(img);
+        } else {
+          reject(new Error('Decoded image has zero dimensions'));
+        }
+      };
+      img.onerror = () => reject(new Error('Image decode failed'));
+      img.src = objectUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function loadVerifiedImage(url: string): Promise<HTMLImageElement | null> {
+  const cached = imageCache.get(url);
+  if (cached) return cached;
+
+  const promise = (async () => {
+    const attempt = async (fetchUrl: string, init?: RequestInit): Promise<HTMLImageElement> => {
+      const resp = await fetch(fetchUrl, init);
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!resp.ok || !ct.startsWith('image/')) {
+        throw new Error(`Invalid image response for ${fetchUrl}: HTTP ${resp.status} (${ct})`);
+      }
+      const blob = await resp.blob();
+      return decodeImageBlob(blob);
+    };
+
+    try {
+      return await attempt(url, { cache: 'force-cache' });
+    } catch {
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        return await attempt(`${url}${sep}cb=${Date.now()}`, { cache: 'reload' });
+      } catch {
+        imageCache.delete(url);
+        return null;
+      }
+    }
+  })();
+
+  imageCache.set(url, promise);
+  return promise;
+}
 
 /**
- * Creates a fresh PBR material + Texture instances for the calling WebGLRenderer context
- * (never shares GPU texture handles across separate WebGL contexts!).
+ * Loads verified, fully decoded PBR images and wraps them in fresh Texture instances
+ * for the calling WebGLRenderer context (never shares GPU texture handles across contexts,
+ * and never binds unloaded 1x1 black placeholder textures!).
  */
-function createFishPbrMaterial(
+async function createFishPbrMaterial(
   species: BaseSpeciesId,
   maxAnisotropy = 1
-): {
+): Promise<{
   material: THREE.MeshStandardMaterial;
   textures: THREE.Texture[];
-} {
-  const texLoader = new THREE.TextureLoader();
+}> {
   const safeAniso = Math.max(1, Math.min(4, Math.floor(maxAnisotropy || 1)));
+  const base = import.meta.env.BASE_URL;
 
-  const baseColor = texLoader.load(
-    `/models/textures/${species}_basecolor.jpg`,
-    undefined,
-    undefined,
-    () => {}
-  );
-  baseColor.colorSpace = THREE.SRGBColorSpace;
-  baseColor.anisotropy = safeAniso;
+  const [baseImg, normalImg, roughImg] = await Promise.all([
+    loadVerifiedImage(`${base}models/textures/${species}_basecolor.jpg`),
+    loadVerifiedImage(`${base}models/textures/${species}_normal.jpg`),
+    loadVerifiedImage(`${base}models/textures/${species}_roughness.jpg`),
+  ]);
 
-  const normalMap = texLoader.load(
-    `/models/textures/${species}_normal.jpg`,
-    undefined,
-    undefined,
-    () => {}
-  );
-  normalMap.anisotropy = Math.min(2, safeAniso);
-
-  const roughnessMap = texLoader.load(
-    `/models/textures/${species}_roughness.jpg`,
-    undefined,
-    undefined,
-    () => {}
-  );
-  roughnessMap.anisotropy = Math.min(2, safeAniso);
-
-  const material = new THREE.MeshStandardMaterial({
-    map: baseColor,
-    normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap,
+  const textures: THREE.Texture[] = [];
+  const matParams: THREE.MeshStandardMaterialParameters = {
     roughness: 0.72,
     metalness: 0.14,
     side: THREE.DoubleSide,
-  });
+  };
+
+  if (baseImg) {
+    const baseColor = new THREE.Texture(baseImg);
+    baseColor.colorSpace = THREE.SRGBColorSpace;
+    baseColor.anisotropy = safeAniso;
+    baseColor.needsUpdate = true;
+    matParams.map = baseColor;
+    textures.push(baseColor);
+  } else {
+    matParams.color = new THREE.Color(SPECIES_FALLBACK_COLOR[species] ?? '#6b8e23');
+  }
+
+  if (normalImg) {
+    const normalMap = new THREE.Texture(normalImg);
+    normalMap.anisotropy = Math.min(2, safeAniso);
+    normalMap.needsUpdate = true;
+    matParams.normalMap = normalMap;
+    matParams.normalScale = new THREE.Vector2(1.0, 1.0);
+    textures.push(normalMap);
+  }
+
+  if (roughImg) {
+    const roughnessMap = new THREE.Texture(roughImg);
+    roughnessMap.anisotropy = Math.min(2, safeAniso);
+    roughnessMap.needsUpdate = true;
+    matParams.roughnessMap = roughnessMap;
+    textures.push(roughnessMap);
+  }
+
+  const material = new THREE.MeshStandardMaterial(matParams);
 
   return {
     material,
-    textures: [baseColor, normalMap, roughnessMap],
+    textures,
   };
 }
 
@@ -80,9 +155,16 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
   if (assetCache[species]) return assetCache[species]!;
 
   const promise = (async () => {
-    const resp = await fetch(`/models/${species}.fbx`, { cache: 'force-cache' });
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status} loading /models/${species}.fbx`);
+    const base = import.meta.env.BASE_URL;
+    const url = `${base}models/${species}.fbx`;
+    let resp = await fetch(url, { cache: 'force-cache' });
+    let ct = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!resp.ok || ct.includes('text/html')) {
+      resp = await fetch(`${url}?cb=${Date.now()}`, { cache: 'reload' });
+      ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!resp.ok || ct.includes('text/html')) {
+        throw new Error(`HTTP ${resp.status} loading ${url} (${ct})`);
+      }
     }
     const ab = await resp.arrayBuffer();
     const loader = new FBXLoader();
@@ -129,15 +211,20 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 }
 
 /**
- * Preloads both Perch and Pike FBX binaries into memory in the background.
+ * Preloads both Perch and Pike FBX binaries and textures into memory in the background.
  */
 export function preloadFishModels(): void {
-  loadFishAsset('perch').catch(() => {});
-  loadFishAsset('pike').catch(() => {});
+  const base = import.meta.env.BASE_URL;
+  for (const sp of ['perch', 'pike'] as const) {
+    loadFishAsset(sp).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_basecolor.jpg`).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_normal.jpg`).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_roughness.jpg`).catch(() => {});
+  }
 }
 
 /**
- * Creates a centered, normalized, PBR-textured, skeletally animated instance of the real Perch or Pike FBX model.
+ * Creates a centered, normalized, PBR-textured, skeletally animated instance of the real fish FBX model.
  */
 export async function createAnimatedFishInstance(
   species: BaseSpeciesId,
@@ -145,9 +232,11 @@ export async function createAnimatedFishInstance(
   sideProfileOrientation = false,
   maxAnisotropy = 1
 ): Promise<AnimatedFishInstance> {
-  const asset = await loadFishAsset(species);
+  const [asset, { material: pbrMat, textures }] = await Promise.all([
+    loadFishAsset(species),
+    createFishPbrMaterial(species, maxAnisotropy),
+  ]);
   const cloned = SkeletonUtils.clone(asset.template) as THREE.Group;
-  const { material: pbrMat, textures } = createFishPbrMaterial(species, maxAnisotropy);
 
   cloned.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
