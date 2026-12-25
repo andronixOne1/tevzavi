@@ -3601,6 +3601,67 @@ export default function App() {
     [profile, loadout, rodInstanceId, reelInstanceId, lureStackKey, updateProfile, showToast]
   );
 
+  const handledShowcaseRef = useRef<CaughtFishDetails | null>(null);
+
+  const handleSellCaughtFish = useCallback(() => {
+    clearPendingCatchPayout();
+    if (!caughtShowcase || handledShowcaseRef.current === caughtShowcase) return;
+    handledShowcaseRef.current = caughtShowcase;
+    if (caughtShowcase.challengePotMode) {
+      showToast(
+        `Saved ${caughtShowcase.speciesName} (+${caughtShowcase.sellPriceFc} FC) to the challenge pot!`,
+        'success',
+        3200
+      );
+      setCaughtShowcase(null);
+      return;
+    }
+    if (profile) {
+      const earned = caughtShowcase.sellPriceFc;
+      const nextProf: PlayerProfile = {
+        ...profile,
+        coins: profile.coins + earned,
+        totalEarnedCoins: profile.totalEarnedCoins + earned,
+        updatedAt: Date.now(),
+      };
+      updateProfile(nextProf);
+      showToast(
+        caughtShowcase.ambushPrey
+          ? `Sold DOUBLE CATCH: ${caughtShowcase.speciesName} + ${caughtShowcase.ambushPrey.speciesName} for +${earned} FC!`
+          : `Sold ${caughtShowcase.speciesName} (${caughtShowcase.weightKg.toFixed(2)}kg) for +${earned} FC!`,
+        'success',
+        3400
+      );
+      if (!hasPlayableLoadout(nextProf).ready) {
+        setScreen('setup');
+        setShowShop(true);
+      }
+    }
+    setCaughtShowcase(null);
+  }, [caughtShowcase, profile, showToast, updateProfile]);
+
+  // Auto-sell fish on screen lock / app background / tab close so nothing is lost
+  useEffect(() => {
+    if (!caughtShowcase) return;
+    const autoSellNow = () => {
+      handleSellCaughtFish();
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        autoSellNow();
+      }
+    };
+    const onPageHide = () => {
+      autoSellNow();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [caughtShowcase, handleSellCaughtFish]);
+
   // Mandatory App / Web Update Gate — defer during active bite/fight/snag or unsold catch showcase!
   const isProtectedFishingMoment =
     Boolean(caughtShowcase) ||
@@ -3776,67 +3837,6 @@ export default function App() {
       setNameSubmitBusy(false);
     }
   };
-
-  const handledShowcaseRef = useRef<CaughtFishDetails | null>(null);
-
-  const handleSellCaughtFish = useCallback(() => {
-    clearPendingCatchPayout();
-    if (!caughtShowcase || handledShowcaseRef.current === caughtShowcase) return;
-    handledShowcaseRef.current = caughtShowcase;
-    if (caughtShowcase.challengePotMode) {
-      showToast(
-        `Saved ${caughtShowcase.speciesName} (+${caughtShowcase.sellPriceFc} FC) to the challenge pot!`,
-        'success',
-        3200
-      );
-      setCaughtShowcase(null);
-      return;
-    }
-    if (profile) {
-      const earned = caughtShowcase.sellPriceFc;
-      const nextProf: PlayerProfile = {
-        ...profile,
-        coins: profile.coins + earned,
-        totalEarnedCoins: profile.totalEarnedCoins + earned,
-        updatedAt: Date.now(),
-      };
-      updateProfile(nextProf);
-      showToast(
-        caughtShowcase.ambushPrey
-          ? `Sold DOUBLE CATCH: ${caughtShowcase.speciesName} + ${caughtShowcase.ambushPrey.speciesName} for +${earned} FC!`
-          : `Sold ${caughtShowcase.speciesName} (${caughtShowcase.weightKg.toFixed(2)}kg) for +${earned} FC!`,
-        'success',
-        3400
-      );
-      if (!hasPlayableLoadout(nextProf).ready) {
-        setScreen('setup');
-        setShowShop(true);
-      }
-    }
-    setCaughtShowcase(null);
-  }, [caughtShowcase, profile, showToast, updateProfile]);
-
-  // Auto-sell fish on screen lock / app background / tab close so nothing is lost
-  useEffect(() => {
-    if (!caughtShowcase) return;
-    const autoSellNow = () => {
-      handleSellCaughtFish();
-    };
-    const onVisChange = () => {
-      if (document.visibilityState === 'hidden') {
-        autoSellNow();
-      }
-    };
-    const onPageHide = () => {
-      autoSellNow();
-    };
-    document.addEventListener('visibilitychange', onVisChange);
-    window.addEventListener('pagehide', onPageHide);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisChange);
-      window.removeEventListener('pagehide', onPageHide);
-    };
-  }, [caughtShowcase, handleSellCaughtFish]);
 
   // First-time player name entry (shown right after gyro gate)
   if (!profile || showNameModal) {
