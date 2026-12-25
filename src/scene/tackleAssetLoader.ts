@@ -86,7 +86,7 @@ function indexGltfChildren(
 ): void {
   root.traverse((obj) => {
     if (obj.name && obj.name.startsWith(prefix)) {
-      const id = obj.name.slice(prefix.length);
+      const id = obj.name.slice(prefix.length).replace(/\.\d+$/, '');
       if (!targetMap.has(id)) {
         targetMap.set(id, obj);
       }

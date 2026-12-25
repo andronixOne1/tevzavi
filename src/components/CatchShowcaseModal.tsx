@@ -4,11 +4,11 @@ import {
   Coins,
   KeyRound,
   MapPin,
-  RotateCcw,
   Ruler,
   Scale,
   Sparkles,
   Thermometer,
+  Trophy,
   Waves,
   Zap,
 } from 'lucide-react';
@@ -40,6 +40,7 @@ export interface CaughtFishDetails {
   };
   recordBonusPct?: number;
   recordRank?: 1 | 2 | 3 | null;
+  challengePotMode?: boolean;
   isTrophy: boolean;
   lureName: string;
   colorName: string;
@@ -70,7 +71,6 @@ interface CatchShowcaseModalProps {
   fish: CaughtFishDetails;
   sceneRef: React.RefObject<LakeScene | null>;
   onSell: () => void;
-  onRelease: () => void;
 }
 
 const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
@@ -89,7 +89,6 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   fish,
   sceneRef,
   onSell,
-  onRelease,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragYawRef = useRef(0);
@@ -367,17 +366,20 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         </div>
 
         <div className="catch-action-row">
-          <button className="btn-gold-pill catch-sell-btn" onClick={onSell}>
-            <Coins size={15} strokeWidth={1.6} /> {prey ? 'SELL BOTH' : 'SELL'} +{fish.sellPriceFc} FC
-            {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
-              <span className="catch-bonus-tag">
-                0{fish.recordRank} +{fish.recordBonusPct}%
-              </span>
-            )}
-          </button>
-          <button className="btn-ghost catch-release-btn" onClick={onRelease}>
-            <RotateCcw size={14} strokeWidth={1.6} /> Release
-          </button>
+          {fish.challengePotMode ? (
+            <button className="btn-gold-pill catch-sell-btn catch-save-pot-btn" onClick={onSell}>
+              <Trophy size={15} strokeWidth={1.8} /> SAVE TO POT (+{fish.sellPriceFc} FC)
+            </button>
+          ) : (
+            <button className="btn-gold-pill catch-sell-btn" onClick={onSell}>
+              <Coins size={15} strokeWidth={1.6} /> {prey ? 'SELL BOTH' : 'SELL'} +{fish.sellPriceFc} FC
+              {fish.recordBonusPct && fish.recordBonusPct > 0 && fish.recordRank && (
+                <span className="catch-bonus-tag">
+                  0{fish.recordRank} +{fish.recordBonusPct}%
+                </span>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

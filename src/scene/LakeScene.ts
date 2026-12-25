@@ -1150,7 +1150,7 @@ export class LakeScene {
       const glbReel = cloneReelModel(reelSpec);
       if (glbReel) {
         // Align reel foot cleanly to the underside of the rod reel seat
-        glbReel.position.set(0, 0.042, 0.02);
+        glbReel.position.set(0, 0.042, 0.055);
         this.reelGroup.add(glbReel);
         this.reelRotorPivot = null;
         this.reelHandlePivot = null;
@@ -2016,7 +2016,7 @@ export class LakeScene {
     const segLen = visualLen / this.rodSegments;
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    const baseDir = new THREE.Vector3(0, 0.04, -1).normalize();
+    const baseDir = new THREE.Vector3(0, 0, -1);
     const targetDir = new THREE.Vector3();
     if (pullDirLocal) {
       targetDir.copy(pullDirLocal);
@@ -2037,7 +2037,8 @@ export class LakeScene {
     const segDir = new THREE.Vector3();
     for (let i = 1; i <= this.rodSegments; i++) {
       const t = i / this.rodSegments;
-      const w = Math.min(1, Math.pow(t, curvePower) * tipAlign);
+      const flexT = Math.max(0, (t - 0.08) / 0.92);
+      const w = Math.min(1, Math.pow(flexT, curvePower) * tipAlign);
       segDir.lerpVectors(baseDir, targetDir, w);
 
       if (shakeDown > 0.001) {

@@ -97,9 +97,25 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 
     const maxDim = Math.max(size.x, size.y, size.z, 0.01);
 
+    // Strip contaminated root/rig translation tracks (e.g. *_Rig.position shifting origin to [30, 0, 0])
+    // and prefer species-native clips over leftover Perch_Rig clips on non-perch FBX exports.
+    const rawClips = fbx.animations ?? [];
+    const cleanedClips = rawClips.map((clip) => {
+      const filteredTracks = clip.tracks.filter(
+        (t) => !/(_Rig|\.Rig)\.position$/i.test(t.name)
+      );
+      if (filteredTracks.length === clip.tracks.length) return clip;
+      return new THREE.AnimationClip(clip.name, clip.duration, filteredTracks);
+    });
+    const nativeClips =
+      species !== 'perch'
+        ? cleanedClips.filter((c) => !/perch_rig/i.test(c.name))
+        : cleanedClips;
+    const finalClips = nativeClips.length > 0 ? nativeClips : cleanedClips;
+
     return {
       template: fbx,
-      animations: fbx.animations ?? [],
+      animations: finalClips,
       centerOffset: center,
       maxDim,
     };

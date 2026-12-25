@@ -391,14 +391,52 @@ export function evaluateFishBite(
   const isSuspendedOrFalling =
     !isRetrieving && Math.abs(physics.sinkRateMs) > 0.05 && distFromBottom > 0.08;
   const isSuspendingPause = !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.05;
-  const isSurfaceZone = lureDepthM <= 0.45 || lure.targetRunDepthM === 0.05;
+  const isTopwaterHardbait =
+    lure.category === 'hardbait' && (lure.targetRunDepthM ?? 1) <= 0.2;
+  const isSurfaceZone = lureDepthM <= 0.45 || isTopwaterHardbait;
   const isTopwaterSurfacePause =
     !isRetrieving &&
     lureDepthM <= 0.2 &&
-    (lure.targetRunDepthM === 0.05 ||
+    (isTopwaterHardbait ||
       lure.buoyancy === 'floating' ||
       lure.buoyancy === 'slow_floating') &&
     (recentJigEnergy > 0.03 || pauseDurationS <= 5.5);
+
+  // Topwater "Walk the Dog" reward rules:
+  // Best in sunny or overcast conditions, in shallow water (<= 2.0 m), with rod flicks + brief surface pauses.
+  const weatherCond = scanner?.weatherCondition ?? 'overcast';
+  const topwaterWeatherMult = !isTopwaterHardbait
+    ? 1.0
+    : weatherCond === 'clear' ||
+      weatherCond === 'partly_cloudy' ||
+      weatherCond === 'overcast'
+    ? 1.42
+    : 0.48;
+  const topwaterShallowMult = !isTopwaterHardbait
+    ? 1.0
+    : bottomDepthM <= 2.0
+    ? 1.58
+    : bottomDepthM <= 3.2
+    ? 0.95
+    : 0.42;
+  const topwaterActionMult = !isTopwaterHardbait
+    ? 1.0
+    : isRetrieving && recentJigEnergy >= 0.14
+    ? 1.75
+    : !isRetrieving && pauseDurationS >= 0.25 && pauseDurationS <= 2.6 && recentJigEnergy >= 0.04
+    ? 1.68
+    : isRetrieving && recentJigEnergy < 0.08
+    ? 0.55
+    : !isRetrieving && pauseDurationS > 3.2
+    ? 0.4
+    : 0.92;
+  const isSurfaceStriker = (spId: FishSpeciesId) =>
+    spId === 'small_pike' ||
+    spId === 'large_pike' ||
+    spId === 'small_perch' ||
+    spId === 'big_perch' ||
+    spId === 'european_chub' ||
+    spId === 'grass_carp';
 
   // Finesse detection for lazy/inactive fish:
   // Small gentle jig hops (<= 0.72) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
@@ -765,6 +803,11 @@ export function evaluateFishBite(
       (1 + (rpg?.lureAttractPct ?? 0) / 100) *
       (activity === 'passive' ? 1 + (rpg?.finessePct ?? 0) / 100 : 1);
 
+    const topwaterMult =
+      isTopwaterHardbait && isSurfaceStriker(id)
+        ? topwaterWeatherMult * topwaterShallowMult * topwaterActionMult
+        : 1.0;
+
     const score =
       sp.abundanceWeight *
       affinity *
@@ -782,6 +825,7 @@ export function evaluateFishBite(
       liveActMult *
       habitatZoneMult *
       speciesRpgMult *
+      topwaterMult *
       act.baseBiteRate;
 
     if (score > 0.002) {

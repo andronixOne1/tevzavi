@@ -5,6 +5,7 @@ import {
   Anchor,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Cloud,
@@ -191,6 +192,35 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
+  const [pendingSell, setPendingSell] = useState<{
+    kind: SellableGearKind;
+    id: string;
+    label: string;
+    refundFc: number;
+    colorId?: string;
+    instanceOrStackKey?: string;
+  } | null>(null);
+  const heroSwipeStartXRef = React.useRef<number | null>(null);
+  const heroSwipeStartYRef = React.useRef<number | null>(null);
+
+  const cycleLake = (dir: -1 | 1) => {
+    if (!onChangeLake || activeParty) return;
+    const idx = ALL_LAKE_IDS.indexOf(lakeId);
+    const nextIdx = (idx + dir + ALL_LAKE_IDS.length) % ALL_LAKE_IDS.length;
+    onChangeLake(ALL_LAKE_IDS[nextIdx]);
+  };
+
+  const requestSellItem = (
+    kind: SellableGearKind,
+    id: string,
+    label: string,
+    refundFc: number,
+    colorId?: string,
+    instanceOrStackKey?: string
+  ) => {
+    if (refundFc <= 0) return;
+    setPendingSell({ kind, id, label, refundFc, colorId, instanceOrStackKey });
+  };
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
@@ -433,6 +463,38 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </header>
 
+          {onOpenPartyLobby && (
+            <button
+              type="button"
+              className={`party-hub-card ${activeParty ? 'in-party' : ''}`}
+              onClick={onOpenPartyLobby}
+            >
+              <div className="quick-hub-left">
+                <span className="quick-hub-icon cyan">
+                  <Users size={15} strokeWidth={1.9} />
+                </span>
+                <div className="quick-hub-text">
+                  <strong>{activeParty ? activeParty.name : 'Party Lobby'}</strong>
+                  <span>
+                    {activeParty
+                      ? `${activeParty.memberIds.length}/4 anglers · ${getLakeConfig(activeParty.lakeId).shortName} · Code ${activeParty.code}`
+                      : '4-player co-op & coin-bet challenges'}
+                  </span>
+                </div>
+              </div>
+              <div className="quick-hub-right">
+                {activeParty ? (
+                  <span className="quick-hub-badge cyan">
+                    {activeParty.status === 'in_game' ? 'LIVE' : 'LOBBY'} · {activeParty.memberIds.length}/4
+                  </span>
+                ) : (
+                  <span className="quick-hub-badge">Join / Host</span>
+                )}
+                <ChevronRight size={14} />
+              </div>
+            </button>
+          )}
+
           {!playable.ready && (
             <div className="empty-kit-banner stacked">
               <div className="empty-kit-head-row">
@@ -484,8 +546,31 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           )}
 
-          {/* CINEMATIC FULL-BLEED HERO LAKE CARD (Arcadia / Nexus Style) */}
-          <section className="hero-lake-card">
+          {/* CINEMATIC FULL-BLEED HERO LAKE CARD (Swipeable across all 5 lakes) */}
+          <section
+            className="hero-lake-card"
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              heroSwipeStartXRef.current = e.clientX;
+              heroSwipeStartYRef.current = e.clientY;
+            }}
+            onPointerUp={(e) => {
+              const startX = heroSwipeStartXRef.current;
+              const startY = heroSwipeStartYRef.current;
+              heroSwipeStartXRef.current = null;
+              heroSwipeStartYRef.current = null;
+              if (startX === null || startY === null) return;
+              const dx = e.clientX - startX;
+              const dy = e.clientY - startY;
+              if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                cycleLake(dx < 0 ? 1 : -1);
+              }
+            }}
+            onPointerCancel={() => {
+              heroSwipeStartXRef.current = null;
+              heroSwipeStartYRef.current = null;
+            }}
+          >
             <img
               src={lakeCfg.thumbnailUrl}
               alt={lakeCfg.name}
@@ -589,6 +674,38 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 )}
               </div>
             </div>
+
+            {onChangeLake && !activeParty && ALL_LAKE_IDS.length > 1 && (
+              <div className="hero-lake-pager" aria-label="Switch lake">
+                <button
+                  type="button"
+                  className="hero-swipe-arrow"
+                  onClick={() => cycleLake(-1)}
+                  aria-label="Previous lake"
+                >
+                  <ChevronLeft size={13} strokeWidth={2.2} />
+                </button>
+                <div className="hero-pager-dots">
+                  {ALL_LAKE_IDS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`hero-pager-dot ${id === lakeId ? 'active' : ''}`}
+                      onClick={() => onChangeLake(id)}
+                      aria-label={`Select ${getLakeConfig(id).name}`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="hero-swipe-arrow"
+                  onClick={() => cycleLake(1)}
+                  aria-label="Next lake"
+                >
+                  <ChevronRight size={13} strokeWidth={2.2} />
+                </button>
+              </div>
+            )}
           </section>
 
           {/* 3-COLUMN BENTO STAT CARDS */}
@@ -764,38 +881,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </button>
           </div>
 
-          {onOpenPartyLobby && (
-            <button
-              type="button"
-              className={`party-hub-card ${activeParty ? 'in-party' : ''}`}
-              onClick={onOpenPartyLobby}
-            >
-              <div className="quick-hub-left">
-                <span className="quick-hub-icon cyan">
-                  <Users size={15} strokeWidth={1.9} />
-                </span>
-                <div className="quick-hub-text">
-                  <strong>{activeParty ? activeParty.name : 'Party Lobby'}</strong>
-                  <span>
-                    {activeParty
-                      ? `${activeParty.memberIds.length}/4 anglers · ${getLakeConfig(activeParty.lakeId).shortName} · Code ${activeParty.code}`
-                      : '4-player co-op & coin-bet challenges'}
-                  </span>
-                </div>
-              </div>
-              <div className="quick-hub-right">
-                {activeParty ? (
-                  <span className="quick-hub-badge cyan">
-                    {activeParty.status === 'in_game' ? 'LIVE' : 'LOBBY'} · {activeParty.memberIds.length}/4
-                  </span>
-                ) : (
-                  <span className="quick-hub-badge">Join / Host</span>
-                )}
-                <ChevronRight size={14} />
-              </div>
-            </button>
-          )}
-
           {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
           <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">
             {(
@@ -842,7 +927,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
                     : 'Shop',
                 },
-                { id: 'lake', icon: MapPin, label: lakeCfg.shortName, sub: spot.label },
               ] as Array<{
                 id: InventoryFolder;
                 icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
@@ -995,7 +1079,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <button
                                       type="button"
                                       className="btn-sell-chip"
-                                      onClick={() => onSellItem('rod', r.id, undefined, inst?.instanceId)}
+                                      onClick={() => requestSellItem('rod', r.id, `${r.brand} ${r.name}`, refund, undefined, inst?.instanceId)}
                                     >
                                       <Coins size={10} /> +{refund}
                                     </button>
@@ -1152,7 +1236,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <button
                                       type="button"
                                       className="btn-sell-chip"
-                                      onClick={() => onSellItem('reel', rl.id, undefined, inst?.instanceId)}
+                                      onClick={() => requestSellItem('reel', rl.id, `${rl.brand} ${rl.name}`, refund, undefined, inst?.instanceId)}
                                     >
                                       <Coins size={10} /> +{refund}
                                     </button>
@@ -1214,7 +1298,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => onSellItem('braid', b.id)}
+                            onClick={() => requestSellItem('braid', b.id, b.label, refund)}
                           >
                             Sell +{refund} FC
                           </button>
@@ -1258,7 +1342,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <button
                           type="button"
                           className="btn-sell-chip"
-                          onClick={() => onSellItem('leader', ld.id)}
+                          onClick={() => requestSellItem('leader', ld.id, ld.name, refund)}
                         >
                           Sell +{refund} FC
                         </button>
@@ -1383,7 +1467,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => onSellItem('lure', lure.id, stack.colorId, sKey)}
+                            onClick={() => requestSellItem('lure', lure.id, `${lure.name} (${getLureColorById(stack.colorId, lure.category).shortName})`, refund, stack.colorId, sKey)}
                           >
                             Sell +{refund} FC
                           </button>
@@ -1439,7 +1523,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 <button
                                   type="button"
                                   className="btn-sell-chip"
-                                  onClick={() => onSellItem('rig', rg.id)}
+                                  onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
                                 >
                                   Sell +{refund} FC
                                 </button>
@@ -1475,7 +1559,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               <button
                                 type="button"
                                 className="btn-sell-chip"
-                                onClick={() => onSellItem('weight', w.id)}
+                                onClick={() => requestSellItem('weight', w.id, `1× ${w.label} sinker`, refund)}
                                 title={`Sell 1× ${w.label} sinker`}
                               >
                                 +{refund}
@@ -1542,7 +1626,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             <button
                               type="button"
                               className="btn-sell-chip"
-                              onClick={() => onSellItem('rig', rg.id)}
+                              onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
                             >
                               Sell +{refund} FC
                             </button>
@@ -1580,7 +1664,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <button
                             type="button"
                             className="btn-sell-chip"
-                            onClick={() => onSellItem('weight', w.id)}
+                            onClick={() => requestSellItem('weight', w.id, `1× ${w.label} sinker`, refund)}
                             title={`Sell 1× ${w.label} sinker`}
                           >
                             Sell 1 (+{refund})
@@ -1823,6 +1907,53 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           <span>Spot</span>
         </button>
       </nav>
+
+      {pendingSell && (
+        <div
+          className="modal-backdrop sell-confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingSell(null)}
+        >
+          <div className="modal-card sell-confirm-card" onClick={(e) => e.stopPropagation()}>
+            <div className="sell-confirm-head">
+              <h3>Sell Item?</h3>
+              <button
+                type="button"
+                className="btn-icon-sm"
+                onClick={() => setPendingSell(null)}
+                aria-label="Cancel sell"
+              >
+                <X size={14} strokeWidth={2} />
+              </button>
+            </div>
+            <p className="sell-confirm-body">
+              Are you sure you want to sell <strong>{pendingSell.label}</strong> for{' '}
+              <strong className="text-gold">+{pendingSell.refundFc.toLocaleString()} FC</strong>?
+            </p>
+            <div className="sell-confirm-actions">
+              <button
+                type="button"
+                className="btn-ghost sell-confirm-cancel"
+                onClick={() => setPendingSell(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-gold-pill sell-confirm-ok"
+                onClick={() => {
+                  const item = pendingSell;
+                  setPendingSell(null);
+                  onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
+                }}
+              >
+                <Coins size={14} strokeWidth={1.8} /> Sell +{pendingSell.refundFc.toLocaleString()} FC
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

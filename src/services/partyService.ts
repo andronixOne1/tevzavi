@@ -105,6 +105,7 @@ export interface PartyChallenge {
   targetSpeciesLabel: string | null;
   durationMin: ChallengeDurationMin;
   betFc: number;
+  fishPotFc?: number;
   potFc: number;
   status: ChallengeStatus;
   participantIds: string[];
@@ -338,12 +339,16 @@ export function rankChallengeContenders(
   const activeStandings = standings.filter((x) => !x.forfeited);
   const anyCatch = activeStandings.some((x) => x.catchCount > 0);
   if (!anyCatch) {
+    const splitFishPot = Math.floor((challenge.fishPotFc ?? 0) / activeContenders.length);
     return {
       standings,
       winnerIds: activeContenders,
-      payoutPerWinnerFc: challenge.betFc,
+      payoutPerWinnerFc: challenge.betFc + splitFishPot,
       refundedAll: true,
-      summaryText: 'No valid fish landed — all bets refunded.',
+      summaryText:
+        splitFishPot > 0
+          ? 'No qualifying fish landed — bets & pot refunded.'
+          : 'No valid fish landed — all bets refunded.',
     };
   }
 
@@ -758,7 +763,8 @@ export async function sendPartyHeartbeat(partyId: string, playerId: string): Pro
 export async function recordPartyCatch(
   partyId: string,
   catchEvt: PartyCatchEvent,
-  challengeEligibleLengthsCm: number[] = []
+  challengeEligibleLengthsCm: number[] = [],
+  fishValueFc = 0
 ): Promise<void> {
   const ref = doc(db, PARTIES_COLLECTION, partyId);
   try {
@@ -772,7 +778,6 @@ export async function recordPartyCatch(
       if (
         nextChallenge &&
         nextChallenge.status === 'active' &&
-        challengeEligibleLengthsCm.length > 0 &&
         nextChallenge.participantIds.includes(catchEvt.playerId) &&
         !(nextChallenge.forfeitedIds ?? []).includes(catchEvt.playerId)
       ) {
@@ -780,12 +785,20 @@ export async function recordPartyCatch(
         const endMs = nextChallenge.endsAt ?? Infinity;
         if (catchEvt.caughtAt >= startMs && catchEvt.caughtAt <= endMs) {
           const curArr = nextChallenge.catches?.[catchEvt.playerId] ?? [];
+          const nextFishPot =
+            (nextChallenge.fishPotFc ?? 0) + Math.max(0, Math.round(fishValueFc));
+          const betPot = nextChallenge.participantIds.length * nextChallenge.betFc;
           nextChallenge = {
             ...nextChallenge,
-            catches: {
-              ...(nextChallenge.catches ?? {}),
-              [catchEvt.playerId]: [...curArr, ...challengeEligibleLengthsCm],
-            },
+            fishPotFc: nextFishPot,
+            potFc: betPot + nextFishPot,
+            catches:
+              challengeEligibleLengthsCm.length > 0
+                ? {
+                    ...(nextChallenge.catches ?? {}),
+                    [catchEvt.playerId]: [...curArr, ...challengeEligibleLengthsCm],
+                  }
+                : nextChallenge.catches ?? {},
           };
         }
       }
@@ -831,6 +844,7 @@ export async function proposeChallenge(
         targetSpeciesLabel: opts.ruleMode === 'species' ? opts.targetSpeciesLabel : null,
         durationMin: opts.durationMin,
         betFc: bet,
+        fishPotFc: 0,
         potFc: bet * party.memberIds.length,
         status: 'pending',
         participantIds: [...party.memberIds],

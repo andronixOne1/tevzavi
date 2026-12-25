@@ -1012,14 +1012,26 @@ export default function App() {
       s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength * ph.jigEfficiency);
 
       // Physical upward hop in water column scaled by jig efficiency & sinker weight
-      const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
-      const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
-      s.lureVelY = Math.max(s.lureVelY, hopVel);
-      s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
-      s.onBottom = false;
-      s.wasOnBottom = false;
-      if (s.lureDepthM < 0.35) {
-        s.splashPulse = 0.7;
+      const isTopwaterHardbait =
+        ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
+      if (isTopwaterHardbait) {
+        // Walk-the-dog surface flick: snappy surface walk & splash without diving deep
+        s.lureDepthM = Math.min(0.14, Math.max(0.03, s.lureDepthM));
+        s.lureVelY = Math.max(s.lureVelY, 0.32 + 0.2 * strength);
+        s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.26 * strength);
+        s.onBottom = false;
+        s.wasOnBottom = false;
+        s.splashPulse = Math.max(s.splashPulse, 0.85);
+      } else {
+        const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
+        const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
+        s.lureVelY = Math.max(s.lureVelY, hopVel);
+        s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
+        s.onBottom = false;
+        s.wasOnBottom = false;
+        if (s.lureDepthM < 0.35) {
+          s.splashPulse = 0.7;
+        }
       }
     },
     [hookFishFromBite]
@@ -1882,6 +1894,8 @@ export default function App() {
         s.rodBendLoad = 0.18 * (1 - s.castProgress);
       } else if (s.phase === 'in_water' || s.phase === 'bite') {
         lureVisible = true;
+        const isTopwaterHardbait =
+          ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
         const lureClearanceM = Math.max(0.06, ld.lure.lengthMm / 2000 + ld.rig.bottomHoverM);
         const maxLureDepth = Math.max(0.08, s.bottomDepthM - lureClearanceM);
 
@@ -1894,7 +1908,15 @@ export default function App() {
           s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
 
           // Vertical motion while retrieving
-          if (ld.lure.targetRunDepthM !== undefined) {
+          if (isTopwaterHardbait) {
+            // Topwater poppers & walkers NEVER dive past 0.2 m underwater
+            const walkTarget = Math.min(0.2, Math.max(0.03, ld.lure.targetRunDepthM ?? 0.05));
+            s.lureDepthM += (walkTarget - s.lureDepthM) * Math.min(1, dt * 6.5);
+            s.lureDepthM = Math.max(0.03, Math.min(0.2, s.lureDepthM));
+            s.lureVelY = 0;
+            s.onBottom = false;
+            s.wasOnBottom = false;
+          } else if (ld.lure.targetRunDepthM !== undefined) {
             const targetD = Math.min(ld.lure.targetRunDepthM, Math.max(0.05, s.bottomDepthM - 0.12));
             if (ph.sinkRateMs > 0.05 && s.lureDepthM > targetD) {
               // Sinking hardbaits counted down deep climb back gradually instead of rocketing up
@@ -1999,30 +2021,39 @@ export default function App() {
           }
         } else {
           s.pauseDurationS += dt;
-          // Paused: continuous weight-differentiated vertical acceleration
-          // Heavy sinkers accelerate downward briskly; light nano jigs hang & glide smoothly!
-          const targetVelY = -ph.sinkRateMs; // positive = rising, negative = sinking
-          const gravityAccel = Math.max(0, ph.sinkRateMs) * 1.55;
-          const velBlend = s.lureVelY > 0 ? 2.1 + gravityAccel * 0.85 : 2.5 + gravityAccel;
-          s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * velBlend);
-          s.lureDepthM -= s.lureVelY * dt;
-
-          if (s.lureDepthM <= 0.04) {
-            s.lureDepthM = 0.04; // Floating on surface
-            if (s.lureVelY > 0) s.lureVelY = 0;
-          }
-          if (s.lureDepthM >= maxLureDepth) {
-            s.lureDepthM = maxLureDepth;
-            if (s.lureVelY < 0) s.lureVelY = 0;
-            s.onBottom = true;
-            if (!s.wasOnBottom && ph.sinkRateMs > 0.05) {
-              const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
-              triggerBottomTapHaptic(ph.totalWeightG, effSens, ph.canFeelBottomTap);
-            }
-          } else {
+          if (isTopwaterHardbait) {
+            // Topwater lures float back onto the surface film (0.04 m) during walk-the-dog pauses
+            s.lureDepthM += (0.04 - s.lureDepthM) * Math.min(1, dt * 7.5);
+            s.lureDepthM = Math.max(0.03, Math.min(0.2, s.lureDepthM));
+            s.lureVelY = 0;
             s.onBottom = false;
+            s.wasOnBottom = false;
+          } else {
+            // Paused: continuous weight-differentiated vertical acceleration
+            // Heavy sinkers accelerate downward briskly; light nano jigs hang & glide smoothly!
+            const targetVelY = -ph.sinkRateMs; // positive = rising, negative = sinking
+            const gravityAccel = Math.max(0, ph.sinkRateMs) * 1.55;
+            const velBlend = s.lureVelY > 0 ? 2.1 + gravityAccel * 0.85 : 2.5 + gravityAccel;
+            s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * velBlend);
+            s.lureDepthM -= s.lureVelY * dt;
+
+            if (s.lureDepthM <= 0.04) {
+              s.lureDepthM = 0.04; // Floating on surface
+              if (s.lureVelY > 0) s.lureVelY = 0;
+            }
+            if (s.lureDepthM >= maxLureDepth) {
+              s.lureDepthM = maxLureDepth;
+              if (s.lureVelY < 0) s.lureVelY = 0;
+              s.onBottom = true;
+              if (!s.wasOnBottom && ph.sinkRateMs > 0.05) {
+                const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+                triggerBottomTapHaptic(ph.totalWeightG, effSens, ph.canFeelBottomTap);
+              }
+            } else {
+              s.onBottom = false;
+            }
+            s.wasOnBottom = s.onBottom;
           }
-          s.wasOnBottom = s.onBottom;
           s.tensionKg = s.onBottom ? 0.01 : Math.min(0.15, ph.totalWeightG * 0.004);
           const targetPauseBend = s.onBottom
             ? ph.rodTipStaticSag * 0.25
@@ -3208,13 +3239,22 @@ export default function App() {
               );
             });
 
-            // Broadcast catch to party teammates & count toward active challenge!
+            // Broadcast catch to party teammates, add fish value to pot & count toward active challenge!
             const curParty = latestPropsRef.current.activeParty;
+            const ch = curParty?.challenge;
+            const isChallengeCatchNow = Boolean(
+              curParty &&
+                ch &&
+                ch.status === 'active' &&
+                ch.participantIds.includes(updatedProf.playerId) &&
+                !(ch.forfeitedIds ?? []).includes(updatedProf.playerId) &&
+                caughtAtNow >= (ch.countdownEndsAt ?? 0) &&
+                caughtAtNow <= (ch.endsAt ?? Infinity)
+            );
             if (curParty) {
               const myMember = curParty.members[updatedProf.playerId];
               const eligibleLengths: number[] = [];
-              const ch = curParty.challenge;
-              if (ch && ch.status === 'active') {
+              if (isChallengeCatchNow && ch) {
                 const caughtList = ambushPrey ? [fish, ambushPrey] : [fish];
                 for (const cf of caughtList) {
                   if (ch.ruleMode === 'total_cm' || cf.species.baseSpecies === ch.targetSpecies) {
@@ -3237,14 +3277,27 @@ export default function App() {
                   weightKg: Number((fish.weightKg + (ambushPrey?.weightKg ?? 0)).toFixed(2)),
                   caughtAt: caughtAtNow,
                 },
-                eligibleLengths
+                eligibleLengths,
+                isChallengeCatchNow ? totalSellPriceFc : 0
               );
             }
           }
 
           const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
           const isTrophy = (fish.lengthCm - fish.species.minLengthCm) / lenSpan >= 0.72;
-          if (curProf && totalSellPriceFc > 0) {
+          const activePartyForPot = latestPropsRef.current.activeParty;
+          const activeChForPot = activePartyForPot?.challenge;
+          const challengePotMode = Boolean(
+            curProf &&
+              activePartyForPot &&
+              activeChForPot &&
+              activeChForPot.status === 'active' &&
+              activeChForPot.participantIds.includes(curProf.playerId) &&
+              !(activeChForPot.forfeitedIds ?? []).includes(curProf.playerId) &&
+              Date.now() >= (activeChForPot.countdownEndsAt ?? 0) &&
+              Date.now() <= (activeChForPot.endsAt ?? Infinity)
+          );
+          if (curProf && totalSellPriceFc > 0 && !challengePotMode) {
             savePendingCatchPayout({
               playerId: curProf.playerId,
               speciesName: ambushPrey
@@ -3275,6 +3328,7 @@ export default function App() {
               : undefined,
             recordBonusPct,
             recordRank: activeRank,
+            challengePotMode,
             isTrophy,
             bonusDrops: caughtBonusDrops,
             lureName: ld.lure.name,
@@ -3723,9 +3777,21 @@ export default function App() {
     }
   };
 
-  const handleSellCaughtFish = () => {
+  const handledShowcaseRef = useRef<CaughtFishDetails | null>(null);
+
+  const handleSellCaughtFish = useCallback(() => {
     clearPendingCatchPayout();
-    if (!caughtShowcase) return;
+    if (!caughtShowcase || handledShowcaseRef.current === caughtShowcase) return;
+    handledShowcaseRef.current = caughtShowcase;
+    if (caughtShowcase.challengePotMode) {
+      showToast(
+        `Saved ${caughtShowcase.speciesName} (+${caughtShowcase.sellPriceFc} FC) to the challenge pot!`,
+        'success',
+        3200
+      );
+      setCaughtShowcase(null);
+      return;
+    }
     if (profile) {
       const earned = caughtShowcase.sellPriceFc;
       const nextProf: PlayerProfile = {
@@ -3748,16 +3814,29 @@ export default function App() {
       }
     }
     setCaughtShowcase(null);
-  };
+  }, [caughtShowcase, profile, showToast, updateProfile]);
 
-  const handleReleaseCaughtFish = () => {
-    clearPendingCatchPayout();
-    if (caughtShowcase && profile && !hasPlayableLoadout(profile).ready) {
-      setScreen('setup');
-      setShowShop(true);
-    }
-    setCaughtShowcase(null);
-  };
+  // Auto-sell fish on screen lock / app background / tab close so nothing is lost
+  useEffect(() => {
+    if (!caughtShowcase) return;
+    const autoSellNow = () => {
+      handleSellCaughtFish();
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        autoSellNow();
+      }
+    };
+    const onPageHide = () => {
+      autoSellNow();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [caughtShowcase, handleSellCaughtFish]);
 
   // First-time player name entry (shown right after gyro gate)
   if (!profile || showNameModal) {
@@ -4088,7 +4167,6 @@ export default function App() {
           fish={caughtShowcase}
           sceneRef={sceneRef}
           onSell={handleSellCaughtFish}
-          onRelease={handleReleaseCaughtFish}
         />
       )}
       {showShop && (

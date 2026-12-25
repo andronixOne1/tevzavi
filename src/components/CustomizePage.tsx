@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Coins, Disc, Sliders, Sparkles } from 'lucide-react';
-import { REELS, RODS, getReelVisualProfile, getRodVisualProfile } from '../data/tackle';
+import { REELS, RODS } from '../data/tackle';
+import { Workshop3DPreview } from './Workshop3DPreview';
 import {
   MAX_ITEM_UPGRADES,
   RARITY_META,
@@ -88,9 +89,6 @@ export function CustomizePage({
   const meta = RARITY_META[rarity];
   const slotInstalledOptId = activeInst?.upgrades?.[activeSlot.id];
   const canUpgradeMore = curUpgrades < MAX_ITEM_UPGRADES && !slotInstalledOptId;
-
-  const rodVis = baseRod ? getRodVisualProfile(baseRod, activeInst) : null;
-  const reelVis = baseReel ? getReelVisualProfile(baseReel, 'std', activeInst) : null;
 
   const switchKind = (next: 'rod' | 'reel') => {
     setKind(next);
@@ -231,137 +229,40 @@ export function CustomizePage({
                   )}
                 </div>
 
-                {/* Battlefield-style SVG blueprint with 5 clickable slots */}
-                <div className="rpg-svg-stage">
-                  <svg viewBox="0 0 100 72" className="rpg-blueprint-svg">
-                    <defs>
-                      <linearGradient id="bpGlow" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor={meta.color} stopOpacity="0.1" />
-                        <stop offset="100%" stopColor={meta.color} stopOpacity="0.35" />
-                      </linearGradient>
-                    </defs>
-                    {kind === 'rod' ? (
-                      <>
-                        {/* Handle */}
-                        <line
-                          x1="6" y1="65" x2="21" y2="56"
-                          stroke={rodVis?.gripHex ?? '#a87643'}
-                          strokeWidth="4.2"
-                          strokeLinecap="round"
-                        />
-                        {/* Reel Seat */}
-                        <line
-                          x1="21" y1="56" x2="29" y2="51.5"
-                          stroke={rodVis?.seatHex ?? '#64748b'}
-                          strokeWidth="3.6"
-                          strokeLinecap="round"
-                        />
-                        {/* Carbon Blank */}
-                        <path
-                          d="M 29 51.5 Q 58 37 94 17"
-                          fill="none"
-                          stroke={rodVis?.blankHex ?? '#cbd5e1'}
-                          strokeWidth="2.3"
-                        />
-                        {/* Painted tip accent */}
-                        <path
-                          d="M 78 26 Q 86 21.5 94 17"
-                          fill="none"
-                          stroke={rodVis?.accentHex ?? '#f59e0b'}
-                          strokeWidth="2.0"
-                        />
-                        {/* Guide rings */}
-                        {[
-                          [42, 44.5], [56, 37.5], [70, 30], [82, 23.5], [92, 18],
-                        ].map(([gx, gy], idx) => (
-                          <circle
-                            key={idx}
-                            cx={gx}
-                            cy={gy - 2.3}
-                            r={2.2 - idx * 0.25}
-                            fill="none"
-                            stroke={rodVis?.guideHex ?? '#e2e8f0'}
-                            strokeWidth="0.9"
-                          />
-                        ))}
-                      </>
-                    ) : (
-                      <>
-                        {/* Reel body */}
-                        <ellipse
-                          cx="52" cy="42" rx="19" ry="15"
-                          fill={reelVis?.bodyHex ?? '#334155'}
-                          stroke={reelVis?.accentHex ?? '#cbd5e1'}
-                          strokeWidth="1.6"
-                        />
-                        {/* Spool */}
-                        <rect
-                          x="68" y="25" width="16" height="22" rx="3"
-                          fill={reelVis?.spoolHex ?? '#e2e8f0'}
-                          stroke={reelVis?.accentHex ?? '#94a3b8'}
-                          strokeWidth="1.4"
-                        />
-                        {/* Crank arm */}
-                        <line
-                          x1="44" y1="46" x2="21" y2="57"
-                          stroke={reelVis?.spoolHex ?? '#cbd5e1'}
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                        {/* Knob */}
-                        <circle
-                          cx="15" cy="47" r="6"
-                          fill={reelVis?.knobHex ?? '#a87643'}
-                          stroke="#e2e8f0"
-                          strokeWidth="1.2"
-                        />
-                        <line x1="21" y1="57" x2="15" y2="47" stroke="#94a3b8" strokeWidth="2.2" />
-                        {/* Bearing core */}
-                        <circle
-                          cx="50" cy="42" r="5"
-                          fill="none"
-                          stroke={meta.color}
-                          strokeWidth="1.4"
-                        />
-                      </>
-                    )}
-
-                    {/* Slot pins */}
+                {/* Real 3D Rod / Reel preview with 5 clickable upgrade pins overlaid */}
+                <div className="rpg-svg-stage workshop-3d-stage">
+                  <Workshop3DPreview
+                    kind={kind}
+                    rodSpec={baseRod}
+                    reelSpec={baseReel}
+                    instance={activeInst}
+                    rarityColor={meta.color}
+                  />
+                  <div className="workshop-pin-overlay">
                     {slots.map((slot) => {
                       const installed = Boolean(activeInst.upgrades?.[slot.id]);
                       const isSel = activeSlot.id === slot.id;
                       return (
-                        <g
+                        <button
                           key={slot.id}
-                          style={{ cursor: 'pointer' }}
+                          type="button"
+                          className={`workshop-pin-btn ${isSel ? 'active' : ''} ${installed ? 'installed' : ''}`}
+                          style={{
+                            left: `${slot.svgPos.x}%`,
+                            top: `${(slot.svgPos.y / 72) * 100}%`,
+                          }}
+                          title={slot.label}
+                          aria-label={slot.label}
                           onClick={() => {
                             setSelectedSlotId(slot.id);
                             setFeedback(null);
                           }}
                         >
-                          {isSel && (
-                            <circle
-                              cx={slot.svgPos.x}
-                              cy={slot.svgPos.y}
-                              r="8.4"
-                              fill="none"
-                              stroke="#22d3ee"
-                              strokeWidth="1"
-                              className="slot-pin-pulse"
-                            />
-                          )}
-                          <circle
-                            cx={slot.svgPos.x}
-                            cy={slot.svgPos.y}
-                            r={isSel ? 5.4 : 4.1}
-                            fill={installed ? '#22c55e' : isSel ? '#7c5cfc' : 'rgba(11,13,20,0.92)'}
-                            stroke={isSel ? '#ffffff' : installed ? '#86efac' : '#8b95ad'}
-                            strokeWidth="1.2"
-                          />
-                        </g>
+                          {installed ? <Check size={9} strokeWidth={3} /> : <span className="workshop-pin-dot" />}
+                        </button>
                       );
                     })}
-                  </svg>
+                  </div>
                   <div className="rpg-slot-pills">
                     {slots.map((slot) => {
                       const installed = Boolean(activeInst.upgrades?.[slot.id]);
