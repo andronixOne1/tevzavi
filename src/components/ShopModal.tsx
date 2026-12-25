@@ -255,11 +255,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </div>
                   <div className="shop-item-meta">
                     {lure.weightG}g · {lure.lengthMm}mm · {lure.buoyancy.replace('_', ' ')}
-                    {lure.packSize > 1 ? ` · Pack of ${lure.packSize}` : ''}
+                    {lure.packSize > 1 ? ` · ${t('setup.packOf', { n: lure.packSize })}` : ''}
                   </div>
                 </div>
                 {ownedQty > 0 && (
-                  <span className="owned-qty-pill">Own ×{ownedQty}</span>
+                  <span className="owned-qty-pill">{t('shop.ownQty', { n: ownedQty })}</span>
                 )}
               </div>
 
@@ -321,7 +321,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="starter-guide-head">
               <Sparkles size={14} />
               <span>
-                <strong>Quick-Start 1-Click Setups</strong> — Missing:{' '}
+                <strong>{t('shop.quickStart')}</strong> —{' '}
                 <strong>{playable.missing.join(', ')}</strong>
               </span>
             </div>

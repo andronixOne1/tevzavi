@@ -657,10 +657,10 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <Users size={17} strokeWidth={1.8} className="text-cyan" />
-            <h3 className="display-modal-title">Party Lobby</h3>
+            <h3 className="display-modal-title">{t('party.title')}</h3>
             <span className="meta-pill">Max 4</span>
           </div>
-          <button className="btn-icon-sm" onClick={onClose} title="Close">
+          <button className="btn-icon-sm" onClick={onClose} title={t('common.close')}>
             <X size={15} strokeWidth={1.8} />
           </button>
         </div>
@@ -674,7 +674,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               setError(null);
             }}
           >
-            Browse Parties ({openParties.length})
+            {t('party.openParties')} ({openParties.length})
           </button>
           <button
             type="button"
@@ -684,7 +684,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               setError(null);
             }}
           >
-            <Plus size={12} /> Create Party
+            <Plus size={12} /> {t('party.createBtn')}
           </button>
         </div>
 
@@ -696,7 +696,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               <input
                 type="text"
                 className="party-input code"
-                placeholder="Enter 5-char code"
+                placeholder={t('party.joinCodePlaceholder')}
                 maxLength={5}
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
@@ -704,7 +704,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               <input
                 type="password"
                 className="party-input pw"
-                placeholder="Password (if any)"
+                placeholder={t('party.pwPlaceholder')}
                 value={codePassword}
                 onChange={(e) => setCodePassword(e.target.value)}
               />
@@ -714,7 +714,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                 disabled={busy || joinCode.trim().length < 4}
                 onClick={handleJoinCode}
               >
-                Join
+                {t('party.joinBtn')}
               </button>
             </div>
 
@@ -722,8 +722,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               {openParties.length === 0 ? (
                 <div className="party-empty-box">
                   <Users size={24} className="text-muted" />
-                  <strong>No open parties right now</strong>
-                  <span>Create a party and share the code with up to 3 friends.</span>
+                  <strong>{t('party.noParties')}</strong>
                 </div>
               ) : (
                 openParties.map((p) => {

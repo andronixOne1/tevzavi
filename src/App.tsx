@@ -133,7 +133,7 @@ import {
   type NotifPermissionState,
 } from './services/notifications';
 import { useI18n } from './i18n/I18nContext';
-import { LANG_OPTIONS } from './i18n/translations';
+import { LANG_OPTIONS, translateLakeName } from './i18n/translations';
 import type { SurfaceStrikeStyle } from './scene/LakeScene';
 import { getLureColorById } from './data/lureColors';
 import {
@@ -4658,8 +4658,8 @@ export default function App() {
               <div className="map-loading-eclipse">
                 <div className="map-loading-spinner" />
               </div>
-              <div className="map-loading-kicker">LOADING WATER</div>
-              <h3 className="map-loading-title">{loadingCfg.name}</h3>
+              <div className="map-loading-kicker">{t('hud.loadingWater')}</div>
+              <h3 className="map-loading-title">{translateLakeName(lakeId, lang)}</h3>
               <p className="map-loading-sub">{loadingCfg.subtitle}</p>
               <div className="map-loading-bar-track">
                 <div

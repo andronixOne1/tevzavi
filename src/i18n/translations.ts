@@ -331,6 +331,102 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'ch.winner': 'Winner',
     'ch.pot': 'Total Pot',
     'ch.dismiss': 'Done',
+    'ch.tiebreakerNote':
+      'Tiebreaker: biggest landed fish, then 2nd biggest, and so on. Exact ties split the pot. Only landed fish before 0:00 count.',
+    'ch.betEach': 'Bet Each',
+    'ch.acceptWait': 'Waiting for others...',
+    'ch.ruleLabel': 'Rule',
+
+    // Scanner & tactics
+    'scanner.live': 'Scanner Live',
+    'scanner.weatherLive': 'Weather Live',
+    'scanner.baseline': 'Baseline',
+    'tactic.active':
+      'Active feeding window: work faster retrieves, spoons or twitching hardbaits along contour breaks and edges.',
+    'tactic.neutral':
+      'Moderate retrieve cadence: work medium-paced swimbaits or stepped jigs along contour breaks, pausing briefly near cover transitions.',
+    'tactic.passive':
+      'Passive fish: slow down with light weights, small softbaits, gentle hops, and longer pauses near the bottom.',
+
+    // Physics warnings
+    'warn.rodUnder':
+      'Rig ({w}g) is below {rod} minimum ({min}g) — sharp un-loaded tip & shorter casts.',
+    'warn.rodOver':
+      'Overloading {rod} ({w}g vs {max}g max): heavy tip lag, reduced distance & {pct}% cast break risk!',
+    'warn.reelOver':
+      '{reel} {ratio} overloaded ({w}g > {max}g): faster gear wear ({wear}%/cast).',
+    'warn.braidThick':
+      '{braid} ({mm}mm) is thick for {w}g — heavy distance penalty ({pct}% lost).',
+    'warn.braidSnap':
+      '{braid} ({kg}kg test) risks snapping on cast with {w}g ({pct}% risk).',
+
+    // Extra TackleSetup labels
+    'setup.sens': 'Sens',
+    'setup.sellShort': 'Sell +{price} FC',
+    'setup.sellOne': 'Sell 1 (+{price})',
+    'setup.noSoftRigs':
+      'Using Direct Snap. Buy Jig Head, Cheburashka, Dropshot or Texas Rig in the Shop for softbaits!',
+    'setup.noWeightsNote':
+      'No sinker weights in stock! Open the Tackle Shop → Rigs & Sinkers to replenish before jigging.',
+    'setup.sinkersDesc':
+      'Sinkers are consumed when snapped on snags, cut lines, or pike bite-offs. Replenish 5-packs anytime under Shop → Rigs & Sinkers.',
+    'setup.starterBannerBody': 'Pick a starter kit or browse the shop:',
+    'setup.spooksSmall': 'Spooks small / very passive',
+    'setup.pikeBitesMult': 'Bites ×{m}',
+    'setup.pikeCut': 'Pike cut {pct}%',
+    'setup.noLeaders': 'No leaders owned yet.',
+    'setup.packOf': 'Pack of {n}',
+
+    // Extra LootboxPage labels
+    'lb.infoBanner':
+      'Catch fish or clear snags across all lakes to find Lootbox Keys. Extra-rare stats & Chameleon / Indestructible lures drop exclusively from Unique pulls (and rare fish drops). Softbaits always drop as a 10-pack!',
+    'lb.unlocking': 'Unlocking crate...',
+    'lb.standardNote': 'Standard gear — upgrade it in the Workshop!',
+    'lb.complimentaryLure': 'COMPLIMENTARY BONUS LURE',
+    'lb.equipBoth': 'Equip Both',
+    'lb.equipGear': 'Equip Gear',
+    'lb.keep': 'Keep',
+    'lb.needKeys': 'Need {n} Keys',
+    'lb.openCost': 'Open ({n} Keys)',
+    'lb.packsSave': 'Packs save up to 13%',
+    'lb.kindRod': 'ROD',
+    'lb.kindReel': 'REEL',
+    'lb.kindLure': 'LURE',
+    'lb.tierBasicName': 'Basic Crate',
+    'lb.tierBasicSub': 'Random basic gear (cheap, mid & flagship)',
+    'lb.tierUncommonName': 'Uncommon Crate',
+    'lb.tierUncommonSub': 'High uncommon chance + rare & tiny unique roll',
+    'lb.tierRareName': 'Rare Crate',
+    'lb.tierRareSub': 'Half rare drops, strong unique potential',
+    'lb.tierUniqueName': 'Unique Crate',
+    'lb.tierUniqueSub': 'Best shot at Unique extra-rare & chase lures',
+
+    // Extra ShopModal labels
+    'shop.quickStart': 'Quick-Start 1-Click Setups',
+    'shop.ownQty': 'Own ×{n}',
+    'shop.buyRod': 'Buy Rod',
+    'shop.buyReel': 'Buy Reel',
+    'shop.buyBraid': 'Buy Braid',
+    'shop.buyLeader': 'Buy Leader',
+    'shop.buyRig': 'Buy Rig',
+    'shop.buy5Pack': 'Buy 5-Pack',
+    'shop.rigHardware': 'Rig Hardware',
+    'shop.sinkerPacks': 'Consumable Sinker 5-Packs',
+    'shop.keyPacks': 'Lootbox Key Packs',
+
+    // Extra Party labels
+    'party.openParties': 'Open Parties',
+    'party.joinByCode': 'Join by Code',
+    'party.fisherman': 'fisherman',
+    'party.waitingFor': 'Waiting for others...',
+    'party.accepted': 'Accepted',
+    'party.pending': 'Pending',
+
+    // Extra HUD labels
+    'hud.walk': 'WALK',
+    'hud.tension': 'Tension',
+    'hud.dragLabel': 'Drag',
+    'hud.dragLimit': 'limit',
   },
 
   ru: {
@@ -657,6 +753,102 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'ch.winner': 'Победитель',
     'ch.pot': 'Общий банк',
     'ch.dismiss': 'Готово',
+    'ch.tiebreakerNote':
+      'Тай-брейк: самая крупная пойманная рыба, затем вторая по размеру и т.д. При полном равенстве банк делится. Учитывается только рыба, вытащенная до 0:00.',
+    'ch.betEach': 'Ставка каждого',
+    'ch.acceptWait': 'Ожидание остальных...',
+    'ch.ruleLabel': 'Правило',
+
+    // Scanner & tactics
+    'scanner.live': 'Сканер онлайн',
+    'scanner.weatherLive': 'Погода онлайн',
+    'scanner.baseline': 'Базовый расчёт',
+    'tactic.active':
+      'Активный клёв: работайте более быстрой проводкой, блёснами или твичингом воблеров вдоль бровок и свалов.',
+    'tactic.neutral':
+      'Умеренный темп: проводите силикон или ступенчатый джиг вдоль перепадов глубин с короткими паузами у укрытий.',
+    'tactic.passive':
+      'Пассивная рыба: замедлитесь с лёгкими весами, мелким силиконом, мягкими подбросами и длинными паузами у дна.',
+
+    // Physics warnings
+    'warn.rodUnder':
+      'Оснастка ({w}г) ниже минимума {rod} ({min}г) — жёсткая вершинка и короткий заброс.',
+    'warn.rodOver':
+      'Перегруз {rod} ({w}г при макс. {max}г): провал вершинки, меньше дальность и риск поломки {pct}%!',
+    'warn.reelOver':
+      '{reel} {ratio} перегружена ({w}г > {max}г): ускоренный износ ({wear}%/заброс).',
+    'warn.braidThick':
+      '{braid} ({mm}мм) толстоват для {w}г — потеря дальности ({pct}%).',
+    'warn.braidSnap':
+      '{braid} ({kg}кг) может оборваться при забросе {w}г (риск {pct}%).',
+
+    // Extra TackleSetup labels
+    'setup.sens': 'Чуйка',
+    'setup.sellShort': 'Продать +{price} FC',
+    'setup.sellOne': 'Продать 1 (+{price})',
+    'setup.noSoftRigs':
+      'Прямой монтаж. Купите джиг-головку, чебурашку, дроп-шот или техас в магазине!',
+    'setup.noWeightsNote':
+      'Грузил нет в наличии! Откройте Магазин → Оснастки и груза, чтобы пополнить запас.',
+    'setup.sinkersDesc':
+      'Грузила расходуются при обрывах, зацепах и срезах щукой. Покупайте наборы по 5 шт. в Магазине.',
+    'setup.starterBannerBody': 'Выберите стартовый набор или откройте магазин:',
+    'setup.spooksSmall': 'Пугает мелкую / пассивную',
+    'setup.pikeBitesMult': 'Клёв ×{m}',
+    'setup.pikeCut': 'Срез щукой {pct}%',
+    'setup.noLeaders': 'У вас пока нет поводков.',
+    'setup.packOf': 'Набор {n} шт.',
+
+    // Extra LootboxPage labels
+    'lb.infoBanner':
+      'Ловите рыбу и освобождайте зацепы на всех озёрах, чтобы находить ключи от лутбоксов. Супер-редкие статы и приманки Хамелеон / Нетеряемые падают только из Уникальных наград (и редкого дропа с рыбы). Силикон всегда падает пачкой из 10 шт.!',
+    'lb.unlocking': 'Открываем кейс...',
+    'lb.standardNote': 'Обычная снасть — улучшите её в Мастерской!',
+    'lb.complimentaryLure': 'БОНУСНАЯ ПРИМАНКА',
+    'lb.equipBoth': 'Надеть обе',
+    'lb.equipGear': 'Надеть снасть',
+    'lb.keep': 'Оставить',
+    'lb.needKeys': 'Нужно {n} кл.',
+    'lb.openCost': 'Открыть ({n} кл.)',
+    'lb.packsSave': 'Наборы выгоднее до 13%',
+    'lb.kindRod': 'УДИЛИЩЕ',
+    'lb.kindReel': 'КАТУШКА',
+    'lb.kindLure': 'ПРИМАНКА',
+    'lb.tierBasicName': 'Базовый кейс',
+    'lb.tierBasicSub': 'Случайная базовая снасть (любой ценовой категории)',
+    'lb.tierUncommonName': 'Необычный кейс',
+    'lb.tierUncommonSub': 'Высокий шанс необычного + редкий и крошечный уникальный',
+    'lb.tierRareName': 'Редкий кейс',
+    'lb.tierRareSub': 'Половина редких наград, хороший шанс уникального',
+    'lb.tierUniqueName': 'Уникальный кейс',
+    'lb.tierUniqueSub': 'Лучший шанс на уникальные статы и редкие приманки',
+
+    // Extra ShopModal labels
+    'shop.quickStart': 'Стартовые наборы в 1 клик',
+    'shop.ownQty': 'Есть ×{n}',
+    'shop.buyRod': 'Купить удилище',
+    'shop.buyReel': 'Купить катушку',
+    'shop.buyBraid': 'Купить шнур',
+    'shop.buyLeader': 'Купить поводок',
+    'shop.buyRig': 'Купить монтаж',
+    'shop.buy5Pack': 'Купить 5 шт.',
+    'shop.rigHardware': 'Оснастки',
+    'shop.sinkerPacks': 'Наборы грузил (5 шт.)',
+    'shop.keyPacks': 'Наборы ключей',
+
+    // Extra Party labels
+    'party.openParties': 'Открытые группы',
+    'party.joinByCode': 'Войти по коду',
+    'party.fisherman': 'рыболов',
+    'party.waitingFor': 'Ожидание остальных...',
+    'party.accepted': 'Принято',
+    'party.pending': 'Ожидание',
+
+    // Extra HUD labels
+    'hud.walk': 'ШАГ',
+    'hud.tension': 'Натяжение',
+    'hud.dragLabel': 'Фрикц.',
+    'hud.dragLimit': 'лимит',
   },
 
   ka: {
@@ -983,6 +1175,102 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'ch.winner': 'გამარჯვებული',
     'ch.pot': 'ჯამური ბანკი',
     'ch.dismiss': 'კარგი',
+    'ch.tiebreakerNote':
+      'ფრეს შემთხვევაში: ყველაზე დიდი თევზი, შემდეგ მეორე და ა.შ. სრული თანაბრობისას ბანკი იყოფა. ითვლება მხოლოდ 0:00-მდე ამოყვანილი თევზი.',
+    'ch.betEach': 'თითოს ფსონი',
+    'ch.acceptWait': 'ველოდებით სხვებს...',
+    'ch.ruleLabel': 'წესი',
+
+    // Scanner & tactics
+    'scanner.live': 'სკანერი ლაივი',
+    'scanner.weatherLive': 'ამინდი ლაივი',
+    'scanner.baseline': 'საბაზისო',
+    'tactic.active':
+      'აქტიური კვების ფანჯარა: იმუშავეთ უფრო სწრაფი დახვევით, ბლესნებით ან ტვიჩინგის ვობლერებით.',
+    'tactic.neutral':
+      'საშუალო ტემპი: იმუშავეთ სილიკონით ან საფეხუროვანი ჯიგით სიღრმის ცვლილებებთან მოკლე პაუზებით.',
+    'tactic.passive':
+      'პასიური თევზი: შეანელეთ ტემპი მსუბუქი ტყვიებით, პატარა სილიკონით და გრძელი პაუზებით ფსკერზე.',
+
+    // Physics warnings
+    'warn.rodUnder':
+      'მონტაჟი ({w}გ) {rod}-ის მინიმუმზე ({min}გ) დაბალია — ხისტი წვერი და მოკლე გასროლა.',
+    'warn.rodOver':
+      '{rod}-ის გადატვირთვა ({w}გ მაქს. {max}გ-დან): წვერის დაგვიანება და გატეხვის {pct}% რისკი!',
+    'warn.reelOver':
+      '{reel} {ratio} გადატვირთულია ({w}გ > {max}გ): სწრაფი ცვეთა ({wear}%/სროლაზე).',
+    'warn.braidThick':
+      '{braid} ({mm}მმ) სქელია {w}გ-სთვის — გასროლის მანძილი იკლებს ({pct}%-ით).',
+    'warn.braidSnap':
+      '{braid} ({kg}კგ) შეიძლება გაწყდეს {w}გ-ის სროლისას (რისკი {pct}%).',
+
+    // Extra TackleSetup labels
+    'setup.sens': 'მგრძნ.',
+    'setup.sellShort': 'გაყიდვა +{price} FC',
+    'setup.sellOne': 'გაყიდვა 1 (+{price})',
+    'setup.noSoftRigs':
+      'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, ჩებურაშკა, დროპ-შოტი ან ტეხასი მაღაზიაში!',
+    'setup.noWeightsNote':
+      'ტყვიები არ გაქვთ! გახსენით მაღაზია → მონტაჟი და ტყვიები მარაგის შესავსებად.',
+    'setup.sinkersDesc':
+      'ტყვიები იხარჯება გაწყვეტის, ჩაჭედვის ან ქარიყლაპიას გადაჭრისას. შეიძინეთ 5-იანი პაკეტი მაღაზიაში.',
+    'setup.starterBannerBody': 'აირჩიეთ საწყისი ნაკრები ან გახსენით მაღაზია:',
+    'setup.spooksSmall': 'აფრთხობს პატარა / პასიურს',
+    'setup.pikeBitesMult': 'ჩაკვრა ×{m}',
+    'setup.pikeCut': 'გადაჭრა {pct}%',
+    'setup.noLeaders': 'სადავეები ჯერ არ გაქვთ.',
+    'setup.packOf': '{n}-იანი პაკეტი',
+
+    // Extra LootboxPage labels
+    'lb.infoBanner':
+      'დაიჭირეთ თევზი ან გაათავისუფლეთ ჩაჭედილი სატყუარები ყველა ტბაზე, რომ იპოვოთ ლუთბოქსის გასაღებები. სუპერ-იშვიათი სტატები და ქამელეონი / დაუკარგავი სატყუარები ვარდება მხოლოდ უნიკალურიდან (და იშვიათად თევზიდან). სილიკონი ყოველთვის 10-იან პაკეტად მოდის!',
+    'lb.unlocking': 'ყუთი იხსნება...',
+    'lb.standardNote': 'ბაზური აღჭურვილობა — გააუმჯობესეთ სახელოსნოში!',
+    'lb.complimentaryLure': 'საჩუქარი ბონუს სატყუარა',
+    'lb.equipBoth': 'ორივეს არჩევა',
+    'lb.equipGear': 'აღჭურვილობის არჩევა',
+    'lb.keep': 'შენახვა',
+    'lb.needKeys': 'საჭიროა {n} გას.',
+    'lb.openCost': 'გახსნა ({n} გას.)',
+    'lb.packsSave': 'პაკეტებით 13%-მდე ეკონომია',
+    'lb.kindRod': 'ანკესი',
+    'lb.kindReel': 'კოჭა',
+    'lb.kindLure': 'სატყუარა',
+    'lb.tierBasicName': 'ბაზური ყუთი',
+    'lb.tierBasicSub': 'შემთხვევითი ბაზური აღჭურვილობა (ყველა კატეგორია)',
+    'lb.tierUncommonName': 'არაჩვეულებრივი ყუთი',
+    'lb.tierUncommonSub': 'მაღალი არაჩვეულებრივი შანსი + იშვიათი და მცირე უნიკალური',
+    'lb.tierRareName': 'იშვიათი ყუთი',
+    'lb.tierRareSub': 'ნახევრად იშვიათი ნივთები, კარგი უნიკალური შანსი',
+    'lb.tierUniqueName': 'უნიკალური ყუთი',
+    'lb.tierUniqueSub': 'საუკეთესო შანსი უნიკალურ სტატებსა და იშვიათ სატყუარებზე',
+
+    // Extra ShopModal labels
+    'shop.quickStart': 'საწყისი ნაკრები 1 კლიკით',
+    'shop.ownQty': 'გაქვს ×{n}',
+    'shop.buyRod': 'ანკესის ყიდვა',
+    'shop.buyReel': 'კოჭის ყიდვა',
+    'shop.buyBraid': 'ძუის ყიდვა',
+    'shop.buyLeader': 'სადავის ყიდვა',
+    'shop.buyRig': 'მონტაჟის ყიდვა',
+    'shop.buy5Pack': '5 ცალის ყიდვა',
+    'shop.rigHardware': 'მონტაჟი',
+    'shop.sinkerPacks': 'ტყვიების პაკეტები (5 ც.)',
+    'shop.keyPacks': 'გასაღებების პაკეტები',
+
+    // Extra Party labels
+    'party.openParties': 'ღია ფართები',
+    'party.joinByCode': 'კოდით შესვლა',
+    'party.fisherman': 'მეთევზე',
+    'party.waitingFor': 'ველოდებით სხვებს...',
+    'party.accepted': 'მიღებულია',
+    'party.pending': 'მოლოდინში',
+
+    // Extra HUD labels
+    'hud.walk': 'სიარული',
+    'hud.tension': 'დაჭიმვა',
+    'hud.dragLabel': 'ფრიქც.',
+    'hud.dragLimit': 'ლიმიტი',
   },
 };
 
@@ -1101,4 +1389,62 @@ const UPGRADE_SLOT_LABELS: Record<string, Record<AppLang, string>> = {
 
 export function translateUpgradeSlot(slotId: string, lang: AppLang): string {
   return UPGRADE_SLOT_LABELS[slotId]?.[lang] ?? slotId;
+}
+
+const STAT_SHORT_LABELS: Record<string, Record<AppLang, string>> = {
+  cast_distance: { en: 'Cast Dist.', ru: 'Дальность', ka: 'მანძილი' },
+  durability: { en: 'Durability', ru: 'Прочность', ka: 'გამძლეობა' },
+  light_lure_cast: { en: 'Light Cast', ru: 'Лёгкий заброс', ka: 'მსუბ. სროლა' },
+  heavy_lure_tolerance: { en: 'Heavy Tol.', ru: 'Запас веса', ka: 'მძიმე წონა' },
+  snag_resist: { en: 'Snag Res.', ru: 'Антизацеп', ka: 'არაჩაჭედ.' },
+  bite_sensitivity: { en: 'Sensitivity', ru: 'Чуйка', ka: 'მგრძნობ.' },
+  hookset_reliability: { en: 'Hookset', ru: 'Подсечка', ka: 'ამოკვრა' },
+  hook_hold: { en: 'Hook Hold', ru: 'Сходы-', ka: 'მოჭიდება' },
+  shock_absorption: { en: 'Shock Abs.', ru: 'Вязкость', ka: 'ამორტიზ.' },
+  fish_fatigue: { en: 'Fatigue', ru: 'Усталость', ka: 'დაღლა' },
+  retrieve_finesse: { en: 'Finesse', ru: 'Финесс', ka: 'ფინესი' },
+  snag_free_power: { en: 'Un-Snag', ru: 'Вырыв', ka: 'გამოხსნა' },
+  drag_smoothness: { en: 'Drag Smooth', ru: 'Плавн. фрикц.', ka: 'ფრიქციონი' },
+  softbait_preservation: { en: 'Bait Save', ru: 'Сохр. резины', ka: 'სილიკ. დაცვა' },
+  jig_crispness: { en: 'Jig Crisp', ru: 'Резк. джиг', ka: 'ჯიგის სიმკვეთ.' },
+  double_fish_price: { en: '2x Payout', ru: '2× цена', ka: '2× ფასი' },
+  bigger_fish: { en: 'Big Fish', ru: 'Крупн. рыба', ka: 'დიდი თევზი' },
+  fish_activity: { en: 'Activity+', ru: 'Активн.+', ka: 'აქტიურ.+' },
+  key_finder: { en: 'Key Finder', ru: 'Ключи+', ka: 'გასაღ.+' },
+  treasure_magnet: { en: 'Treasure+', ru: 'Находки+', ka: 'ნადავლი+' },
+  pike_hunter: { en: 'Pike Bite+', ru: 'Щука+', ka: 'ქარიყლ.+' },
+  big_perch_specialist: { en: 'Big Perch+', ru: 'Кр. окунь+', ka: 'დ. ქორჭ.+' },
+  stealth_rig: { en: 'Stealth+', ru: 'Скрытн.+', ka: 'შეუმჩნ.+' },
+  razor_guard: { en: 'Pike Guard', ru: 'От среза', ka: 'კბილდაცვა' },
+  lucky_salvage: { en: 'Salvage+', ru: 'Спасение+', ka: 'გადარჩენა' },
+  all_weather_edge: { en: 'Weather+', ru: 'Всепогод.+', ka: 'ამინდი+' },
+  trophy_payout: { en: 'Trophy FC', ru: 'Трофей FC', ka: 'ტროფეი FC' },
+  second_chance_strike: { en: '2nd Strike', ru: '2-й шанс', ka: 'მე-2 შანსი' },
+  lure_snag_guard: { en: 'Snag-', ru: 'Зацеп-', ka: 'ჩაჭედ-' },
+  lure_cast_distance: { en: 'Fly+', ru: 'Полёт+', ka: 'ფრენა+' },
+  lure_attract_more: { en: 'Attract+', ru: 'Привл.+', ka: 'მოზიდვა+' },
+  lure_bigger_fish: { en: 'Big Fish+', ru: 'Трофей+', ka: 'დიდი+' },
+  lure_deep_runner: { en: 'Deep+', ru: 'Глубина+', ka: 'სიღრმე+' },
+  lure_predator_strike: { en: 'Pred+', ru: 'Хищник+', ka: 'მტაცებ.+' },
+  lure_chameleon: { en: 'Chameleon', ru: 'Хамелеон', ka: 'ქამელეონი' },
+  lure_cannot_lose: { en: 'Cannot Lose', ru: 'Нетеряемая', ka: 'უკარგავი' },
+};
+
+export function translateStatShort(statId: string, lang: AppLang): string {
+  return STAT_SHORT_LABELS[statId]?.[lang] ?? statId;
+}
+
+const POWER_CLASS_LABELS: Record<string, Record<AppLang, string>> = {
+  Nano: { en: 'Nano', ru: 'Нано', ka: 'ნანო' },
+  Ultralight: { en: 'Ultralight', ru: 'Ультралайт', ka: 'ულტრალაითი' },
+  Light: { en: 'Light', ru: 'Лайт', ka: 'ლაითი' },
+  'Medium-Light': { en: 'Medium-Light', ru: 'Медиум-лайт', ka: 'მედიუმ-ლაითი' },
+  Medium: { en: 'Medium', ru: 'Медиум', ka: 'მედიუმი' },
+  'Medium-Heavy': { en: 'Medium-Heavy', ru: 'Медиум-хеви', ka: 'მედიუმ-ჰევი' },
+  Heavy: { en: 'Heavy', ru: 'Хеви', ka: 'ჰევი' },
+  'Extra-Heavy': { en: 'Extra-Heavy', ru: 'Экстра-хеви', ka: 'ექსტრა-ჰევი' },
+};
+
+export function translatePowerClass(powerClass: string, lang: AppLang): string {
+  return POWER_CLASS_LABELS[powerClass]?.[lang] ?? powerClass;
 }

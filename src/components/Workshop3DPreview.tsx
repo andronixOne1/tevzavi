@@ -9,6 +9,7 @@ import {
   onTackleAssetsReady,
   preloadTackleModels,
 } from '../scene/tackleAssetLoader';
+import { useI18n } from '../i18n/I18nContext';
 
 interface Workshop3DPreviewProps {
   kind: 'rod' | 'reel';
@@ -29,6 +30,7 @@ export function Workshop3DPreview({
   instance,
   rarityColor,
 }: Workshop3DPreviewProps) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const modelGroupRef = useRef<THREE.Group | null>(null);
   const dragYawRef = useRef(0);
@@ -323,7 +325,7 @@ export function Workshop3DPreview({
       }}
     >
       <span className="workshop-3d-hint">
-        {assetsReady ? 'Drag to rotate 3D model' : 'Loading 3D model…'}
+        {assetsReady ? t('ws.dragRotate') : t('common.loading')}
       </span>
     </div>
   );

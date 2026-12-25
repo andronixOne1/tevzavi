@@ -101,6 +101,8 @@ import {
   LANG_OPTIONS,
   translateActivityLevel,
   translateLakeName,
+  translatePowerClass,
+  translateRarity,
   translateSpeciesName,
   translateWeatherCondition,
 } from '../i18n/translations';
@@ -242,7 +244,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
   const rigCheck = useMemo(() => isLoadoutRiggedToFish(loadout), [loadout]);
-  const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity]);
+  const report = useMemo(() => evaluateSetup(loadout, activity), [loadout, activity, lang]);
   const currentReelHp = reelDurability[loadout.reel.id] ?? 100;
   const isReelBroken = currentReelHp <= 0;
   const canStartFishing = playable.ready && rigCheck.ok && !rodBroken && !isReelBroken;
@@ -815,11 +817,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <span className="intel-toggle-left">
                 <Sparkles size={12} className="text-cyan" />
                 {scanner.source === 'scanner_live'
-                  ? 'Scanner Live'
+                  ? t('scanner.live')
                   : scanner.source === 'live'
-                  ? 'Weather Live'
-                  : 'Baseline'}{' '}
-                · {scanner.pressureHpa} hPa · Species &amp; tactics
+                  ? t('scanner.weatherLive')
+                  : t('scanner.baseline')}{' '}
+                · {scanner.pressureHpa} hPa · {t('setup.speciesTactics')}
                 {playable.ready && report.warnings.length > 0 && (
                   <span className="warn-count-pill">{report.warnings.length}</span>
                 )}
@@ -854,7 +856,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
 
                 <p className="card-desc">
-                  <strong>Tactic:</strong> {scanner.tacticsSummary}
+                  <strong>{t('setup.tactic')}:</strong>{' '}
+                  {t(`tactic.${scanner.overallLevel}`)}
                 </p>
 
                 {playable.ready && report.warnings.length > 0 && (
@@ -988,7 +991,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'rods' && (
             <section className="card">
               <div className="card-head">
-                <h2>Spinning Rods</h2>
+                <h2>{t('setup.spinningRods')}</h2>
                 {ownedRods.length > 0 && (
                   <span
                     className={`status-pill ${
@@ -1012,9 +1015,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               {ownedRods.length === 0 ? (
                 <div className="empty-folder-box">
-                  <p>You don't own a spinning rod yet.</p>
+                  <p>{t('setup.noRods')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} /> Buy a Rod in Shop
+                    <ShoppingBag size={14} /> {t('setup.buyRods')}
                   </button>
                 </div>
               ) : (
@@ -1026,7 +1029,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       <div key={tier} className="tier-group">
                         <div className="sub-label">
                           <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                            {TIER_META[tier].label}
+                            {tier === 'budget'
+                              ? t('setup.tierBudget')
+                              : tier === 'mid'
+                              ? t('setup.tierMid')
+                              : t('setup.tierFlagship')}
                           </span>
                         </div>
                         <div className="chip-grid-2">
@@ -1065,14 +1072,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       {r.brand} {r.name}
                                     </span>
                                     <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {rm.label}
+                                      {translateRarity(inst?.rarity ?? 'basic', lang)}
                                       {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
                                     </span>
                                   </div>
                                   <div className="chip-sub">
-                                    {r.powerLabel} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · Sens{' '}
+                                    {translatePowerClass(r.powerLabel, lang)} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · {t('setup.sens')}{' '}
                                     {Math.round(r.sensitivity * 100)}%
-                                    {!r.canFeelBottomTap ? ' · No Floor Tap' : ''}
                                   </div>
                                   {inst && inst.stats.length > 0 && (
                                     <div className="chip-rpg-stats">
@@ -1134,7 +1140,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'reels' && (
             <section className="card">
               <div className="card-head">
-                <h2>Spinning Reels &amp; Ratio</h2>
+                <h2>{t('setup.spinningReels')}</h2>
                 {ownedReels.length > 0 && (
                   <span className="meta-pill">
                     Drag {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}cm/turn ·{' '}
@@ -1145,9 +1151,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               {ownedReels.length === 0 ? (
                 <div className="empty-folder-box">
-                  <p>You don't own a spinning reel yet.</p>
+                  <p>{t('setup.noReels')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} /> Buy a Reel in Shop
+                    <ShoppingBag size={14} /> {t('setup.buyReels')}
                   </button>
                 </div>
               ) : (
@@ -1183,7 +1189,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       <div key={tier} className="tier-group">
                         <div className="sub-label">
                           <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                            {TIER_META[tier].label}
+                            {tier === 'budget'
+                              ? t('setup.tierBudget')
+                              : tier === 'mid'
+                              ? t('setup.tierMid')
+                              : t('setup.tierFlagship')}
                           </span>
                         </div>
                         <div className="chip-grid-2">
@@ -1223,12 +1233,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       {rl.brand} {rl.name}
                                     </span>
                                     <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {rm.label}
+                                      {translateRarity(inst?.rarity ?? 'basic', lang)}
                                       {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
                                     </span>
                                   </div>
                                   <div className="chip-sub">
-                                    Size {rl.size} · ≤{rl.optimalMaxWeightG} g · Drag {rl.maxDragKg} kg
+                                    {rl.size} · ≤{rl.optimalMaxWeightG} g · {t('hud.drag')} {rl.maxDragKg} kg
                                     · {hp}%
                                   </div>
                                   {inst && inst.stats.length > 0 && (
@@ -1291,7 +1301,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'lines' && (
             <section className="card">
               <div className="card-head">
-                <h2>Braided PE Lines</h2>
+                <h2>{t('setup.braidedLines')}</h2>
                 {ownedBraids.length > 0 && (
                   <span className="meta-pill">
                     {loadout.braid.diameterMm}mm · {loadout.braid.breakKg}kg test · Sens{' '}
@@ -1332,7 +1342,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             className="btn-sell-chip"
                             onClick={() => requestSellItem('braid', b.id, b.label, refund)}
                           >
-                            Sell +{refund} FC
+                            {t('setup.sellShort', { price: refund })}
                           </button>
                         )}
                       </div>
@@ -1347,9 +1357,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'leaders' && (
             <section className="card">
               <div className="card-head">
-                <h2>Leaders</h2>
+                <h2>{t('setup.leaders')}</h2>
                 <span className="meta-pill">
-                  {loadout.leader.pikeBiteOffChance === 0 ? 'Pike Bite-Proof' : 'Pike Bite-Off Risk'}
+                  {loadout.leader.pikeBiteOffChance === 0 ? t('setup.pikeProof') : t('setup.pikeRisk')}
                 </span>
               </div>
               <div className="chip-grid-2">
@@ -1365,9 +1375,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         <div className="chip-title">{ld.name}</div>
                         <div className="chip-sub">
                           {ld.category === 'string_steel'
-                            ? 'Spooks small / very passive'
-                            : `Bites ×${ld.stealthFactor.toFixed(2)}`}{' '}
-                          · Pike cut {Math.round(ld.pikeBiteOffChance * 100)}%
+                            ? t('setup.spooksSmall')
+                            : t('setup.pikeBitesMult', { m: ld.stealthFactor.toFixed(2) })}{' '}
+                          · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
                         </div>
                       </button>
                       {refund > 0 && (
@@ -1376,7 +1386,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           className="btn-sell-chip"
                           onClick={() => requestSellItem('leader', ld.id, ld.name, refund)}
                         >
-                          Sell +{refund} FC
+                          {t('setup.sellShort', { price: refund })}
                         </button>
                       )}
                     </div>
@@ -1391,7 +1401,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'lures' && (
             <section className="card">
               <div className="card-head">
-                <h2>Lures &amp; Rigging</h2>
+                <h2>{t('setup.luresRigging')}</h2>
                 <div className="tab-row">
                   {(['softbait', 'hardbait', 'spoon'] as LureCategory[]).map((cat) => (
                     <button
@@ -1399,7 +1409,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       className={`tab-btn ${lureTab === cat ? 'active' : ''}`}
                       onClick={() => setLureTab(cat)}
                     >
-                      {cat === 'softbait' ? 'Softbaits' : cat === 'hardbait' ? 'Hardbaits' : 'Spoons'}
+                      {cat === 'softbait'
+                        ? t('setup.softbaits')
+                        : cat === 'hardbait'
+                        ? t('setup.hardbaits')
+                        : t('setup.spoons')}
                     </button>
                   ))}
                 </div>
@@ -1501,7 +1515,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             className="btn-sell-chip"
                             onClick={() => requestSellItem('lure', lure.id, `${lure.name} (${getLureColorById(stack.colorId, lure.category).shortName})`, refund, stack.colorId, sKey)}
                           >
-                            Sell +{refund} FC
+                            {t('setup.sellShort', { price: refund })}
                           </button>
                         )}
                       </div>
@@ -1529,13 +1543,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               {loadout.lure.supportsRig ? (
                 <div className="rig-subsection">
                   <div className="sub-label">
-                    <Anchor size={14} /> Rig Type (Owned)
+                    <Anchor size={14} /> {t('setup.rigType')}
                   </div>
                   {ownedRigs.filter((r) => r.requiresSoftbait).length === 0 ? (
-                    <div className="direct-rig-note">
-                      Using <strong>Direct Snap</strong>. Buy Jig Head, Cheburashka, Dropshot or
-                      Texas Rig in the Shop for softbaits!
-                    </div>
+                    <div className="direct-rig-note">{t('setup.noSoftRigs')}</div>
                   ) : (
                     <div className="chip-grid-3">
                       {ownedRigs
@@ -1557,7 +1568,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   className="btn-sell-chip"
                                   onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
                                 >
-                                  Sell +{refund} FC
+                                  {t('setup.sellShort', { price: refund })}
                                 </button>
                               )}
                             </div>
@@ -1566,12 +1577,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </div>
                   )}
 
-                  <div className="sub-label">Fishing Weight (Owned Sinkers — Lost on Snags)</div>
+                  <div className="sub-label">{t('setup.fishingWeight')}</div>
                   {ownedWeights.length === 0 ? (
-                    <div className="direct-rig-note">
-                      No sinker weights in stock! Open the <strong>Tackle Shop → Rigs &amp; Sinkers</strong>{' '}
-                      to replenish your sinkers before jigging.
-                    </div>
+                    <div className="direct-rig-note">{t('setup.noWeightsNote')}</div>
                   ) : (
                     <div className="chip-grid-5">
                       {ownedWeights.map((w) => {
@@ -1605,8 +1613,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               ) : (
                 <div className="direct-rig-note">
-                  Mounted on <strong>Direct Snap</strong> (lure weight{' '}
-                  <strong>{loadout.lure.weightG}g</strong>).
+                  {t('setup.directSnap')} ({loadout.lure.weightG}g).
                 </div>
               )}
             </section>
@@ -1616,9 +1623,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {activeFolder === 'sinkers' && (
             <section className="card">
               <div className="card-head">
-                <h2>Rigs &amp; Sinker Types</h2>
+                <h2>{t('setup.rigsSinkers')}</h2>
                 <button className="btn-shop" onClick={onOpenShop}>
-                  <ShoppingBag size={13} strokeWidth={1.6} /> Refill in Shop
+                  <ShoppingBag size={13} strokeWidth={1.6} /> {t('setup.openShop')}
                 </button>
               </div>
 
@@ -1660,7 +1667,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               className="btn-sell-chip"
                               onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
                             >
-                              Sell +{refund} FC
+                              {t('setup.sellShort', { price: refund })}
                             </button>
                           )}
                         </div>
@@ -1669,12 +1676,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               )}
 
-              <div className="sub-label">Sinker Weights (Consumable Stock)</div>
+              <div className="sub-label">{t('setup.sinkerWeights')}</div>
               {ownedWeights.length === 0 ? (
                 <div className="empty-folder-box">
-                  <p>Out of sinker weights. Buy a 5-pack in the shop.</p>
+                  <p>{t('setup.noSinkers')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} strokeWidth={1.6} /> Buy Sinkers
+                    <ShoppingBag size={14} strokeWidth={1.6} /> {t('setup.buySinkers')}
                   </button>
                 </div>
               ) : (
@@ -1699,7 +1706,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             onClick={() => requestSellItem('weight', w.id, `1× ${w.label} sinker`, refund)}
                             title={`Sell 1× ${w.label} sinker`}
                           >
-                            Sell 1 (+{refund})
+                            {t('setup.sellOne', { price: refund })}
                           </button>
                         )}
                       </div>
@@ -1707,10 +1714,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   })}
                 </div>
               )}
-              <p className="card-desc">
-                Sinkers are consumed when snapped on snags, cut lines, or pike bite-offs.
-                Replenish 5-packs anytime under <strong>Shop → Rigs &amp; Sinkers</strong>.
-              </p>
+              <p className="card-desc">{t('setup.sinkersDesc')}</p>
             </section>
           )}
 

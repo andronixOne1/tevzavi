@@ -20,6 +20,8 @@ import type {
 import type { LisiScannerSnapshot } from './lisiScanner';
 import { computeSolarLightCondition } from './solarLight';
 import type { AggregatedRpgBonuses } from '../data/rpgItems';
+import { getCurrentLang } from '../i18n/I18nContext';
+import { translateKey } from '../i18n/translations';
 
 export type RodLoadStatus = 'under' | 'optimal' | 'over';
 
@@ -159,7 +161,11 @@ export function evaluateSetup(
     rodTipStaticSag = 0.006;
     rodStatusMessage = `Under-test (${totalWeightG}g < ${rod.minTestG}g): sharp/rigid tip, weak blank load.`;
     warnings.push(
-      `Rig (${totalWeightG}g) is below ${rod.name} minimum (${rod.minTestG}g) — sharp un-loaded tip & shorter casts.`
+      translateKey(getCurrentLang(), 'warn.rodUnder', {
+        w: totalWeightG,
+        rod: rod.name,
+        min: rod.minTestG,
+      })
     );
   } else if (totalWeightG > effMaxTestG) {
     rodStatus = 'over';
@@ -175,7 +181,12 @@ export function evaluateSetup(
     );
     rodStatusMessage = `OVERLOAD (${totalWeightG}g > ${effMaxTestG.toFixed(1)}g): sluggish tip & ${(rodBreakChanceOnCast * 100).toFixed(0)}% snap risk!`;
     warnings.push(
-      `Overloading ${rod.name} (${totalWeightG}g vs ${effMaxTestG.toFixed(1)}g max): heavy tip lag, reduced distance & ${(rodBreakChanceOnCast * 100).toFixed(0)}% cast break risk!`
+      translateKey(getCurrentLang(), 'warn.rodOver', {
+        rod: rod.name,
+        w: totalWeightG,
+        max: effMaxTestG.toFixed(1),
+        pct: (rodBreakChanceOnCast * 100).toFixed(0),
+      })
     );
   } else {
     const span = Math.max(0.1, effMaxTestG - rod.minTestG);
@@ -205,7 +216,13 @@ export function evaluateSetup(
       ((2.4 * Math.pow(reelOver, 1.3)) / (reel.wearResistance * gearRatio.torqueBonus)) *
       effDurabilityMult;
     warnings.push(
-      `${reel.name} ${gearRatio.code} overloaded (${totalWeightG}g > ${effReelMaxWeightG.toFixed(1)}g): faster gear wear (${reelWearPerCast.toFixed(1)}%/cast).`
+      translateKey(getCurrentLang(), 'warn.reelOver', {
+        reel: reel.name,
+        ratio: gearRatio.code,
+        w: totalWeightG,
+        max: effReelMaxWeightG.toFixed(1),
+        wear: reelWearPerCast.toFixed(1),
+      })
     );
   }
 
@@ -216,7 +233,12 @@ export function evaluateSetup(
 
   if (braidDistanceFactor < 0.62) {
     warnings.push(
-      `${braid.label} (${braid.diameterMm}mm) is thick for ${totalWeightG}g — heavy distance penalty (${Math.round((1 - braidDistanceFactor) * 100)}% lost).`
+      translateKey(getCurrentLang(), 'warn.braidThick', {
+        braid: braid.label,
+        mm: braid.diameterMm,
+        w: totalWeightG,
+        pct: Math.round((1 - braidDistanceFactor) * 100),
+      })
     );
   }
 
@@ -226,7 +248,12 @@ export function evaluateSetup(
     const excess = (totalWeightG - safeCastWeightG) / safeCastWeightG;
     braidSnapChanceOnCast = Math.min(0.92, 0.08 * excess + 0.18 * Math.pow(excess, 1.35));
     warnings.push(
-      `${braid.label} (${braid.breakKg}kg test) risks snapping on cast with ${totalWeightG}g (${Math.round(braidSnapChanceOnCast * 100)}% risk).`
+      translateKey(getCurrentLang(), 'warn.braidSnap', {
+        braid: braid.label,
+        kg: braid.breakKg,
+        w: totalWeightG,
+        pct: Math.round(braidSnapChanceOnCast * 100),
+      })
     );
   }
 

@@ -16,6 +16,7 @@ import {
   type PlayerProfile,
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
+import { translateRarity } from '../i18n/translations';
 
 interface LootboxPageProps {
   profile: PlayerProfile;
@@ -34,7 +35,7 @@ export function LootboxPage({
   onEquipReward,
   onBack,
 }: LootboxPageProps) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [openingTier, setOpeningTier] = useState<LootboxTierId | null>(null);
   const [rouletteIdx, setRouletteIdx] = useState(0);
   const [reward, setReward] = useState<LootboxReward | null>(null);
@@ -98,12 +99,7 @@ export function LootboxPage({
       </div>
 
       <div className="rpg-page-scroll">
-        <div className="rpg-info-banner">
-          Catch fish or clear snags around Lisi Lake to find <strong>Lootbox Keys</strong>.
-          Extra-rare stats &amp; <strong>Chameleon / Indestructible</strong> lures drop exclusively from{' '}
-          <span style={{ color: '#f59e0b' }}>Unique</span> pulls (and rare fish drops).
-          Softbaits always drop as a <strong>10-pack</strong>!
-        </div>
+        <div className="rpg-info-banner">{t('lb.infoBanner')}</div>
 
         {error && <div className="rpg-feedback err">{error}</div>}
         {buyNotice && <div className="rpg-feedback ok">{buyNotice}</div>}
@@ -112,7 +108,7 @@ export function LootboxPage({
         <div className="loot-key-shop-strip">
           <div className="loot-key-shop-head">
             <span>{t('shop.buyKeys')}</span>
-            <span className="rpg-muted">{t('common.keys')}: {keys}</span>
+            <span className="rpg-muted">{t('lb.packsSave')}</span>
           </div>
           <div className="loot-key-pack-grid">
             {LOOTBOX_KEY_PACKS.map((pack) => {
@@ -168,7 +164,7 @@ export function LootboxPage({
                 >
                   <Package size={28} strokeWidth={1.6} />
                 </div>
-                <div className="loot-spin-label">Unlocking crate...</div>
+                <div className="loot-spin-label">{t('lb.unlocking')}</div>
               </div>
             ) : (
               reward && (
@@ -182,9 +178,14 @@ export function LootboxPage({
                         background: RARITY_META[reward.rarity].bgTint,
                       }}
                     >
-                      {RARITY_META[reward.rarity].label} {reward.kind.toUpperCase()}
+                      {translateRarity(reward.rarity, lang)}{' '}
+                      {reward.kind === 'rod'
+                        ? t('lb.kindRod')
+                        : reward.kind === 'reel'
+                        ? t('lb.kindReel')
+                        : t('lb.kindLure')}
                     </span>
-                    {reward.qty > 1 && <span className="loot-qty-badge">×{reward.qty} Pack</span>}
+                    {reward.qty > 1 && <span className="loot-qty-badge">×{reward.qty} {t('catch.pack')}</span>}
                   </div>
                   <h3>{reward.name}</h3>
                   <p className="loot-reward-sub">{reward.subtitle}</p>
@@ -224,7 +225,7 @@ export function LootboxPage({
                   )}
 
                   {reward.rarity === 'basic' && (
-                    <div className="rpg-muted">Standard gear — upgrade it in the Workshop!</div>
+                    <div className="rpg-muted">{t('lb.standardNote')}</div>
                   )}
 
                   {reward.bonusLure && (
@@ -234,7 +235,7 @@ export function LootboxPage({
                     >
                       <div className="loot-bonus-lure-head">
                         <span className="loot-bonus-label">
-                          <Sparkles size={10} strokeWidth={2} /> COMPLIMENTARY BONUS LURE
+                          <Sparkles size={10} strokeWidth={2} /> {t('lb.complimentaryLure')}
                         </span>
                         <span
                           className="rarity-pill"
@@ -244,10 +245,10 @@ export function LootboxPage({
                             background: RARITY_META[reward.bonusLure.rarity].bgTint,
                           }}
                         >
-                          {RARITY_META[reward.bonusLure.rarity].label}
+                          {translateRarity(reward.bonusLure.rarity, lang)}
                         </span>
                         {reward.bonusLure.qty > 1 && (
-                          <span className="loot-qty-badge">×{reward.bonusLure.qty} Pack</span>
+                          <span className="loot-qty-badge">×{reward.bonusLure.qty} {t('catch.pack')}</span>
                         )}
                       </div>
                       <div className="loot-bonus-name">{reward.bonusLure.name}</div>
@@ -279,7 +280,7 @@ export function LootboxPage({
                         setReward(null);
                       }}
                     >
-                      {reward.bonusLure ? 'Equip Both' : 'Equip Now'}
+                      {reward.bonusLure ? t('lb.equipBoth') : t('lb.equipNow')}
                     </button>
                     {reward.bonusLure && (
                       <button
@@ -289,14 +290,14 @@ export function LootboxPage({
                           setReward(null);
                         }}
                       >
-                        Equip Gear
+                        {t('lb.equipGear')}
                       </button>
                     )}
                     <button
                       className="rpg-secondary-btn"
                       onClick={() => setReward(null)}
                     >
-                      Keep
+                      {t('lb.keep')}
                     </button>
                   </div>
                 </div>
@@ -317,8 +318,24 @@ export function LootboxPage({
               >
                 <div className="loot-tier-head">
                   <div>
-                    <h3 style={{ color: tier.accent }}>{tier.name}</h3>
-                    <p>{tier.subtitle}</p>
+                    <h3 style={{ color: tier.accent }}>
+                      {tier.id === 'basic'
+                        ? t('lb.tierBasicName')
+                        : tier.id === 'uncommon'
+                        ? t('lb.tierUncommonName')
+                        : tier.id === 'rare'
+                        ? t('lb.tierRareName')
+                        : t('lb.tierUniqueName')}
+                    </h3>
+                    <p>
+                      {tier.id === 'basic'
+                        ? t('lb.tierBasicSub')
+                        : tier.id === 'uncommon'
+                        ? t('lb.tierUncommonSub')
+                        : tier.id === 'rare'
+                        ? t('lb.tierRareSub')
+                        : t('lb.tierUniqueSub')}
+                    </p>
                   </div>
                   <div className="loot-key-cost">
                     <KeyRound size={12} strokeWidth={1.9} /> {tier.keyCost}
@@ -332,7 +349,7 @@ export function LootboxPage({
                       className="loot-rate-chip"
                       style={{ color: RARITY_META[r].color, borderColor: RARITY_META[r].borderColor }}
                     >
-                      {RARITY_META[r].label} {(tier.rates[r] * 100).toFixed(tier.rates[r] < 0.01 ? 1 : 0)}%
+                      {translateRarity(r, lang)} {(tier.rates[r] * 100).toFixed(tier.rates[r] < 0.01 ? 1 : 0)}%
                     </span>
                   ))}
                 </div>
@@ -344,10 +361,10 @@ export function LootboxPage({
                   onClick={() => triggerOpen(tier.id)}
                 >
                   {openingTier === tier.id
-                    ? 'Opening...'
+                    ? t('lb.opening')
                     : keys < tier.keyCost
-                    ? `Need ${tier.keyCost} Key${tier.keyCost === 1 ? '' : 's'}`
-                    : `Open (${tier.keyCost} Key${tier.keyCost === 1 ? '' : 's'})`}
+                    ? t('lb.needKeys', { n: tier.keyCost })
+                    : t('lb.openCost', { n: tier.keyCost })}
                 </button>
               </div>
             );

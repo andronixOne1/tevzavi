@@ -1465,7 +1465,8 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .chip-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .chip-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 
-.gear-chip-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gear-chip-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; height: 100%; }
+.gear-chip-wrap > .select-chip { flex: 1; }
 
 .select-chip {
   width: 100%;
@@ -1561,25 +1562,29 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   gap: 4px;
   min-height: 28px;
   height: 28px;
+  max-height: 28px;
+  flex: 0 0 auto;
   padding: 0 9px;
   font-size: 0.62rem;
   font-weight: 700;
   line-height: 1;
   border-radius: var(--r-pill);
   white-space: nowrap;
-  flex-shrink: 0;
   transition: transform 0.12s var(--ease-out), background 0.14s ease;
 }
 
+.chip-action-row > .btn-ws-chip,
+.chip-action-row > .btn-sell-chip {
+  flex: 1 1 0;
+}
+
 .btn-ws-chip {
-  flex: 1;
   border: 1px solid var(--accent-border);
   background: var(--accent-surface);
   color: #d8cfff;
 }
 
 .btn-sell-chip {
-  flex: 1;
   border: 1px solid rgba(245, 158, 11, 0.34);
   background: var(--amber-bg);
   color: var(--amber-bright);

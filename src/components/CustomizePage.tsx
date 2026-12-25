@@ -162,7 +162,7 @@ export function CustomizePage({
       <div className="rpg-page-scroll">
         {instances.length === 0 ? (
           <div className="rpg-empty-card">
-            <p>You don&apos;t own any {kind}s yet. Visit the Shop or open a Lootbox!</p>
+            <p>{t('ws.noGear', { kind })}</p>
           </div>
         ) : (
           <>
@@ -279,7 +279,7 @@ export function CustomizePage({
                           }}
                         >
                           {installed ? <Check size={11} strokeWidth={2.2} /> : null}
-                          {slot.shortLabel}
+                          {translateUpgradeSlot(slot.id, lang)}
                         </button>
                       );
                     })}

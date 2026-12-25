@@ -956,7 +956,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 >
                   <ChevronLeft size={18} />
                 </button>
-                <span className="aim-label">WALK</span>
+                <span className="aim-label">{t('hud.walk')}</span>
                 <button
                   className="ctrl-btn"
                   aria-label="Walk Right"

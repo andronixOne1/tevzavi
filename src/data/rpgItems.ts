@@ -1,3 +1,6 @@
+import { getCurrentLang } from '../i18n/I18nContext';
+import { translateStatShort } from '../i18n/translations';
+
 export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique';
 
 export interface RarityMeta {
@@ -943,14 +946,15 @@ export function getLureStatDef(id: LureStatId): LureStatDef | undefined {
 export function formatStatLabel(stat: RolledStat): string {
   const def = GEAR_STAT_MAP.get(stat.id);
   if (!def) return `+${stat.value}%`;
-  return `+${stat.value}% ${def.shortLabel}`;
+  return `+${stat.value}% ${translateStatShort(stat.id, getCurrentLang())}`;
 }
 
 export function formatLureStatLabel(stat: RolledLureStat): string {
   const def = LURE_STAT_MAP.get(stat.id);
   if (!def) return '';
-  if (def.isBoolean) return def.shortLabel;
-  return `+${stat.value}% ${def.shortLabel}`;
+  const lbl = translateStatShort(stat.id, getCurrentLang());
+  if (def.isBoolean) return lbl;
+  return `+${stat.value}% ${lbl}`;
 }
 
 export function hasLureStat(stats: RolledLureStat[] | undefined, statId: LureStatId): boolean {
