@@ -9,6 +9,7 @@ import {
   RIGS,
   RODS,
   WEIGHTS,
+  getFishSizeCategory,
 } from './data/tackle';
 import type {
   BaseSpeciesId,
@@ -3088,16 +3089,16 @@ export default function App() {
           ? 0.24
           : isCatfish
           ? fish.isBursting
-            ? 1.62
-            : 0.92
+            ? 1.44
+            : 0.82
           : isBigCarp
           ? fish.isBursting
-            ? 1.42
-            : 0.82
+            ? 1.32
+            : 0.76
           : isZander
           ? fish.isBursting
-            ? 1.42
-            : 0.76
+            ? 1.36
+            : 0.72
           : isCrucian
           ? fish.isBursting
             ? 1.38
@@ -3112,8 +3113,8 @@ export default function App() {
             : 0.58
           : spId === 'pike'
           ? fish.isBursting
-            ? 1.48
-            : 0.78
+            ? 1.4
+            : 0.74
           : fish.isBursting
           ? 1.32
           : 0.62;
@@ -3122,7 +3123,7 @@ export default function App() {
           fightFactors.minSizeBasePullKg * (0.72 + fish.species.fightPower * 0.22)
         );
         const targetPull =
-          baseFishPowerKg * staminaMult * burstMult * (isAmbushFight ? 1.24 : 1.0);
+          baseFishPowerKg * staminaMult * burstMult * (isAmbushFight ? 1.12 : 1.0);
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
         const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
@@ -3138,8 +3139,8 @@ export default function App() {
 
         // Pressure-dependent stamina drain (low drag/tension barely tires a big fish)
         const appliedPressureRatio = Math.max(
-          0.18,
-          Math.min(1.4, s.tensionKg / Math.max(0.6, baseFishPowerKg * 0.68))
+          0.24,
+          Math.min(1.4, s.tensionKg / Math.max(0.6, baseFishPowerKg * 0.55))
         );
 
         // Line fatigue (thin-line abrasion/fray) lowers effective breaking strength under sustained redline
@@ -3185,8 +3186,8 @@ export default function App() {
             s.effectiveLineOutM = Math.max(fish.distanceM, s.effectiveLineOutM - gain);
           } else {
             const peelSpeed = Math.min(
-              6.5,
-              (fish.pullForceKg - dragKg) * 0.62 * fightFactors.peelSpeedMult
+              5.0,
+              (fish.pullForceKg - dragKg) * 0.45 * fightFactors.peelSpeedMult
             );
             const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             const peelX = sp.x + lfx * nextDist;
@@ -3374,8 +3375,8 @@ export default function App() {
           } else {
             // Big fish overpowers drag -> peels line out fast and dramatically!
             const peelSpeed = Math.min(
-              10.5,
-              Math.max(0.6, (fish.pullForceKg - dragKg) * 1.15 * fightFactors.peelSpeedMult)
+              7.2,
+              Math.max(0.45, (fish.pullForceKg - dragKg) * 0.56 * fightFactors.peelSpeedMult)
             );
             const nextDist = Math.min(maxLakeRay, fish.distanceM + peelSpeed * dt);
             const peelX = sp.x + lfx * nextDist;
@@ -3515,8 +3516,8 @@ export default function App() {
             s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 2.2);
           }
           if (fish.isBursting) {
-            const speciesPeelCap = isBigCarp ? 1.68 : isCatfish ? 6.15 : 5.2;
-            const speciesPeelSlope = isBigCarp ? 0.1 : 0.31;
+            const speciesPeelCap = isBigCarp ? 1.45 : isCatfish ? 4.4 : 3.6;
+            const speciesPeelSlope = isBigCarp ? 0.09 : 0.22;
             const burstPeel = Math.min(
               speciesPeelCap,
               Math.max(0.4, (fish.pullForceKg - dragKg * 0.55) * speciesPeelSlope * fightFactors.peelSpeedMult)
@@ -3751,6 +3752,7 @@ export default function App() {
           triggerJigFlickHaptic(0.55, effFightSens);
           s.hookedFish = {
             species: prey.species,
+            sizeCategory: prey.sizeCategory,
             lengthCm: prey.lengthCm,
             weightKg: prey.weightKg,
             stamina: 0.35,
@@ -3843,33 +3845,35 @@ export default function App() {
           const colorSpec = getLureColorById(ld.lureColorId, ld.lure.category);
           const activeRank = recordRankRef.current;
           const recordBonusPct = getRecordSellBonusPct(activeRank);
+          const sizeCategory =
+            fish.sizeCategory ?? getFishSizeCategory(fish.species.id, fish.lengthCm);
           const baseSellPriceFc = calculateFishSellPrice(
             fish.species.id,
             fish.weightKg,
             fish.lengthCm,
-            activeRank
+            activeRank,
+            sizeCategory
           );
-          const isTrophySpecies =
-            fish.species.id === 'big_perch' ||
-            fish.species.id === 'large_pike' ||
-            fish.species.id === 'zander' ||
-            fish.species.id === 'wels_catfish' ||
-            fish.species.id === 'common_carp' ||
-            fish.species.id === 'grass_carp';
+          const isTrophyOrBig = sizeCategory === 'trophy' || sizeCategory === 'big';
           const trophyBonusMult =
-            isTrophySpecies && rpgEnd.trophyPayoutPct > 0
+            isTrophyOrBig && rpgEnd.trophyPayoutPct > 0
               ? 1 + rpgEnd.trophyPayoutPct / 100
               : 1;
           const doubled =
             rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
           const sellPriceFc = Math.round(baseSellPriceFc * trophyBonusMult * (doubled ? 2 : 1));
           const ambushPrey = fish.ambushPrey;
+          const preySizeCategory = ambushPrey
+            ? ambushPrey.sizeCategory ??
+              getFishSizeCategory(ambushPrey.species.id, ambushPrey.lengthCm)
+            : undefined;
           const preyBaseSellFc = ambushPrey
             ? calculateFishSellPrice(
                 ambushPrey.species.id,
                 ambushPrey.weightKg,
                 ambushPrey.lengthCm,
-                activeRank
+                activeRank,
+                preySizeCategory
               )
             : 0;
           const preySellPriceFc = ambushPrey
@@ -3935,7 +3939,8 @@ export default function App() {
               wear.profile,
               fish.species.id,
               fish.lengthCm,
-              rpgEnd
+              rpgEnd,
+              sizeCategory
             );
             if (
               dropRes.drops.keysFound > 0 ||
@@ -4107,8 +4112,7 @@ export default function App() {
             }
           }
 
-          const lenSpan = Math.max(1, fish.species.maxLengthCm - fish.species.minLengthCm);
-          const isTrophy = (fish.lengthCm - fish.species.minLengthCm) / lenSpan >= 0.72;
+          const isTrophy = sizeCategory === 'trophy';
           if (isTrophy && Math.random() < 0.02) {
             setAriNaninaActive(true);
             if (ariNaninaTimerRef.current) window.clearTimeout(ariNaninaTimerRef.current);
@@ -4129,6 +4133,7 @@ export default function App() {
                   speciesId: ambushPrey.species.id,
                   speciesName: ambushPrey.species.name,
                   baseSpecies: ambushPrey.species.baseSpecies,
+                  sizeCategory: preySizeCategory,
                   lengthCm: ambushPrey.lengthCm,
                   weightKg: ambushPrey.weightKg,
                   sellPriceFc: preySellPriceFc,
@@ -4137,6 +4142,7 @@ export default function App() {
             recordBonusPct,
             recordRank: activeRank,
             challengePotMode,
+            sizeCategory,
             isTrophy,
             bonusDrops: caughtBonusDrops,
             lureName: ld.lure.name,

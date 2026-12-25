@@ -12,7 +12,7 @@ import {
   Waves,
   Zap,
 } from 'lucide-react';
-import type { BaseSpeciesId, FishSpeciesId } from '../data/tackle';
+import type { BaseSpeciesId, FishSizeCategory, FishSpeciesId } from '../data/tackle';
 import type { LakeScene } from '../scene/LakeScene';
 import {
   RARITY_META,
@@ -36,6 +36,7 @@ export interface CaughtFishDetails {
     speciesId: FishSpeciesId;
     speciesName: string;
     baseSpecies: BaseSpeciesId;
+    sizeCategory?: FishSizeCategory;
     lengthCm: number;
     weightKg: number;
     sellPriceFc: number;
@@ -43,6 +44,7 @@ export interface CaughtFishDetails {
   recordBonusPct?: number;
   recordRank?: 1 | 2 | 3 | null;
   challengePotMode?: boolean;
+  sizeCategory?: FishSizeCategory;
   isTrophy: boolean;
   lureName: string;
   colorName: string;
@@ -160,13 +162,22 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
               <h2 className="display-modal-title lg">
                 {prey
                   ? `${translateSpeciesName(fish.speciesId, lang)} + ${translateSpeciesName(prey.speciesId, lang)}`
+                  : fish.sizeCategory === 'trophy' &&
+                    (fish.speciesId === 'big_perch' || fish.speciesId === 'large_pike')
+                  ? translateSpeciesName(fish.baseSpecies, lang)
                   : translateSpeciesName(fish.speciesId, lang)}
               </h2>
-              {fish.isTrophy && (
+              {fish.isTrophy || fish.sizeCategory === 'trophy' ? (
                 <span className="trophy-badge">
                   <Award size={11} strokeWidth={1.6} /> {t('catch.trophy')}
                 </span>
-              )}
+              ) : fish.sizeCategory === 'big' &&
+                fish.speciesId !== 'big_perch' &&
+                fish.speciesId !== 'large_pike' ? (
+                <span className="big-size-badge">
+                  {t('catch.bigSize')}
+                </span>
+              ) : null}
             </div>
             <span className="catch-sci">
               {prey

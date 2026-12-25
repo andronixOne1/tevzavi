@@ -8,6 +8,8 @@ import {
   RIGS,
   RODS,
   WEIGHTS,
+  getFishSizeCategory,
+  type FishSizeCategory,
   type FishSpeciesId,
   type LureSpec,
   type TackleLoadout,
@@ -917,18 +919,22 @@ export function rollCatchLootDrops(
   profile: PlayerProfile,
   speciesId: FishSpeciesId,
   lengthCm: number,
-  rpgBonuses?: AggregatedRpgBonuses
+  rpgBonuses?: AggregatedRpgBonuses,
+  sizeCategory?: FishSizeCategory
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
   const sp = FISH_SPECIES[speciesId];
+  const tier = sizeCategory ?? getFishSizeCategory(speciesId, lengthCm);
   const sizeFrac = Math.max(
     0,
     Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
   );
   const keyMult = 1 + (rpgBonuses?.keyFinderPct ?? 0) / 100;
   const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
+  const tierKeyBonus = tier === 'trophy' ? 0.16 : tier === 'big' ? 0.04 : 0;
+  const tierLureBonus = tier === 'trophy' ? 0.09 : tier === 'big' ? 0.025 : 0;
 
   const baseKeyChance =
-    speciesId === 'wels_catfish'
+    (speciesId === 'wels_catfish'
       ? 0.72 + sizeFrac * 0.23
       : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.50 + sizeFrac * 0.35
@@ -944,10 +950,10 @@ export function rollCatchLootDrops(
       ? 0.14 + sizeFrac * 0.24
       : speciesId === 'european_chub'
       ? 0.09 + sizeFrac * 0.16
-      : 0.05 + sizeFrac * 0.09;
+      : 0.05 + sizeFrac * 0.09) + tierKeyBonus;
 
   const baseLureChance =
-    speciesId === 'wels_catfish'
+    (speciesId === 'wels_catfish'
       ? 0.38 + sizeFrac * 0.25
       : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.24 + sizeFrac * 0.22
@@ -963,14 +969,14 @@ export function rollCatchLootDrops(
       ? 0.05 + sizeFrac * 0.11
       : speciesId === 'european_chub'
       ? 0.03 + sizeFrac * 0.07
-      : 0.015 + sizeFrac * 0.04;
+      : 0.015 + sizeFrac * 0.04) + tierLureBonus;
 
   let working = profile;
   let keysFound = 0;
   let bonusLure: CatchDropOutcome['bonusLure'];
 
   if (Math.random() < Math.min(0.95, baseKeyChance * keyMult)) {
-    const doubleRollChance =
+    const baseDoubleRoll =
       speciesId === 'wels_catfish'
         ? 0.55
         : speciesId === 'common_carp' || speciesId === 'grass_carp'
@@ -985,6 +991,7 @@ export function rollCatchLootDrops(
           (speciesId === 'big_perch' && sizeFrac >= 0.85)
         ? 0.25
         : 0;
+    const doubleRollChance = tier === 'trophy' ? Math.max(baseDoubleRoll, 0.35) : baseDoubleRoll;
     const trophyDouble = doubleRollChance > 0 && Math.random() < doubleRollChance;
     keysFound = trophyDouble ? 2 : 1;
     working = addLootboxKeys(working, keysFound);
@@ -992,9 +999,9 @@ export function rollCatchLootDrops(
 
   if (Math.random() < Math.min(0.65, baseLureChance * treasureMult)) {
     const lureTierHint: LootboxTierId =
-      speciesId === 'wels_catfish' || speciesId === 'large_pike'
+      speciesId === 'wels_catfish' || speciesId === 'large_pike' || tier === 'trophy'
         ? 'unique'
-        : speciesId === 'zander' || speciesId === 'big_perch'
+        : speciesId === 'zander' || speciesId === 'big_perch' || tier === 'big'
         ? 'rare'
         : 'uncommon';
     const lure = pickWeightedLootLure(lureTierHint);
@@ -1002,7 +1009,7 @@ export function rollCatchLootDrops(
     const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
     const r = Math.random();
     const uniqueChance =
-      speciesId === 'wels_catfish'
+      (speciesId === 'wels_catfish'
         ? 0.22 + sizeFrac * 0.35
         : speciesId === 'common_carp' || speciesId === 'grass_carp'
         ? 0.12 + sizeFrac * 0.28
@@ -1014,9 +1021,9 @@ export function rollCatchLootDrops(
         ? 0.02 + sizeFrac * 0.14
         : speciesId === 'european_chub'
         ? 0.015 + sizeFrac * 0.09
-        : 0.005 + sizeFrac * 0.045;
+        : 0.005 + sizeFrac * 0.045) + (tier === 'trophy' ? 0.12 : 0);
     const rareChance =
-      speciesId === 'wels_catfish'
+      (speciesId === 'wels_catfish'
         ? 0.42 + sizeFrac * 0.28
         : speciesId === 'common_carp' || speciesId === 'grass_carp'
         ? 0.38 + sizeFrac * 0.28
@@ -1028,7 +1035,7 @@ export function rollCatchLootDrops(
         ? 0.20 + sizeFrac * 0.32
         : speciesId === 'european_chub'
         ? 0.16 + sizeFrac * 0.28
-        : 0.10 + sizeFrac * 0.25;
+        : 0.10 + sizeFrac * 0.25) + (tier === 'trophy' ? 0.1 : 0);
     const rarity: ItemRarity =
       r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
     const stats = rollLureStatsForRarity(rarity);
@@ -1595,7 +1602,8 @@ export function calculateFishSellPrice(
   speciesId: FishSpeciesId,
   weightKg: number,
   lengthCm: number,
-  recordRank?: 1 | 2 | 3 | null
+  recordRank?: 1 | 2 | 3 | null,
+  sizeCategory?: FishSizeCategory
 ): number {
   let base: number;
   if (speciesId === 'small_perch') {
@@ -1635,6 +1643,12 @@ export function calculateFishSellPrice(
   } else {
     // european_chub: normal rewards
     base = Math.max(24, Math.round(22 + Math.pow(weightKg, 0.9) * 95 + Math.max(0, lengthCm - 20) * 0.85));
+  }
+  const tier = sizeCategory ?? getFishSizeCategory(speciesId, lengthCm);
+  if (tier === 'trophy') {
+    base = Math.round(base * 1.25);
+  } else if (tier === 'big' && speciesId !== 'big_perch' && speciesId !== 'large_pike') {
+    base = Math.round(base * 1.08);
   }
   const bonusPct = getRecordSellBonusPct(recordRank);
   return bonusPct > 0 ? Math.round(base * (1 + bonusPct / 100)) : base;

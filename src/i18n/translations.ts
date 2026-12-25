@@ -188,6 +188,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
 
     // Catch Showcase
     'catch.trophy': 'TROPHY',
+    'catch.bigSize': 'BIG',
     'catch.doubleCatch': 'DOUBLE CATCH · PREDATOR AMBUSH',
     'catch.ambushCallout':
       'Ambush on the retrieve! This {predLen} cm {pred} clamped onto your hooked {preyLen} cm {prey} — and you landed BOTH!',
@@ -617,6 +618,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
 
     // Catch Showcase
     'catch.trophy': 'ТРОФЕЙ',
+    'catch.bigSize': 'КРУПНЫЙ',
     'catch.doubleCatch': 'ДВОЙНОЙ УЛОВ · АТАКА ХИЩНИКА',
     'catch.ambushCallout':
       'Атака на вываживании! {pred} ({predLen} см) схватил вашу рыбу {prey} ({preyLen} см) — вы вытащили ОБЕИХ!',
@@ -1046,6 +1048,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
 
     // Catch Showcase
     'catch.trophy': 'ტროფეი',
+    'catch.bigSize': 'დიდი',
     'catch.doubleCatch': 'ორმაგი დაჭერა · მტაცებლის თავდასხმა',
     'catch.ambushCallout':
       'თავდასხმა გამოყვანისას! {pred} ({predLen} სმ) ეცა შენს {prey}-ს ({preyLen} სმ) — და ორივე გამოიყვანე!',

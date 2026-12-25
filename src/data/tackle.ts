@@ -5183,6 +5183,74 @@ export const WEIGHTS: WeightSpec[] = [
   { id: 'w_80', grams: 80.0, label: '80 g', priceFc: 55 },
 ];
 
+export type FishSizeCategory = 'small' | 'big' | 'trophy';
+
+export interface FishSizeTierBand {
+  minLengthCm: number;
+  maxLengthCm: number;
+  baseShare: number;
+  rarityExponent: number;
+}
+
+export const FISH_SIZE_TIERS: Record<FishSpeciesId, Partial<Record<FishSizeCategory, FishSizeTierBand>>> = {
+  small_perch: {
+    small: { minLengthCm: 12, maxLengthCm: 25, baseShare: 1.0, rarityExponent: 1.85 },
+  },
+  big_perch: {
+    big: { minLengthCm: 26, maxLengthCm: 42, baseShare: 0.9, rarityExponent: 1.85 },
+    trophy: { minLengthCm: 43, maxLengthCm: 60, baseShare: 0.1, rarityExponent: 2.35 },
+  },
+  small_pike: {
+    small: { minLengthCm: 24, maxLengthCm: 59, baseShare: 1.0, rarityExponent: 2.05 },
+  },
+  large_pike: {
+    big: { minLengthCm: 60, maxLengthCm: 95, baseShare: 0.88, rarityExponent: 1.95 },
+    trophy: { minLengthCm: 96, maxLengthCm: 140, baseShare: 0.12, rarityExponent: 2.45 },
+  },
+  zander: {
+    small: { minLengthCm: 28, maxLengthCm: 56, baseShare: 0.78, rarityExponent: 1.65 },
+    big: { minLengthCm: 57, maxLengthCm: 84, baseShare: 0.195, rarityExponent: 1.95 },
+    trophy: { minLengthCm: 85, maxLengthCm: 110, baseShare: 0.025, rarityExponent: 2.4 },
+  },
+  wels_catfish: {
+    small: { minLengthCm: 65, maxLengthCm: 120, baseShare: 0.68, rarityExponent: 1.7 },
+    big: { minLengthCm: 121, maxLengthCm: 185, baseShare: 0.27, rarityExponent: 2.0 },
+    trophy: { minLengthCm: 186, maxLengthCm: 285, baseShare: 0.05, rarityExponent: 2.45 },
+  },
+  common_carp: {
+    small: { minLengthCm: 35, maxLengthCm: 60, baseShare: 0.72, rarityExponent: 1.65 },
+    big: { minLengthCm: 61, maxLengthCm: 87, baseShare: 0.235, rarityExponent: 1.95 },
+    trophy: { minLengthCm: 88, maxLengthCm: 115, baseShare: 0.045, rarityExponent: 2.35 },
+  },
+  grass_carp: {
+    small: { minLengthCm: 42, maxLengthCm: 72, baseShare: 0.72, rarityExponent: 1.65 },
+    big: { minLengthCm: 73, maxLengthCm: 104, baseShare: 0.235, rarityExponent: 1.95 },
+    trophy: { minLengthCm: 105, maxLengthCm: 138, baseShare: 0.045, rarityExponent: 2.35 },
+  },
+  crucian_carp: {
+    small: { minLengthCm: 15, maxLengthCm: 26, baseShare: 0.74, rarityExponent: 1.65 },
+    big: { minLengthCm: 27, maxLengthCm: 37, baseShare: 0.22, rarityExponent: 1.9 },
+    trophy: { minLengthCm: 38, maxLengthCm: 50, baseShare: 0.04, rarityExponent: 2.3 },
+  },
+  european_chub: {
+    small: { minLengthCm: 20, maxLengthCm: 34, baseShare: 0.76, rarityExponent: 1.65 },
+    big: { minLengthCm: 35, maxLengthCm: 49, baseShare: 0.205, rarityExponent: 1.9 },
+    trophy: { minLengthCm: 50, maxLengthCm: 65, baseShare: 0.035, rarityExponent: 2.3 },
+  },
+  common_roach: {
+    small: { minLengthCm: 10, maxLengthCm: 21, baseShare: 0.78, rarityExponent: 1.6 },
+    big: { minLengthCm: 22, maxLengthCm: 32, baseShare: 0.19, rarityExponent: 1.9 },
+    trophy: { minLengthCm: 33, maxLengthCm: 45, baseShare: 0.03, rarityExponent: 2.25 },
+  },
+};
+
+export function getFishSizeCategory(speciesId: FishSpeciesId, lengthCm: number): FishSizeCategory {
+  const tiers = FISH_SIZE_TIERS[speciesId];
+  if (tiers?.trophy && lengthCm >= tiers.trophy.minLengthCm) return 'trophy';
+  if (tiers?.big && lengthCm >= tiers.big.minLengthCm) return 'big';
+  return 'small';
+}
+
 // ==================== LISI LAKE FISH ECOLOGY (PERCH & RARE PIKE ONLY!) ====================
 export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
   small_perch: {
@@ -5212,14 +5280,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 60,
     minWeightKg: 0.30,
     maxWeightKg: 2.9,
-    abundanceWeight: 0.24, // Smaller groups, much rarer than small perch
+    abundanceWeight: 0.2, // Smaller groups, much rarer than small perch
     rarityExponent: 2.45,
     schoolingLabel: 'Small Groups (Uncommon)',
     preferredDepthM: [1.8, 5.2],
     preferredLureMm: [45, 115],
     hasRazorTeeth: false,
     leaderShyness: 0.95,
-    fightPower: 1.26,
+    fightPower: 1.22,
     biteStyle: 'nibble',
     colorHex: '#4d7c0f',
   },
@@ -5250,14 +5318,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 140,
     minWeightKg: 1.75,
     maxWeightKg: 25.0,
-    abundanceWeight: 0.042, // Very rare solo trophy hunter!
+    abundanceWeight: 0.034, // Very rare solo trophy hunter!
     rarityExponent: 2.95,
     schoolingLabel: 'Solo Trophy Hunter (Very Rare)',
     preferredDepthM: [0.0, 5.2],
     preferredLureMm: [85, 220],
     hasRazorTeeth: true,
     leaderShyness: 0.34,
-    fightPower: 1.7,
+    fightPower: 1.5,
     biteStyle: 'strike',
     colorHex: '#166534',
   },
@@ -5269,14 +5337,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 115,
     minWeightKg: 0.9,
     maxWeightKg: 34.35,
-    abundanceWeight: 0.011,
+    abundanceWeight: 0.0095,
     rarityExponent: 2.55,
     schoolingLabel: 'Daytime Bottom Cruiser (Very Rare)',
     preferredDepthM: [1.0, 5.2],
     preferredLureMm: [18, 39],
     hasRazorTeeth: false,
     leaderShyness: 0.95,
-    fightPower: 1.95,
+    fightPower: 1.62,
     biteStyle: 'thump',
     colorHex: '#b4832c',
   },
@@ -5288,14 +5356,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 138,
     minWeightKg: 1.1,
     maxWeightKg: 39.75,
-    abundanceWeight: 0.009,
+    abundanceWeight: 0.008,
     rarityExponent: 2.6,
     schoolingLabel: 'Daytime Weed & Surface Cruiser (Very Rare)',
     preferredDepthM: [0.0, 4.2],
     preferredLureMm: [18, 50],
     hasRazorTeeth: false,
     leaderShyness: 0.95,
-    fightPower: 2.05,
+    fightPower: 1.68,
     biteStyle: 'strike',
     colorHex: '#6b8e5e',
   },
@@ -5345,14 +5413,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 110,
     minWeightKg: 0.25,
     maxWeightKg: 11.5,
-    abundanceWeight: 0.22,
+    abundanceWeight: 0.155,
     rarityExponent: 2.3,
     schoolingLabel: 'Nocturnal Deep Predator (Sunset–Sunrise+1h)',
     preferredDepthM: [2.2, 45.0],
     preferredLureMm: [40, 145],
     hasRazorTeeth: false,
     leaderShyness: 0.72,
-    fightPower: 1.48,
+    fightPower: 1.32,
     biteStyle: 'thump',
     colorHex: '#64748b',
   },
@@ -5383,14 +5451,14 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     maxLengthCm: 285,
     minWeightKg: 2.4,
     maxWeightKg: 135.0,
-    abundanceWeight: 0.0045,
+    abundanceWeight: 0.0036,
     rarityExponent: 2.9,
     schoolingLabel: 'Apex Deep Nocturnal Giant (Rarest)',
     preferredDepthM: [3.2, 58.0],
     preferredLureMm: [50, 220],
     hasRazorTeeth: false,
     leaderShyness: 0.4,
-    fightPower: 2.25,
+    fightPower: 1.46,
     biteStyle: 'strike',
     colorHex: '#3f4a3c',
   },

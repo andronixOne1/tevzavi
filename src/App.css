@@ -2808,6 +2808,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .catch-sci { display: block; margin-top: 2px; font-size: 0.68rem; font-style: italic; color: var(--text-muted); }
 .catch-time-pill { font-size: 0.62rem; font-weight: 600; color: var(--text-muted); padding: 3px 8px; border-radius: var(--r-pill); background: var(--bg-card-elev); white-space: nowrap; }
 .trophy-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--amber-bg); color: var(--amber-bright); font-size: 0.58rem; font-weight: 800; }
+.big-size-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-size: 0.58rem; font-weight: 800; }
 .ambush-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(249, 115, 22, 0.24); color: #fed7aa; font-size: 0.58rem; font-weight: 800; }
 .ambush-callout { padding: 8px 10px; border-radius: var(--r-sm); background: rgba(249, 115, 22, 0.14); border: 1px solid rgba(249, 115, 22, 0.36); color: #fde68a; font-size: 0.68rem; line-height: 1.4; text-align: center; }
 

@@ -1,7 +1,9 @@
 import {
   FISH_ACTIVITY_LEVELS,
+  FISH_SIZE_TIERS,
   FISH_SPECIES,
   MAX_LAKE_DEPTH_M,
+  getFishSizeCategory,
 } from '../data/tackle';
 import {
   getHiddenHabitatMultiplierFor,
@@ -13,6 +15,7 @@ import {
 import { evaluateLureColorMultiplier } from '../data/lureColors';
 import type {
   FishActivityLevel,
+  FishSizeCategory,
   FishSpeciesId,
   FishSpeciesSpec,
   TackleLoadout,
@@ -65,12 +68,14 @@ export interface SetupPhysicsReport {
 
 export interface HookedPreyFish {
   species: FishSpeciesSpec;
+  sizeCategory: FishSizeCategory;
   lengthCm: number;
   weightKg: number;
 }
 
 export interface HookedFish {
   species: FishSpeciesSpec;
+  sizeCategory: FishSizeCategory;
   lengthCm: number;
   weightKg: number;
   stamina: number;
@@ -653,7 +658,7 @@ export function evaluateFishBite(
       specialTackleMult = okHardOrSpoon ? 1.25 : sinkerG <= 2.0 ? 1.0 : 0.72;
     } else if (id === 'zander') {
       // Zander takes pike & perch lures, peaking from sunset through 1h after sunrise in deeper water
-      specialTackleMult = isNocturnalActive ? 1.45 : isDimDaylight ? 0.36 : 0.26;
+      specialTackleMult = isNocturnalActive ? 1.22 : isDimDaylight ? 0.36 : 0.26;
       if (lure.category === 'softbait' || (lure.category === 'hardbait' && lure.baseSinkRateMs > 0)) {
         specialTackleMult *= 1.22;
       }
@@ -671,7 +676,7 @@ export function evaluateFishBite(
           lure.buoyancy === 'slow_sinking');
       const isBigSoft = lure.category === 'softbait' && lure.lengthMm >= 62;
       if (!isSinkingHard && !isBigSoft) continue;
-      specialTackleMult = isNocturnalActive ? 1.55 : isDimDaylight ? 0.4 : 0.3;
+      specialTackleMult = isNocturnalActive ? 1.32 : isDimDaylight ? 0.4 : 0.3;
     }
 
     const [minD, maxD] = sp.preferredDepthM;
@@ -1020,47 +1025,47 @@ export function computeLineFishFightFactors(
   leaderBreakKg: number
 ): LineFishFightFactors {
   // Recommended PE to control a fish of this length:
-  // 30cm -> 0.25, 55cm -> 1.00, 100cm -> 3.16, 140cm -> 4.67, 200cm -> 6.28, 285cm -> 8.29
+  // 30cm -> 0.25, 55cm -> 1.00, 100cm -> 2.98, 140cm -> 4.02, 200cm -> 5.04, 285cm -> 6.13
   const recommendedPe =
     fishLengthCm <= 30
       ? 0.25
       : fishLengthCm <= 55
       ? 0.25 + ((fishLengthCm - 30) / 25) * 0.75
       : fishLengthCm <= 100
-      ? 1.0 + (fishLengthCm - 55) * 0.048
-      : 3.16 + Math.pow(fishLengthCm - 100, 0.79) * 0.082;
+      ? 1.0 + (fishLengthCm - 55) * 0.044
+      : 2.98 + Math.pow(fishLengthCm - 100, 0.74) * 0.068;
 
   // Weakest link governs effective line class (thin fluoro leaders also limit control)
   const effectiveLinePe = Math.min(braidPe, leaderBreakKg / 6.0);
   const underGunned = Math.max(0, recommendedPe / Math.max(0.1, effectiveLinePe) - 1.0);
 
-  // Sub-linear mass scaling above 12 kg so world-record giants (35–135 kg) feel brutal
-  // without producing unlandable 750 kg linear drag loads!
+  // Sub-linear mass scaling above 5 kg so huge fish (20–135 kg) feel heavy and powerful
+  // without producing unlandable drag loads on heavy 6000/10000 spinning tackle
   const effectiveFightMassKg =
-    fishWeightKg <= 12
+    fishWeightKg <= 5
       ? fishWeightKg
-      : 12 + Math.pow(fishWeightKg - 12, 0.61) * 2.12;
+      : 5 + Math.pow(fishWeightKg - 5, 0.45) * 1.78;
 
-  // Larger fish (especially 70+ cm) pack much stronger hydro-thrust & tail power
+  // Larger fish (especially 70+ cm) pack stronger hydro-thrust & tail power without runaway scaling
   const sizePowerMult =
     fishLengthCm <= 45
       ? 1.0
       : fishLengthCm <= 70
-      ? 1.0 + ((fishLengthCm - 45) / 25) * 0.24
-      : Math.min(1.72, 1.24 + Math.pow(fishLengthCm - 70, 0.74) * 0.015);
+      ? 1.0 + ((fishLengthCm - 45) / 25) * 0.16
+      : Math.min(1.38, 1.16 + Math.pow(fishLengthCm - 70, 0.66) * 0.0085);
 
   // Hydro-mass floor so lean 70+ cm fish (pike, zander) always pack real burst muscle
   const minSizeBasePullKg =
     fishLengthCm >= 50
-      ? Math.min(30, Math.pow((fishLengthCm - 44) / 26, 1.58) * 4.4)
+      ? Math.min(18, Math.pow((fishLengthCm - 44) / 28, 1.45) * 3.2)
       : 0;
 
-  // Bigger fish have far deeper endurance, tapering sub-linearly for 150–285 cm giants
+  // Bigger fish have deeper endurance, while thin lines stay meaningfully punishing on 70+ cm fish
   const sizeEnduranceDiv =
     1 +
-    Math.min(2.85, Math.max(0, fishLengthCm - 32) / 34) +
-    Math.pow(Math.max(0, fishLengthCm - 65) / 42, 0.98) * 0.88;
-  const thinLineTireDiv = 1 + Math.min(1.45, underGunned * 0.25);
+    Math.min(1.95, Math.max(0, fishLengthCm - 32) / 42) +
+    Math.pow(Math.max(0, fishLengthCm - 75) / 58, 0.9) * 0.56;
+  const thinLineTireDiv = 1 + Math.min(1.65, underGunned * 0.36);
   const staminaDrainScale = 1 / (sizeEnduranceDiv * thinLineTireDiv);
 
   // Gain speed & rod pump leverage drop when line is too thin for the fish
@@ -1071,16 +1076,16 @@ export function computeLineFishFightFactors(
 
   // Big fish burst longer and recover from fatigue faster when you cannot turn their head
   const burstDurationMult =
-    (1 + Math.min(0.42, Math.max(0, fishLengthCm - 58) * 0.0095)) *
+    (1 + Math.min(0.32, Math.max(0, fishLengthCm - 60) * 0.007)) *
     (1 + Math.min(0.22, underGunned * 0.085));
-  const fatigueWindowMult = Math.max(0.66, 1 - Math.min(0.26, underGunned * 0.09));
+  const fatigueWindowMult = Math.max(0.68, 1 - Math.min(0.24, underGunned * 0.085));
 
   // Even when fatigued, large fish have dead-weight water resistance (prevents instant winching on UL lines)
   const fatigueResistanceKg =
-    effectiveFightMassKg * 0.35 + Math.min(11, Math.max(0, fishLengthCm - 55) * 0.048);
+    effectiveFightMassKg * 0.26 + Math.min(7.5, Math.max(0, fishLengthCm - 60) * 0.032);
 
   // Stronger runs when fish overpowers low drag on thin line
-  const peelSpeedMult = 1 + Math.min(0.48, underGunned * 0.16);
+  const peelSpeedMult = 1 + Math.min(0.55, underGunned * 0.2);
 
   return {
     recommendedPe,
@@ -1108,21 +1113,63 @@ export function createHookedFish(
   rpg?: AggregatedRpgBonuses,
   maxDepthCapM: number = MAX_LAKE_DEPTH_M
 ): HookedFish {
-  // Bigger fish are exponentially rarer within each species bracket!
-  const rpgBigFishBias =
-    ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) * 0.018;
-  const rawSizeBias =
-    (lureLengthMm / 240) * 0.22 + (depthM / Math.max(3, maxDepthCapM)) * 0.1 + rpgBigFishBias;
-  const sizeBias = Math.min(
-    0.95,
-    rawSizeBias <= 0.55 ? rawSizeBias : 0.55 + (rawSizeBias - 0.55) * 0.55
-  );
-  const roll = Math.pow(Math.random(), Math.max(0.95, species.rarityExponent - sizeBias));
-  const lengthCm = Number(
-    (species.minLengthCm + (species.maxLengthCm - species.minLengthCm) * roll).toFixed(1)
+  // 3-tier size category roll (small / big / trophy), scaled by lure size, depth & RPG bigger-fish stats
+  const tiers = FISH_SIZE_TIERS[species.id];
+  const lureRatio = Math.max(0.35, Math.min(1.45, lureLengthMm / Math.max(25, species.preferredLureMm[1])));
+  const depthRatio = Math.max(0, Math.min(1, depthM / Math.max(4, maxDepthCapM)));
+  const rpgBigBoost = Math.max(
+    0,
+    Math.min(0.85, ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) / 100)
   );
 
-  // Smooth cubic allometric weight curve from lengthCm
+  const weightedTiers: Array<{ cat: FishSizeCategory; min: number; max: number; exp: number; w: number }> = [];
+  if (tiers.small) {
+    weightedTiers.push({
+      cat: 'small',
+      min: tiers.small.minLengthCm,
+      max: tiers.small.maxLengthCm,
+      exp: tiers.small.rarityExponent,
+      w: tiers.small.baseShare * Math.max(0.65, 1.05 - lureRatio * 0.14 - rpgBigBoost * 0.25),
+    });
+  }
+  if (tiers.big) {
+    weightedTiers.push({
+      cat: 'big',
+      min: tiers.big.minLengthCm,
+      max: tiers.big.maxLengthCm,
+      exp: tiers.big.rarityExponent,
+      w: tiers.big.baseShare * Math.min(1.85, 1 + (lureRatio - 0.5) * 0.22 + depthRatio * 0.12 + rpgBigBoost * 0.45),
+    });
+  }
+  if (tiers.trophy) {
+    weightedTiers.push({
+      cat: 'trophy',
+      min: tiers.trophy.minLengthCm,
+      max: tiers.trophy.maxLengthCm,
+      exp: tiers.trophy.rarityExponent,
+      w: tiers.trophy.baseShare * Math.min(2.1, 1 + (lureRatio - 0.5) * 0.3 + depthRatio * 0.16 + rpgBigBoost * 0.72),
+    });
+  }
+
+  const totalTierW = weightedTiers.reduce((sum, t) => sum + t.w, 0);
+  let tr = Math.random() * totalTierW;
+  let chosen = weightedTiers[0];
+  for (const t of weightedTiers) {
+    tr -= t.w;
+    if (tr <= 0) {
+      chosen = t;
+      break;
+    }
+  }
+
+  const tierRoll = Math.pow(
+    Math.random(),
+    Math.max(1.15, chosen.exp - Math.min(0.45, rpgBigBoost * 0.32))
+  );
+  const lengthCm = Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
+  const sizeCategory = getFishSizeCategory(species.id, lengthCm);
+
+  // Smooth cubic allometric weight curve from lengthCm across full species span
   const lenFrac =
     (lengthCm - species.minLengthCm) / Math.max(1, species.maxLengthCm - species.minLengthCm);
   const weightCurve = Math.pow(lenFrac, 2.35);
@@ -1133,6 +1180,7 @@ export function createHookedFish(
 
   return {
     species,
+    sizeCategory,
     lengthCm,
     weightKg,
     stamina: maxStamina,
@@ -1235,7 +1283,7 @@ export function rollPredatorAmbush(
   const predSp = FISH_SPECIES[pickedId];
   const loLen = Math.max(predSp.minLengthCm, minPredLen);
   const hiLen = Math.max(loLen, predSp.maxLengthCm);
-  const roll = Math.pow(Math.random(), 1.85);
+  const roll = Math.pow(Math.random(), 2.45);
   const predLengthCm = Number((loLen + (hiLen - loLen) * roll).toFixed(1));
   const lenFrac =
     (predLengthCm - predSp.minLengthCm) / Math.max(1, predSp.maxLengthCm - predSp.minLengthCm);
@@ -1245,6 +1293,7 @@ export function rollPredatorAmbush(
 
   return {
     species: predSp,
+    sizeCategory: getFishSizeCategory(predSp.id, predLengthCm),
     lengthCm: predLengthCm,
     weightKg: predWeightKg,
     stamina: 1.0,
@@ -1253,7 +1302,7 @@ export function rollPredatorAmbush(
     isBursting: true,
     isFatigued: false,
     energyState: 'burst',
-    pullForceKg: (predWeightKg * predSp.fightPower + prey.weightKg * 0.45) * 1.18,
+    pullForceKg: (predWeightKg * predSp.fightPower + prey.weightKg * 0.45) * 1.1,
     distanceM: prey.distanceM + 2.5,
     depthM: prey.depthM,
     targetDepthM: Math.min(Math.max(0.6, maxDepthCapM - 0.5), prey.depthM + 1.2),
@@ -1265,6 +1314,7 @@ export function rollPredatorAmbush(
     biteOffChecksDone: 0,
     ambushPrey: {
       species: prey.species,
+      sizeCategory: prey.sizeCategory,
       lengthCm: prey.lengthCm,
       weightKg: prey.weightKg,
     },
