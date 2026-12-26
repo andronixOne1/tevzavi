@@ -166,6 +166,7 @@ export interface SceneVisualState {
     isRunningAway?: boolean;
     isFatigued?: boolean;
     isCandling?: boolean;
+    candleProgress?: number;
     lateralVelRad?: number;
   } | null;
   partyMembers?: ScenePartyMemberVisual[];
@@ -3425,7 +3426,32 @@ export class LakeScene {
 
         this.fishGroup.visible = true;
         this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
-        this.fishGroup.rotation.set(0, this.smoothFishYaw, this.smoothFishRoll);
+
+        // During a Pike Candle jump, pitch the fish vertically nose-up at launch/apex and dive nose-first on re-entry,
+        // with rapid airborne head-thrash yaw/roll so it's unmistakably visible even from 25m away!
+        let candlePitchX = 0;
+        let candleShakeYaw = 0;
+        let candleShakeRoll = 0;
+        if (st.fishVisual.isCandling) {
+          const p = Math.max(0, Math.min(1, st.fishVisual.candleProgress ?? 0.5));
+          const env = Math.sin(p * Math.PI);
+          if (p < 0.25) {
+            candlePitchX = -0.95 * (p / 0.25);
+          } else if (p < 0.72) {
+            candlePitchX = -0.95 + 0.25 * ((p - 0.25) / 0.47);
+          } else {
+            const u = (p - 0.72) / 0.28;
+            candlePitchX = -0.70 * (1 - u) + 0.65 * u;
+          }
+          candleShakeYaw = Math.sin(elapsed * 30) * 0.32 * env;
+          candleShakeRoll = Math.cos(elapsed * 30) * 0.28 * env;
+        }
+
+        this.fishGroup.rotation.set(
+          candlePitchX,
+          this.smoothFishYaw + candleShakeYaw,
+          this.smoothFishRoll + candleShakeRoll
+        );
         this.fishGroup.updateMatrixWorld(true);
         if (this.animatedFish) {
           if (st.fishVisual.isCandling) {

@@ -158,7 +158,8 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 
   const promise = (async () => {
     const base = import.meta.env.BASE_URL;
-    const url = `${base}models/${species}.fbx`;
+    const ver = species === 'pike' ? '?v=2' : '';
+    const url = `${base}models/${species}.fbx${ver}`;
     let resp = await fetch(url, { cache: 'force-cache' });
     let ct = (resp.headers.get('content-type') || '').toLowerCase();
     if (!resp.ok || ct.includes('text/html')) {

@@ -3876,7 +3876,16 @@ export default function App() {
 
         s.lureDistanceM = fish.distanceM;
         s.lureDepthM = fish.depthM;
-        lureWorldY = fish.isCandling ? 0.0 : -fish.depthM;
+        const candleProg = fish.isCandling
+          ? Math.max(0, Math.min(1, 1 - (fish.candleTimer ?? 0) / 1.83))
+          : 0;
+        const candlePeakH = 1.05 + Math.min(0.75, fish.lengthCm / 120);
+        lureWorldY = fish.isCandling
+          ? Math.sin(candleProg * Math.PI) * candlePeakH
+          : -fish.depthM;
+        if (fish.isCandling) {
+          s.splashPulse = Math.max(s.splashPulse, 0.85);
+        }
         if (fish.depthM < 0.75 && fish.isBursting) {
           s.splashPulse = Math.max(s.splashPulse, 0.72);
         }
@@ -4525,6 +4534,9 @@ export default function App() {
                 isRunningAway: s.fishFacingMode === 'away',
                 isFatigued: s.hookedFish.isFatigued,
                 isCandling: Boolean(s.hookedFish.isCandling),
+                candleProgress: s.hookedFish.isCandling
+                  ? Math.max(0, Math.min(1, 1 - (s.hookedFish.candleTimer ?? 0) / 1.83))
+                  : 0,
                 lateralVelRad: s.hookedFish.lateralVelRad,
               }
             : null,
