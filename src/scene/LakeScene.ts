@@ -33,6 +33,7 @@ import {
   ensureWorldBoxUVs,
   loadEnvTexturePack,
   type EnvTexturePack,
+  type TerrainShaderHandle,
 } from './envTextures';
 import {
   createAnimatedFishInstance,
@@ -82,9 +83,9 @@ export interface LakeWorldLoadStatus {
 const GFX_STORAGE_KEY = 'tevzavi_gfx_quality';
 
 const GFX_WATER_SEGS: Record<GraphicsQuality, [number, number]> = {
-  low: [96, 72],
-  medium: [150, 112],
-  high: [220, 165],
+  low: [80, 60],
+  medium: [120, 90],
+  high: [148, 110],
 };
 
 const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
@@ -293,6 +294,7 @@ const WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uWind;
   uniform float uHasRipples;
+  uniform int uActiveRippleCount;
   uniform mat4 uReflMatrix;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
@@ -324,6 +326,7 @@ const WATER_VERTEX_SHADER = `
     float rippleDisp = 0.0;
     if (uHasRipples > 0.5 && aShoreDist > -0.15) {
       for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
+        if (i >= uActiveRippleCount) break;
         vec4 r = uRipples[i];
         float age = uTime - r.z;
         if (r.w > 0.001 && age > 0.0 && age < 4.6) {
@@ -361,6 +364,7 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uWind;
   uniform float uHasRipples;
+  uniform int uActiveRippleCount;
   uniform float uNightFactor;
   uniform sampler2D uNormalMap;
   uniform vec3 uSunDir;
@@ -390,10 +394,6 @@ const WATER_FRAGMENT_SHADER = `
   varying float vGeomDepth;
 
   void main() {
-    // Let the water plane extend cleanly beneath dry shoreline banks so the GPU depth buffer
-    // cuts the waterline pixel-accurately at y = 0.0 with zero receded shore gaps.
-    if (vShoreDist < -16.0) discard;
-
     vec3 toCam = cameraPosition - vWorldPos;
     float camDist = length(toCam);
     vec3 V = toCam / max(camDist, 0.001);
@@ -421,6 +421,7 @@ const WATER_FRAGMENT_SHADER = `
     float rippleFoam = 0.0;
     if (uHasRipples > 0.5) {
       for (int i = 0; i < ${MAX_WATER_RIPPLES}; i++) {
+        if (i >= uActiveRippleCount) break;
         vec4 r = uRipples[i];
         float age = uTime - r.z;
         if (r.w > 0.001 && age > 0.0 && age < 4.6) {
@@ -778,6 +779,7 @@ export class LakeScene {
     uTime: { value: number };
     uWind: { value: number };
     uHasRipples: { value: number };
+    uActiveRippleCount: { value: number };
     uNightFactor: { value: number };
     uNormalMap: { value: THREE.Texture };
     uSunDir: { value: THREE.Vector3 };
@@ -813,9 +815,29 @@ export class LakeScene {
     depthTest: true,
   });
   private shorelineDetailGroup: THREE.Group | null = null;
+  private shoreGrassMesh: THREE.InstancedMesh | null = null;
+  private shoreShrubMesh: THREE.InstancedMesh | null = null;
+  private shorePebbleMesh: THREE.InstancedMesh | null = null;
   private envTextures: EnvTexturePack | null = null;
-  private terrainNormalStrengthUniforms: Array<{ value: number }> = [];
+  private terrainShaderHandles: TerrainShaderHandle[] = [];
   private propNormalEntries: Array<{ mat: THREE.MeshStandardMaterial; normalTex: THREE.Texture }> = [];
+  private lastShadowSpotX = NaN;
+  private lastShadowSpotZ = NaN;
+  private shadowMapDirty = true;
+  private prevHaloVis: boolean[] = [];
+  private prevMistVis: boolean[] = [];
+  private rawRipples: THREE.Vector4[] = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
+  private rawRippleMeta: THREE.Vector2[] = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector2(2.8, 7.5));
+  private scratchCamOffset = new THREE.Vector3();
+  private scratchLookDir = new THREE.Vector3();
+  private scratchTipWorld = new THREE.Vector3();
+  private scratchLineTarget = new THREE.Vector3();
+  private scratchTargetLocal = new THREE.Vector3();
+  private scratchMidBlank = new THREE.Vector3();
+  private scratchRodBaseDir = new THREE.Vector3();
+  private scratchRodTargetDir = new THREE.Vector3();
+  private scratchRodSegDir = new THREE.Vector3();
+  private readonly yAxis = new THREE.Vector3(0, 1, 0);
   private rippleCursor = 0;
   private latestRippleEmitTime = -99;
   private prevSplashPulse = 0;
@@ -1010,16 +1032,13 @@ export class LakeScene {
       });
     }
     this.renderer.setClearColor(initSkyColor, 1);
-    this.renderer.setPixelRatio(
-      Math.min(
-        window.devicePixelRatio,
-        this.currentQuality === 'low' ? 1.0 : this.currentQuality === 'medium' ? 1.5 : 2.0
-      )
-    );
+    this.renderer.setPixelRatio(this.getTargetPixelRatio(this.currentQuality));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = this.currentQuality !== 'low';
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
@@ -1094,6 +1113,7 @@ export class LakeScene {
       uTime: { value: 0 },
       uWind: { value: 0.3 },
       uHasRipples: { value: 0.0 },
+      uActiveRippleCount: { value: 0 },
       uNightFactor: { value: 0.0 },
       uNormalMap: { value: waterNormalTex },
       uSunDir: { value: sunDirection.clone() },
@@ -1382,8 +1402,8 @@ export class LakeScene {
 
                 const tag = `${name} ${mName}`;
                 if (isTerrain || mName.includes('Terrain')) {
-                  const normUniform = applyRealisticTerrainMaterial(m, envPack, useNormalMaps);
-                  this.terrainNormalStrengthUniforms.push(normUniform);
+                  const handle = applyRealisticTerrainMaterial(m, envPack, useNormalMaps);
+                  this.terrainShaderHandles.push(handle);
                 } else if (/PierWood|RailWood|Wood|Cafe/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.2);
                   m.map = envPack.wood.diffuse;
@@ -1506,6 +1526,7 @@ export class LakeScene {
         this.bakeWaterGeometryDepthFade();
         this.rebuildInstancedShorelineDetails();
         this.planarReflDirty = true;
+        this.shadowMapDirty = true;
       },
       (xhr) => {
         if (this.disposed) return;
@@ -2176,6 +2197,7 @@ export class LakeScene {
     );
     this.rebuildSkyEnvironmentMap(nightFactor);
     this.planarReflDirty = true;
+    this.shadowMapDirty = true;
   }
 
   private rebuildSkyEnvironmentMap(nightFactor = 0): void {
@@ -2240,7 +2262,8 @@ export class LakeScene {
       return;
     }
 
-    const maxActive = this.currentQuality === 'low' ? 2 : 3;
+    const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const maxActive = this.currentQuality === 'low' ? 1 : isMobile ? 2 : this.currentQuality === 'high' ? 3 : 2;
     const ranked = this.lampLightMeta
       .map((item) => {
         const dx = item.x - anglerX;
@@ -2367,6 +2390,8 @@ export class LakeScene {
     const prevSplash = this.splashRing.visible;
     const prevCrosshair = this.crosshairGroup.visible;
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
+    const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
+    const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
     const prevSkyPos = this.skyDome.position.clone();
 
     try {
@@ -2378,6 +2403,11 @@ export class LakeScene {
       this.splashRing.visible = false;
       this.crosshairGroup.visible = false;
       if (this.dustPoints) this.dustPoints.visible = false;
+      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
+      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
+      for (let i = 0; i < this.terrainShaderHandles.length; i++) {
+        this.terrainShaderHandles[i].reflMode.value = 1.0;
+      }
 
       this.skyDome.position.copy(this.planarReflCamera.position);
       this.renderer.shadowMap.enabled = false;
@@ -2400,6 +2430,9 @@ export class LakeScene {
       this.waterUniforms.uHasPlanarRefl.value = 0.0;
       this.planarReflDirty = false;
     } finally {
+      for (let i = 0; i < this.terrainShaderHandles.length; i++) {
+        this.terrainShaderHandles[i].reflMode.value = 0.0;
+      }
       this.renderer.setRenderTarget(prevRT);
       this.renderer.shadowMap.enabled = prevShadow;
       this.renderer.toneMapping = prevToneMapping;
@@ -2412,13 +2445,15 @@ export class LakeScene {
       this.splashRing.visible = prevSplash;
       this.crosshairGroup.visible = prevCrosshair;
       if (this.dustPoints) this.dustPoints.visible = prevDust;
+      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
+      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
       this.skyDome.position.copy(prevSkyPos);
     }
   }
 
   private computeSceneDepthSize(): [number, number] {
-    const scale = this.currentQuality === 'high' ? 0.85 : 0.65;
-    const maxSide = this.currentQuality === 'high' ? 960 : 720;
+    const scale = this.currentQuality === 'high' ? 0.65 : 0.50;
+    const maxSide = this.currentQuality === 'high' ? 720 : 540;
     let dw = Math.max(64, Math.round(Math.max(1, this.container.clientWidth) * scale));
     let dh = Math.max(64, Math.round(Math.max(1, this.container.clientHeight) * scale));
     const maxDim = Math.max(dw, dh);
@@ -2482,8 +2517,13 @@ export class LakeScene {
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevFish = this.fishGroup.visible;
     const prevStrike = this.surfaceStrike ? this.surfaceStrike.group.visible : false;
-    const prevHaloVis = this.lampHalos.map((h) => h.visible);
-    const prevMistVis = this.mistSprites.map((m) => m.sprite.visible);
+    const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
+    const prevShrub = this.shoreShrubMesh ? this.shoreShrubMesh.visible : false;
+    const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
+    this.prevHaloVis.length = this.lampHalos.length;
+    for (let i = 0; i < this.lampHalos.length; i++) this.prevHaloVis[i] = this.lampHalos[i].visible;
+    this.prevMistVis.length = this.mistSprites.length;
+    for (let i = 0; i < this.mistSprites.length; i++) this.prevMistVis[i] = this.mistSprites[i].sprite.visible;
 
     try {
       this.waterMesh.visible = false;
@@ -2497,6 +2537,9 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = false;
       this.fishGroup.visible = false;
       if (this.surfaceStrike) this.surfaceStrike.group.visible = false;
+      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
+      if (this.shoreShrubMesh) this.shoreShrubMesh.visible = false;
+      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
       for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = false;
       for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = false;
 
@@ -2532,8 +2575,11 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       this.fishGroup.visible = prevFish;
       if (this.surfaceStrike) this.surfaceStrike.group.visible = prevStrike;
-      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = prevHaloVis[i];
-      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = prevMistVis[i];
+      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
+      if (this.shoreShrubMesh) this.shoreShrubMesh.visible = prevShrub;
+      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
+      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = this.prevHaloVis[i];
+      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = this.prevMistVis[i];
     }
   }
 
@@ -2551,6 +2597,9 @@ export class LakeScene {
       }
     });
     this.shorelineDetailGroup = null;
+    this.shoreGrassMesh = null;
+    this.shoreShrubMesh = null;
+    this.shorePebbleMesh = null;
   }
 
   private mergeBufferGeos(
@@ -2926,6 +2975,9 @@ export class LakeScene {
     if (pebbleMesh.instanceColor) pebbleMesh.instanceColor.needsUpdate = true;
     group.add(pebbleMesh);
 
+    this.shoreGrassMesh = grassMesh;
+    this.shoreShrubMesh = shrubMesh;
+    this.shorePebbleMesh = pebbleMesh;
     this.shorelineDetailGroup = group;
     this.scene.add(group);
   }
@@ -3479,8 +3531,8 @@ export class LakeScene {
     const segLen = visualLen / this.rodSegments;
     const blankFlex = (1.38 - stiffness * 0.58) * Math.min(1.85, bendLoad);
 
-    const baseDir = new THREE.Vector3(0, 0.04, -1).normalize();
-    const targetDir = new THREE.Vector3();
+    const baseDir = this.scratchRodBaseDir.set(0, 0.04, -1).normalize();
+    const targetDir = this.scratchRodTargetDir;
     if (pullDirLocal) {
       targetDir.copy(pullDirLocal);
       targetDir.y = Math.min(targetDir.y, -0.35);
@@ -3497,7 +3549,7 @@ export class LakeScene {
         : 0;
 
     this.rodPoints[0].set(0, 0, 0);
-    const segDir = new THREE.Vector3();
+    const segDir = this.scratchRodSegDir;
     for (let i = 1; i <= this.rodSegments; i++) {
       const t = i / this.rodSegments;
       const w = Math.min(1, Math.pow(t, curvePower) * tipAlign);
@@ -3789,21 +3841,21 @@ export class LakeScene {
     this.rippleCursor = (this.rippleCursor + 1) % MAX_WATER_RIPPLES;
     const t = this.waterUniforms.uTime.value;
     this.latestRippleEmitTime = t;
-    this.waterUniforms.uRipples.value[idx].set(
+    this.rawRipples[idx].set(
       x,
       z,
       t,
       Math.max(0.12, Math.min(1.45, intensity))
     );
     if (style === 'fish_thrash') {
-      this.waterUniforms.uRippleMeta.value[idx].set(2.45, 5.8);
+      this.rawRippleMeta[idx].set(2.45, 5.8);
     } else if (style === 'ambient_rise') {
-      this.waterUniforms.uRippleMeta.value[idx].set(
+      this.rawRippleMeta[idx].set(
         1.95 + Math.random() * 0.45,
         5.2 + Math.random() * 1.6
       );
     } else {
-      this.waterUniforms.uRippleMeta.value[idx].set(3.05, 8.6);
+      this.rawRippleMeta[idx].set(3.05, 8.6);
     }
   }
 
@@ -3902,8 +3954,20 @@ export class LakeScene {
 
     this.skyUniforms.uTime.value = elapsed;
     this.waterUniforms.uTime.value = elapsed;
-    this.waterUniforms.uHasRipples.value =
-      elapsed - this.latestRippleEmitTime < 4.7 ? 1.0 : 0.0;
+    let activeRipples = 0;
+    if (elapsed - this.latestRippleEmitTime < 4.7) {
+      for (let i = 0; i < MAX_WATER_RIPPLES; i++) {
+        const r = this.rawRipples[i];
+        const age = elapsed - r.z;
+        if (r.w > 0.001 && age > 0 && age < 4.6) {
+          this.waterUniforms.uRipples.value[activeRipples].copy(r);
+          this.waterUniforms.uRippleMeta.value[activeRipples].copy(this.rawRippleMeta[i]);
+          activeRipples++;
+        }
+      }
+    }
+    this.waterUniforms.uActiveRippleCount.value = activeRipples;
+    this.waterUniforms.uHasRipples.value = activeRipples > 0 ? 1.0 : 0.0;
 
     // Gentle Valheim reed sway & drifting mist wisps
     const windAmt = this.waterUniforms.uWind.value;
@@ -3978,12 +4042,20 @@ export class LakeScene {
         this.currentWeatherKey = wKey;
       }
 
-      // Keep sun shadow frustum centered near the angler & cull distant night PointLights
-      this.sunLight.target.position.set(st.spot.x, 0, st.spot.z);
-      this.sunLight.position
-        .copy(this.skyUniforms.uSunDir.value)
-        .multiplyScalar(170)
-        .add(this.sunLight.target.position);
+      // Keep sun shadow frustum centered near the angler (re-bake only when moving >2.5m)
+      if (
+        Number.isNaN(this.lastShadowSpotX) ||
+        Math.hypot(st.spot.x - this.lastShadowSpotX, st.spot.z - this.lastShadowSpotZ) > 2.5
+      ) {
+        this.sunLight.target.position.set(st.spot.x, 0, st.spot.z);
+        this.sunLight.position
+          .copy(this.skyUniforms.uSunDir.value)
+          .multiplyScalar(170)
+          .add(this.sunLight.target.position);
+        this.lastShadowSpotX = st.spot.x;
+        this.lastShadowSpotZ = st.spot.z;
+        this.shadowMapDirty = true;
+      }
       this.updateActiveLampLights(st.spot.x, st.spot.z);
 
       if (this.rainLines.visible) {
@@ -4100,16 +4172,16 @@ export class LakeScene {
         : castYaw + camCastDiff * 0.25;
       this.dockLanternLight.position.set(st.spot.x, bankBaseY + 2.4, st.spot.z);
 
-      const camOffset = new THREE.Vector3(0, 1.65, 0.35);
-      camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.smoothCamYaw);
+      const camOffset = this.scratchCamOffset.set(0, 1.65, 0.35);
+      camOffset.applyAxisAngle(this.yAxis, this.smoothCamYaw);
       this.camera.position.set(
         st.spot.x + camOffset.x,
         bankBaseY + camOffset.y,
         st.spot.z + camOffset.z
       );
       this.skyDome.position.copy(this.camera.position);
-      const lookDir = new THREE.Vector3(0, this.smoothCamPitchY, -1).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
+      const lookDir = this.scratchLookDir.set(0, this.smoothCamPitchY, -1).applyAxisAngle(
+        this.yAxis,
         this.smoothCamYaw
       );
       this.lastCamLookTarget.set(
@@ -4339,7 +4411,7 @@ export class LakeScene {
 
       const lineTargetWorld = hasMouthAnchor
         ? this.mouthWorldPos
-        : new THREE.Vector3(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        : this.scratchLineTarget.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
 
       this.anglerGroup.updateMatrixWorld(true);
       let pullDirLocal: THREE.Vector3 | null = null;
@@ -4347,11 +4419,11 @@ export class LakeScene {
         st.lureVisible &&
         (st.phase === 'fight' || st.phase === 'bite' || st.phase === 'snagged' || st.rodBendLoad > 0.08)
       ) {
-        const targetLocal = lineTargetWorld.clone();
+        const targetLocal = this.scratchTargetLocal.copy(lineTargetWorld);
         this.rodPivot.worldToLocal(targetLocal);
         const visualLen = Math.max(1.3, Math.min(2.75, st.loadout.rod.lengthM)) * 0.92;
-        const midBlank = new THREE.Vector3(0, 0.04, -visualLen * 0.55);
-        pullDirLocal = targetLocal.sub(midBlank).normalize();
+        this.scratchMidBlank.set(0, 0.04, -visualLen * 0.55);
+        pullDirLocal = targetLocal.sub(this.scratchMidBlank).normalize();
       }
 
       const isBiting = st.phase === 'bite' || st.tipBiteDip > 0.15;
@@ -4373,7 +4445,7 @@ export class LakeScene {
       );
 
       this.anglerGroup.updateMatrixWorld(true);
-      const tipWorld = new THREE.Vector3();
+      const tipWorld = this.scratchTipWorld;
       this.rodTipAnchor.getWorldPosition(tipWorld);
 
       if (st.phase === 'aiming') {
@@ -4615,7 +4687,8 @@ export class LakeScene {
         this.ensureSceneDepthTarget();
       }
     } else if (!this.terrainGrid.isEmpty) {
-      this.planarReflFrame = (this.planarReflFrame + 1) % 2;
+      const reflStride = this.currentQuality === 'high' ? 2 : 3;
+      this.planarReflFrame = (this.planarReflFrame + 1) % reflStride;
       if (this.planarReflDirty || this.planarReflFrame === 0) {
         this.renderPlanarWaterReflection(
           this.lastCamLookTarget.x,
@@ -4624,6 +4697,11 @@ export class LakeScene {
         );
       }
       this.renderSceneDepthPass();
+    }
+
+    if (this.renderer.shadowMap.enabled && this.shadowMapDirty) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowMapDirty = false;
     }
 
     try {
@@ -4663,7 +4741,7 @@ export class LakeScene {
     waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
     waterGeo.setAttribute('aGeomDepth', new THREE.BufferAttribute(new Float32Array(waterDepths), 1));
 
-    // Prune dry inland triangles where all 3 vertices are >18m from water (big mobile GPU win!)
+    // Prune dry inland triangles where all 3 vertices are >12m from water (big mobile GPU win!)
     const origIdx = waterGeo.getIndex();
     if (origIdx) {
       const kept: number[] = [];
@@ -4672,7 +4750,7 @@ export class LakeScene {
         const a = arr[i];
         const b = arr[i + 1];
         const c = arr[i + 2];
-        if (shoreDists[a] >= -18.0 || shoreDists[b] >= -18.0 || shoreDists[c] >= -18.0) {
+        if (shoreDists[a] >= -12.0 || shoreDists[b] >= -12.0 || shoreDists[c] >= -12.0) {
           kept.push(a, b, c);
         }
       }
@@ -4683,12 +4761,28 @@ export class LakeScene {
     return waterGeo;
   }
 
+  private getTargetPixelRatio(quality: GraphicsQuality): number {
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const maxDpr =
+      quality === 'low'
+        ? 1.0
+        : quality === 'medium'
+        ? isMobile
+          ? 1.35
+          : 1.5
+        : isMobile
+        ? 1.65
+        : 2.0;
+    return Math.min(window.devicePixelRatio || 1, maxDpr);
+  }
+
   public setGraphicsQuality(quality: GraphicsQuality): void {
     if (this.currentQuality === quality) return;
     this.currentQuality = quality;
 
-    const maxDpr = quality === 'low' ? 1.0 : quality === 'medium' ? 1.5 : 2.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
+    this.renderer.setPixelRatio(this.getTargetPixelRatio(quality));
     this.renderer.setSize(
       Math.max(1, this.container.clientWidth),
       Math.max(1, this.container.clientHeight)
@@ -4728,8 +4822,8 @@ export class LakeScene {
       this.rebuildInstancedShorelineDetails();
     }
     const useNorm = quality !== 'low';
-    for (let i = 0; i < this.terrainNormalStrengthUniforms.length; i++) {
-      this.terrainNormalStrengthUniforms[i].value = useNorm ? 1.0 : 0.0;
+    for (let i = 0; i < this.terrainShaderHandles.length; i++) {
+      this.terrainShaderHandles[i].normalStrength.value = useNorm ? 1.0 : 0.0;
     }
     for (let i = 0; i < this.propNormalEntries.length; i++) {
       const entry = this.propNormalEntries[i];
@@ -4738,6 +4832,7 @@ export class LakeScene {
     }
 
     this.planarReflDirty = true;
+    this.shadowMapDirty = true;
     if (quality === 'low') {
       this.ensurePlanarReflectionTarget();
       this.ensureSceneDepthTarget();
@@ -4758,7 +4853,7 @@ export class LakeScene {
     this.animatedFish?.dispose();
     this.animatedFish = null;
     this.clearShorelineDetails();
-    this.terrainNormalStrengthUniforms.length = 0;
+    this.terrainShaderHandles.length = 0;
     this.propNormalEntries.length = 0;
     this.envTextures?.dispose();
     this.envTextures = null;

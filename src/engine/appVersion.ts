@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.21';
+export const APP_VERSION = '1.3.22';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.22',
+    date: 'Dec 27, 2026',
+    title: 'Mobile GPU & Frame-Rate Optimizations',
+    highlights: [
+      'Switched shadow maps to on-demand updates (re-bake only when moving >2.5m, changing weather, or switching quality) instead of every frame.',
+      'Optimized terrain shaders with conditional biome/normal fetches and a lightweight planar reflection fast-path, while skipping grass/pebbles in depth & reflection passes and reducing depth RT resolution.',
+      'Enabled Early-Z on water by removing fragment discard, compacted active ripple loops, reduced High water mesh density, capped mobile DPR (1.35× Med / 1.65× High) and night PointLights, and removed hot-loop Vector3/array allocations.',
+    ],
+  },
   {
     version: '1.3.21',
     date: 'Dec 27, 2026',

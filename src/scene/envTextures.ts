@@ -125,22 +125,28 @@ export function ensureWorldBoxUVs(mesh: THREE.Mesh, tileSizeM: number): void {
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 }
 
+export interface TerrainShaderHandle {
+  normalStrength: { value: number };
+  reflMode: { value: number };
+}
+
 /**
  * Applies world-space multi-texture PBR splatting (meadow grass, steep cliff rock,
  * shoreline river gravel & wet-bank darkening/sheen), distance-faded normal maps,
  * and zero-pass stylized ambient occlusion directly onto terrain materials.
- * Returns the mutable normal-strength uniform so quality toggles update live.
+ * Uses conditional biome fetches & a reflection fast-path uniform to minimize mobile bandwidth.
  */
 export function applyRealisticTerrainMaterial(
   mat: THREE.MeshStandardMaterial,
   pack: EnvTexturePack,
   useNormalMaps = true
-): { value: number } {
+): TerrainShaderHandle {
   const normalStrengthUniform = { value: useNormalMaps ? 1.0 : 0.0 };
+  const reflModeUniform = { value: 0.0 };
   mat.roughness = 0.88;
   mat.metalness = 0.02;
   mat.flatShading = false;
-  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v3';
+  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v4';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTexGrass = { value: pack.grass.diffuse };
@@ -150,6 +156,7 @@ export function applyRealisticTerrainMaterial(
     shader.uniforms.uNormRock = { value: pack.rock.normal };
     shader.uniforms.uNormGravel = { value: pack.gravel.normal };
     shader.uniforms.uTerrainNormalStrength = normalStrengthUniform;
+    shader.uniforms.uTerrainReflMode = reflModeUniform;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -181,6 +188,7 @@ uniform sampler2D uNormGrass;
 uniform sampler2D uNormRock;
 uniform sampler2D uNormGravel;
 uniform float uTerrainNormalStrength;
+uniform float uTerrainReflMode;
 varying vec3 vEnvWorldPos;
 varying vec3 vEnvWorldNormal;`
       )
@@ -188,23 +196,43 @@ varying vec3 vEnvWorldNormal;`
         '#include <map_fragment>',
         `#include <map_fragment>
 {
-  vec2 gUv1 = vEnvWorldPos.xz * 0.11;
-  vec2 gUv2 = vEnvWorldPos.xz * 0.026 + vec2(0.37, 0.71);
-  vec3 grassCol = mix(texture2D(uTexGrass, gUv1).rgb, texture2D(uTexGrass, gUv2).rgb, 0.34);
-
-  vec2 grUv1 = vEnvWorldPos.xz * 0.16;
-  vec2 grUv2 = vEnvWorldPos.xz * 0.042 + vec2(0.19, 0.63);
-  vec3 gravelCol = mix(texture2D(uTexGravel, grUv1).rgb, texture2D(uTexGravel, grUv2).rgb, 0.28);
-
-  vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
-  vec2 rUv2 = vEnvWorldPos.xz * 0.06 + vec2(0.51, 0.23);
-  vec3 rockCol = mix(texture2D(uTexRock, rUv).rgb, texture2D(uTexRock, rUv2).rgb, 0.30);
-
+  float envCamDist = length(cameraPosition - vEnvWorldPos);
+  float detailFade = (1.0 - smoothstep(16.0, 46.0, envCamDist)) * (1.0 - uTerrainReflMode);
   float gravelMask = 1.0 - smoothstep(0.35, 1.85, vEnvWorldPos.y);
   float rockMask = smoothstep(0.84, 0.56, abs(vEnvWorldNormal.y));
 
-  vec3 texCol = mix(grassCol, rockCol, rockMask);
-  texCol = mix(texCol, gravelCol, gravelMask);
+  float grassW = (1.0 - rockMask) * (1.0 - gravelMask);
+  float rockW = rockMask * (1.0 - gravelMask);
+  float gravelW = gravelMask;
+  vec3 texCol = vec3(0.0);
+
+  if (grassW > 0.01) {
+    vec2 gUv1 = vEnvWorldPos.xz * 0.11;
+    vec3 gCol = texture2D(uTexGrass, gUv1).rgb;
+    if (detailFade > 0.02) {
+      vec2 gUv2 = vEnvWorldPos.xz * 0.026 + vec2(0.37, 0.71);
+      gCol = mix(gCol, texture2D(uTexGrass, gUv2).rgb, 0.34 * detailFade);
+    }
+    texCol += gCol * grassW;
+  }
+  if (rockW > 0.01) {
+    vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
+    vec3 rCol = texture2D(uTexRock, rUv).rgb;
+    if (detailFade > 0.02) {
+      vec2 rUv2 = vEnvWorldPos.xz * 0.06 + vec2(0.51, 0.23);
+      rCol = mix(rCol, texture2D(uTexRock, rUv2).rgb, 0.30 * detailFade);
+    }
+    texCol += rCol * rockW;
+  }
+  if (gravelW > 0.01) {
+    vec2 grUv1 = vEnvWorldPos.xz * 0.16;
+    vec3 grCol = texture2D(uTexGravel, grUv1).rgb;
+    if (detailFade > 0.02) {
+      vec2 grUv2 = vEnvWorldPos.xz * 0.042 + vec2(0.19, 0.63);
+      grCol = mix(grCol, texture2D(uTexGravel, grUv2).rgb, 0.28 * detailFade);
+    }
+    texCol += grCol * gravelW;
+  }
 
   // Gentle shoreline dampening without crushing shadows
   float wetMask = 1.0 - smoothstep(0.0, 0.34, vEnvWorldPos.y);
@@ -220,19 +248,27 @@ varying vec3 vEnvWorldNormal;`
         `#include <normal_fragment_maps>
 {
   float envCamDist = length(cameraPosition - vEnvWorldPos);
-  float normFade = (1.0 - smoothstep(18.0, 58.0, envCamDist)) * uTerrainNormalStrength;
+  float normFade = (1.0 - smoothstep(14.0, 44.0, envCamDist)) * uTerrainNormalStrength * (1.0 - uTerrainReflMode);
   if (normFade > 0.01) {
     vec3 envN = normalize(vEnvWorldNormal);
-    vec2 gUvN = vEnvWorldPos.xz * 0.11;
-    vec2 grUvN = vEnvWorldPos.xz * 0.16;
-    vec2 rUvN = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
     float gMaskN = 1.0 - smoothstep(0.35, 1.85, vEnvWorldPos.y);
     float rMaskN = smoothstep(0.84, 0.56, abs(envN.y));
-    vec3 nG = texture2D(uNormGrass, gUvN).rgb * 2.0 - 1.0;
-    vec3 nR = texture2D(uNormRock, rUvN).rgb * 2.0 - 1.0;
-    vec3 nGr = texture2D(uNormGravel, grUvN).rgb * 2.0 - 1.0;
-    vec3 nMix = mix(nG, nR, rMaskN);
-    nMix = mix(nMix, nGr, gMaskN);
+    float grassWN = (1.0 - rMaskN) * (1.0 - gMaskN);
+    float rockWN = rMaskN * (1.0 - gMaskN);
+    float gravelWN = gMaskN;
+    vec3 nMix = vec3(0.0);
+    if (grassWN > 0.01) {
+      vec2 gUvN = vEnvWorldPos.xz * 0.11;
+      nMix += (texture2D(uNormGrass, gUvN).rgb * 2.0 - 1.0) * grassWN;
+    }
+    if (rockWN > 0.01) {
+      vec2 rUvN = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
+      nMix += (texture2D(uNormRock, rUvN).rgb * 2.0 - 1.0) * rockWN;
+    }
+    if (gravelWN > 0.01) {
+      vec2 grUvN = vEnvWorldPos.xz * 0.16;
+      nMix += (texture2D(uNormGravel, grUvN).rgb * 2.0 - 1.0) * gravelWN;
+    }
     vec3 upRef = abs(envN.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
     vec3 tW = normalize(cross(upRef, envN));
     vec3 bW = cross(envN, tW);
@@ -268,7 +304,7 @@ varying vec3 vEnvWorldNormal;`
       );
   };
   mat.needsUpdate = true;
-  return normalStrengthUniform;
+  return { normalStrength: normalStrengthUniform, reflMode: reflModeUniform };
 }
 
 /**
