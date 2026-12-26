@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 const REQUIRED_ANDROID_VERSION_CODE = 3
 const REQUIRED_ANDROID_VERSION_NAME = '1.2.1'
-const APP_VERSION = '1.3.8'
+const APP_VERSION = '1.3.9'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {

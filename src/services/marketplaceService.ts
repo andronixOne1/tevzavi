@@ -2,10 +2,14 @@ import {
   collection,
   doc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
+  startAfter,
   where,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db, saveLocalProfile } from './firebaseDb';
 import {
@@ -34,6 +38,9 @@ export interface MarketplaceListing extends MarketplaceItemSnapshot {
 
 const MARKET_COLL = 'marketplace_listings';
 const PLAYERS_COLL = 'players';
+export const MARKET_PAGE_SIZE = 40;
+const MARKET_HISTORY_LIMIT = 50;
+const MARKET_PRICE_ESTIMATE_LIMIT = 30;
 
 function sanitizeForFirestore<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
@@ -44,39 +51,91 @@ export function generateListingId(): string {
   return `mkt_${Date.now().toString(36)}_${rand}`;
 }
 
-export async function fetchActiveMarketplaceListings(): Promise<MarketplaceListing[]> {
-  try {
-    const q = query(collection(db, MARKET_COLL), where('status', '==', 'active'));
-    const snap = await getDocs(q);
-    const items: MarketplaceListing[] = [];
-    snap.forEach((d) => {
-      items.push({ ...(d.data() as Omit<MarketplaceListing, 'id'>), id: d.id });
-    });
-    items.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-    return items;
-  } catch (err) {
-    console.warn('[Marketplace] Failed to fetch active listings:', err);
-    return [];
-  }
+export async function fetchActiveMarketplaceListings(
+  pageSize = MARKET_PAGE_SIZE
+): Promise<MarketplaceListing[]> {
+  const res = await fetchActiveMarketplaceListingsPage({ pageSize });
+  return res.items;
 }
 
-export async function fetchActiveMarketplaceListingsStrict(): Promise<{
+export async function fetchActiveMarketplaceListingsStrict(
+  pageSize = MARKET_PAGE_SIZE
+): Promise<{
   items: MarketplaceListing[];
   error?: string;
 }> {
+  const res = await fetchActiveMarketplaceListingsPage({ pageSize });
+  return { items: res.items, error: res.error };
+}
+
+export async function fetchActiveMarketplaceListingsPage(opts?: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot | null;
+}): Promise<{
+  items: MarketplaceListing[];
+  nextCursor: QueryDocumentSnapshot | null;
+  hasMore: boolean;
+  error?: string;
+}> {
+  const pageSize = Math.max(1, Math.min(60, opts?.pageSize ?? MARKET_PAGE_SIZE));
+  const cursor = opts?.cursor ?? null;
   try {
-    const q = query(collection(db, MARKET_COLL), where('status', '==', 'active'));
+    const q = cursor
+      ? query(
+          collection(db, MARKET_COLL),
+          where('status', '==', 'active'),
+          orderBy('createdAt', 'desc'),
+          startAfter(cursor),
+          limit(pageSize)
+        )
+      : query(
+          collection(db, MARKET_COLL),
+          where('status', '==', 'active'),
+          orderBy('createdAt', 'desc'),
+          limit(pageSize)
+        );
     const snap = await getDocs(q);
     const items: MarketplaceListing[] = [];
     snap.forEach((d) => {
       items.push({ ...(d.data() as Omit<MarketplaceListing, 'id'>), id: d.id });
     });
-    items.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-    return { items };
+    const nextCursor = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return { items, nextCursor, hasMore: snap.docs.length === pageSize };
   } catch (err) {
     const code = (err as { code?: string })?.code ?? 'network';
+    // Fallback without orderBy while composite index is still building
+    if (!cursor && code === 'failed-precondition') {
+      try {
+        const fallbackQ = query(
+          collection(db, MARKET_COLL),
+          where('status', '==', 'active'),
+          limit(pageSize)
+        );
+        const snap = await getDocs(fallbackQ);
+        const items: MarketplaceListing[] = [];
+        snap.forEach((d) => {
+          items.push({ ...(d.data() as Omit<MarketplaceListing, 'id'>), id: d.id });
+        });
+        items.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+        return { items, nextCursor: null, hasMore: false };
+      } catch (fbErr) {
+        const fbCode = (fbErr as { code?: string })?.code ?? 'network';
+        console.warn('[Marketplace] Fallback active listings fetch failed:', fbErr);
+        return {
+          items: [],
+          nextCursor: null,
+          hasMore: false,
+          error: `Could not load marketplace listings (${fbCode}).`,
+        };
+      }
+    }
     console.warn('[Marketplace] Failed to fetch active listings:', err);
-    return { items: [], error: `Could not load marketplace listings (${code}).` };
+    return {
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+      error: `Could not load marketplace listings (${code}).`,
+    };
   }
 }
 
@@ -87,8 +146,16 @@ export async function fetchPlayerMarketplaceHistory(
   history: MarketplaceListing[];
 }> {
   try {
-    const sellerQ = query(collection(db, MARKET_COLL), where('sellerId', '==', playerId));
-    const buyerQ = query(collection(db, MARKET_COLL), where('buyerId', '==', playerId));
+    const sellerQ = query(
+      collection(db, MARKET_COLL),
+      where('sellerId', '==', playerId),
+      limit(MARKET_HISTORY_LIMIT)
+    );
+    const buyerQ = query(
+      collection(db, MARKET_COLL),
+      where('buyerId', '==', playerId),
+      limit(MARKET_HISTORY_LIMIT)
+    );
     const [sellerSnap, buyerSnap] = await Promise.all([getDocs(sellerQ), getDocs(buyerQ)]);
 
     const map = new Map<string, MarketplaceListing>();
@@ -122,7 +189,11 @@ export async function estimateMarketPriceFc(
   setId?: GearSetId
 ): Promise<{ priceFc: number; sampleCount: number }> {
   try {
-    const q = query(collection(db, MARKET_COLL), where('baseId', '==', baseId));
+    const q = query(
+      collection(db, MARKET_COLL),
+      where('baseId', '==', baseId),
+      limit(MARKET_PRICE_ESTIMATE_LIMIT)
+    );
     const snap = await getDocs(q);
     const prices: number[] = [];
     snap.forEach((d) => {

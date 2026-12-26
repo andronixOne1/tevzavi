@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, signInAnonymously } from 'firebase/auth';
 import {
   getFirestore,
   doc,
@@ -31,6 +32,58 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+export const auth = getAuth(app);
+
+let anonAuthPromise: Promise<string | null> | null = null;
+let authDisabledWarningLogged = false;
+
+export function getCurrentAuthUid(): string | null {
+  try {
+    return auth.currentUser?.uid ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ensures an anonymous Firebase Auth session when enabled in the Firebase Console.
+ * Fails gracefully (returns null) if Anonymous Auth isn't turned on yet or offline.
+ */
+export function ensureAnonymousAuth(): Promise<string | null> {
+  if (auth.currentUser?.uid) {
+    return Promise.resolve(auth.currentUser.uid);
+  }
+  if (anonAuthPromise) return anonAuthPromise;
+  anonAuthPromise = signInAnonymously(auth)
+    .then((cred) => cred.user?.uid ?? null)
+    .catch((err) => {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/configuration-not-found' ||
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/admin-restricted-operation'
+      ) {
+        if (!authDisabledWarningLogged) {
+          authDisabledWarningLogged = true;
+          console.info(
+            '[Tevzavi Firebase] Anonymous Auth not enabled in Console yet; continuing without uid lock.'
+          );
+        }
+      } else {
+        console.warn('[Tevzavi Firebase] Anonymous Auth skipped:', code || err);
+      }
+      // Clear so transient network errors can retry later (but don't spam when disabled)
+      if (
+        code !== 'auth/configuration-not-found' &&
+        code !== 'auth/operation-not-allowed' &&
+        code !== 'auth/admin-restricted-operation'
+      ) {
+        anonAuthPromise = null;
+      }
+      return null;
+    });
+  return anonAuthPromise;
+}
 
 export function makeLeaderboardSpeciesKey(
   lakeId: string,
@@ -218,25 +271,26 @@ export function saveLocalProfile(profile: PlayerProfile): void {
   }
 }
 
-let latestProfileSyncPromise: Promise<void> | null = null;
+const PROFILE_SYNC_DEBOUNCE_MS = 4000;
 
-export async function awaitPendingProfileSync(timeoutMs = 3500): Promise<void> {
-  const p = latestProfileSyncPromise;
-  if (!p) return;
-  await Promise.race([
-    p.catch(() => {}),
-    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
-  ]);
+let latestProfileSyncPromise: Promise<void> | null = null;
+let pendingProfileTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingProfilePayload: PlayerProfile | null = null;
+let lastSyncedCriticalKey: string | null = null;
+
+function makeCriticalProfileKey(p: PlayerProfile): string {
+  return [
+    p.playerId,
+    p.ownerUid ?? '',
+    p.coins,
+    p.lootboxKeys ?? 0,
+    p.totalCatches ?? 0,
+    p.marketplaceRevision ?? 0,
+  ].join('|');
 }
 
-export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> {
-  const now = Date.now();
-  const normalized: PlayerProfile = {
-    ...profile,
-    nameLower: profile.name.trim().toLowerCase(),
-    updatedAt: now,
-  };
-  saveLocalProfile(normalized);
+function writeProfileDocNow(normalized: PlayerProfile): Promise<void> {
+  lastSyncedCriticalKey = makeCriticalProfileKey(normalized);
   const run = (async () => {
     try {
       const ref = doc(db, 'players', normalized.playerId);
@@ -249,13 +303,87 @@ export async function syncProfileToCloud(profile: PlayerProfile): Promise<void> 
     }
   })();
   latestProfileSyncPromise = run;
-  try {
-    await run;
-  } finally {
+  return run.finally(() => {
     if (latestProfileSyncPromise === run) {
       latestProfileSyncPromise = null;
     }
+  });
+}
+
+export async function flushPendingProfileSync(): Promise<void> {
+  if (pendingProfileTimer !== null) {
+    clearTimeout(pendingProfileTimer);
+    pendingProfileTimer = null;
   }
+  const payload = pendingProfilePayload;
+  pendingProfilePayload = null;
+  if (payload) {
+    await writeProfileDocNow(payload);
+  }
+}
+
+export async function awaitPendingProfileSync(timeoutMs = 3500): Promise<void> {
+  if (pendingProfilePayload) {
+    await Promise.race([
+      flushPendingProfileSync().catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+    return;
+  }
+  const p = latestProfileSyncPromise;
+  if (!p) return;
+  await Promise.race([
+    p.catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
+
+export async function syncProfileToCloud(
+  profile: PlayerProfile,
+  opts?: { immediate?: boolean }
+): Promise<void> {
+  const now = Date.now();
+  const uid = getCurrentAuthUid();
+  const stampedOwnerUid =
+    profile.ownerUid && profile.ownerUid.length > 0
+      ? profile.ownerUid
+      : uid || undefined;
+  const normalized: PlayerProfile = {
+    ...profile,
+    ...(stampedOwnerUid ? { ownerUid: stampedOwnerUid } : {}),
+    nameLower: profile.name.trim().toLowerCase(),
+    updatedAt: now,
+  };
+  saveLocalProfile(normalized);
+
+  const criticalKey = makeCriticalProfileKey(normalized);
+  const isCriticalChange =
+    opts?.immediate === true ||
+    lastSyncedCriticalKey === null ||
+    criticalKey !== lastSyncedCriticalKey;
+
+  if (isCriticalChange) {
+    if (pendingProfileTimer !== null) {
+      clearTimeout(pendingProfileTimer);
+      pendingProfileTimer = null;
+    }
+    pendingProfilePayload = null;
+    await writeProfileDocNow(normalized);
+    return;
+  }
+
+  pendingProfilePayload = normalized;
+  if (pendingProfileTimer !== null) {
+    clearTimeout(pendingProfileTimer);
+  }
+  pendingProfileTimer = setTimeout(() => {
+    pendingProfileTimer = null;
+    const toSend = pendingProfilePayload;
+    pendingProfilePayload = null;
+    if (toSend) {
+      writeProfileDocNow(toSend).catch(() => {});
+    }
+  }, PROFILE_SYNC_DEBOUNCE_MS);
 }
 
 function pickBestProfile(candidates: PlayerProfile[]): PlayerProfile | null {

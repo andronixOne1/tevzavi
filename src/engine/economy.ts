@@ -107,6 +107,7 @@ export interface StarterBundleSpec {
 
 export interface PlayerProfile {
   playerId: string;
+  ownerUid?: string;
   name: string;
   nameLower?: string;
   deviceId?: string;

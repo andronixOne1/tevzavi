@@ -27,6 +27,7 @@ import {
   PARTY_MAX_MEMBERS,
   fetchRegisteredPlayersForSearch,
   isChallengeBlockingJoin,
+  searchPlayersByNamePrefix,
   subscribeOnlinePlayers,
   type OnlinePlayerPresence,
   type PartyDoc,
@@ -126,6 +127,28 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
     const iv = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(iv);
   }, [showInvitePanel]);
+
+  useEffect(() => {
+    if (!activeParty || !showInvitePanel) return;
+    const q = inviteSearch.trim().toLowerCase();
+    if (q.length < 2) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchPlayersByNamePrefix(q).then((rows) => {
+        if (cancelled || rows.length === 0) return;
+        setAllPlayers((prev) => {
+          const map = new Map<string, SearchablePlayerEntry>();
+          for (const r of prev) map.set(r.playerId, r);
+          for (const r of rows) map.set(r.playerId, r);
+          return Array.from(map.values());
+        });
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeParty?.id, showInvitePanel, inviteSearch]);
 
   const onlineListExcludingMe = useMemo(
     () => onlinePlayers.filter((p) => p.playerId !== profile.playerId),

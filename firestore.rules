@@ -1,36 +1,104 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isValidPlayerPayload(data) {
+      return data.keys().hasAll(['name', 'coins', 'updatedAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 32
+        && data.coins is number
+        && data.coins >= 0
+        && data.coins <= 5000000
+        && data.updatedAt is number
+        && (!('lootboxKeys' in data) || (data.lootboxKeys is number && data.lootboxKeys >= 0 && data.lootboxKeys <= 500))
+        && (!('rodInstances' in data) || (data.rodInstances is list && data.rodInstances.size() <= 80))
+        && (!('reelInstances' in data) || (data.reelInstances is list && data.reelInstances.size() <= 80))
+        && (!('braidInstances' in data) || (data.braidInstances is list && data.braidInstances.size() <= 80))
+        && (!('presets' in data) || (data.presets is list && data.presets.size() <= 5));
+    }
+
     match /players/{playerId} {
       allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['name', 'coins', 'updatedAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 1
-        && request.resource.data.name.size() <= 32
-        && request.resource.data.coins is number
-        && request.resource.data.coins >= 0
-        && request.resource.data.coins <= 5000000;
+      allow create: if isValidPlayerPayload(request.resource.data)
+        && (!('ownerUid' in request.resource.data)
+          || (request.auth != null && request.resource.data.ownerUid == request.auth.uid));
+      allow update: if isValidPlayerPayload(request.resource.data)
+        && (
+          !('ownerUid' in resource.data)
+          ? (!('ownerUid' in request.resource.data)
+            || (request.auth != null && request.resource.data.ownerUid == request.auth.uid))
+          : (request.auth != null
+            && request.auth.uid == resource.data.ownerUid
+            && 'ownerUid' in request.resource.data
+            && request.resource.data.ownerUid == resource.data.ownerUid)
+        )
+        && (request.resource.data.coins - resource.data.coins <= 150000)
+        && (!('lootboxKeys' in request.resource.data)
+          || !('lootboxKeys' in resource.data)
+          || (request.resource.data.lootboxKeys - resource.data.lootboxKeys <= 30))
+        && (!('totalCatches' in request.resource.data)
+          || !('totalCatches' in resource.data)
+          || (request.resource.data.totalCatches is number
+            && request.resource.data.totalCatches >= resource.data.totalCatches
+            && request.resource.data.totalCatches - resource.data.totalCatches <= 5));
     }
+
     match /leaderboard/{entryId} {
       allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['playerId', 'playerName', 'species', 'weightKg', 'lengthCm', 'caughtAt'])
+      allow create: if request.resource.data.keys().hasAll(['playerId', 'playerName', 'species', 'weightKg', 'lengthCm', 'caughtAt'])
         && request.resource.data.species is string
         && request.resource.data.species.matches('^(perch|pike|zander|catfish|other|[a-z0-9_]+::(perch|pike|zander|catfish|other))$')
         && request.resource.data.weightKg is number
         && request.resource.data.weightKg > 0
-        && request.resource.data.weightKg <= 150;
+        && request.resource.data.weightKg <= 150
+        && request.resource.data.lengthCm is number
+        && request.resource.data.lengthCm > 0
+        && request.resource.data.lengthCm <= 320
+        && (request.resource.data.species.matches('.*catfish$')
+          || (request.resource.data.weightKg <= 45 && request.resource.data.lengthCm <= 155));
+      allow update: if request.resource.data.keys().hasAll(['playerId', 'playerName', 'species', 'weightKg', 'lengthCm', 'caughtAt'])
+        && request.resource.data.playerId == resource.data.playerId
+        && request.resource.data.species is string
+        && request.resource.data.species.matches('^(perch|pike|zander|catfish|other|[a-z0-9_]+::(perch|pike|zander|catfish|other))$')
+        && request.resource.data.weightKg is number
+        && request.resource.data.weightKg > 0
+        && request.resource.data.weightKg <= 150
+        && request.resource.data.lengthCm is number
+        && request.resource.data.lengthCm > 0
+        && request.resource.data.lengthCm <= 320
+        && (request.resource.data.species.matches('.*catfish$')
+          || (request.resource.data.weightKg <= 45 && request.resource.data.lengthCm <= 155))
+        && request.resource.data.lengthCm >= resource.data.lengthCm
+        && request.resource.data.weightKg >= resource.data.weightKg;
     }
+
     match /lake_leaderboards/{docId} {
       allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['lakeId', 'playerId', 'playerName', 'totalLengthCm', 'catchCount', 'updatedAt'])
+      allow create: if request.resource.data.keys().hasAll(['lakeId', 'playerId', 'playerName', 'totalLengthCm', 'catchCount', 'updatedAt'])
         && request.resource.data.lakeId is string
         && request.resource.data.lakeId.size() >= 1
         && request.resource.data.playerId is string
         && request.resource.data.playerName is string
         && request.resource.data.totalLengthCm is number
         && request.resource.data.totalLengthCm >= 0
-        && request.resource.data.totalLengthCm <= 5000000;
+        && request.resource.data.totalLengthCm <= 5000000
+        && request.resource.data.catchCount is number
+        && request.resource.data.catchCount >= 0
+        && request.resource.data.updatedAt is number;
+      allow update: if request.resource.data.keys().hasAll(['lakeId', 'playerId', 'playerName', 'totalLengthCm', 'catchCount', 'updatedAt'])
+        && request.resource.data.playerId == resource.data.playerId
+        && request.resource.data.lakeId == resource.data.lakeId
+        && request.resource.data.playerName is string
+        && request.resource.data.totalLengthCm is number
+        && request.resource.data.totalLengthCm >= resource.data.totalLengthCm
+        && request.resource.data.totalLengthCm - resource.data.totalLengthCm <= 600
+        && request.resource.data.totalLengthCm <= 5000000
+        && request.resource.data.catchCount is number
+        && request.resource.data.catchCount >= resource.data.catchCount
+        && request.resource.data.catchCount - resource.data.catchCount <= 3
+        && request.resource.data.updatedAt is number;
     }
+
     match /haptics_diagnostics/{reportId} {
       allow read: if true;
       allow create: if request.resource.data.keys().hasAll(['createdAt', 'userAgent', 'tests'])
@@ -39,6 +107,7 @@ service cloud.firestore {
         && request.resource.data.userAgent.size() <= 1000
         && request.resource.data.tests is map;
     }
+
     match /parties/{partyId} {
       allow read: if true;
       allow create, update: if request.resource.data.keys().hasAll(['name', 'leaderId', 'lakeId', 'status', 'memberIds', 'members', 'updatedAt'])
@@ -50,6 +119,7 @@ service cloud.firestore {
         && request.resource.data.status in ['lobby', 'in_game'];
       allow delete: if true;
     }
+
     match /presence/{playerId} {
       allow read: if true;
       allow create, update: if request.resource.data.keys().hasAll(['playerId', 'name', 'nameLower', 'lakeId', 'status', 'lastSeenAt'])
@@ -60,6 +130,7 @@ service cloud.firestore {
         && request.resource.data.lastSeenAt is number;
       allow delete: if true;
     }
+
     match /party_invites/{inviteId} {
       allow read: if true;
       allow create, update: if request.resource.data.keys().hasAll(['partyId', 'partyName', 'partyCode', 'lakeId', 'inviterId', 'inviterName', 'inviteeId', 'inviteeName', 'status', 'createdAt', 'expiresAt'])
@@ -71,9 +142,10 @@ service cloud.firestore {
         && request.resource.data.expiresAt is number;
       allow delete: if true;
     }
+
     match /marketplace_listings/{listingId} {
       allow read: if true;
-      allow create, update: if request.resource.data.keys().hasAll(['sellerId', 'sellerName', 'kind', 'baseId', 'itemName', 'priceFc', 'status', 'createdAt'])
+      allow create: if request.resource.data.keys().hasAll(['sellerId', 'sellerName', 'kind', 'baseId', 'itemName', 'priceFc', 'status', 'createdAt'])
         && request.resource.data.sellerId is string
         && request.resource.data.sellerName is string
         && request.resource.data.sellerName.size() >= 1
@@ -84,8 +156,37 @@ service cloud.firestore {
         && request.resource.data.priceFc is number
         && request.resource.data.priceFc >= 10
         && request.resource.data.priceFc <= 5000000
-        && request.resource.data.status in ['active', 'sold', 'cancelled']
+        && request.resource.data.status == 'active'
+        && (!('sellerClaimed' in request.resource.data) || request.resource.data.sellerClaimed == false)
         && request.resource.data.createdAt is number;
+      allow update: if request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.baseId == resource.data.baseId
+        && request.resource.data.itemName == resource.data.itemName
+        && request.resource.data.priceFc == resource.data.priceFc
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (resource.data.status == 'active'
+            && request.resource.data.status == 'sold'
+            && 'buyerId' in request.resource.data
+            && request.resource.data.buyerId is string
+            && request.resource.data.buyerId != resource.data.sellerId)
+          || (resource.data.status == 'active'
+            && request.resource.data.status == 'cancelled')
+          || (resource.data.status == 'sold'
+            && request.resource.data.status == 'sold'
+            && (!('sellerClaimed' in resource.data) || resource.data.sellerClaimed == false)
+            && request.resource.data.sellerClaimed == true)
+        );
+      allow delete: if false;
+    }
+
+    match /lake_weather_cache/{lakeId} {
+      allow read: if true;
+      allow create, update: if lakeId in ['lisi_lake', 'turtle_lake', 'bazaleti_lake', 'tbilisi_sea', 'algeti_reservoir']
+        && request.resource.data.keys().hasAll(['updatedAt', 'weatherData'])
+        && request.resource.data.updatedAt is number
+        && request.resource.data.weatherData is map;
       allow delete: if false;
     }
   }

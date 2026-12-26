@@ -1,3 +1,5 @@
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db } from '../services/firebaseDb';
 import type { FishActivityLevel, FishSpeciesId } from '../data/tackle';
 import {
   ALL_LAKE_IDS,
@@ -802,9 +804,85 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
  * consensus + 30-day limnology + continuous ecology cloud fields).
  * Falls back cleanly to direct Open-Meteo if the scanner scripts cannot be reached.
  */
+const WEATHER_CACHE_COLLECTION = 'lake_weather_cache';
+const WEATHER_CACHE_TTL_MS = 10 * 60_000;
+const WEATHER_CACHE_MAX_BYTES = 400_000;
+
+interface CachedWeatherDoc {
+  updatedAt?: number;
+  weatherData?: {
+    hourly?: { time?: string[]; precipitation?: number[]; [k: string]: unknown };
+    current?: { precipitation?: number; [k: string]: unknown };
+    currentIndex?: number;
+    source?: string;
+    [k: string]: unknown;
+  };
+}
+
+const snapshotMemCache = new Map<LakeId, { fetchedAt: number; snapshot: LisiScannerSnapshot }>();
+const weatherMemCache = new Map<
+  LakeId,
+  { fetchedAt: number; weatherData: NonNullable<CachedWeatherDoc['weatherData']> }
+>();
+
+async function loadSharedWeatherCache(
+  lakeId: LakeId,
+  fetcher: () => Promise<NonNullable<CachedWeatherDoc['weatherData']>>
+): Promise<NonNullable<CachedWeatherDoc['weatherData']>> {
+  const now = Date.now();
+  const mem = weatherMemCache.get(lakeId);
+  if (mem && now - mem.fetchedAt < WEATHER_CACHE_TTL_MS) {
+    return mem.weatherData;
+  }
+
+  try {
+    const snap = await getDoc(doc(db, WEATHER_CACHE_COLLECTION, lakeId));
+    if (snap.exists()) {
+      const data = snap.data() as CachedWeatherDoc;
+      if (
+        typeof data.updatedAt === 'number' &&
+        now - data.updatedAt < WEATHER_CACHE_TTL_MS &&
+        data.weatherData &&
+        Array.isArray(data.weatherData.hourly?.time) &&
+        data.weatherData.hourly.time.length > 0
+      ) {
+        weatherMemCache.set(lakeId, { fetchedAt: data.updatedAt, weatherData: data.weatherData });
+        return data.weatherData;
+      }
+    }
+  } catch {
+    // Cache read failed (offline / rules) — fall through to live fetch
+  }
+
+  const fresh = await fetcher();
+  weatherMemCache.set(lakeId, { fetchedAt: now, weatherData: fresh });
+
+  // Fire-and-forget update to shared Firestore cache so 1,000 players share 1 fetch per 10 min
+  try {
+    const json = JSON.stringify(fresh);
+    if (json.length <= WEATHER_CACHE_MAX_BYTES) {
+      const sanitized = JSON.parse(json) as NonNullable<CachedWeatherDoc['weatherData']>;
+      if (Array.isArray(sanitized.hourly?.time) && sanitized.hourly.time.length > 0) {
+        setDoc(doc(db, WEATHER_CACHE_COLLECTION, lakeId), {
+          updatedAt: now,
+          weatherData: sanitized,
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // Skip caching if non-serializable
+  }
+
+  return fresh;
+}
+
 export async function fetchLiveLisiScanner(
   lakeId: LakeId = 'lisi_lake'
 ): Promise<LisiScannerSnapshot> {
+  const cachedSnap = snapshotMemCache.get(lakeId);
+  if (cachedSnap && Date.now() - cachedSnap.fetchedAt < WEATHER_CACHE_TTL_MS) {
+    return cachedSnap.snapshot;
+  }
   const localLakeMeta = getLakeConfig(lakeId);
   try {
     const loaded = await ensureScannerEngineLoaded();
@@ -892,7 +970,10 @@ export async function fetchLiveLisiScanner(
         sampleDepthM: sampleLiveDepth,
       });
 
-      const weatherData = await sw.TbilisiWeather.fetchLiveWeather(lakeCfg);
+      const tbilisiWeather = sw.TbilisiWeather;
+      const weatherData = await loadSharedWeatherCache(lakeId, () =>
+        tbilisiWeather.fetchLiveWeather(lakeCfg)
+      );
       const times = weatherData.hourly?.time ?? [];
       if (times.length > 0) {
         const nowMs = Date.now();
@@ -1054,7 +1135,7 @@ export async function fetchLiveLisiScanner(
             ? `+${limno.pressureDelta12h.toFixed(1)}`
             : limno.pressureDelta12h.toFixed(1);
 
-        return {
+        const liveSnapshot: LisiScannerSnapshot = {
           lakeName: localLakeMeta.name,
           lat: localLakeMeta.coords.lat,
           lon: localLakeMeta.coords.lon,
@@ -1090,6 +1171,8 @@ export async function fetchLiveLisiScanner(
           sampleLiveDepth,
           sampleLiveConcentration,
         };
+        snapshotMemCache.set(lakeId, { fetchedAt: Date.now(), snapshot: liveSnapshot });
+        return liveSnapshot;
       }
     }
   } catch (err) {
@@ -1174,7 +1257,7 @@ export async function fetchLiveLisiScanner(
     const parsedTarget = h.time[curIdx] ? new Date(h.time[curIdx]) : new Date();
     const targetDate = Number.isFinite(parsedTarget.getTime()) ? parsedTarget : new Date();
 
-    return buildSnapshotFromMetrics({
+    const openMeteoSnapshot = buildSnapshotFromMetrics({
       source: 'live',
       lakeMeta: {
         name: localLakeMeta.name,
@@ -1194,6 +1277,8 @@ export async function fetchLiveLisiScanner(
       weatherCode,
       targetDate,
     });
+    snapshotMemCache.set(lakeId, { fetchedAt: Date.now(), snapshot: openMeteoSnapshot });
+    return openMeteoSnapshot;
   } catch {
     return getDefaultLisiSnapshot();
   }

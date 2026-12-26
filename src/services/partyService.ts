@@ -1066,8 +1066,8 @@ export async function clearSettledChallenge(partyId: string, leaderId: string): 
 
 export const PRESENCE_COLLECTION = 'presence';
 export const INVITES_COLLECTION = 'party_invites';
-export const ONLINE_TTL_MS = 120_000;
-export const PRESENCE_HEARTBEAT_MS = 50_000;
+export const ONLINE_TTL_MS = 420_000;
+export const PRESENCE_HEARTBEAT_MS = 180_000;
 export const INVITE_COOLDOWN_MS = 30_000;
 export const INVITE_TTL_MS = 120_000;
 
@@ -1149,7 +1149,7 @@ export function subscribeOnlinePlayers(
     collection(db, PRESENCE_COLLECTION),
     where('lastSeenAt', '>=', cutoff),
     orderBy('lastSeenAt', 'desc'),
-    limit(50)
+    limit(30)
   );
   return onSnapshot(
     q,
@@ -1170,13 +1170,15 @@ export function subscribeOnlinePlayers(
   );
 }
 
+const prefixSearchCache = new Map<string, { fetchedAt: number; rows: SearchablePlayerEntry[] }>();
+
 export async function fetchRegisteredPlayersForSearch(): Promise<SearchablePlayerEntry[]> {
   const now = Date.now();
-  if (cachedPlayersList && now - cachedPlayersList.fetchedAt < 30_000) {
+  if (cachedPlayersList && now - cachedPlayersList.fetchedAt < 60_000) {
     return cachedPlayersList.rows;
   }
   try {
-    const snap = await getDocs(query(collection(db, 'players'), limit(150)));
+    const snap = await getDocs(query(collection(db, 'players'), limit(30)));
     const rows: SearchablePlayerEntry[] = [];
     snap.forEach((docSnap) => {
       const d = docSnap.data() as {
@@ -1201,6 +1203,52 @@ export async function fetchRegisteredPlayersForSearch(): Promise<SearchablePlaye
   } catch (err) {
     console.warn('[Party] fetchRegisteredPlayersForSearch error:', err);
     return cachedPlayersList?.rows ?? [];
+  }
+}
+
+export async function searchPlayersByNamePrefix(
+  prefix: string
+): Promise<SearchablePlayerEntry[]> {
+  const q = prefix.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const now = Date.now();
+  const cached = prefixSearchCache.get(q);
+  if (cached && now - cached.fetchedAt < 20_000) {
+    return cached.rows;
+  }
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'players'),
+        where('nameLower', '>=', q),
+        where('nameLower', '<=', `${q}\uf8ff`),
+        limit(20)
+      )
+    );
+    const rows: SearchablePlayerEntry[] = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() as {
+        playerId?: string;
+        name?: string;
+        nameLower?: string;
+        lastLakeId?: LakeId;
+      };
+      const pid = d.playerId || docSnap.id;
+      const nm = (d.name || '').trim();
+      if (pid && nm) {
+        rows.push({
+          playerId: pid,
+          name: nm,
+          nameLower: (d.nameLower || nm).toLowerCase(),
+          lastLakeId: d.lastLakeId,
+        });
+      }
+    });
+    prefixSearchCache.set(q, { fetchedAt: now, rows });
+    return rows;
+  } catch (err) {
+    console.warn('[Party] searchPlayersByNamePrefix error:', err);
+    return [];
   }
 }
 

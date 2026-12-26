@@ -24,8 +24,10 @@ import {
   type RolledStat,
 } from '../data/rpgItems';
 import type { PlayerProfile } from '../engine/economy';
+import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
-  fetchActiveMarketplaceListingsStrict,
+  MARKET_PAGE_SIZE,
+  fetchActiveMarketplaceListingsPage,
   fetchPlayerMarketplaceHistory,
   type MarketplaceListing,
 } from '../services/marketplaceService';
@@ -70,8 +72,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const { lang, t } = useI18n();
   const [tab, setTab] = useState<MarketplaceTab>(initialTab);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeListings, setActiveListings] = useState<MarketplaceListing[]>([]);
+  const [marketCursor, setMarketCursor] = useState<QueryDocumentSnapshot | null>(null);
+  const [hasMoreMarket, setHasMoreMarket] = useState(false);
   const [myActive, setMyActive] = useState<MarketplaceListing[]>([]);
   const [history, setHistory] = useState<MarketplaceListing[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -85,10 +90,12 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     setLoadError(null);
     try {
       const [marketRes, mineRes] = await Promise.all([
-        fetchActiveMarketplaceListingsStrict(),
+        fetchActiveMarketplaceListingsPage({ pageSize: MARKET_PAGE_SIZE }),
         fetchPlayerMarketplaceHistory(profile.playerId),
       ]);
       setActiveListings(marketRes.items);
+      setMarketCursor(marketRes.nextCursor);
+      setHasMoreMarket(marketRes.hasMore);
       setMyActive(mineRes.myActive);
       setHistory(mineRes.history);
       if (marketRes.error) {
@@ -98,6 +105,33 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       setLoading(false);
     }
   }, [profile.playerId]);
+
+  const loadMoreMarket = useCallback(async () => {
+    if (loadingMore || !hasMoreMarket || !marketCursor) return;
+    setLoadingMore(true);
+    try {
+      const page = await fetchActiveMarketplaceListingsPage({
+        pageSize: MARKET_PAGE_SIZE,
+        cursor: marketCursor,
+      });
+      if (page.error) {
+        setLoadError(page.error);
+        return;
+      }
+      setActiveListings((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        const merged = [...prev];
+        for (const item of page.items) {
+          if (!seen.has(item.id)) merged.push(item);
+        }
+        return merged;
+      });
+      setMarketCursor(page.nextCursor);
+      setHasMoreMarket(page.hasMore);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, hasMoreMarket, marketCursor]);
 
   useEffect(() => {
     onClaimSales().finally(() => {
@@ -443,7 +477,26 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 <span>{t('mkt.emptyMarket')}</span>
               </div>
             ) : (
-              filteredMarket.map((l) => renderListingCard(l, 'market'))
+              <>
+                {filteredMarket.map((l) => renderListingCard(l, 'market'))}
+                {hasMoreMarket && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ width: '100%', marginTop: 8, minHeight: 38 }}
+                    disabled={loadingMore}
+                    onClick={loadMoreMarket}
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 size={13} className="spin" /> {t('mkt.loading')}
+                      </>
+                    ) : (
+                      t('mkt.loadMore')
+                    )}
+                  </button>
+                )}
+              </>
             )
           ) : tab === 'mine' ? (
             myActive.length === 0 ? (

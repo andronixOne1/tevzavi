@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.8';
+export const APP_VERSION = '1.3.9';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.9',
+    date: 'Dec 26, 2026',
+    title: 'Scalability, Shared Weather Cache & Tightened Security',
+    highlights: [
+      'Paginated the global Marketplace (40 items/page with Load More), capped history/price estimate queries, debounced non-critical profile syncs (4s), reduced presence heartbeats (3 min), and added indexed prefix player search.',
+      'Added a shared 10-minute Firestore cache for live lake weather so all online players share a single external forecast fetch per lake.',
+      'Added graceful Firebase Anonymous Auth support and tightened Firestore security rules with backward-compatible ownership locks, state-transition enforcement, and anti-cheat bounds.',
+    ],
+  },
   {
     version: '1.3.8',
     date: 'Dec 26, 2026',

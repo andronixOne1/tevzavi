@@ -23,6 +23,14 @@
         { "fieldPath": "lakeId", "order": "ASCENDING" },
         { "fieldPath": "totalLengthCm", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "marketplace_listings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

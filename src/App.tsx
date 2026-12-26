@@ -220,10 +220,12 @@ import {
 } from './engine/economy';
 import {
   awaitPendingProfileSync,
+  ensureAnonymousAuth,
   fetchPlayerBestRecordRank,
   findProfileByDeviceId,
   findProfileByUsername,
   flushPendingLeaderboardQueue,
+  flushPendingProfileSync,
   loadLocalProfile,
   loadProfileFromCloud,
   makeLeaderboardSpeciesKey,
@@ -860,6 +862,8 @@ export default function App() {
   useEffect(() => {
     let active = true;
     const initAccount = async () => {
+      await ensureAnonymousAuth();
+      if (!active) return;
       const deviceId = await getOrCreateDeviceId();
       if (!active) return;
       deviceIdRef.current = deviceId;
@@ -2076,13 +2080,21 @@ export default function App() {
       if (document.visibilityState === 'visible') pushPresence();
     };
     const onHide = () => {
+      flushPendingProfileSync().catch(() => {});
       markPlayerOffline(pid);
     };
+    const onVisFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingProfileSync().catch(() => {});
+      }
+    };
     document.addEventListener('visibilitychange', onVis);
+    document.addEventListener('visibilitychange', onVisFlush);
     window.addEventListener('pagehide', onHide);
     return () => {
       window.clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('visibilitychange', onVisFlush);
       window.removeEventListener('pagehide', onHide);
     };
   }, [profile?.playerId, profile?.name, screen, lakeId, activePartyId]);
