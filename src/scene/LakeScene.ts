@@ -300,6 +300,7 @@ const WATER_VERTEX_SHADER = `
   attribute float aGeomDepth;
   varying vec3 vWorldPos;
   varying vec4 vReflClip;
+  varying vec4 vScreenClip;
   varying float vWaveH;
   varying float vRippleH;
   varying float vShoreDist;
@@ -351,6 +352,7 @@ const WATER_VERTEX_SHADER = `
     vGeomDepth = aGeomDepth;
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
+    vScreenClip = gl_Position;
   }
 `;
 
@@ -371,10 +373,15 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uCloudCover;
   uniform sampler2D uPlanarReflMap;
   uniform float uHasPlanarRefl;
+  uniform sampler2D uSceneDepthMap;
+  uniform float uHasSceneDepth;
+  uniform float uCameraNear;
+  uniform float uCameraFar;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   varying vec3 vWorldPos;
   varying vec4 vReflClip;
+  varying vec4 vScreenClip;
   varying float vWaveH;
   varying float vRippleH;
   varying float vShoreDist;
@@ -447,13 +454,35 @@ const WATER_FRAGMENT_SHADER = `
     float oneMinusNdotV = max(1.0 - NdotV, 0.0001);
     float fresnel = 0.02 + 0.98 * pow(oneMinusNdotV, 5.0);
 
+    // Pixel-accurate water-to-geometry depth from DepthTexture (Medium/High), falling back to baked vGeomDepth
+    float contactFade = smoothstep(0.0, 0.36, vGeomDepth + vWaveH * 0.45);
+    float contactDepthForFoam = vGeomDepth;
+    float effWaterDepth = vWaterDepth;
+    bool usedSceneDepth = false;
+    if (uHasSceneDepth > 0.5 && vScreenClip.w > 0.001) {
+      vec2 depthUv = clamp((vScreenClip.xy / vScreenClip.w) * 0.5 + 0.5, vec2(0.001), vec2(0.999));
+      float rawSceneDepth = texture2D(uSceneDepthMap, depthUv).r;
+      float sceneEyeZ = (uCameraNear * uCameraFar) / max(0.0001, uCameraFar - rawSceneDepth * (uCameraFar - uCameraNear));
+      float waterEyeZ = (uCameraNear * uCameraFar) / max(0.0001, uCameraFar - gl_FragCoord.z * (uCameraFar - uCameraNear));
+      // Guard against foreground occluder bleed (e.g. bush/rock silhouette in front of distant water)
+      if (sceneEyeZ + 0.05 >= waterEyeZ) {
+        float rayDepth = max(0.0, sceneEyeZ - waterEyeZ);
+        float vertDepth = rayDepth * clamp(V.y, 0.14, 1.0);
+        float edgeDepth = max(0.0, vertDepth + vWaveH * 0.30);
+        contactFade = smoothstep(0.0, 0.48, edgeDepth) * smoothstep(0.0, 0.30, rayDepth);
+        contactDepthForFoam = vertDepth;
+        effWaterDepth = min(vWaterDepth, max(vertDepth, 0.0));
+        usedSceneDepth = true;
+      }
+    }
+
     // Beer-Lambert progressive depth color absorption (clear gravel shallows -> jade -> deep slate)
-    float depthAbsorb = 1.0 - exp(-max(0.0, vWaterDepth) * 0.78);
+    float depthAbsorb = 1.0 - exp(-max(0.0, effWaterDepth) * 0.78);
     vec3 waterBody = mix(uShallowColor, uDeepColor, clamp(depthAbsorb, 0.0, 1.0));
 
     // Subtle animated sunlight caustics visible in clear shallow water (< 2.2m)
     float sunVis = 1.0 - clamp(uCloudCover * 0.76, 0.0, 0.86);
-    float shallowCausticMask = (1.0 - smoothstep(0.3, 2.2, vWaterDepth)) * smoothstep(0.02, 0.28, vShoreDist);
+    float shallowCausticMask = (1.0 - smoothstep(0.3, 2.2, effWaterDepth)) * smoothstep(0.02, 0.28, vShoreDist);
     vec2 cPair = fineFade > 0.01 ? n3xy : n1.xy;
     float causticRaw = max(0.0001, (n2.x * cPair.y - n2.y * cPair.x) * 3.8);
     float caustic = pow(clamp(causticRaw, 0.0001, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
@@ -492,11 +521,10 @@ const WATER_FRAGMENT_SHADER = `
     // Subtle organic animated shoreline lapping foam anchored to real terrain contact
     float foamEdge = smoothstep(-0.25, 0.38, vShoreDist);
     float lapWave = sin(vShoreDist * 3.8 - uTime * 2.25 + n1.x * 2.6 + n2.y * 1.9);
-    float geomFoamBand = smoothstep(0.01, 0.14, vGeomDepth) * (1.0 - smoothstep(0.10, 0.85, vGeomDepth));
+    float geomFoamBand = smoothstep(0.015, 0.12, contactDepthForFoam) * (1.0 - smoothstep(0.11, 0.52, contactDepthForFoam));
     float polyFoamBand = 1.0 - smoothstep(0.0, 1.45, max(0.0, vShoreDist));
-    float shoreFoam = mix(polyFoamBand, geomFoamBand, 0.65)
+    float shoreFoam = (usedSceneDepth ? geomFoamBand : mix(polyFoamBand, geomFoamBand, 0.65) * foamEdge)
       * smoothstep(0.18, 0.82, lapWave)
-      * foamEdge
       * (0.42 + uWind * 0.24);
 
     // Subtle wind-chop crest highlights + subsurface sunlit wave glow (linear foam color)
@@ -518,9 +546,8 @@ const WATER_FRAGMENT_SHADER = `
     col = clamp(col, vec3(0.0), vec3(4.0));
 
     // Progressive depth-fading transparency + smooth real-terrain contact fade
-    float depthAlpha = mix(0.18, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
+    float depthAlpha = mix(0.14, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
     float finalAlpha = max(depthAlpha, max(fresnel * 0.82, clamp(shoreFoam + rippleFoam * 0.9, 0.0, 0.92)));
-    float contactFade = smoothstep(0.0, 0.36, vGeomDepth + vWaveH * 0.45);
     finalAlpha = clamp(finalAlpha * contactFade, 0.0, 0.96);
 
     gl_FragColor = vec4(col, finalAlpha);
@@ -764,6 +791,10 @@ export class LakeScene {
     uPlanarReflMap: { value: THREE.Texture | null };
     uHasPlanarRefl: { value: number };
     uReflMatrix: { value: THREE.Matrix4 };
+    uSceneDepthMap: { value: THREE.DepthTexture | null };
+    uHasSceneDepth: { value: number };
+    uCameraNear: { value: number };
+    uCameraFar: { value: number };
     uRipples: { value: THREE.Vector4[] };
     uRippleMeta: { value: THREE.Vector2[] };
   };
@@ -774,6 +805,12 @@ export class LakeScene {
   private planarReflFrame = 0;
   private planarReflDirty = true;
   private lastCamLookTarget = new THREE.Vector3(0, 0, -25);
+  private sceneDepthRT: THREE.WebGLRenderTarget | null = null;
+  private sceneDepthMaterial = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+    depthTest: true,
+  });
   private shorelineDetailGroup: THREE.Group | null = null;
   private envTextures: EnvTexturePack | null = null;
   private rippleCursor = 0;
@@ -1068,6 +1105,10 @@ export class LakeScene {
       uPlanarReflMap: { value: null },
       uHasPlanarRefl: { value: 0.0 },
       uReflMatrix: { value: new THREE.Matrix4() },
+      uSceneDepthMap: { value: null },
+      uHasSceneDepth: { value: 0.0 },
+      uCameraNear: { value: 0.12 },
+      uCameraFar: { value: 2600 },
       uRipples: { value: initialRipples },
       uRippleMeta: { value: initialRippleMeta },
     };
@@ -2362,6 +2403,127 @@ export class LakeScene {
       this.crosshairGroup.visible = prevCrosshair;
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       this.skyDome.position.copy(prevSkyPos);
+    }
+  }
+
+  private computeSceneDepthSize(): [number, number] {
+    const scale = this.currentQuality === 'high' ? 0.85 : 0.65;
+    const maxSide = this.currentQuality === 'high' ? 960 : 720;
+    let dw = Math.max(64, Math.round(Math.max(1, this.container.clientWidth) * scale));
+    let dh = Math.max(64, Math.round(Math.max(1, this.container.clientHeight) * scale));
+    const maxDim = Math.max(dw, dh);
+    if (maxDim > maxSide) {
+      const k = maxSide / maxDim;
+      dw = Math.max(64, Math.round(dw * k));
+      dh = Math.max(64, Math.round(dh * k));
+    }
+    return [dw, dh];
+  }
+
+  private ensureSceneDepthTarget(): THREE.WebGLRenderTarget | null {
+    const depthSupported =
+      this.renderer.capabilities.isWebGL2 ||
+      this.renderer.extensions.has('WEBGL_depth_texture');
+    if (this.currentQuality === 'low' || !depthSupported) {
+      this.waterUniforms.uHasSceneDepth.value = 0.0;
+      this.waterUniforms.uSceneDepthMap.value = null;
+      if (this.sceneDepthRT) {
+        this.sceneDepthRT.depthTexture?.dispose();
+        this.sceneDepthRT.dispose();
+        this.sceneDepthRT = null;
+      }
+      return null;
+    }
+
+    const [dw, dh] = this.computeSceneDepthSize();
+    if (!this.sceneDepthRT) {
+      const depthTex = new THREE.DepthTexture(dw, dh, THREE.UnsignedIntType);
+      this.sceneDepthRT = new THREE.WebGLRenderTarget(dw, dh, {
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        depthBuffer: true,
+        stencilBuffer: false,
+        generateMipmaps: false,
+        depthTexture: depthTex,
+      });
+    } else if (this.sceneDepthRT.width !== dw || this.sceneDepthRT.height !== dh) {
+      this.sceneDepthRT.setSize(dw, dh);
+    }
+    return this.sceneDepthRT;
+  }
+
+  private renderSceneDepthPass(): void {
+    const rt = this.ensureSceneDepthTarget();
+    if (!rt || !rt.depthTexture) return;
+
+    const prevRT = this.renderer.getRenderTarget();
+    const prevShadow = this.renderer.shadowMap.enabled;
+    const prevOverride = this.scene.overrideMaterial;
+    const prevBg = this.scene.background;
+    const prevFog = this.scene.fog;
+    const prevWater = this.waterMesh.visible;
+    const prevSky = this.skyDome.visible;
+    const prevAngler = this.anglerGroup.visible;
+    const prevLure = this.lureGroup.visible;
+    const prevLine = this.fishingLine.visible;
+    const prevRain = this.rainLines.visible;
+    const prevSplash = this.splashRing.visible;
+    const prevCrosshair = this.crosshairGroup.visible;
+    const prevDust = this.dustPoints ? this.dustPoints.visible : false;
+    const prevFish = this.fishGroup.visible;
+    const prevStrike = this.surfaceStrike ? this.surfaceStrike.group.visible : false;
+    const prevHaloVis = this.lampHalos.map((h) => h.visible);
+    const prevMistVis = this.mistSprites.map((m) => m.sprite.visible);
+
+    try {
+      this.waterMesh.visible = false;
+      this.skyDome.visible = false;
+      this.anglerGroup.visible = false;
+      this.lureGroup.visible = false;
+      this.fishingLine.visible = false;
+      this.rainLines.visible = false;
+      this.splashRing.visible = false;
+      this.crosshairGroup.visible = false;
+      if (this.dustPoints) this.dustPoints.visible = false;
+      this.fishGroup.visible = false;
+      if (this.surfaceStrike) this.surfaceStrike.group.visible = false;
+      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = false;
+      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = false;
+
+      this.scene.overrideMaterial = this.sceneDepthMaterial;
+      this.scene.background = null;
+      this.scene.fog = null;
+      this.renderer.shadowMap.enabled = false;
+
+      this.renderer.setRenderTarget(rt);
+      this.renderer.clearDepth();
+      this.renderer.render(this.scene, this.camera);
+
+      this.waterUniforms.uSceneDepthMap.value = rt.depthTexture;
+      this.waterUniforms.uHasSceneDepth.value = 1.0;
+      this.waterUniforms.uCameraNear.value = this.camera.near;
+      this.waterUniforms.uCameraFar.value = this.camera.far;
+    } catch {
+      this.waterUniforms.uHasSceneDepth.value = 0.0;
+    } finally {
+      this.renderer.setRenderTarget(prevRT);
+      this.renderer.shadowMap.enabled = prevShadow;
+      this.scene.overrideMaterial = prevOverride;
+      this.scene.background = prevBg;
+      this.scene.fog = prevFog;
+      this.waterMesh.visible = prevWater;
+      this.skyDome.visible = prevSky;
+      this.anglerGroup.visible = prevAngler;
+      this.lureGroup.visible = prevLure;
+      this.fishingLine.visible = prevLine;
+      this.rainLines.visible = prevRain;
+      this.splashRing.visible = prevSplash;
+      this.crosshairGroup.visible = prevCrosshair;
+      if (this.dustPoints) this.dustPoints.visible = prevDust;
+      this.fishGroup.visible = prevFish;
+      if (this.surfaceStrike) this.surfaceStrike.group.visible = prevStrike;
+      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = prevHaloVis[i];
+      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = prevMistVis[i];
     }
   }
 
@@ -4407,6 +4569,9 @@ export class LakeScene {
       if (this.planarReflRT) {
         this.ensurePlanarReflectionTarget();
       }
+      if (this.sceneDepthRT) {
+        this.ensureSceneDepthTarget();
+      }
     } else if (!this.terrainGrid.isEmpty) {
       this.planarReflFrame = (this.planarReflFrame + 1) % 2;
       if (this.planarReflDirty || this.planarReflFrame === 0) {
@@ -4416,6 +4581,7 @@ export class LakeScene {
           this.lastCamLookTarget.z
         );
       }
+      this.renderSceneDepthPass();
     }
 
     try {
@@ -4522,6 +4688,7 @@ export class LakeScene {
     this.planarReflDirty = true;
     if (quality === 'low') {
       this.ensurePlanarReflectionTarget();
+      this.ensureSceneDepthTarget();
     }
   }
 
@@ -4543,6 +4710,10 @@ export class LakeScene {
     this.envTextures = null;
     this.planarReflRT?.dispose();
     this.planarReflRT = null;
+    this.sceneDepthRT?.depthTexture?.dispose();
+    this.sceneDepthRT?.dispose();
+    this.sceneDepthRT = null;
+    this.sceneDepthMaterial.dispose();
     this.envRenderTarget?.dispose();
     this.envRenderTarget = null;
     this.pmremGenerator?.dispose();
