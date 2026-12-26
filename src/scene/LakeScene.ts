@@ -161,6 +161,7 @@ export interface SceneVisualState {
     isBursting: boolean;
     isRunningAway?: boolean;
     isFatigued?: boolean;
+    isCandling?: boolean;
     lateralVelRad?: number;
   } | null;
   partyMembers?: ScenePartyMemberVisual[];
@@ -3415,7 +3416,11 @@ export class LakeScene {
         this.fishGroup.rotation.set(0, this.smoothFishYaw, this.smoothFishRoll);
         this.fishGroup.updateMatrixWorld(true);
         if (this.animatedFish) {
-          this.animatedFish.playMode('swim', this.smoothFishAnimSpeed);
+          if (st.fishVisual.isCandling) {
+            this.animatedFish.playMode('candle', 1.0);
+          } else {
+            this.animatedFish.playMode('swim', this.smoothFishAnimSpeed);
+          }
           this.animatedFish.update(dt);
           hasMouthAnchor = this.animatedFish.getMouthWorldPosition(this.mouthWorldPos);
         } else if (this.fishTailPivot) {

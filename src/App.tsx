@@ -3785,9 +3785,68 @@ export default function App() {
         fish.depthM += (effectiveTargetDepth - fish.depthM) * Math.min(1, dt * 2.2);
         fish.depthM = Math.max(0.15, Math.min(s.bottomDepthM - 0.15, fish.depthM));
 
+        // Iconic PIKE "CANDLE" JUMP: leaps vertically out of water violently wiggling its head to throw the lure!
+        if (spId === 'pike') {
+          if (fish.isCandling) {
+            fish.candleTimer = Math.max(0, (fish.candleTimer ?? 0) - dt);
+            fish.depthM = 0.04;
+            s.rodShakeAmplitude = Math.max(s.rodShakeAmplitude, 0.92);
+            if (now - s.lastPullHapticMs > 160) {
+              s.lastPullHapticMs = now;
+              triggerFishHeadShakeHaptic('pike', fish.weightKg, 1.0);
+            }
+            // Hook-throw risk if line goes slack during the airborne head-shakes!
+            const hookHoldSafe = 1 - Math.min(0.65, (latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) / 100);
+            if (
+              (fish.candleTimer ?? 0) > 0.35 &&
+              (fish.candleTimer ?? 0) < 1.35 &&
+              s.tensionKg < 0.22 &&
+              Math.random() < 0.32 * hookHoldSafe * dt
+            ) {
+              triggerSplashHaptic(0.95);
+              resetToIdle();
+              showToast(
+                'PIKE THREW THE LURE during its candle jump! Keep steady tension when a pike leaps!',
+                'warn',
+                4200
+              );
+              return;
+            }
+            if ((fish.candleTimer ?? 0) <= 0) {
+              fish.isCandling = false;
+              fish.candleCooldownS = 7.5 + Math.random() * 5.0;
+              s.splashPulse = 1.0;
+              triggerSplashHaptic(0.92);
+            }
+          } else {
+            fish.candleCooldownS = Math.max(0, (fish.candleCooldownS ?? 3.5) - dt);
+            if (
+              (fish.candleCooldownS ?? 0) <= 0 &&
+              fish.fightElapsedS >= 2.2 &&
+              fish.stamina > 0.18 &&
+              fish.distanceM >= 4.0 &&
+              fish.distanceM <= 36.0 &&
+              (fish.isBursting || fish.depthM < 1.6) &&
+              Math.random() < 0.24 * dt
+            ) {
+              fish.isCandling = true;
+              fish.candleTimer = 1.83;
+              fish.depthM = 0.04;
+              s.splashPulse = 1.0;
+              triggerSplashHaptic(1.0);
+              triggerFishHeadShakeHaptic('pike', fish.weightKg, 1.0);
+              showToast(
+                '⚡ PIKE CANDLE! Keep steady tension while it shakes its head in mid-air!',
+                'warn',
+                3400
+              );
+            }
+          }
+        }
+
         s.lureDistanceM = fish.distanceM;
         s.lureDepthM = fish.depthM;
-        lureWorldY = -fish.depthM;
+        lureWorldY = fish.isCandling ? 0.0 : -fish.depthM;
         if (fish.depthM < 0.75 && fish.isBursting) {
           s.splashPulse = Math.max(s.splashPulse, 0.72);
         }
@@ -4431,6 +4490,7 @@ export default function App() {
                 isBursting: s.hookedFish.isBursting,
                 isRunningAway: s.fishFacingMode === 'away',
                 isFatigued: s.hookedFish.isFatigued,
+                isCandling: Boolean(s.hookedFish.isCandling),
                 lateralVelRad: s.hookedFish.lateralVelRad,
               }
             : null,

@@ -3,10 +3,12 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { BaseSpeciesId } from '../data/tackle';
 
+export type FishAnimMode = 'idle' | 'swim' | 'candle';
+
 export interface AnimatedFishInstance {
   root: THREE.Group;
   mixer: THREE.AnimationMixer;
-  playMode: (mode: 'idle' | 'swim', timeScale?: number) => void;
+  playMode: (mode: FishAnimMode, timeScale?: number) => void;
   getMouthWorldPosition: (out: THREE.Vector3) => boolean;
   update: (dt: number) => void;
   dispose: () => void;
@@ -296,24 +298,40 @@ export async function createAnimatedFishInstance(
     asset.animations.find((a) => /idle/i.test(a.name)) ?? asset.animations[0] ?? null;
   const swimClip =
     asset.animations.find((a) => /swim/i.test(a.name)) ?? asset.animations[0] ?? null;
+  const candleClip =
+    asset.animations.find((a) => /candle/i.test(a.name)) ?? null;
 
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   const swimAction = swimClip ? mixer.clipAction(swimClip) : null;
-  let currentMode: 'idle' | 'swim' | null = null;
+  const candleAction = candleClip ? mixer.clipAction(candleClip) : null;
+  let currentMode: FishAnimMode | null = null;
 
-  const playMode = (mode: 'idle' | 'swim', timeScale = 1.0) => {
-    const nextAction = mode === 'swim' ? swimAction : idleAction;
+  const getActionForMode = (mode: FishAnimMode | null): THREE.AnimationAction | null => {
+    if (mode === 'candle') return candleAction ?? swimAction;
+    if (mode === 'swim') return swimAction;
+    if (mode === 'idle') return idleAction;
+    return null;
+  };
+
+  const playMode = (mode: FishAnimMode, timeScale = 1.0) => {
+    const nextAction = getActionForMode(mode);
     if (!nextAction) return;
     nextAction.timeScale = timeScale;
     if (currentMode === mode) return;
 
-    const prevAction = currentMode === 'swim' ? swimAction : idleAction;
+    const prevAction = getActionForMode(currentMode);
     currentMode = mode;
     nextAction.reset();
-    nextAction.setLoop(THREE.LoopRepeat, Infinity);
+    if (mode === 'candle' && candleAction) {
+      nextAction.setLoop(THREE.LoopOnce, 1);
+      nextAction.clampWhenFinished = true;
+    } else {
+      nextAction.setLoop(THREE.LoopRepeat, Infinity);
+      nextAction.clampWhenFinished = false;
+    }
     nextAction.play();
     if (prevAction && prevAction !== nextAction) {
-      prevAction.crossFadeTo(nextAction, 0.25, false);
+      prevAction.crossFadeTo(nextAction, mode === 'candle' ? 0.1 : 0.25, false);
     }
   };
 

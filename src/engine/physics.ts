@@ -93,6 +93,10 @@ export interface HookedFish {
   lateralVelRad: number;
   headShakePhase: number;
   fightElapsedS: number;
+  /** Pike "candle" jump state: leaps vertically out of water shaking its head to throw the lure */
+  isCandling?: boolean;
+  candleTimer?: number;
+  candleCooldownS?: number;
   biteOffChecksDone: number;
   /** Set when a bigger predator ambushed and clamped onto this smaller hooked fish */
   ambushPrey?: HookedPreyFish;
@@ -1241,6 +1245,9 @@ export function createHookedFish(
     headShakePhase: Math.random() * Math.PI * 2,
     fightElapsedS: 0,
     biteOffChecksDone: 0,
+    isCandling: false,
+    candleTimer: 0,
+    candleCooldownS: 3.0 + Math.random() * 2.5,
   };
 }
 
