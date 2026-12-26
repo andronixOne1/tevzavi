@@ -5498,6 +5498,7 @@ export default function App() {
             onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
             onBuyListing={handleBuyMarketplaceListing}
             onCancelListing={handleCancelMarketplaceListing}
+            onListOnMarketplace={handleListOnMarketplace}
             onClaimSales={handleClaimMarketplaceSales}
             onClose={() => setShowMarketplace(false)}
           />
@@ -5818,6 +5819,7 @@ export default function App() {
           onBuyListing={handleBuyMarketplaceListing}
           onCancelListing={handleCancelMarketplaceListing}
           onClaimSales={handleClaimMarketplaceSales}
+          onListOnMarketplace={handleListOnMarketplace}
           onClose={() => setShowMarketplace(false)}
         />
       )}

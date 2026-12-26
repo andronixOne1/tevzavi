@@ -5,25 +5,39 @@ import {
   History,
   Loader2,
   PackageCheck,
+  PlusCircle,
   RefreshCw,
   Search,
   ShoppingBag,
   Sparkles,
   Store,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  BRAIDS,
+  LURES,
+  REELS,
+  RODS,
+} from '../data/tackle';
+import { getLureColorById } from '../data/lureColors';
 import {
   GEAR_SETS,
   RARITY_META,
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  type ItemRarity,
   type RolledBraidStat,
   type RolledLureStat,
   type RolledStat,
 } from '../data/rpgItems';
-import type { PlayerProfile } from '../engine/economy';
+import {
+  getMarketplaceListingFeeFc,
+  getOwnedLureStacks,
+  type PlayerProfile,
+} from '../engine/economy';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   MARKET_PAGE_SIZE,
@@ -34,7 +48,31 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 
-export type MarketplaceTab = 'market' | 'mine' | 'history';
+export type MarketplaceTab = 'market' | 'sell' | 'mine' | 'history';
+
+export interface MarketplaceListParams {
+  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  baseId: string;
+  instanceOrStackKey?: string;
+  colorId?: string;
+  priceFc: number;
+}
+
+interface ListableInventoryItem {
+  key: string;
+  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  baseId: string;
+  instanceOrStackKey: string;
+  colorId?: string;
+  itemName: string;
+  subtitle: string;
+  rarity: ItemRarity;
+  setId?: keyof typeof GEAR_SETS;
+  qty: number;
+  suggestedPriceFc: number;
+  stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
+  upgradeCount: number;
+}
 
 interface MarketplaceModalProps {
   profile: PlayerProfile;
@@ -44,6 +82,7 @@ interface MarketplaceModalProps {
   onDismissClaimedNotice?: () => void;
   onBuyListing: (listing: MarketplaceListing) => Promise<boolean>;
   onCancelListing: (listing: MarketplaceListing) => Promise<boolean>;
+  onListOnMarketplace?: (params: MarketplaceListParams) => Promise<boolean>;
   onClaimSales: () => Promise<void>;
   onClose: () => void;
 }
@@ -66,6 +105,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   onDismissClaimedNotice,
   onBuyListing,
   onCancelListing,
+  onListOnMarketplace,
   onClaimSales,
   onClose,
 }) => {
@@ -83,6 +123,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [kindFilter, setKindFilter] = useState<'all' | 'rod' | 'reel' | 'braid' | 'lure'>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | 'set' | 'unique' | 'rare' | 'uncommon' | 'basic'>('all');
   const [confirmBuy, setConfirmBuy] = useState<MarketplaceListing | null>(null);
+  const [listingDraft, setListingDraft] = useState<ListableInventoryItem | null>(null);
+  const [listingPriceInput, setListingPriceInput] = useState<string>('');
   const [actingId, setActingId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -154,6 +196,130 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       );
     });
   }, [activeListings, kindFilter, rarityFilter, searchQuery]);
+
+  const listableInventory = useMemo<ListableInventoryItem[]>(() => {
+    const out: ListableInventoryItem[] = [];
+    for (const inst of profile.rodInstances ?? []) {
+      const spec = RODS.find((r) => r.id === inst.baseId);
+      if (!spec) continue;
+      const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
+      out.push({
+        key: `rod_${inst.instanceId}`,
+        kind: 'rod',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${spec.brand} · ${spec.variantLabel}`,
+        rarity: inst.rarity ?? 'basic',
+        setId: inst.setId,
+        qty: 1,
+        suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
+        stats: inst.stats ?? [],
+        upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+      });
+    }
+    for (const inst of profile.reelInstances ?? []) {
+      const spec = REELS.find((r) => r.id === inst.baseId);
+      if (!spec) continue;
+      const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
+      out.push({
+        key: `reel_${inst.instanceId}`,
+        kind: 'reel',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${spec.brand} · Size ${spec.size}`,
+        rarity: inst.rarity ?? 'basic',
+        setId: inst.setId,
+        qty: 1,
+        suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
+        stats: inst.stats ?? [],
+        upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+      });
+    }
+    for (const inst of profile.braidInstances ?? []) {
+      const spec = BRAIDS.find((b) => b.id === inst.baseId);
+      if (!spec) continue;
+      const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
+      out.push({
+        key: `braid_${inst.instanceId}`,
+        kind: 'braid',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: `${spec.brand} ${spec.label}`,
+        subtitle: `PE #${spec.pe} · ${spec.breakKg}kg · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
+        rarity: inst.rarity ?? 'basic',
+        qty: 1,
+        suggestedPriceFc: Math.max(40, Math.round(spec.priceFc * rMult)),
+        stats: inst.stats ?? [],
+        upgradeCount: 0,
+      });
+    }
+    for (const st of getOwnedLureStacks(profile)) {
+      const spec = LURES.find((l) => l.id === st.lureId);
+      if (!spec || st.qty <= 0) continue;
+      const col = getLureColorById(st.colorId, spec.category);
+      const rMult = RARITY_META[st.rarity ?? 'basic']?.sellMult ?? 1;
+      out.push({
+        key: `lure_${st.stackKey ?? `${st.lureId}_${st.colorId}`}`,
+        kind: 'lure',
+        baseId: st.lureId,
+        instanceOrStackKey: st.stackKey ?? `${st.lureId}::${st.colorId}`,
+        colorId: st.colorId,
+        itemName: spec.name,
+        subtitle: `${col.name} · ${spec.category}`,
+        rarity: st.rarity ?? 'basic',
+        qty: st.qty,
+        suggestedPriceFc: Math.max(25, Math.round(spec.priceFc * rMult)),
+        stats: st.stats ?? [],
+        upgradeCount: 0,
+      });
+    }
+    return out;
+  }, [profile]);
+
+  const filteredSellItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return listableInventory.filter((item) => {
+      if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+      if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
+      if (!q) return true;
+      const setName = item.setId ? GEAR_SETS[item.setId]?.name.toLowerCase() ?? '' : '';
+      return (
+        item.itemName.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        setName.includes(q)
+      );
+    });
+  }, [listableInventory, kindFilter, rarityFilter, searchQuery]);
+
+  const openListDialog = (item: ListableInventoryItem) => {
+    setListingDraft(item);
+    setListingPriceInput(String(item.suggestedPriceFc));
+  };
+
+  const handleConfirmList = async () => {
+    if (!listingDraft || !onListOnMarketplace || busy || actingId) return;
+    const parsedPrice = Math.round(Number(listingPriceInput));
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 10 || parsedPrice > 5_000_000) return;
+    setActingId(listingDraft.key);
+    try {
+      const ok = await onListOnMarketplace({
+        kind: listingDraft.kind,
+        baseId: listingDraft.baseId,
+        instanceOrStackKey: listingDraft.instanceOrStackKey,
+        colorId: listingDraft.colorId,
+        priceFc: parsedPrice,
+      });
+      if (ok) {
+        setListingDraft(null);
+        setTab('mine');
+        await loadAll();
+      }
+    } finally {
+      setActingId(null);
+    }
+  };
 
   const handleConfirmBuy = async () => {
     if (!confirmBuy || busy || actingId) return;
@@ -395,6 +561,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           >
             <Store size={13} /> {t('mkt.tabMarket')} ({activeListings.length})
           </button>
+          {onListOnMarketplace && (
+            <button
+              type="button"
+              className={`market-tab ${tab === 'sell' ? 'active' : ''}`}
+              onClick={() => setTab('sell')}
+            >
+              <PlusCircle size={13} /> List Item ({listableInventory.length})
+            </button>
+          )}
           <button
             type="button"
             className={`market-tab ${tab === 'mine' ? 'active' : ''}`}
@@ -411,7 +586,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           </button>
         </div>
 
-        {tab === 'market' && (
+        {(tab === 'market' || tab === 'sell') && (
           <div className="market-filters">
             <div className="market-search-box">
               <Search size={13} />
@@ -498,11 +673,111 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 )}
               </>
             )
+          ) : tab === 'sell' ? (
+            filteredSellItems.length === 0 ? (
+              <div className="market-empty">
+                <Tag size={24} />
+                <span>No matching items in your inventory to list.</span>
+              </div>
+            ) : (
+              filteredSellItems.map((item) => {
+                const rMeta = RARITY_META[item.rarity ?? 'basic'] ?? RARITY_META.basic;
+                const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
+                return (
+                  <div
+                    key={item.key}
+                    className={`market-card rarity-${item.rarity}`}
+                    style={{
+                      borderColor: rMeta.borderColor,
+                      background: rMeta.bgTint,
+                    }}
+                  >
+                    <div className="market-card-top">
+                      <div className="market-card-title-col">
+                        <div className="market-card-badges">
+                          <span className="market-kind-pill">
+                            {item.kind === 'rod'
+                              ? t('mkt.kindRod')
+                              : item.kind === 'reel'
+                              ? t('mkt.kindReel')
+                              : item.kind === 'braid'
+                              ? t('mkt.kindBraid')
+                              : t('mkt.kindLure')}
+                          </span>
+                          <span
+                            className="rarity-pill"
+                            style={{
+                              color: rMeta.color,
+                              borderColor: rMeta.borderColor,
+                              background: 'rgba(10,12,20,0.45)',
+                            }}
+                          >
+                            {item.setId ? translateRarity('set', lang) : translateRarity(item.rarity, lang)}
+                          </span>
+                          {setDef && (
+                            <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                              {setDef.shortName}
+                            </span>
+                          )}
+                          {item.qty > 1 && <span className="market-qty-pill">×{item.qty}</span>}
+                        </div>
+                        <strong className="market-item-name">{item.itemName}</strong>
+                        <span className="market-item-sub">{item.subtitle}</span>
+                      </div>
+                      <div className="market-price-col">
+                        <span className="market-seller">Suggested</span>
+                        <strong className="market-price">
+                          <Coins size={12} strokeWidth={2} /> {item.suggestedPriceFc.toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {item.stats.length > 0 && (
+                      <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
+                        {item.stats.map((st, idx) => (
+                          <span key={`${item.key}_st_${idx}`} className="rpg-stat-chip">
+                            {renderListingStatLabel(item.kind, st, lang)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.upgradeCount > 0 && (
+                      <div className="market-upgrade-note">
+                        <Sparkles size={10} /> {t('mkt.upgradesInstalled', { n: item.upgradeCount })}
+                      </div>
+                    )}
+
+                    <div className="market-card-foot">
+                      <span className="market-time">10% listing fee</span>
+                      <button
+                        type="button"
+                        className="btn-gold-pill market-buy-btn"
+                        disabled={busy || Boolean(actingId)}
+                        onClick={() => openListDialog(item)}
+                      >
+                        <Tag size={12} /> List on Market
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )
           ) : tab === 'mine' ? (
             myActive.length === 0 ? (
               <div className="market-empty">
                 <ShoppingBag size={24} />
                 <span>{t('mkt.emptyMine')}</span>
+                {onListOnMarketplace && (
+                  <button
+                    type="button"
+                    className="btn-gold-pill"
+                    style={{ marginTop: 8 }}
+                    onClick={() => setTab('sell')}
+                  >
+                    <PlusCircle size={13} /> List an Item
+                  </button>
+                )}
               </div>
             ) : (
               myActive.map((l) => renderListingCard(l, 'mine'))
@@ -516,6 +791,85 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             history.map((l) => renderListingCard(l, 'history'))
           )}
         </div>
+
+        {listingDraft && (() => {
+          const parsedPrice = Math.round(Number(listingPriceInput) || 0);
+          const validPrice = Number.isFinite(parsedPrice) && parsedPrice >= 10 && parsedPrice <= 5_000_000;
+          const feeFc = validPrice ? getMarketplaceListingFeeFc(parsedPrice) : 0;
+          const canPayFee = profile.coins >= feeFc;
+          const isActing = actingId === listingDraft.key;
+          return (
+            <div className="sell-confirm-backdrop" onClick={() => !isActing && setListingDraft(null)}>
+              <div className="sell-confirm-card" onClick={(e) => e.stopPropagation()}>
+                <div className="sell-confirm-head">
+                  <strong>List on Marketplace</strong>
+                  <button
+                    type="button"
+                    className="btn-icon-sm"
+                    disabled={isActing}
+                    onClick={() => setListingDraft(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <p className="sell-confirm-body" style={{ marginBottom: 8 }}>
+                  <strong>{listingDraft.itemName}</strong> ({listingDraft.subtitle})
+                </p>
+                <div className="market-search-box" style={{ marginBottom: 8 }}>
+                  <Coins size={13} />
+                  <input
+                    type="number"
+                    min={10}
+                    max={5000000}
+                    step={10}
+                    value={listingPriceInput}
+                    onChange={(e) => setListingPriceInput(e.target.value)}
+                    placeholder="Price in FC"
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+                  {[1, 1.5, 2].map((mult) => {
+                    const p = Math.max(10, Math.round(listingDraft.suggestedPriceFc * mult));
+                    return (
+                      <button
+                        key={mult}
+                        type="button"
+                        className="pill-btn"
+                        style={{ flex: 1 }}
+                        onClick={() => setListingPriceInput(String(p))}
+                      >
+                        {mult}× ({p.toLocaleString()})
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="sell-confirm-body" style={{ fontSize: '0.72rem', marginBottom: 10 }}>
+                  <div>Listing Fee (10%): <strong>{feeFc.toLocaleString()} FC</strong> {!canPayFee && <span style={{ color: '#f87171' }}>(Need more FC)</span>}</div>
+                  <div>Payout when sold: <strong>+{validPrice ? parsedPrice.toLocaleString() : '0'} FC</strong></div>
+                </div>
+                <div className="sell-confirm-actions">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={isActing}
+                    onClick={() => setListingDraft(null)}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-gold-pill"
+                    disabled={!validPrice || !canPayFee || isActing || busy}
+                    onClick={handleConfirmList}
+                  >
+                    {isActing ? <Loader2 size={14} className="spin" /> : <Check size={14} />}{' '}
+                    List ({validPrice ? parsedPrice.toLocaleString() : '—'} FC)
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {confirmBuy && (
           <div className="sell-confirm-backdrop" onClick={() => !actingId && setConfirmBuy(null)}>
