@@ -18,7 +18,6 @@ import {
   type MarketplaceItemSnapshot,
   type PlayerProfile,
 } from '../engine/economy';
-import type { GearSetId, ItemRarity } from '../data/rpgItems';
 
 export type MarketplaceListingStatus = 'active' | 'sold' | 'cancelled';
 
@@ -40,7 +39,6 @@ const MARKET_COLL = 'marketplace_listings';
 const PLAYERS_COLL = 'players';
 export const MARKET_PAGE_SIZE = 40;
 const MARKET_HISTORY_LIMIT = 50;
-const MARKET_PRICE_ESTIMATE_LIMIT = 30;
 
 function sanitizeForFirestore<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj)) as T;
@@ -178,43 +176,6 @@ export async function fetchPlayerMarketplaceHistory(
   } catch (err) {
     console.warn('[Marketplace] Failed to fetch player history:', err);
     return { myActive: [], history: [] };
-  }
-}
-
-export async function estimateMarketPriceFc(
-  kind: 'rod' | 'reel' | 'braid' | 'lure',
-  baseId: string,
-  rarity: ItemRarity,
-  fallbackFc: number,
-  setId?: GearSetId
-): Promise<{ priceFc: number; sampleCount: number }> {
-  try {
-    const q = query(
-      collection(db, MARKET_COLL),
-      where('baseId', '==', baseId),
-      limit(MARKET_PRICE_ESTIMATE_LIMIT)
-    );
-    const snap = await getDocs(q);
-    const prices: number[] = [];
-    snap.forEach((d) => {
-      const data = d.data() as MarketplaceListing;
-      if (data.kind !== kind || data.status === 'cancelled') return;
-      if (data.rarity === rarity && (data.setId ?? null) === (setId ?? null)) {
-        if (Number.isFinite(data.priceFc) && data.priceFc > 0) {
-          prices.push(data.priceFc);
-        }
-      }
-    });
-    if (prices.length === 0) {
-      return { priceFc: fallbackFc, sampleCount: 0 };
-    }
-    prices.sort((a, b) => a - b);
-    const mid = Math.floor(prices.length / 2);
-    const median =
-      prices.length % 2 === 1 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
-    return { priceFc: median, sampleCount: prices.length };
-  } catch {
-    return { priceFc: fallbackFc, sampleCount: 0 };
   }
 }
 

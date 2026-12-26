@@ -112,7 +112,6 @@ import {
   type GearSetId,
   type ItemRarity,
 } from '../data/rpgItems';
-import { estimateMarketPriceFc } from '../services/marketplaceService';
 import { useI18n } from '../i18n/I18nContext';
 import {
   LANG_OPTIONS,
@@ -308,8 +307,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   } | null>(null);
   const [sellMode, setSellMode] = useState<'choice' | 'market'>('choice');
   const [marketPriceInput, setMarketPriceInput] = useState<string>('');
-  const [marketApprox, setMarketApprox] = useState<{ priceFc: number; sampleCount: number } | null>(null);
-  const [marketEstLoading, setMarketEstLoading] = useState(false);
+  const [marketSuggestedFc, setMarketSuggestedFc] = useState<number | null>(null);
   const heroSwipeStartXRef = React.useRef<number | null>(null);
   const heroSwipeStartYRef = React.useRef<number | null>(null);
   const [inspectedItem, setInspectedItem] = useState<InspectableInventoryItem | null>(null);
@@ -390,7 +388,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     const canList = kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure';
     if (refundFc <= 0 && !canList) return;
     setSellMode('choice');
-    setMarketApprox(null);
+    setMarketSuggestedFc(null);
     setMarketPriceInput('');
     setPendingSell({
       kind,
@@ -407,7 +405,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     });
   };
 
-  const openMarketplaceSellForm = async () => {
+  const openMarketplaceSellForm = () => {
     if (!pendingSell || !pendingSell.canListOnMarket) return;
     setSellMode('market');
     const kind = pendingSell.kind as 'rod' | 'reel' | 'braid' | 'lure';
@@ -420,28 +418,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         : kind === 'braid'
         ? BRAIDS.find((x) => x.id === pendingSell.id)?.priceFc ?? 150
         : LURES.find((x) => x.id === pendingSell.id)?.priceFc ?? 120);
-    const fallback = getFallbackMarketPriceFc(
+    const suggested = getFallbackMarketPriceFc(
       rawBasePrice,
       pendingSell.rarity ?? 'basic',
       pendingSell.investedUpgradeFc ?? 0,
       pendingSell.setId
     );
-    setMarketApprox({ priceFc: fallback, sampleCount: 0 });
-    setMarketPriceInput(String(fallback));
-    setMarketEstLoading(true);
-    try {
-      const est = await estimateMarketPriceFc(
-        kind,
-        pendingSell.id,
-        pendingSell.rarity ?? 'basic',
-        fallback,
-        pendingSell.setId
-      );
-      setMarketApprox(est);
-      setMarketPriceInput(String(est.priceFc));
-    } finally {
-      setMarketEstLoading(false);
-    }
+    setMarketSuggestedFc(suggested);
+    setMarketPriceInput(String(suggested));
   };
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
@@ -2581,12 +2565,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <label className="market-price-label">
                     {t('mkt.enterPrice')}
                     <span className="market-approx-hint">
-                      {marketEstLoading
-                        ? t('mkt.estimating')
-                        : marketApprox
-                        ? t('mkt.approxPrice', {
-                            price: marketApprox.priceFc.toLocaleString(),
-                            samples: marketApprox.sampleCount,
+                      {marketSuggestedFc
+                        ? t('mkt.suggestedPrice', {
+                            price: marketSuggestedFc.toLocaleString(),
                           })
                         : ''}
                     </span>
@@ -2598,7 +2579,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     inputMode="numeric"
                     className="market-price-input"
                     value={marketPriceInput}
-                    placeholder={marketApprox ? `~${marketApprox.priceFc}` : '100'}
+                    placeholder={marketSuggestedFc ? `~${marketSuggestedFc}` : '100'}
                     onChange={(e) => setMarketPriceInput(e.target.value)}
                   />
                   <div className="market-fee-row">
