@@ -25,7 +25,7 @@ import {
 } from '../data/rpgItems';
 import type { PlayerProfile } from '../engine/economy';
 import {
-  fetchActiveMarketplaceListings,
+  fetchActiveMarketplaceListingsStrict,
   fetchPlayerMarketplaceHistory,
   type MarketplaceListing,
 } from '../services/marketplaceService';
@@ -70,6 +70,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const { lang, t } = useI18n();
   const [tab, setTab] = useState<MarketplaceTab>(initialTab);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeListings, setActiveListings] = useState<MarketplaceListing[]>([]);
   const [myActive, setMyActive] = useState<MarketplaceListing[]>([]);
   const [history, setHistory] = useState<MarketplaceListing[]>([]);
@@ -81,14 +82,18 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const [marketItems, mineRes] = await Promise.all([
-        fetchActiveMarketplaceListings(),
+      const [marketRes, mineRes] = await Promise.all([
+        fetchActiveMarketplaceListingsStrict(),
         fetchPlayerMarketplaceHistory(profile.playerId),
       ]);
-      setActiveListings(marketItems);
+      setActiveListings(marketRes.items);
       setMyActive(mineRes.myActive);
       setHistory(mineRes.history);
+      if (marketRes.error) {
+        setLoadError(marketRes.error);
+      }
     } finally {
       setLoading(false);
     }
@@ -413,6 +418,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {loadError && (
+          <div className="rpg-feedback err" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span>{loadError}</span>
+            <button type="button" className="btn-ghost" style={{ minHeight: 28, padding: '2px 10px', fontSize: '0.68rem' }} onClick={() => loadAll()}>
+              Retry
+            </button>
           </div>
         )}
 

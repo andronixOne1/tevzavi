@@ -60,6 +60,26 @@ export async function fetchActiveMarketplaceListings(): Promise<MarketplaceListi
   }
 }
 
+export async function fetchActiveMarketplaceListingsStrict(): Promise<{
+  items: MarketplaceListing[];
+  error?: string;
+}> {
+  try {
+    const q = query(collection(db, MARKET_COLL), where('status', '==', 'active'));
+    const snap = await getDocs(q);
+    const items: MarketplaceListing[] = [];
+    snap.forEach((d) => {
+      items.push({ ...(d.data() as Omit<MarketplaceListing, 'id'>), id: d.id });
+    });
+    items.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    return { items };
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'network';
+    console.warn('[Marketplace] Failed to fetch active listings:', err);
+    return { items: [], error: `Could not load marketplace listings (${code}).` };
+  }
+}
+
 export async function fetchPlayerMarketplaceHistory(
   playerId: string
 ): Promise<{
@@ -209,8 +229,12 @@ export async function createMarketplaceListingAtomic(params: {
     }
     return result;
   } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'network';
     console.warn('[Marketplace] Create listing transaction failed:', err);
-    return { ok: false, error: 'Network error while listing item. Nothing was charged.' };
+    return {
+      ok: false,
+      error: `Error while listing item (${code}). Nothing was charged.`,
+    };
   }
 }
 
@@ -287,8 +311,12 @@ export async function buyMarketplaceListingAtomic(params: {
     }
     return result;
   } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'network';
     console.warn('[Marketplace] Buy transaction failed:', err);
-    return { ok: false, error: 'Transaction interrupted. No coins were deducted.' };
+    return {
+      ok: false,
+      error: `Transaction interrupted (${code}). No coins were deducted.`,
+    };
   }
 }
 
@@ -357,8 +385,12 @@ export async function cancelMarketplaceListingAtomic(params: {
     }
     return result;
   } catch (err) {
+    const code = (err as { code?: string })?.code ?? 'network';
     console.warn('[Marketplace] Cancel listing transaction failed:', err);
-    return { ok: false, error: 'Could not remove listing right now. Please retry.' };
+    return {
+      ok: false,
+      error: `Could not remove listing right now (${code}). Please retry.`,
+    };
   }
 }
 

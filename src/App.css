@@ -2982,7 +2982,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .market-filter-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .pill-btn { padding: 4px 10px; border-radius: var(--r-pill); border: 1px solid var(--border-hair); background: var(--bg-card-elev); color: var(--text-muted); font-size: 0.62rem; font-weight: 800; cursor: pointer; transition: all 0.14s ease; }
 .pill-btn.active { background: var(--accent); border-color: var(--accent-bright); color: #fff; }
-.market-list-scroll { flex: 1; min-height: 180px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.market-list-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
 .market-card { padding: 12px; border-radius: var(--r-md); border: 1px solid var(--border-subtle); }
 .market-card-top { display: flex; justify-content: space-between; gap: 10px; }
 .market-card-title-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
