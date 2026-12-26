@@ -1320,48 +1320,49 @@ export class LakeScene {
                   ensureWorldBoxUVs(child, 2.2);
                   m.map = envPack.wood.diffuse;
                   m.normalMap = useNormalMaps ? envPack.wood.normal : null;
-                  m.normalScale.set(0.85, 0.85);
-                  m.color.set('#d8c6b2');
-                  m.roughness = 0.78;
+                  m.normalScale.set(0.55, 0.55);
+                  m.color.set('#f4ede4');
+                  m.roughness = 0.76;
                   m.needsUpdate = true;
                 } else if (/Asphalt/i.test(tag)) {
                   ensureWorldBoxUVs(child, 3.4);
                   m.map = envPack.asphalt.diffuse;
                   m.normalMap = useNormalMaps ? envPack.asphalt.normal : null;
-                  m.normalScale.set(0.65, 0.65);
-                  m.color.set('#b8bcc0');
-                  m.roughness = 0.86;
+                  m.normalScale.set(0.45, 0.45);
+                  m.color.set('#e8e4dc');
+                  m.roughness = 0.84;
                   m.needsUpdate = true;
                 } else if (/Concrete|Landmark/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.8);
                   m.map = envPack.concrete.diffuse;
                   m.normalMap = useNormalMaps ? envPack.concrete.normal : null;
-                  m.normalScale.set(0.75, 0.75);
-                  m.color.set('#d8d4cc');
-                  m.roughness = 0.84;
+                  m.normalScale.set(0.50, 0.50);
+                  m.color.set('#f2efe8');
+                  m.roughness = 0.82;
                   m.needsUpdate = true;
                 } else if (/RipRap|Stone|Rocks|Pebbles/i.test(tag)) {
                   ensureWorldBoxUVs(child, 1.8);
                   m.map = envPack.rock.diffuse;
                   m.normalMap = useNormalMaps ? envPack.rock.normal : null;
-                  m.normalScale.set(0.95, 0.95);
-                  m.color.set('#d2d0c8');
-                  m.roughness = 0.88;
+                  m.normalScale.set(0.65, 0.65);
+                  m.color.set('#eceae4');
+                  m.roughness = 0.84;
                   m.needsUpdate = true;
                 } else if (/Bark|TreeTrunks/i.test(tag)) {
                   ensureWorldBoxUVs(child, 1.5);
                   m.map = envPack.bark.diffuse;
                   m.normalMap = useNormalMaps ? envPack.bark.normal : null;
-                  m.normalScale.set(0.9, 0.9);
-                  m.color.set('#c9b5a0');
-                  m.roughness = 0.90;
+                  m.normalScale.set(0.60, 0.60);
+                  m.color.set('#ebd8c4');
+                  m.roughness = 0.86;
                   m.needsUpdate = true;
                 } else if (/Pine|Willow|Reed/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.4);
                   m.map = envPack.foliage.diffuse;
                   m.normalMap = useNormalMaps ? envPack.foliage.normal : null;
-                  m.normalScale.set(0.55, 0.55);
-                  m.roughness = 0.82;
+                  m.normalScale.set(0.40, 0.40);
+                  m.color.set('#e8f2e2');
+                  m.roughness = 0.80;
                   m.needsUpdate = true;
                 }
               }
@@ -1955,21 +1956,21 @@ export class LakeScene {
 
     if (weather.lightPhase === 'night') {
       nightFactor = 1.0;
-      this.skyUniforms.uTopColor.value.set('#0b182c');
-      baseHorizon.set('#172b45');
-      this.skyUniforms.uSunColor.value.set('#d4e8ff');
+      this.skyUniforms.uTopColor.value.set('#0f213b');
+      baseHorizon.set('#1e3758');
+      this.skyUniforms.uSunColor.value.set('#e0f0ff');
       this.skyUniforms.uSunDir.value.set(-0.42, 0.38, -0.82).normalize();
-      fogDensity = 0.0042;
-      this.sunLight.color.set('#bdd8ff');
-      this.sunLight.intensity = 1.18;
-      this.hemiLight.color.set('#6e94c8');
-      this.hemiLight.groundColor.set('#203128');
-      this.hemiLight.intensity = 0.85;
-      this.waterUniforms.uSkyColor.value.set('#2b4f78');
-      this.waterUniforms.uSunColor.value.set('#e2f0ff');
-      this.waterUniforms.uDeepColor.value.set('#0f2f3d');
-      this.waterUniforms.uShallowColor.value.set('#215454');
-      this.renderer.toneMappingExposure = 1.24;
+      fogDensity = 0.0038;
+      this.sunLight.color.set('#c8e0ff');
+      this.sunLight.intensity = 1.48;
+      this.hemiLight.color.set('#8cb6ec');
+      this.hemiLight.groundColor.set('#355046');
+      this.hemiLight.intensity = 1.28;
+      this.waterUniforms.uSkyColor.value.set('#356192');
+      this.waterUniforms.uSunColor.value.set('#e8f4ff');
+      this.waterUniforms.uDeepColor.value.set('#123a4c');
+      this.waterUniforms.uShallowColor.value.set('#2a6b68');
+      this.renderer.toneMappingExposure = 1.32;
       lampGlow = 1.0;
     } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
       nightFactor = 0.22;
@@ -2455,12 +2456,12 @@ export class LakeScene {
         tipShiftX, h, tipShiftZ,
       ]);
       const cols = new Float32Array([
-        0.16, 0.24, 0.11,
-        0.16, 0.24, 0.11,
-        0.64, 0.72, 0.34,
-        0.16, 0.24, 0.11,
-        0.42, 0.52, 0.22,
-        0.64, 0.72, 0.34,
+        0.34, 0.46, 0.24,
+        0.34, 0.46, 0.24,
+        0.74, 0.84, 0.46,
+        0.34, 0.46, 0.24,
+        0.54, 0.66, 0.34,
+        0.74, 0.84, 0.46,
       ]);
       blade.setAttribute('position', new THREE.BufferAttribute(verts, 3));
       blade.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -2517,8 +2518,8 @@ export class LakeScene {
       color: '#ffffff',
       map: this.envTextures?.foliage.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.foliage.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.65, 0.65),
-      roughness: 0.85,
+      normalScale: new THREE.Vector2(0.50, 0.50),
+      roughness: 0.84,
       metalness: 0.02,
       flatShading: false,
     });
@@ -2526,7 +2527,7 @@ export class LakeScene {
     shrubMesh.castShadow = false;
     shrubMesh.receiveShadow = false;
     shrubMesh.matrixAutoUpdate = false;
-    const shrubPalette = ['#3f6132', '#4c6e3b', '#5d7b46', '#677c43', '#445934'];
+    const shrubPalette = ['#c8d8b8', '#d2e2c2', '#dce8cc', '#e4ecd4', '#bfd2ae'];
     let shrubPlaced = 0;
     for (let a = 0; a < shrubTarget * 6 && shrubPlaced < shrubTarget; a++) {
       const pt = pickShorePoint(1.5, 22.0, true);
@@ -2553,8 +2554,8 @@ export class LakeScene {
       color: '#ffffff',
       map: this.envTextures?.rock.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.rock.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughness: 0.86,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.84,
       metalness: 0.04,
       flatShading: false,
     });
@@ -2562,8 +2563,8 @@ export class LakeScene {
     rockMesh.castShadow = false;
     rockMesh.receiveShadow = false;
     rockMesh.matrixAutoUpdate = false;
-    const wetRockPalette = ['#3f474c', '#4a5256', '#384044', '#505652'];
-    const dryRockPalette = ['#7a7c75', '#8a867b', '#6d7068', '#91897c', '#6a7263'];
+    const wetRockPalette = ['#a8b2b6', '#b6bfc2', '#9ea9ae', '#bcc2bc'];
+    const dryRockPalette = ['#d0cec6', '#dcd8ce', '#c6c8be', '#e0d9cc', '#c4ccb8'];
     let rockPlaced = 0;
     for (let a = 0; a < rockTarget * 6 && rockPlaced < rockTarget; a++) {
       const pt = pickShorePoint(-0.4, 6.5, true);
@@ -2606,8 +2607,8 @@ export class LakeScene {
       color: '#ffffff',
       map: this.envTextures?.gravel.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.gravel.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.82,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.80,
       metalness: 0.03,
       flatShading: false,
     });
@@ -2615,8 +2616,8 @@ export class LakeScene {
     pebbleMesh.castShadow = false;
     pebbleMesh.receiveShadow = false;
     pebbleMesh.matrixAutoUpdate = false;
-    const wetPebPalette = ['#4b5257', '#585c5e', '#434b50', '#605a52'];
-    const dryPebPalette = ['#8f8a80', '#9f9789', '#7d7a72', '#a89f90'];
+    const wetPebPalette = ['#a8b0b4', '#b4b8b8', '#a0a8ae', '#beb6ac'];
+    const dryPebPalette = ['#d6d2c8', '#e0dad0', '#ccc8be', '#e4dcd0'];
     let pebPlaced = 0;
     for (let a = 0; a < pebbleTarget * 6 && pebPlaced < pebbleTarget; a++) {
       const pt = pickShorePoint(-0.75, 3.0, true);

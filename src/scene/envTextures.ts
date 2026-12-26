@@ -72,8 +72,8 @@ export function loadEnvTexturePack(
   const pairs = {} as Record<(typeof ENV_TEXTURE_NAMES)[number][0], EnvTexturePair>;
   for (const [key, fileBase] of ENV_TEXTURE_NAMES) {
     pairs[key] = {
-      diffuse: loadTex(`${base}/${fileBase}_diffuse.jpg`, true),
-      normal: loadTex(`${base}/${fileBase}_normal.jpg`, false),
+      diffuse: loadTex(`${base}/${fileBase}_diffuse.jpg?v=2`, true),
+      normal: loadTex(`${base}/${fileBase}_normal.jpg?v=2`, false),
     };
   }
 
@@ -134,10 +134,10 @@ export function applyRealisticTerrainMaterial(
   mat: THREE.MeshStandardMaterial,
   pack: EnvTexturePack
 ): void {
-  mat.roughness = 0.92;
+  mat.roughness = 0.88;
   mat.metalness = 0.02;
   mat.flatShading = false;
-  mat.customProgramCacheKey = () => 'tevzavi_realistic_terrain_v1';
+  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v2';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTexGrass = { value: pack.grass.diffuse };
@@ -177,16 +177,16 @@ varying vec3 vEnvWorldNormal;`
         '#include <map_fragment>',
         `#include <map_fragment>
 {
-  vec2 gUv1 = vEnvWorldPos.xz * 0.16;
-  vec2 gUv2 = vEnvWorldPos.xz * 0.034 + vec2(0.37, 0.71);
+  vec2 gUv1 = vEnvWorldPos.xz * 0.11;
+  vec2 gUv2 = vEnvWorldPos.xz * 0.026 + vec2(0.37, 0.71);
   vec3 grassCol = mix(texture2D(uTexGrass, gUv1).rgb, texture2D(uTexGrass, gUv2).rgb, 0.34);
 
-  vec2 grUv1 = vEnvWorldPos.xz * 0.24;
-  vec2 grUv2 = vEnvWorldPos.xz * 0.055 + vec2(0.19, 0.63);
+  vec2 grUv1 = vEnvWorldPos.xz * 0.16;
+  vec2 grUv2 = vEnvWorldPos.xz * 0.042 + vec2(0.19, 0.63);
   vec3 gravelCol = mix(texture2D(uTexGravel, grUv1).rgb, texture2D(uTexGravel, grUv2).rgb, 0.28);
 
-  vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.14;
-  vec2 rUv2 = vEnvWorldPos.xz * 0.09 + vec2(0.51, 0.23);
+  vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
+  vec2 rUv2 = vEnvWorldPos.xz * 0.06 + vec2(0.51, 0.23);
   vec3 rockCol = mix(texture2D(uTexRock, rUv).rgb, texture2D(uTexRock, rUv2).rgb, 0.30);
 
   float gravelMask = 1.0 - smoothstep(0.35, 1.85, vEnvWorldPos.y);
@@ -195,11 +195,13 @@ varying vec3 vEnvWorldNormal;`
   vec3 texCol = mix(grassCol, rockCol, rockMask);
   texCol = mix(texCol, gravelCol, gravelMask);
 
-  // Subtle wet-shoreline darkening right where water meets the bank
+  // Gentle shoreline dampening without crushing shadows
   float wetMask = 1.0 - smoothstep(0.0, 0.34, vEnvWorldPos.y);
-  texCol *= mix(1.0, 0.58, wetMask);
+  texCol *= mix(1.0, 0.80, wetMask);
 
-  diffuseColor.rgb = mix(texCol, texCol * (diffuseColor.rgb * 1.45 + 0.12), 0.42);
+  // Luminous WoW-style biome tint (never crushes painted texture brightness)
+  vec3 biomeTint = clamp(diffuseColor.rgb * 1.65 + 0.38, vec3(0.76), vec3(1.28));
+  diffuseColor.rgb = mix(texCol, texCol * biomeTint, 0.35) * 1.12;
 }`
       )
       .replace(
@@ -207,7 +209,7 @@ varying vec3 vEnvWorldNormal;`
         `#include <roughnessmap_fragment>
 {
   float wetRoughMask = 1.0 - smoothstep(0.0, 0.34, vEnvWorldPos.y);
-  roughnessFactor = mix(roughnessFactor, 0.32, wetRoughMask);
+  roughnessFactor = mix(roughnessFactor, 0.42, wetRoughMask);
 }`
       );
   };
