@@ -153,7 +153,8 @@ export type BaseSpeciesId =
   | 'grass_carp'
   | 'european_chub'
   | 'common_roach'
-  | 'wels_catfish';
+  | 'wels_catfish'
+  | 'goldfish';
 export type FishSpeciesId =
   | 'small_perch'
   | 'big_perch'
@@ -165,7 +166,8 @@ export type FishSpeciesId =
   | 'grass_carp'
   | 'european_chub'
   | 'common_roach'
-  | 'wels_catfish';
+  | 'wels_catfish'
+  | 'goldfish';
 
 export interface LureSpec {
   id: string;
@@ -5406,6 +5408,11 @@ export const FISH_SIZE_TIERS: Record<FishSpeciesId, Partial<Record<FishSizeCateg
     big: { minLengthCm: 22, maxLengthCm: 32, baseShare: 0.19, rarityExponent: 1.9 },
     trophy: { minLengthCm: 33, maxLengthCm: 45, baseShare: 0.03, rarityExponent: 2.25 },
   },
+  goldfish: {
+    small: { minLengthCm: 20, maxLengthCm: 59, baseShare: 0.56, rarityExponent: 1.45 },
+    big: { minLengthCm: 60, maxLengthCm: 104, baseShare: 0.31, rarityExponent: 1.65 },
+    trophy: { minLengthCm: 105, maxLengthCm: 150, baseShare: 0.13, rarityExponent: 1.95 },
+  },
 };
 
 export function getFishSizeCategory(speciesId: FishSpeciesId, lengthCm: number): FishSizeCategory {
@@ -5625,6 +5632,25 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     fightPower: 1.46,
     biteStyle: 'strike',
     colorHex: '#3f4a3c',
+  },
+  goldfish: {
+    id: 'goldfish',
+    baseSpecies: 'goldfish',
+    name: 'Goldfish',
+    minLengthCm: 20,
+    maxLengthCm: 150,
+    minWeightKg: 0.18,
+    maxWeightKg: 42.0,
+    abundanceWeight: 0.0001,
+    rarityExponent: 1.85,
+    schoolingLabel: 'Mythic Solitary Wanderer (Any Lure · Anytime)',
+    preferredDepthM: [0.05, 60.0],
+    preferredLureMm: [10, 300],
+    hasRazorTeeth: false,
+    leaderShyness: 0.0,
+    fightPower: 1.62,
+    biteStyle: 'strike',
+    colorHex: '#f59e0b',
   },
 };
 

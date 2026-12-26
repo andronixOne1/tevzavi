@@ -1119,7 +1119,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             {showScannerDetails && (
               <div className="intel-drawer">
                 <div className="species-activity-strip" aria-label="Live species activity">
-                  {lakeCfg.allowedSpecies.map((spId) => {
+                  {lakeCfg.allowedSpecies.filter((spId) => spId !== 'goldfish').map((spId) => {
                     const score = scanner.speciesActivity[spId] ?? 0;
                     const shortLabel = translateSpeciesName(spId, lang);
                     const tone =
@@ -2284,7 +2284,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               )}
 
               <div className="species-activity-grid" style={{ marginBottom: 14 }}>
-                {lakeCfg.allowedSpecies.map((spId) => {
+                {lakeCfg.allowedSpecies.filter((spId) => spId !== 'goldfish').map((spId) => {
                   const sp = FISH_SPECIES[spId];
                   const actPct = scanner.speciesActivity[spId];
                   const isNightSleep = actPct === 0;

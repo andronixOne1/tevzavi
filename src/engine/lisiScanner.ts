@@ -462,7 +462,7 @@ function computeAdditionalSpeciesActivity(params: {
   solunarScore?: number;
 }): Pick<
   Record<FishSpeciesId, number>,
-  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'common_roach' | 'wels_catfish'
+  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'common_roach' | 'wels_catfish' | 'goldfish'
 > {
   const {
     waterTempC,
@@ -547,6 +547,7 @@ function computeAdditionalSpeciesActivity(params: {
     european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
     common_roach: Math.round(Math.max(12, Math.min(94, roachBase))),
     wels_catfish: catfishScore,
+    goldfish: 50,
   };
 }
 

@@ -442,6 +442,15 @@ export function evaluateFishBite(
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
 
+  // Mythic Goldfish: takes ANY lure at ANY depth/time/weather on every lake (~1 bite per ~1 hr of active fishing ≈ 42 min of lure-in-water time)
+  const isActivelyFished = isRetrieving || recentJigEnergy > 0.02 || pauseDurationS <= 15.0;
+  if (isActivelyFished && dt > 0) {
+    const goldfishProb = Math.min(0.01, dt / 2520);
+    if (Math.random() < goldfishProb) {
+      return FISH_SPECIES.goldfish;
+    }
+  }
+
   const { lure, rig, leader, gearRatio } = loadout;
   const act = FISH_ACTIVITY_LEVELS[activity];
   const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
@@ -606,6 +615,7 @@ export function evaluateFishBite(
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
 
   for (const id of speciesList) {
+    if (id === 'goldfish') continue;
     const sp = FISH_SPECIES[id];
     const isCarpBig = id === 'common_carp' || id === 'grass_carp';
     const isCrucian = id === 'crucian_carp';
@@ -1285,7 +1295,13 @@ export function rollPredatorAmbush(
   scanner: LisiScannerSnapshot | null,
   maxDepthCapM: number = MAX_LAKE_DEPTH_M
 ): HookedFish | null {
-  if (prey.ambushPrey || prey.ambushChecked || prey.lengthCm > 45 || prey.distanceM < 4.5) {
+  if (
+    prey.ambushPrey ||
+    prey.ambushChecked ||
+    prey.species.id === 'goldfish' ||
+    prey.lengthCm > 45 ||
+    prey.distanceM < 4.5
+  ) {
     return null;
   }
 

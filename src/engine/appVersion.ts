@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.13';
+export const APP_VERSION = '1.3.14';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.14',
+    date: 'Dec 26, 2026',
+    title: 'Mythic Goldfish & Treasure Bundle',
+    highlights: [
+      'Added a rare shimmering Goldfish (20–150 cm) to every lake — takes any lure at any depth, time, or weather (~1 bite per ~1 hour of active fishing).',
+      'Low fatigue and 1.2× fight power compared to fish of the same size.',
+      'Landing a Goldfish awards 3–16 Lootbox Keys plus 6 guaranteed high-tier drops (1 rod, 1 reel, 1 braid, 1 softbait pack, 1 hardbait, 1 spoon), each with 1–4 unique traits scaling with fish size and a chance for flagship Set items.',
+    ],
+  },
   {
     version: '1.3.13',
     date: 'Dec 26, 2026',

@@ -14,9 +14,13 @@ import {
 } from 'lucide-react';
 import type { BaseSpeciesId, FishSizeCategory, FishSpeciesId } from '../data/tackle';
 import type { LakeScene } from '../scene/LakeScene';
+import type { GoldfishLootDropEntry } from '../engine/economy';
 import {
+  GEAR_SETS,
   RARITY_META,
+  formatBraidStatLabel,
   formatLureStatLabel,
+  formatStatLabel,
   getLureStatDef,
   type ItemRarity,
   type RolledLureStat,
@@ -68,6 +72,7 @@ export interface CaughtFishDetails {
       rarity: ItemRarity;
       stats: RolledLureStat[];
     };
+    goldfishBundle?: GoldfishLootDropEntry[];
   };
 }
 
@@ -87,6 +92,7 @@ const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   european_chub: 'Squalius cephalus',
   common_roach: 'Rutilus rutilus',
   wels_catfish: 'Silurus glanis',
+  goldfish: 'Carassius auratus',
 };
 
 export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
@@ -132,9 +138,15 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   const bonus = fish.bonusDrops;
   const prey = fish.ambushPrey;
   const hasBonus = Boolean(
-    bonus && (bonus.keysFound > 0 || bonus.doubledPayout || bonus.bonusLure)
+    bonus &&
+      (bonus.keysFound > 0 ||
+        bonus.doubledPayout ||
+        bonus.bonusLure ||
+        (bonus.goldfishBundle && bonus.goldfishBundle.length > 0))
   );
-  const bonusColor = bonus?.bonusLure
+  const bonusColor = bonus?.goldfishBundle?.length
+    ? '#f59e0b'
+    : bonus?.bonusLure
     ? RARITY_META[bonus.bonusLure.rarity].color
     : prey
     ? '#f97316'
@@ -238,7 +250,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         {hasBonus && bonus && (
           <div className="catch-bonus-card">
             <div className="catch-bonus-head">
-              <Sparkles size={11} strokeWidth={2} /> {t('catch.bonusLoot')}
+              <Sparkles size={11} strokeWidth={2} />{' '}
+              {bonus.goldfishBundle?.length ? t('catch.goldfishJackpot') : t('catch.bonusLoot')}
             </div>
             {(bonus.keysFound > 0 || bonus.doubledPayout) && (
               <div className="catch-bonus-row">
@@ -297,6 +310,80 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                     })}
                   </div>
                 )}
+              </div>
+            )}
+            {bonus.goldfishBundle && bonus.goldfishBundle.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                {bonus.goldfishBundle.map((entry, idx) => {
+                  const rMeta = RARITY_META[entry.rarity] ?? RARITY_META.unique;
+                  const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
+                  const kindLabel =
+                    entry.kind === 'rod'
+                      ? t('mkt.kindRod')
+                      : entry.kind === 'reel'
+                      ? t('mkt.kindReel')
+                      : entry.kind === 'braid'
+                      ? t('mkt.kindBraid')
+                      : entry.kind === 'softbait'
+                      ? 'Softbait'
+                      : entry.kind === 'hardbait'
+                      ? 'Hardbait'
+                      : 'Spoon';
+                  return (
+                    <div
+                      key={`gf_${idx}_${entry.name}`}
+                      className="catch-bonus-lure-row"
+                      style={{
+                        borderColor: rMeta.borderColor,
+                        background: rMeta.bgTint,
+                      }}
+                    >
+                      <div className="catch-bonus-lure-top">
+                        <span className="market-kind-pill">{kindLabel}</span>
+                        <span
+                          className="rarity-pill"
+                          style={{
+                            color: rMeta.color,
+                            borderColor: rMeta.borderColor,
+                          }}
+                        >
+                          {entry.setId ? translateRarity('set', lang) : translateRarity(entry.rarity, lang)}
+                        </span>
+                        {setDef && (
+                          <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                            {setDef.shortName}
+                          </span>
+                        )}
+                        <strong>{entry.name}</strong>
+                        <span className="catch-bonus-lure-meta">{entry.subtitle}</span>
+                      </div>
+                      <div className="rpg-stat-chips center">
+                        {entry.gearStats?.map((gs) => (
+                          <span key={gs.id} className="rpg-stat-chip extra-rare">
+                            {formatStatLabel(gs, lang)}
+                          </span>
+                        ))}
+                        {entry.braidStats?.map((bs) => (
+                          <span key={bs.id} className="rpg-stat-chip extra-rare">
+                            {formatBraidStatLabel(bs, lang)}
+                          </span>
+                        ))}
+                        {entry.lureStats?.map((ls) => {
+                          const def = getLureStatDef(ls.id);
+                          return (
+                            <span
+                              key={ls.id}
+                              className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                            >
+                              {def?.isChase ? <Sparkles size={9} strokeWidth={2} /> : null}
+                              {formatLureStatLabel(ls, lang)}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

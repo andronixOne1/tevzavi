@@ -34,6 +34,7 @@ const SPECIES_FALLBACK_COLOR: Record<BaseSpeciesId, string> = {
   european_chub: '#94a3b8',
   common_roach: '#b8c4d0',
   wels_catfish: '#4c4f44',
+  goldfish: '#f59e0b',
 };
 
 async function decodeImageBlob(blob: Blob): Promise<HTMLImageElement> {
@@ -104,6 +105,41 @@ async function createFishPbrMaterial(
   const safeAniso = Math.max(1, Math.min(4, Math.floor(maxAnisotropy || 1)));
   const base = import.meta.env.BASE_URL;
 
+  if (species === 'goldfish') {
+    const [normalImg, roughImg] = await Promise.all([
+      loadVerifiedImage(`${base}models/textures/common_carp_normal.jpg`),
+      loadVerifiedImage(`${base}models/textures/common_carp_roughness.jpg`),
+    ]);
+    const textures: THREE.Texture[] = [];
+    const matParams: THREE.MeshStandardMaterialParameters = {
+      color: new THREE.Color('#fbbf24'),
+      emissive: new THREE.Color('#d97706'),
+      emissiveIntensity: 0.34,
+      metalness: 0.62,
+      roughness: 0.24,
+      side: THREE.DoubleSide,
+    };
+    if (normalImg) {
+      const normalMap = new THREE.Texture(normalImg);
+      normalMap.anisotropy = Math.min(2, safeAniso);
+      normalMap.needsUpdate = true;
+      matParams.normalMap = normalMap;
+      matParams.normalScale = new THREE.Vector2(1.1, 1.1);
+      textures.push(normalMap);
+    }
+    if (roughImg) {
+      const roughnessMap = new THREE.Texture(roughImg);
+      roughnessMap.anisotropy = Math.min(2, safeAniso);
+      roughnessMap.needsUpdate = true;
+      matParams.roughnessMap = roughnessMap;
+      textures.push(roughnessMap);
+    }
+    return {
+      material: new THREE.MeshStandardMaterial(matParams),
+      textures,
+    };
+  }
+
   const [baseImg, normalImg, roughImg] = await Promise.all([
     loadVerifiedImage(`${base}models/textures/${species}_basecolor.jpg`),
     loadVerifiedImage(`${base}models/textures/${species}_normal.jpg`),
@@ -158,8 +194,9 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 
   const promise = (async () => {
     const base = import.meta.env.BASE_URL;
-    const ver = species === 'pike' ? '?v=2' : '';
-    const url = `${base}models/${species}.fbx${ver}`;
+    const fbxSpecies = species === 'goldfish' ? 'common_carp' : species;
+    const ver = fbxSpecies === 'pike' ? '?v=2' : '';
+    const url = `${base}models/${fbxSpecies}.fbx${ver}`;
     let resp = await fetch(url, { cache: 'force-cache' });
     let ct = (resp.headers.get('content-type') || '').toLowerCase();
     if (!resp.ok || ct.includes('text/html')) {

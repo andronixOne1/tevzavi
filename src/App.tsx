@@ -3239,6 +3239,7 @@ export default function App() {
         const isZander = spId === 'zander';
         const isCatfish = spId === 'wels_catfish';
         const isRoach = spId === 'common_roach';
+        const isGoldfish = spId === 'goldfish';
         const isAmbushFight = Boolean(fish.ambushPrey);
         const fightFactors = computeLineFishFightFactors(
           fish.lengthCm,
@@ -3283,8 +3284,8 @@ export default function App() {
                 ? Math.min(0.24, (fish.lengthCm - 60) * 0.006)
                 : 0;
             const fatigueChance = Math.max(
-              0.18,
-              0.48 + (1 - fish.stamina) * 0.42 - sizeFreshPenalty
+              isGoldfish ? 0.10 : 0.18,
+              0.48 + (1 - fish.stamina) * 0.42 - sizeFreshPenalty - (isGoldfish ? 0.16 : 0)
             );
             if (Math.random() < fatigueChance) {
               fish.energyState = 'fatigued';
@@ -3292,7 +3293,8 @@ export default function App() {
               fish.isFatigued = true;
               fish.burstTimer =
                 (2.0 + (1 - fish.stamina) * 2.3 + Math.random() * 1.1) *
-                fightFactors.fatigueWindowMult;
+                fightFactors.fatigueWindowMult *
+                (isGoldfish ? 0.65 : 1.0);
             } else {
               fish.energyState = 'steady';
               fish.isBursting = false;
@@ -3311,6 +3313,8 @@ export default function App() {
               fish.burstTimer = (0.55 + Math.random() * 0.65) * staminaScale * rallyDurMult;
             } else if (isCatfish) {
               fish.burstTimer = (2.4 + Math.random() * 1.9) * staminaScale * rallyDurMult;
+            } else if (isGoldfish) {
+              fish.burstTimer = (1.8 + Math.random() * 1.4) * staminaScale * rallyDurMult;
             } else if (isBigCarp) {
               fish.burstTimer = (2.0 + Math.random() * 1.6) * staminaScale * rallyDurMult;
             } else if (isCrucian) {
@@ -3324,14 +3328,16 @@ export default function App() {
             }
           } else {
             // From steady -> either fatigue or burst
-            const toFatigue = Math.random() < 0.35 + (1 - fish.stamina) * 0.45;
+            const toFatigue =
+              Math.random() < Math.max(0.12, 0.35 + (1 - fish.stamina) * 0.45 - (isGoldfish ? 0.14 : 0));
             if (toFatigue) {
               fish.energyState = 'fatigued';
               fish.isBursting = false;
               fish.isFatigued = true;
               fish.burstTimer =
                 (1.8 + (1 - fish.stamina) * 2.0 + Math.random() * 0.9) *
-                fightFactors.fatigueWindowMult;
+                fightFactors.fatigueWindowMult *
+                (isGoldfish ? 0.65 : 1.0);
             } else {
               fish.energyState = 'burst';
               fish.isBursting = true;
@@ -3457,7 +3463,7 @@ export default function App() {
         s.isPumpAndReelDanger = isPumpAndReel;
 
         const rpgFight = latestPropsRef.current.rpgBonuses;
-        const fatigueMult = 1 + rpgFight.fatiguePct / 100;
+        const fatigueMult = (1 + rpgFight.fatiguePct / 100) * (isGoldfish ? 0.62 : 1.0);
 
         // Pressure-dependent stamina drain (low drag/tension barely tires a big fish)
         const appliedPressureRatio = Math.max(
@@ -4257,7 +4263,8 @@ export default function App() {
             if (
               dropRes.drops.keysFound > 0 ||
               doubled ||
-              dropRes.drops.bonusLure
+              dropRes.drops.bonusLure ||
+              (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0)
             ) {
               caughtBonusDrops = {
                 keysFound: dropRes.drops.keysFound,
@@ -4271,6 +4278,7 @@ export default function App() {
                       stats: dropRes.drops.bonusLure.stats,
                     }
                   : undefined,
+                goldfishBundle: dropRes.drops.goldfishBundle,
               };
             }
             const updatedProf: PlayerProfile = {
@@ -4316,7 +4324,13 @@ export default function App() {
                 `🎁 [${bl.rarity.toUpperCase()}] ${bl.lure.name} ×${bl.qty}${statTxt ? ` (${statTxt})` : ''}`
               );
             }
-            if (bonusNotes.length > 0) {
+            if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
+              showToast(
+                `✨ MYTHIC GOLDFISH! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} High-Tier Unique/Set Drops!`,
+                'success',
+                6500
+              );
+            } else if (bonusNotes.length > 0) {
               showToast(`LOOT DROP! ${bonusNotes.join(' · ')}`, 'success', 5200);
             }
 

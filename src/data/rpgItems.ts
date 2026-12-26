@@ -1537,6 +1537,110 @@ export function rollSetItemStatsForLure(): RolledLureStat[] {
   return out;
 }
 
+/**
+ * Goldfish jackpot stat roller for rods/reels:
+ * guarantees `uniqueCount` (1..4) distinct extra-rare traits + standard stats.
+ */
+export function rollGoldfishGearStats(uniqueCount: number, isSetItem = false): RolledStat[] {
+  const targetUniques = Math.max(1, Math.min(4, Math.round(uniqueCount)));
+  const used = new Set<GearStatId>();
+  const out: RolledStat[] = [];
+  const uniquePool = [...EXTRA_RARE_GEAR_STATS];
+  while (out.length < targetUniques && uniquePool.length > 0) {
+    const idx = Math.floor(Math.random() * uniquePool.length);
+    const def = uniquePool.splice(idx, 1)[0];
+    used.add(def.id);
+    out.push({ id: def.id, value: rollInt(def.minPct, def.maxPct) });
+  }
+  const desiredStd = isSetItem ? 2 : Math.max(0, 3 - out.length);
+  const stdPool = STANDARD_GEAR_STATS.filter((s) => !used.has(s.id));
+  for (let i = 0; i < desiredStd && stdPool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * stdPool.length);
+    const def = stdPool.splice(idx, 1)[0];
+    used.add(def.id);
+    out.push({ id: def.id, value: rollInt(def.minPct, def.maxPct) });
+  }
+  return out;
+}
+
+/**
+ * Goldfish jackpot stat roller for braided lines:
+ * prioritizes `tier === 'chase'` unique perks first, then `tier === 'rare'`,
+ * plus standard braid stats (omitting spool capacity when Infinite Spool rolls).
+ */
+export function rollGoldfishBraidStats(uniqueCount: number, isSetItem = false): RolledBraidStat[] {
+  const targetUniques = Math.max(1, Math.min(4, Math.round(uniqueCount)));
+  const used = new Set<BraidStatId>();
+  const out: RolledBraidStat[] = [];
+  const chasePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase');
+  const rarePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'rare');
+  const orderedPools = [chasePool, rarePool];
+  for (const pool of orderedPools) {
+    const copy = [...pool];
+    while (out.length < targetUniques && copy.length > 0) {
+      const idx = Math.floor(Math.random() * copy.length);
+      const def = copy.splice(idx, 1)[0];
+      if (used.has(def.id)) continue;
+      used.add(def.id);
+      out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minVal, def.maxVal) });
+    }
+  }
+  const desiredStd = isSetItem ? 2 : Math.max(0, 3 - out.length);
+  const stdPool = BRAID_STAT_DEFS.filter(
+    (d) =>
+      d.tier === 'standard' &&
+      !used.has(d.id) &&
+      !(used.has('braid_infinite_spool') && d.id === 'braid_spool_capacity')
+  );
+  for (let i = 0; i < desiredStd && stdPool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * stdPool.length);
+    const def = stdPool.splice(idx, 1)[0];
+    used.add(def.id);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minVal, def.maxVal) });
+  }
+  return out;
+}
+
+/**
+ * Goldfish jackpot stat roller for lures:
+ * guarantees >= 1 chase unique trait (Chameleon / Cannot Lose / species 2× perk),
+ * scaling up to `uniqueCount` (1..4) distinct unique traits + regular bonuses.
+ */
+export function rollGoldfishLureStats(
+  uniqueCount: number,
+  lure: { category: 'softbait' | 'hardbait' | 'spoon'; lengthMm: number; weightG: number },
+  isSetItem = false
+): RolledLureStat[] {
+  const targetUniques = Math.max(1, Math.min(4, Math.round(uniqueCount)));
+  const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
+  const generalChase = LURE_SPECIAL_STATS.filter((s) => s.isChase && !s.uniqueOnly);
+  const isLight = lure.category === 'softbait' ? lure.lengthMm <= 76 : lure.weightG <= 15;
+  const isHeavy = lure.category === 'softbait' ? lure.lengthMm >= 76 : lure.weightG >= 15;
+  const speciesChasePool = LURE_SPECIAL_STATS.filter(
+    (s) => s.uniqueOnly && ((s.lurePool === 'light' && isLight) || (s.lurePool === 'heavy' && isHeavy))
+  );
+  const chasePool = [...generalChase, ...speciesChasePool];
+  const used = new Set<LureStatId>();
+  const out: RolledLureStat[] = [];
+
+  while (out.length < targetUniques && chasePool.length > 0) {
+    const idx = Math.floor(Math.random() * chasePool.length);
+    const def = chasePool.splice(idx, 1)[0];
+    used.add(def.id);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
+  }
+
+  const desiredStd = isSetItem ? 2 : Math.max(0, 3 - out.length);
+  const regPool = regular.filter((s) => !used.has(s.id));
+  for (let i = 0; i < desiredStd && regPool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * regPool.length);
+    const def = regPool.splice(idx, 1)[0];
+    used.add(def.id);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
+  }
+  return out;
+}
+
 export function computeLoadoutRpgBonuses(
   rodInstance?: OwnedGearInstance | null,
   reelInstance?: OwnedGearInstance | null,

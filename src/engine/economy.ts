@@ -36,6 +36,9 @@ import {
   rollAdditionalStandardStat,
   rollBraidStatsForRarity,
   rollGearStatsForRarity,
+  rollGoldfishBraidStats,
+  rollGoldfishGearStats,
+  rollGoldfishLureStats,
   rollLureStatsForRarity,
   rollRarityFromLootbox,
   rollSetItemStatsForBraid,
@@ -1012,6 +1015,18 @@ export function openLootbox(
   };
 }
 
+export interface GoldfishLootDropEntry {
+  kind: 'rod' | 'reel' | 'braid' | 'softbait' | 'hardbait' | 'spoon';
+  name: string;
+  subtitle: string;
+  rarity: ItemRarity;
+  setId?: GearSetId;
+  qty: number;
+  gearStats?: RolledStat[];
+  braidStats?: RolledBraidStat[];
+  lureStats?: RolledLureStat[];
+}
+
 export interface CatchDropOutcome {
   foundKey: boolean;
   keysFound: number;
@@ -1023,6 +1038,167 @@ export interface CatchDropOutcome {
     rarity: ItemRarity;
     stats: RolledLureStat[];
     stackKey: string;
+  };
+  goldfishBundle?: GoldfishLootDropEntry[];
+}
+
+function rollGoldfishJackpotDrops(
+  profile: PlayerProfile,
+  lengthCm: number
+): { profile: PlayerProfile; drops: CatchDropOutcome } {
+  const size01 = Math.max(0, Math.min(1, (lengthCm - 20) / 130));
+  const keysFound = Math.max(3, Math.min(16, Math.round(3 + size01 * 13)));
+  const uniqueCount = size01 >= 0.88 ? 4 : size01 >= 0.61 ? 3 : size01 >= 0.30 ? 2 : 1;
+  const setChance = 0.28 + size01 * 0.18;
+  const flagshipSets = getSetsForTier('flagship');
+
+  let working = addLootboxKeys(profile, keysFound);
+  const bundle: GoldfishLootDropEntry[] = [];
+
+  const pickSet = () =>
+    flagshipSets.length > 0 && Math.random() < setChance
+      ? flagshipSets[Math.floor(Math.random() * flagshipSets.length)]
+      : null;
+
+  const pickTopByPrice = <T extends { priceFc: number }>(items: T[], topN: number): T => {
+    const sorted = [...items].sort((a, b) => b.priceFc - a.priceFc);
+    const pool = sorted.slice(0, Math.max(1, Math.min(topN, sorted.length)));
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+
+  // 1) High-tier Rod
+  const rodSet = pickSet();
+  const rodSetPool = rodSet ? RODS.filter((r) => rodSet.rodGroups.includes(r.modelGroup)) : [];
+  const flagshipRods = RODS.filter((r) => r.tier === 'flagship');
+  const rod =
+    rodSetPool.length > 0
+      ? rodSetPool[Math.floor(Math.random() * rodSetPool.length)]
+      : flagshipRods.length > 0
+      ? flagshipRods[Math.floor(Math.random() * flagshipRods.length)]
+      : pickTopByPrice(RODS, 10);
+  const useRodSet = Boolean(rodSet && rodSetPool.length > 0);
+  const rodRarity: ItemRarity = useRodSet ? 'set' : 'unique';
+  const rodStats = rollGoldfishGearStats(uniqueCount, useRodSet);
+  working = addGearInstance(working, 'rod', rod.id, {
+    rarity: rodRarity,
+    setId: useRodSet ? rodSet!.id : undefined,
+    stats: rodStats,
+    source: 'lootbox',
+  }).profile;
+  bundle.push({
+    kind: 'rod',
+    name: rod.name,
+    subtitle: `${rod.brand} · ${rod.variantLabel}`,
+    rarity: rodRarity,
+    setId: useRodSet ? rodSet!.id : undefined,
+    qty: 1,
+    gearStats: rodStats,
+  });
+
+  // 2) High-tier Reel
+  const reelSet = pickSet();
+  const reelSetPool = reelSet ? REELS.filter((r) => reelSet.reelGroups.includes(r.modelGroup)) : [];
+  const flagshipReels = REELS.filter((r) => r.tier === 'flagship');
+  const reel =
+    reelSetPool.length > 0
+      ? reelSetPool[Math.floor(Math.random() * reelSetPool.length)]
+      : flagshipReels.length > 0
+      ? flagshipReels[Math.floor(Math.random() * flagshipReels.length)]
+      : pickTopByPrice(REELS, 10);
+  const useReelSet = Boolean(reelSet && reelSetPool.length > 0);
+  const reelRarity: ItemRarity = useReelSet ? 'set' : 'unique';
+  const reelStats = rollGoldfishGearStats(uniqueCount, useReelSet);
+  working = addGearInstance(working, 'reel', reel.id, {
+    rarity: reelRarity,
+    setId: useReelSet ? reelSet!.id : undefined,
+    stats: reelStats,
+    source: 'lootbox',
+  }).profile;
+  bundle.push({
+    kind: 'reel',
+    name: reel.name,
+    subtitle: `${reel.brand} · Size ${reel.size}`,
+    rarity: reelRarity,
+    setId: useReelSet ? reelSet!.id : undefined,
+    qty: 1,
+    gearStats: reelStats,
+  });
+
+  // 3) High-tier Braid
+  const braidSet = pickSet();
+  const braidSetPool = braidSet ? BRAIDS.filter((b) => braidSet.braidIds.includes(b.id)) : [];
+  const flagshipBraids = BRAIDS.filter((b) => b.tier === 'flagship');
+  const braid =
+    braidSetPool.length > 0
+      ? braidSetPool[Math.floor(Math.random() * braidSetPool.length)]
+      : flagshipBraids.length > 0
+      ? flagshipBraids[Math.floor(Math.random() * flagshipBraids.length)]
+      : pickTopByPrice(BRAIDS, 8);
+  const useBraidSet = Boolean(braidSet && braidSetPool.length > 0);
+  const braidRarity: ItemRarity = useBraidSet ? 'set' : 'unique';
+  const braidStats = rollGoldfishBraidStats(uniqueCount, useBraidSet);
+  working = addBraidInstance(working, braid.id, {
+    rarity: braidRarity,
+    setId: useBraidSet ? braidSet!.id : undefined,
+    stats: braidStats,
+    source: 'lootbox',
+  }).profile;
+  bundle.push({
+    kind: 'braid',
+    name: `${braid.brand} ${braid.label}`,
+    subtitle: `PE #${braid.pe} · ${braid.breakKg}kg`,
+    rarity: braidRarity,
+    setId: useBraidSet ? braidSet!.id : undefined,
+    qty: 1,
+    braidStats,
+  });
+
+  // 4–6) 1 High-tier Softbait + 1 High-tier Hardbait + 1 High-tier Spoon
+  const lureSpecs: Array<{ cat: 'softbait' | 'hardbait' | 'spoon'; topN: number }> = [
+    { cat: 'softbait', topN: 12 },
+    { cat: 'hardbait', topN: 12 },
+    { cat: 'spoon', topN: 4 },
+  ];
+  for (const { cat, topN } of lureSpecs) {
+    const lSet = pickSet();
+    const catLures = LURES.filter((l) => l.category === cat);
+    const lSetPool = lSet
+      ? catLures.filter((l) => lSet.lureGroups.includes(l.modelGroup))
+      : [];
+    const lure =
+      lSetPool.length > 0
+        ? lSetPool[Math.floor(Math.random() * lSetPool.length)]
+        : pickTopByPrice(catLures, topN);
+    const colors = getColorsForCategory(lure.category);
+    const chosenColor =
+      colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+    const useLureSet = Boolean(lSet && lSetPool.length > 0);
+    const lRarity: ItemRarity = useLureSet ? 'set' : 'unique';
+    const lStats = rollGoldfishLureStats(uniqueCount, lure, useLureSet);
+    const qty = lure.category === 'softbait' ? lure.packSize : 1;
+    working = addSpecialLureStack(
+      working,
+      lure.id,
+      chosenColor.id,
+      qty,
+      lRarity,
+      lStats,
+      useLureSet ? lSet!.id : undefined
+    ).profile;
+    bundle.push({
+      kind: cat,
+      name: lure.name,
+      subtitle: `${chosenColor.name}${qty > 1 ? ` · ×${qty}` : ''}`,
+      rarity: lRarity,
+      setId: useLureSet ? lSet!.id : undefined,
+      qty,
+      lureStats: lStats,
+    });
+  }
+
+  return {
+    profile: working,
+    drops: { foundKey: true, keysFound, goldfishBundle: bundle },
   };
 }
 
@@ -1038,6 +1214,9 @@ export function rollCatchLootDrops(
   rpgBonuses?: AggregatedRpgBonuses,
   sizeCategory?: FishSizeCategory
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
+  if (speciesId === 'goldfish') {
+    return rollGoldfishJackpotDrops(profile, lengthCm);
+  }
   const sp = FISH_SPECIES[speciesId];
   const tier = sizeCategory ?? getFishSizeCategory(speciesId, lengthCm);
   const sizeFrac = Math.max(
@@ -1757,6 +1936,9 @@ export function calculateFishSellPrice(
   } else if (speciesId === 'wels_catfish') {
     // Titanic rarest apex jackpot -> huge reward!
     base = Math.max(600, Math.round(420 + Math.pow(weightKg, 0.86) * 195 + Math.max(0, lengthCm - 65) * 4.5));
+  } else if (speciesId === 'goldfish') {
+    // Mythic rare treasure fish -> huge coin payout!
+    base = Math.max(450, Math.round(450 + Math.pow(weightKg, 0.85) * 320 + Math.max(0, lengthCm - 20) * 18));
   } else {
     // european_chub: normal rewards
     base = Math.max(24, Math.round(22 + Math.pow(weightKg, 0.9) * 95 + Math.max(0, lengthCm - 20) * 0.85));

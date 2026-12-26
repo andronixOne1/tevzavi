@@ -447,7 +447,7 @@ export function triggerBigFishInitialPushHaptic(
   const baseFreq =
     speciesId === 'wels_catfish'
       ? 76
-      : speciesId === 'common_carp' || speciesId === 'grass_carp'
+      : speciesId === 'common_carp' || speciesId === 'grass_carp' || speciesId === 'goldfish'
       ? 92
       : 112;
   const weightDrop = Math.min(1, weightKg / 20) * 18;
@@ -516,7 +516,11 @@ export function triggerFishHeadShakeHaptic(
     playTone(145 - massFactor * 30, 62, 'triangle', 0.055);
   } else {
     const isCatfish = speciesId === 'wels_catfish';
-    const isHeavyCarp = speciesId === 'common_carp' || speciesId === 'grass_carp' || isCatfish;
+    const isHeavyCarp =
+      speciesId === 'common_carp' ||
+      speciesId === 'grass_carp' ||
+      speciesId === 'goldfish' ||
+      isCatfish;
     if (isNative()) {
       const i1 = ((isCatfish ? 0.74 : isHeavyCarp ? 0.62 : 0.56) + massFactor * 0.42) * sens;
       corePattern(

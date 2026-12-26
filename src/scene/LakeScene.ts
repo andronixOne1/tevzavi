@@ -90,6 +90,7 @@ const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
   perch: 2.5,
   crucian_carp: 2.45,
   common_roach: 2.35,
+  goldfish: 2.7,
 };
 
 export function getSavedGraphicsQuality(): GraphicsQuality {
@@ -1825,6 +1826,7 @@ export class LakeScene {
           zander: { body: '#6c7557', fin: '#8b836a' },
           common_roach: { body: '#9ca3af', fin: '#c2410c' },
           wels_catfish: { body: '#3f3b33', fin: '#2c2924' },
+          goldfish: { body: '#f59e0b', fin: '#fef08a' },
         };
         const fc = fallbackColors[speciesId] ?? fallbackColors.perch;
         const bodyMat = new THREE.MeshStandardMaterial({ color: fc.body, roughness: 0.35, metalness: 0.2, flatShading: true });
@@ -2802,6 +2804,7 @@ export class LakeScene {
       european_chub: { body: '#6e7e7a', fin: '#c2573d' },
       common_roach: { body: '#9aa4ad', fin: '#d95e3d' },
       wels_catfish: { body: '#3b403c', fin: '#525852' },
+      goldfish: { body: '#f59e0b', fin: '#fef08a' },
     };
     const pal = palette[species] ?? palette.pike;
     const bodyMat = new THREE.MeshStandardMaterial({
