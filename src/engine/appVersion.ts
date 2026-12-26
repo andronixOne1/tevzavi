@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.22';
+export const APP_VERSION = '1.3.23';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.23',
+    date: 'Dec 27, 2026',
+    title: 'Zero-Thrash Planar Reflections & Fast Layer-1 Depth Pass',
+    highlights: [
+      'Replaced renderer.clippingPlanes and shadowMap toggling during planar reflections with Lengyel oblique near-plane clipping (eliminates Three.js shader program thrashing across all 80 Lisi Lake meshes!).',
+      'Moved water-edge depth prepass to Layer 1 (terrain, piers & shoreline rocks only) and skipped re-rendering completely when the camera is static.',
+      'Switched mobile planar reflection RT to 32-bit RGBA8 (192–224px short side, motion-aware 2–6 frame stride), halved horizon mist sprite overdraw, reduced cloud FBM octaves, and change-gated idle React HUD updates.',
+    ],
+  },
   {
     version: '1.3.22',
     date: 'Dec 27, 2026',

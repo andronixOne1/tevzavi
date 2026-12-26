@@ -199,6 +199,7 @@ const SKY_VERTEX_SHADER = `
   void main() {
     vDir = normalize(position);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = gl_Position.w * 0.9999;
   }
 `;
 
@@ -233,7 +234,7 @@ const SKY_FRAGMENT_SHADER = `
   float fbm(vec2 p) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
       v += a * vnoise(p);
       p = p * 2.03 + vec2(13.7, 7.1);
       a *= 0.5;
@@ -804,10 +805,20 @@ export class LakeScene {
   private planarReflRT: THREE.WebGLRenderTarget | null = null;
   private planarReflCamera = new THREE.PerspectiveCamera();
   private planarReflMatrix = new THREE.Matrix4();
-  private waterReflectClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.04);
+  private reflClipNormal = new THREE.Vector3(0, 1, 0);
+  private reflClipPoint = new THREE.Vector3(0, -0.04, 0);
+  private reflClipPlane = new THREE.Plane();
+  private reflClipVec = new THREE.Vector4();
+  private reflClipQ = new THREE.Vector4();
+  private lastReflCamPos = new THREE.Vector3(NaN, NaN, NaN);
+  private lastReflCamQuat = new THREE.Quaternion();
   private planarReflFrame = 0;
   private planarReflDirty = true;
   private lastCamLookTarget = new THREE.Vector3(0, 0, -25);
+  private depthCamera = new THREE.PerspectiveCamera();
+  private lastDepthCamPos = new THREE.Vector3(NaN, NaN, NaN);
+  private lastDepthCamQuat = new THREE.Quaternion();
+  private sceneDepthDirty = true;
   private sceneDepthRT: THREE.WebGLRenderTarget | null = null;
   private sceneDepthMaterial = new THREE.MeshBasicMaterial({
     colorWrite: false,
@@ -816,7 +827,6 @@ export class LakeScene {
   });
   private shorelineDetailGroup: THREE.Group | null = null;
   private shoreGrassMesh: THREE.InstancedMesh | null = null;
-  private shoreShrubMesh: THREE.InstancedMesh | null = null;
   private shorePebbleMesh: THREE.InstancedMesh | null = null;
   private envTextures: EnvTexturePack | null = null;
   private terrainShaderHandles: TerrainShaderHandle[] = [];
@@ -824,7 +834,6 @@ export class LakeScene {
   private lastShadowSpotX = NaN;
   private lastShadowSpotZ = NaN;
   private shadowMapDirty = true;
-  private prevHaloVis: boolean[] = [];
   private prevMistVis: boolean[] = [];
   private rawRipples: THREE.Vector4[] = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0));
   private rawRippleMeta: THREE.Vector2[] = Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector2(2.8, 7.5));
@@ -1003,6 +1012,7 @@ export class LakeScene {
     // Keep far/near ratio healthy for 16-bit depth buffers on budget mobile GPUs
     // True natural human FOV (58° landscape / 68° portrait) prevents wide-angle shrinking
     this.camera = new THREE.PerspectiveCamera(this.computeCameraFov(width, height), width / height, 0.12, 2600);
+    this.depthCamera.layers.set(1);
     preloadFishModels();
     preloadTackleModels();
     this.unsubTackleReady = onTackleAssetsReady(() => {
@@ -1371,9 +1381,11 @@ export class LakeScene {
               ((this.lakeId === 'turtle_lake' || this.lakeId === 'tbilisi_sea') &&
                 name.includes('Landmarks_Wood'));
             if (isTerrain) {
+              child.layers.enable(1);
               this.terrainMeshes.push(child);
               this.terrainOnlyMeshes.push(child);
             } else if (isPier) {
+              child.layers.enable(1);
               this.terrainMeshes.push(child);
               this.pierMeshes.push(child);
             }
@@ -1526,6 +1538,7 @@ export class LakeScene {
         this.bakeWaterGeometryDepthFade();
         this.rebuildInstancedShorelineDetails();
         this.planarReflDirty = true;
+        this.sceneDepthDirty = true;
         this.shadowMapDirty = true;
       },
       (xhr) => {
@@ -1558,7 +1571,7 @@ export class LakeScene {
         depthWrite: false,
       });
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 8; i++) {
       const mx = (rand() - 0.5) * 170;
       const mz = (rand() - 0.5) * 110;
       const sp = new THREE.Sprite(this.sharedMistMat);
@@ -2197,6 +2210,7 @@ export class LakeScene {
     );
     this.rebuildSkyEnvironmentMap(nightFactor);
     this.planarReflDirty = true;
+    this.sceneDepthDirty = true;
     this.shadowMapDirty = true;
   }
 
@@ -2323,12 +2337,12 @@ export class LakeScene {
   }
 
   private computePlanarReflSize(): [number, number] {
-    const shortSide = this.currentQuality === 'high' ? 320 : 240;
+    const shortSide = this.currentQuality === 'high' ? 224 : 192;
     const aspect = Math.max(0.35, Math.min(2.8, this.camera.aspect || 1));
     if (aspect < 1) {
-      return [shortSide, Math.min(512, Math.max(shortSide, Math.round(shortSide / aspect)))];
+      return [shortSide, Math.min(448, Math.max(shortSide, Math.round(shortSide / aspect)))];
     }
-    return [Math.min(512, Math.max(shortSide, Math.round(shortSide * aspect))), shortSide];
+    return [Math.min(448, Math.max(shortSide, Math.round(shortSide * aspect))), shortSide];
   }
 
   private ensurePlanarReflectionTarget(): THREE.WebGLRenderTarget | null {
@@ -2345,7 +2359,11 @@ export class LakeScene {
 
     const [rw, rh] = this.computePlanarReflSize();
     if (!this.planarReflRT) {
+      const isMobile =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
       const useHalfFloat =
+        !isMobile &&
         this.renderer.capabilities.isWebGL2 &&
         (this.renderer.extensions.has('EXT_color_buffer_half_float') ||
           this.renderer.extensions.has('EXT_color_buffer_float'));
@@ -2378,10 +2396,39 @@ export class LakeScene {
     this.planarReflCamera.lookAt(targetX, -targetY, targetZ);
     this.planarReflCamera.updateMatrixWorld(true);
 
+    // Save exact un-skewed mirror projection matrix for water UV lookup BEFORE oblique clip
+    this.planarReflMatrix.multiplyMatrices(
+      this.planarReflCamera.projectionMatrix,
+      this.planarReflCamera.matrixWorldInverse
+    );
+
+    // Lengyel oblique near-plane clip at y = -0.04 (zero renderer.clippingPlanes program thrash!)
+    this.reflClipPlane.setFromNormalAndCoplanarPoint(this.reflClipNormal, this.reflClipPoint);
+    this.reflClipPlane.applyMatrix4(this.planarReflCamera.matrixWorldInverse);
+    this.reflClipVec.set(
+      this.reflClipPlane.normal.x,
+      this.reflClipPlane.normal.y,
+      this.reflClipPlane.normal.z,
+      this.reflClipPlane.constant
+    );
+    const e = this.planarReflCamera.projectionMatrix.elements;
+    this.reflClipQ.set(
+      (Math.sign(this.reflClipVec.x) + e[8]) / e[0],
+      (Math.sign(this.reflClipVec.y) + e[9]) / e[5],
+      -1.0,
+      (1.0 + e[10]) / e[14]
+    );
+    const clipDot = this.reflClipVec.dot(this.reflClipQ);
+    if (Math.abs(clipDot) > 1e-6) {
+      this.reflClipVec.multiplyScalar(2.0 / clipDot);
+      e[2] = this.reflClipVec.x;
+      e[6] = this.reflClipVec.y;
+      e[10] = this.reflClipVec.z + 1.0;
+      e[14] = this.reflClipVec.w;
+    }
+
     const prevRT = this.renderer.getRenderTarget();
-    const prevShadow = this.renderer.shadowMap.enabled;
     const prevToneMapping = this.renderer.toneMapping;
-    const prevClipPlanes = this.renderer.clippingPlanes;
     const prevWater = this.waterMesh.visible;
     const prevAngler = this.anglerGroup.visible;
     const prevLure = this.lureGroup.visible;
@@ -2393,6 +2440,8 @@ export class LakeScene {
     const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
     const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
     const prevSkyPos = this.skyDome.position.clone();
+    this.prevMistVis.length = this.mistSprites.length;
+    for (let i = 0; i < this.mistSprites.length; i++) this.prevMistVis[i] = this.mistSprites[i].sprite.visible;
 
     try {
       this.waterMesh.visible = false;
@@ -2405,26 +2454,23 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = false;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
+      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = false;
       for (let i = 0; i < this.terrainShaderHandles.length; i++) {
         this.terrainShaderHandles[i].reflMode.value = 1.0;
       }
 
       this.skyDome.position.copy(this.planarReflCamera.position);
-      this.renderer.shadowMap.enabled = false;
       this.renderer.toneMapping = THREE.NoToneMapping;
-      this.renderer.clippingPlanes = [this.waterReflectClipPlane];
 
       this.renderer.setRenderTarget(rt);
       this.renderer.clear();
       this.renderer.render(this.scene, this.planarReflCamera);
 
-      this.planarReflMatrix.multiplyMatrices(
-        this.planarReflCamera.projectionMatrix,
-        this.planarReflCamera.matrixWorldInverse
-      );
       this.waterUniforms.uReflMatrix.value.copy(this.planarReflMatrix);
       this.waterUniforms.uPlanarReflMap.value = rt.texture;
       this.waterUniforms.uHasPlanarRefl.value = 1.0;
+      this.lastReflCamPos.copy(this.camera.position);
+      this.lastReflCamQuat.copy(this.camera.quaternion);
       this.planarReflDirty = false;
     } catch {
       this.waterUniforms.uHasPlanarRefl.value = 0.0;
@@ -2434,9 +2480,7 @@ export class LakeScene {
         this.terrainShaderHandles[i].reflMode.value = 0.0;
       }
       this.renderer.setRenderTarget(prevRT);
-      this.renderer.shadowMap.enabled = prevShadow;
       this.renderer.toneMapping = prevToneMapping;
-      this.renderer.clippingPlanes = prevClipPlanes;
       this.waterMesh.visible = prevWater;
       this.anglerGroup.visible = prevAngler;
       this.lureGroup.visible = prevLure;
@@ -2447,6 +2491,7 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
+      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = this.prevMistVis[i];
       this.skyDome.position.copy(prevSkyPos);
     }
   }
@@ -2501,85 +2546,55 @@ export class LakeScene {
     const rt = this.ensureSceneDepthTarget();
     if (!rt || !rt.depthTexture) return;
 
+    // Skip depth re-render completely when camera hasn't moved (0 draw calls, 0 Metal FBO stall!)
+    if (
+      !this.sceneDepthDirty &&
+      this.waterUniforms.uHasSceneDepth.value > 0.5 &&
+      this.camera.position.distanceToSquared(this.lastDepthCamPos) < 0.000016 &&
+      1 - Math.abs(this.camera.quaternion.dot(this.lastDepthCamQuat)) < 0.0000002
+    ) {
+      return;
+    }
+
+    this.depthCamera.fov = this.camera.fov;
+    this.depthCamera.aspect = this.camera.aspect;
+    this.depthCamera.near = this.camera.near;
+    this.depthCamera.far = this.camera.far;
+    this.depthCamera.position.copy(this.camera.position);
+    this.depthCamera.quaternion.copy(this.camera.quaternion);
+    this.depthCamera.updateProjectionMatrix();
+    this.depthCamera.updateMatrixWorld(true);
+
     const prevRT = this.renderer.getRenderTarget();
-    const prevShadow = this.renderer.shadowMap.enabled;
     const prevOverride = this.scene.overrideMaterial;
     const prevBg = this.scene.background;
     const prevFog = this.scene.fog;
-    const prevWater = this.waterMesh.visible;
-    const prevSky = this.skyDome.visible;
-    const prevAngler = this.anglerGroup.visible;
-    const prevLure = this.lureGroup.visible;
-    const prevLine = this.fishingLine.visible;
-    const prevRain = this.rainLines.visible;
-    const prevSplash = this.splashRing.visible;
-    const prevCrosshair = this.crosshairGroup.visible;
-    const prevDust = this.dustPoints ? this.dustPoints.visible : false;
-    const prevFish = this.fishGroup.visible;
-    const prevStrike = this.surfaceStrike ? this.surfaceStrike.group.visible : false;
-    const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
-    const prevShrub = this.shoreShrubMesh ? this.shoreShrubMesh.visible : false;
-    const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
-    this.prevHaloVis.length = this.lampHalos.length;
-    for (let i = 0; i < this.lampHalos.length; i++) this.prevHaloVis[i] = this.lampHalos[i].visible;
-    this.prevMistVis.length = this.mistSprites.length;
-    for (let i = 0; i < this.mistSprites.length; i++) this.prevMistVis[i] = this.mistSprites[i].sprite.visible;
 
     try {
-      this.waterMesh.visible = false;
-      this.skyDome.visible = false;
-      this.anglerGroup.visible = false;
-      this.lureGroup.visible = false;
-      this.fishingLine.visible = false;
-      this.rainLines.visible = false;
-      this.splashRing.visible = false;
-      this.crosshairGroup.visible = false;
-      if (this.dustPoints) this.dustPoints.visible = false;
-      this.fishGroup.visible = false;
-      if (this.surfaceStrike) this.surfaceStrike.group.visible = false;
-      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
-      if (this.shoreShrubMesh) this.shoreShrubMesh.visible = false;
-      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
-      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = false;
-      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = false;
-
+      // Layer 1 contains ONLY water-contact geometry (terrain, piers, instanced shoreline rocks)
       this.scene.overrideMaterial = this.sceneDepthMaterial;
       this.scene.background = null;
       this.scene.fog = null;
-      this.renderer.shadowMap.enabled = false;
 
       this.renderer.setRenderTarget(rt);
       this.renderer.clearDepth();
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.depthCamera);
 
       this.waterUniforms.uSceneDepthMap.value = rt.depthTexture;
       this.waterUniforms.uHasSceneDepth.value = 1.0;
       this.waterUniforms.uCameraNear.value = this.camera.near;
       this.waterUniforms.uCameraFar.value = this.camera.far;
+      this.lastDepthCamPos.copy(this.camera.position);
+      this.lastDepthCamQuat.copy(this.camera.quaternion);
+      this.sceneDepthDirty = false;
     } catch {
       this.waterUniforms.uHasSceneDepth.value = 0.0;
+      this.sceneDepthDirty = false;
     } finally {
       this.renderer.setRenderTarget(prevRT);
-      this.renderer.shadowMap.enabled = prevShadow;
       this.scene.overrideMaterial = prevOverride;
       this.scene.background = prevBg;
       this.scene.fog = prevFog;
-      this.waterMesh.visible = prevWater;
-      this.skyDome.visible = prevSky;
-      this.anglerGroup.visible = prevAngler;
-      this.lureGroup.visible = prevLure;
-      this.fishingLine.visible = prevLine;
-      this.rainLines.visible = prevRain;
-      this.splashRing.visible = prevSplash;
-      this.crosshairGroup.visible = prevCrosshair;
-      if (this.dustPoints) this.dustPoints.visible = prevDust;
-      this.fishGroup.visible = prevFish;
-      if (this.surfaceStrike) this.surfaceStrike.group.visible = prevStrike;
-      if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
-      if (this.shoreShrubMesh) this.shoreShrubMesh.visible = prevShrub;
-      if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
-      for (let i = 0; i < this.lampHalos.length; i++) this.lampHalos[i].visible = this.prevHaloVis[i];
-      for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = this.prevMistVis[i];
     }
   }
 
@@ -2598,7 +2613,6 @@ export class LakeScene {
     });
     this.shorelineDetailGroup = null;
     this.shoreGrassMesh = null;
-    this.shoreShrubMesh = null;
     this.shorePebbleMesh = null;
   }
 
@@ -2883,6 +2897,7 @@ export class LakeScene {
     });
     applyStylizedWorldAO(rockMat, 0.72);
     const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockTarget);
+    rockMesh.layers.enable(1);
     rockMesh.castShadow = false;
     rockMesh.receiveShadow = false;
     rockMesh.matrixAutoUpdate = false;
@@ -2976,10 +2991,10 @@ export class LakeScene {
     group.add(pebbleMesh);
 
     this.shoreGrassMesh = grassMesh;
-    this.shoreShrubMesh = shrubMesh;
     this.shorePebbleMesh = pebbleMesh;
     this.shorelineDetailGroup = group;
     this.scene.add(group);
+    this.sceneDepthDirty = true;
   }
 
   /**
@@ -3509,6 +3524,7 @@ export class LakeScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
     this.planarReflDirty = true;
+    this.sceneDepthDirty = true;
   };
 
   private updateRodGeometry(
@@ -4687,7 +4703,14 @@ export class LakeScene {
         this.ensureSceneDepthTarget();
       }
     } else if (!this.terrainGrid.isEmpty) {
-      const reflStride = this.currentQuality === 'high' ? 2 : 3;
+      const camMoved =
+        this.camera.position.distanceToSquared(this.lastReflCamPos) > 0.0004 ||
+        1 - Math.abs(this.camera.quaternion.dot(this.lastReflCamQuat)) > 0.00002;
+      const reflStride = camMoved
+        ? this.currentQuality === 'high'
+          ? 2
+          : 3
+        : 6;
       this.planarReflFrame = (this.planarReflFrame + 1) % reflStride;
       if (this.planarReflDirty || this.planarReflFrame === 0) {
         this.renderPlanarWaterReflection(
@@ -4832,6 +4855,7 @@ export class LakeScene {
     }
 
     this.planarReflDirty = true;
+    this.sceneDepthDirty = true;
     this.shadowMapDirty = true;
     if (quality === 'low') {
       this.ensurePlanarReflectionTarget();

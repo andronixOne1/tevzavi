@@ -2307,6 +2307,9 @@ export default function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let hudSyncAccum = 0;
+    let lastHudPhase = '';
+    let lastHudYaw = NaN;
+    let lastHudBottomDepth = NaN;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
@@ -4577,30 +4580,42 @@ export default function App() {
         sceneRef.current.updateState(visual);
       }
 
-      // Sync lightweight HUD state at ~30Hz so sinking indicator & tension bar glide smoothly
+      // Sync lightweight HUD state (~24Hz active / throttled & change-gated while idle to avoid React stalls)
+      const hudInterval = s.phase === 'idle' ? 0.15 : 0.042;
       hudSyncAccum += dt;
-      if (hudSyncAccum >= 0.033) {
+      if (hudSyncAccum >= hudInterval) {
         hudSyncAccum = 0;
-        setHudState({
-          phase: s.phase,
-          crosshairDistanceM: s.crosshairDistanceM,
-          lureDistanceM: s.lureDistanceM,
-          lureDepthM: s.lureDepthM,
-          bottomDepthM: s.bottomDepthM,
-          onBottom: s.onBottom,
-          tensionKg: s.tensionKg,
-          hookedFish: s.hookedFish ? { ...s.hookedFish } : null,
-          isPumpingRod: s.isPumpingRod,
-          isPumpAndReelDanger: s.isPumpAndReelDanger,
-          castYawRad: totalYaw,
-          snagProgress: s.snagProgress,
-          snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
-          biteSpeciesHint: s.biteSpecies
-            ? s.biteSpecies.biteStyle === 'nibble'
-              ? 'Light Nibble'
-              : 'Heavy Strike'
-            : null,
-        });
+        const shouldSync =
+          s.phase !== 'idle' ||
+          s.phase !== lastHudPhase ||
+          Number.isNaN(lastHudYaw) ||
+          Math.abs(totalYaw - lastHudYaw) > 0.04 ||
+          Math.abs(s.bottomDepthM - lastHudBottomDepth) > 0.05;
+        if (shouldSync) {
+          lastHudPhase = s.phase;
+          lastHudYaw = totalYaw;
+          lastHudBottomDepth = s.bottomDepthM;
+          setHudState({
+            phase: s.phase,
+            crosshairDistanceM: s.crosshairDistanceM,
+            lureDistanceM: s.lureDistanceM,
+            lureDepthM: s.lureDepthM,
+            bottomDepthM: s.bottomDepthM,
+            onBottom: s.onBottom,
+            tensionKg: s.tensionKg,
+            hookedFish: s.hookedFish ? { ...s.hookedFish } : null,
+            isPumpingRod: s.isPumpingRod,
+            isPumpAndReelDanger: s.isPumpAndReelDanger,
+            castYawRad: totalYaw,
+            snagProgress: s.snagProgress,
+            snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
+            biteSpeciesHint: s.biteSpecies
+              ? s.biteSpecies.biteStyle === 'nibble'
+                ? 'Light Nibble'
+                : 'Heavy Strike'
+              : null,
+          });
+        }
       }
     };
 
