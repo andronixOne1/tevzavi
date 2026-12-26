@@ -689,6 +689,9 @@ export default function App() {
     lastSnagPullMs: 0,
     swipePointerId: null as number | null,
     swipeLastX: 0,
+    swipeLastY: 0,
+    fightLookYawOffsetRad: 0,
+    fightLookPitchOffsetRad: 0,
   });
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1073,6 +1076,8 @@ export default function App() {
     s.snagOverloadS = 0;
     s.snagGraceS = 0;
     s.lastLureVibMs = 0;
+    s.fightLookYawOffsetRad = 0;
+    s.fightLookPitchOffsetRad = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -1588,23 +1593,33 @@ export default function App() {
     s.aimYawOffsetRad += deltaRad;
   }, []);
 
-  // Swipe left/right anywhere on the 3D lake canvas to rotate camera 360°
+  // Swipe left/right anywhere on the 3D lake canvas to rotate view (360° idle/aim, free-look while reeling/fighting!)
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const s = simRef.current;
-    if (s.phase !== 'idle' && s.phase !== 'aiming') return;
     s.swipePointerId = e.pointerId;
     s.swipeLastX = e.clientX;
+    s.swipeLastY = e.clientY;
   }, []);
 
   const handleCanvasPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const s = simRef.current;
     if (s.swipePointerId !== e.pointerId) return;
-    if (s.phase !== 'idle' && s.phase !== 'aiming') return;
     const dx = e.clientX - s.swipeLastX;
+    const dy = e.clientY - s.swipeLastY;
     s.swipeLastX = e.clientX;
-    // Inverted horizontal swipe view control — full 360° rotation!
-    const sensitivity = 0.0052;
-    s.aimYawOffsetRad += dx * sensitivity;
+    s.swipeLastY = e.clientY;
+    if (s.phase === 'idle' || s.phase === 'aiming') {
+      // Inverted horizontal swipe view control — full 360° rotation!
+      const sensitivity = 0.0052;
+      s.aimYawOffsetRad += dx * sensitivity;
+    } else {
+      // Free-look while retrieving, biting, fighting, or snagged (works multi-touch while holding REEL!)
+      s.fightLookYawOffsetRad += dx * 0.0055;
+      s.fightLookPitchOffsetRad = Math.max(
+        -0.42,
+        Math.min(0.55, s.fightLookPitchOffsetRad - dy * 0.0042)
+      );
+    }
   }, []);
 
   const handleCanvasPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -4498,6 +4513,8 @@ export default function App() {
           aimYawOffsetRad: activeCastYawOffset,
           lookYawOffsetRad,
           lookPitchOffsetRad: s.gyroPitch,
+          touchLookYawOffsetRad: s.fightLookYawOffsetRad,
+          touchLookPitchOffsetRad: s.fightLookPitchOffsetRad,
           loadout: ld,
           rodInstance: latestPropsRef.current.activeRodInstance,
           reelInstance: latestPropsRef.current.activeReelInstance,

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.15';
+export const APP_VERSION = '1.3.16';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.16',
+    date: 'Dec 27, 2026',
+    title: 'Realistic PBR Textures & Finger-Slide Camera While Reeling',
+    highlights: [
+      'Replaced flat untextured Valheim-style surfaces across all 5 lakes with seamless 512×512 photorealistic PBR diffuse + normal maps (grass, cliff rock, shoreline gravel, wood planks, concrete, asphalt, tree bark, and foliage).',
+      'Added world-space height/slope terrain splatting with dual-scale tiling breakup, wet shoreline darkening & sheen, and textured instanced rocks, pebbles, and shrubs.',
+      'Added finger-slide camera look (horizontal + vertical, multi-touch safe) while retrieving, biting, fighting, or snagged so you can look around freely while holding REEL.',
+    ],
+  },
   {
     version: '1.3.15',
     date: 'Dec 27, 2026',

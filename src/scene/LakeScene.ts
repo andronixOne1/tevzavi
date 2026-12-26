@@ -28,6 +28,12 @@ import {
   createWaterNormalTexture,
 } from './valheimTextures';
 import {
+  applyRealisticTerrainMaterial,
+  ensureWorldBoxUVs,
+  loadEnvTexturePack,
+  type EnvTexturePack,
+} from './envTextures';
+import {
   createAnimatedFishInstance,
   preloadFishModels,
   type AnimatedFishInstance,
@@ -122,6 +128,9 @@ export interface SceneVisualState {
   /** Gyroscope free-look camera offsets (rad) */
   lookYawOffsetRad: number;
   lookPitchOffsetRad: number;
+  /** Finger-slide free-look offsets while retrieving/fighting/snagged (rad) */
+  touchLookYawOffsetRad?: number;
+  touchLookPitchOffsetRad?: number;
   loadout: TackleLoadout;
   rodInstance?: OwnedGearInstance | null;
   reelInstance?: OwnedGearInstance | null;
@@ -744,6 +753,7 @@ export class LakeScene {
   private lastWaterEnvCapturePos: { x: number; z: number } | null = null;
   private waterEnvDirty = true;
   private shorelineDetailGroup: THREE.Group | null = null;
+  private envTextures: EnvTexturePack | null = null;
   private rippleCursor = 0;
   private latestRippleEmitTime = -99;
   private prevSplashPulse = 0;
@@ -1002,7 +1012,13 @@ export class LakeScene {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Build real Lisi Lake Valheim-style sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
+    // Load realistic 512x512 seamless PBR diffuse + normal textures once per scene
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy?.() ?? 1;
+    this.envTextures = loadEnvTexturePack(maxAniso, () => {
+      this.waterEnvDirty = true;
+    });
+
+    // Build real Lisi Lake sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
     this.buildLisiLakeValheimWorld();
 
     // ==================== HIGH-RESOLUTION INTERACTIVE GLSL WATER ====================
@@ -1279,6 +1295,8 @@ export class LakeScene {
             child.castShadow = !isGround || name.includes('Pier');
 
             const mats = Array.isArray(child.material) ? child.material : [child.material];
+            const useNormalMaps = this.currentQuality !== 'low';
+            const envPack = this.envTextures;
             for (const m of mats) {
               if (!m) continue;
               if (m instanceof THREE.MeshStandardMaterial) {
@@ -1291,6 +1309,60 @@ export class LakeScene {
                       baseIntensity: mName.includes('Mat_Lamp_Glow') || name.includes('LampBulb') ? 3.2 : 1.6,
                     });
                   }
+                  continue;
+                }
+                if (mName.includes('TrackLine') || !envPack) continue;
+
+                const tag = `${name} ${mName}`;
+                if (isTerrain || mName.includes('Terrain')) {
+                  applyRealisticTerrainMaterial(m, envPack);
+                } else if (/PierWood|RailWood|Wood|Cafe/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 2.2);
+                  m.map = envPack.wood.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.wood.normal : null;
+                  m.normalScale.set(0.85, 0.85);
+                  m.color.set('#d8c6b2');
+                  m.roughness = 0.78;
+                  m.needsUpdate = true;
+                } else if (/Asphalt/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 3.4);
+                  m.map = envPack.asphalt.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.asphalt.normal : null;
+                  m.normalScale.set(0.65, 0.65);
+                  m.color.set('#b8bcc0');
+                  m.roughness = 0.86;
+                  m.needsUpdate = true;
+                } else if (/Concrete|Landmark/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 2.8);
+                  m.map = envPack.concrete.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.concrete.normal : null;
+                  m.normalScale.set(0.75, 0.75);
+                  m.color.set('#d8d4cc');
+                  m.roughness = 0.84;
+                  m.needsUpdate = true;
+                } else if (/RipRap|Stone|Rocks|Pebbles/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 1.8);
+                  m.map = envPack.rock.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.rock.normal : null;
+                  m.normalScale.set(0.95, 0.95);
+                  m.color.set('#d2d0c8');
+                  m.roughness = 0.88;
+                  m.needsUpdate = true;
+                } else if (/Bark|TreeTrunks/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 1.5);
+                  m.map = envPack.bark.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.bark.normal : null;
+                  m.normalScale.set(0.9, 0.9);
+                  m.color.set('#c9b5a0');
+                  m.roughness = 0.90;
+                  m.needsUpdate = true;
+                } else if (/Pine|Willow|Reed/i.test(tag)) {
+                  ensureWorldBoxUVs(child, 2.4);
+                  m.map = envPack.foliage.diffuse;
+                  m.normalMap = useNormalMaps ? envPack.foliage.normal : null;
+                  m.normalScale.set(0.55, 0.55);
+                  m.roughness = 0.82;
+                  m.needsUpdate = true;
                 }
               }
             }
@@ -2224,7 +2296,11 @@ export class LakeScene {
     this.shorelineDetailGroup = null;
   }
 
-  private mergeBufferGeos(geos: THREE.BufferGeometry[], withColors = false): THREE.BufferGeometry {
+  private mergeBufferGeos(
+    geos: THREE.BufferGeometry[],
+    withColors = false,
+    withUVs = false
+  ): THREE.BufferGeometry {
     const nonIdx = geos.map((g) => (g.index ? g.toNonIndexed() : g.clone()));
     let totalVerts = 0;
     for (const g of nonIdx) {
@@ -2233,12 +2309,14 @@ export class LakeScene {
     const pos = new Float32Array(totalVerts * 3);
     const norm = new Float32Array(totalVerts * 3);
     const col = withColors ? new Float32Array(totalVerts * 3) : null;
+    const uv = withUVs ? new Float32Array(totalVerts * 2) : null;
     let offset = 0;
     for (const g of nonIdx) {
       if (!g.attributes.normal) g.computeVertexNormals();
       const p = g.attributes.position;
       const n = g.attributes.normal;
       const c = withColors ? g.attributes.color : undefined;
+      const u = withUVs ? g.attributes.uv : undefined;
       for (let i = 0; i < p.count; i++) {
         const i3 = (offset + i) * 3;
         pos[i3] = p.getX(i);
@@ -2252,6 +2330,11 @@ export class LakeScene {
           col[i3 + 1] = c.getY(i);
           col[i3 + 2] = c.getZ(i);
         }
+        if (uv && u) {
+          const i2 = (offset + i) * 2;
+          uv[i2] = u.getX(i);
+          uv[i2 + 1] = u.getY(i);
+        }
       }
       offset += p.count;
       g.dispose();
@@ -2261,6 +2344,7 @@ export class LakeScene {
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (uv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     return out;
   }
 
@@ -2427,8 +2511,17 @@ export class LakeScene {
       lGeo.translate(ls.x, ls.y, ls.z);
       lobes.push(lGeo);
     }
-    const shrubGeo = this.mergeBufferGeos(lobes, false);
-    const shrubMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    const shrubGeo = this.mergeBufferGeos(lobes, false, true);
+    const useDetailNorms = q !== 'low';
+    const shrubMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: this.envTextures?.foliage.diffuse ?? null,
+      normalMap: useDetailNorms ? this.envTextures?.foliage.normal ?? null : null,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.85,
+      metalness: 0.02,
+      flatShading: false,
+    });
     const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubTarget);
     shrubMesh.castShadow = false;
     shrubMesh.receiveShadow = false;
@@ -2454,13 +2547,16 @@ export class LakeScene {
     if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
     group.add(shrubMesh);
 
-    // 3) Shoreline Rocks & Boulders (20-tri icosahedron, embedded 30% into terrain)
+    // 3) Shoreline Rocks & Boulders (textured 20-tri icosahedron, embedded 30% into terrain)
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
     const rockMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
+      map: this.envTextures?.rock.diffuse ?? null,
+      normalMap: useDetailNorms ? this.envTextures?.rock.normal ?? null : null,
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughness: 0.86,
-      metalness: 0.05,
-      flatShading: true,
+      metalness: 0.04,
+      flatShading: false,
     });
     const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockTarget);
     rockMesh.castShadow = false;
@@ -2505,8 +2601,16 @@ export class LakeScene {
       pg.translate(po.x, 0.02, po.z);
       pebGeos.push(pg);
     }
-    const pebbleGeo = this.mergeBufferGeos(pebGeos, false);
-    const pebbleMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    const pebbleGeo = this.mergeBufferGeos(pebGeos, false, true);
+    const pebbleMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: this.envTextures?.gravel.diffuse ?? null,
+      normalMap: useDetailNorms ? this.envTextures?.gravel.normal ?? null : null,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.82,
+      metalness: 0.03,
+      flatShading: false,
+    });
     const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleTarget);
     pebbleMesh.castShadow = false;
     pebbleMesh.receiveShadow = false;
@@ -3630,12 +3734,16 @@ export class LakeScene {
         this.camEaseBlend = 0.0;
       }
 
+      const touchYaw = st.touchLookYawOffsetRad ?? 0;
+      const touchPitch = st.touchLookPitchOffsetRad ?? 0;
+      const hasTouchLook = Math.abs(touchYaw) > 0.001 || Math.abs(touchPitch) > 0.001;
+
       if (!isTargetLocked) {
         // When pressing REEL: lock camera smoothly at its current angle (zero snap!)
         // When releasing REEL: gently ease the camera back to follow your gyro/rod angle
         if (st.isReeling && !this.wasReeling) {
-          this.lockedCamYaw = this.smoothCamYaw ?? freeCamYaw;
-          this.lockedCamPitchY = this.smoothCamPitchY;
+          this.lockedCamYaw = (this.smoothCamYaw ?? freeCamYaw) - touchYaw;
+          this.lockedCamPitchY = this.smoothCamPitchY - touchPitch;
           this.camEaseBlend = 0.0;
         } else if (!st.isReeling && this.wasReeling) {
           this.lockedCamYaw = null;
@@ -3648,6 +3756,7 @@ export class LakeScene {
 
       let targetCamYaw: number;
       let targetPitchY: number;
+      let anglerBaseYaw = castYaw;
       if (isTargetLocked) {
         const dx = st.lureWorldPos.x - st.spot.x;
         const dz = st.lureWorldPos.z - st.spot.z;
@@ -3656,15 +3765,18 @@ export class LakeScene {
         const eyeY = bankBaseY + 1.65;
         const aimY = Math.max(-0.55, st.lureWorldPos.y * 0.45);
         const rawPitchY = (aimY - eyeY) / Math.max(2.6, horizDist);
-        targetCamYaw = lockCamYaw;
-        targetPitchY = Math.max(-0.56, Math.min(-0.08, rawPitchY + 0.04));
+        anglerBaseYaw = lockCamYaw;
+        targetCamYaw = lockCamYaw + touchYaw;
+        targetPitchY = Math.max(-0.62, Math.min(0.45, rawPitchY + 0.04 + touchPitch));
       } else {
-        targetCamYaw = st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw;
+        targetCamYaw =
+          (st.isReeling && this.lockedCamYaw !== null ? this.lockedCamYaw : freeCamYaw) + touchYaw;
         // Subtle vertical camera sway while reeling so the rod & water feel alive to the gyroscope
-        targetPitchY =
+        const basePitchY =
           st.isReeling && this.lockedCamPitchY !== null
             ? this.lockedCamPitchY + Math.max(-0.14, Math.min(0.14, (freePitchY - this.lockedCamPitchY) * 0.28))
             : freePitchY;
+        targetPitchY = Math.max(-0.62, Math.min(0.45, basePitchY + touchPitch));
       }
 
       if (this.smoothCamYaw === null) {
@@ -3679,10 +3791,12 @@ export class LakeScene {
         const pitchErr = targetPitchY - this.smoothCamPitchY;
         const lockYawRate = Math.abs(yawErr) < 0.04 ? 1.8 : 2.9;
         const lockPitchRate = Math.abs(pitchErr) < 0.03 ? 1.6 : 2.6;
-        const yawRate = (isTargetLocked ? lockYawRate : Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
+        const baseYawRate = (isTargetLocked ? lockYawRate : Math.abs(yawErr) < 0.018 ? 1.4 : 4.0) * easeScale;
+        const yawRate = hasTouchLook ? Math.max(baseYawRate, 7.5) : baseYawRate;
         this.smoothCamYaw += yawErr * (1 - Math.exp(-yawRate * dt));
 
-        const pitchRate = (isTargetLocked ? lockPitchRate : Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
+        const basePitchRate = (isTargetLocked ? lockPitchRate : Math.abs(pitchErr) < 0.015 ? 1.4 : 4.0) * easeScale;
+        const pitchRate = hasTouchLook ? Math.max(basePitchRate, 7.5) : basePitchRate;
         this.smoothCamPitchY += pitchErr * (1 - Math.exp(-pitchRate * dt));
       }
 
@@ -3703,7 +3817,7 @@ export class LakeScene {
       while (camCastDiff > Math.PI) camCastDiff -= Math.PI * 2;
       while (camCastDiff < -Math.PI) camCastDiff += Math.PI * 2;
       this.anglerGroup.rotation.y = isTargetLocked
-        ? this.smoothCamYaw
+        ? anglerBaseYaw
         : castYaw + camCastDiff * 0.25;
       this.dockLanternLight.position.set(st.spot.x, bankBaseY + 2.4, st.spot.z);
 
@@ -4331,6 +4445,8 @@ export class LakeScene {
     this.animatedFish?.dispose();
     this.animatedFish = null;
     this.clearShorelineDetails();
+    this.envTextures?.dispose();
+    this.envTextures = null;
     this.waterEnvRT?.dispose();
     this.waterEnvRT = null;
     this.waterCubeCamera = null;

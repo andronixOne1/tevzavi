@@ -33,8 +33,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Heavy 3D models & textures: cache-first with content-type validation & background refresh
-  if (url.pathname.startsWith('/models/')) {
+  // Heavy 3D models & environment PBR textures: cache-first with content-type validation & background refresh
+  if (url.pathname.startsWith('/models/') || url.pathname.startsWith('/textures/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(req);
