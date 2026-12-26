@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.18';
+export const APP_VERSION = '1.3.19';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.19',
+    date: 'Dec 27, 2026',
+    title: 'Real-Time Planar Mirror Water Reflections',
+    highlights: [
+      'Replaced static cubemap reflections with live planar mirror water reflections that accurately mirror shoreline headlands, rocks, bushes, trees, piers, lamps, mountains, and sky right beneath themselves with gentle wave ripple distortion.',
+      'Optimized for mobile with a low-res shadowless reflection pass updated every 2nd frame (~30 Hz) on Medium/High graphics and disabled on Low, plus deeper nighttime water contrast for crisp moonlight reflections.',
+    ],
+  },
   {
     version: '1.3.18',
     date: 'Dec 27, 2026',

@@ -292,12 +292,14 @@ const WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uWind;
   uniform float uHasRipples;
+  uniform mat4 uReflMatrix;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   attribute float aShoreDist;
   attribute float aWaterDepth;
   attribute float aGeomDepth;
   varying vec3 vWorldPos;
+  varying vec4 vReflClip;
   varying float vWaveH;
   varying float vRippleH;
   varying float vShoreDist;
@@ -337,6 +339,9 @@ const WATER_VERTEX_SHADER = `
       rippleDisp *= smoothstep(-0.15, 0.55, aShoreDist);
     }
 
+    vec4 wpFlat = vec4(wp.x, 0.0, wp.z, 1.0);
+    vReflClip = uReflMatrix * wpFlat;
+
     float totalWave = ambientWave + rippleDisp;
     wp.y += totalWave;
     vWaveH = ambientWave;
@@ -364,11 +369,12 @@ const WATER_FRAGMENT_SHADER = `
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   uniform float uCloudCover;
-  uniform samplerCube uWaterEnvMap;
-  uniform float uHasWaterEnvMap;
+  uniform sampler2D uPlanarReflMap;
+  uniform float uHasPlanarRefl;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   varying vec3 vWorldPos;
+  varying vec4 vReflClip;
   varying float vWaveH;
   varying float vRippleH;
   varying float vShoreDist;
@@ -453,15 +459,26 @@ const WATER_FRAGMENT_SHADER = `
     float caustic = pow(clamp(causticRaw, 0.0001, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
     waterBody += uSunColor * caustic * 0.28;
 
-    // Sky reflection using real horizon-to-zenith gradient + spot-captured open-water cubemap
-    vec3 Nref = normalize(vec3(baseSlope.x * 0.48 + rippleSlope.x * 0.85, 1.0, baseSlope.y * 0.48 + rippleSlope.y * 0.85));
+    // Sky reflection fallback + live planar mirror reflection of shoreline, rocks, bushes, trees & mountains
+    vec3 Nref = normalize(vec3(baseSlope.x * 0.45 + rippleSlope.x * 0.85, 1.0, baseSlope.y * 0.45 + rippleSlope.y * 0.85));
     vec3 R = reflect(-V, Nref);
     float refElev = clamp(R.y, 0.0001, 1.0);
     vec3 skyRef = mix(uHorizonColor, uSkyColor, pow(refElev, 0.55));
-    if (uHasWaterEnvMap > 0.5) {
-      vec3 reflDir = normalize(vec3(R.x, max(0.002, R.y), R.z));
-      vec3 envSample = textureCube(uWaterEnvMap, reflDir).rgb;
-      skyRef = mix(skyRef, clamp(envSample * 1.18, vec3(0.0), vec3(2.6)), 0.90);
+    if (uHasPlanarRefl > 0.5 && vReflClip.w > 0.001) {
+      vec2 reflUv = (vReflClip.xy / vReflClip.w) * 0.5 + 0.5;
+      // Gentle ripple distortion: calmer right at shoreline so headland/rock/bush edges read cleanly
+      float shoreDistortScale = 0.42 + 0.58 * smoothstep(0.0, 2.8, vShoreDist);
+      vec2 distOff = vec2(
+        baseSlope.x * 0.024 + rippleSlope.x * 0.054,
+        baseSlope.y * 0.014 + rippleSlope.y * 0.036
+      ) * shoreDistortScale;
+      vec2 sampleUv = clamp(reflUv + distOff, vec2(0.004), vec2(0.996));
+      vec3 planarCol = texture2D(uPlanarReflMap, sampleUv).rgb;
+      planarCol = clamp(planarCol * mix(1.06, 1.24, uNightFactor), vec3(0.0), vec3(3.4));
+      float edgeFade =
+        smoothstep(-0.08, 0.02, reflUv.x) * smoothstep(1.08, 0.98, reflUv.x) *
+        smoothstep(-0.08, 0.02, reflUv.y) * smoothstep(1.08, 0.98, reflUv.y);
+      skyRef = mix(skyRef, planarCol, 0.96 * edgeFade);
     }
 
     // Dual-lobe sun/moon specular (razor-sharp sparkle + softer wind-broadened glitter path)
@@ -488,7 +505,7 @@ const WATER_FRAGMENT_SHADER = `
     float sss = pow(sssBase, 3.0) * max(0.0, vWaveH + vRippleH) * 2.2 * sunVis;
     vec3 foamCol = mix(vec3(0.55, 0.60, 0.64), uSunColor, 0.22 * (1.0 - uNightFactor));
 
-    float reflMix = clamp(0.18 + 0.74 * pow(oneMinusNdotV, 2.4), 0.0, 0.90);
+    float reflMix = clamp(0.32 + 0.62 * pow(oneMinusNdotV, 1.75), 0.0, 0.92);
     vec3 col = mix(waterBody, skyRef, reflMix)
       + specular
       + uShallowColor * sss * 0.65
@@ -744,15 +761,19 @@ export class LakeScene {
     uFogColor: { value: THREE.Color };
     uFogDensity: { value: number };
     uCloudCover: { value: number };
-    uWaterEnvMap: { value: THREE.CubeTexture | null };
-    uHasWaterEnvMap: { value: number };
+    uPlanarReflMap: { value: THREE.Texture | null };
+    uHasPlanarRefl: { value: number };
+    uReflMatrix: { value: THREE.Matrix4 };
     uRipples: { value: THREE.Vector4[] };
     uRippleMeta: { value: THREE.Vector2[] };
   };
-  private waterEnvRT: THREE.WebGLCubeRenderTarget | null = null;
-  private waterCubeCamera: THREE.CubeCamera | null = null;
-  private lastWaterEnvCapturePos: { x: number; z: number } | null = null;
-  private waterEnvDirty = true;
+  private planarReflRT: THREE.WebGLRenderTarget | null = null;
+  private planarReflCamera = new THREE.PerspectiveCamera();
+  private planarReflMatrix = new THREE.Matrix4();
+  private waterReflectClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.04);
+  private planarReflFrame = 0;
+  private planarReflDirty = true;
+  private lastCamLookTarget = new THREE.Vector3(0, 0, -25);
   private shorelineDetailGroup: THREE.Group | null = null;
   private envTextures: EnvTexturePack | null = null;
   private rippleCursor = 0;
@@ -1016,7 +1037,7 @@ export class LakeScene {
     // Load realistic 512x512 seamless PBR diffuse + normal textures once per scene
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy?.() ?? 1;
     this.envTextures = loadEnvTexturePack(maxAniso, () => {
-      this.waterEnvDirty = true;
+      this.planarReflDirty = true;
     });
 
     // Build real Lisi Lake sculpted terrain, promenade, lamp posts, pier, bathhouse & foliage
@@ -1044,8 +1065,9 @@ export class LakeScene {
       uFogColor: { value: new THREE.Color('#96b5c4') },
       uFogDensity: { value: 0.0038 },
       uCloudCover: { value: 0.35 },
-      uWaterEnvMap: { value: null },
-      uHasWaterEnvMap: { value: 0.0 },
+      uPlanarReflMap: { value: null },
+      uHasPlanarRefl: { value: 0.0 },
+      uReflMatrix: { value: new THREE.Matrix4() },
       uRipples: { value: initialRipples },
       uRippleMeta: { value: initialRippleMeta },
     };
@@ -1432,7 +1454,7 @@ export class LakeScene {
         this.rebuildWaterBorderIndex();
         this.bakeWaterGeometryDepthFade();
         this.rebuildInstancedShorelineDetails();
-        this.waterEnvDirty = true;
+        this.planarReflDirty = true;
       },
       (xhr) => {
         if (this.disposed) return;
@@ -1969,8 +1991,8 @@ export class LakeScene {
       this.hemiLight.intensity = 1.28;
       this.waterUniforms.uSkyColor.value.set('#356192');
       this.waterUniforms.uSunColor.value.set('#e8f4ff');
-      this.waterUniforms.uDeepColor.value.set('#123a4c');
-      this.waterUniforms.uShallowColor.value.set('#2a6b68');
+      this.waterUniforms.uDeepColor.value.set('#0c2738');
+      this.waterUniforms.uShallowColor.value.set('#1d4d52');
       this.renderer.toneMappingExposure = 1.32;
       lampGlow = 1.0;
     } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
@@ -2102,7 +2124,7 @@ export class LakeScene {
       true
     );
     this.rebuildSkyEnvironmentMap(nightFactor);
-    this.waterEnvDirty = true;
+    this.planarReflDirty = true;
   }
 
   private rebuildSkyEnvironmentMap(nightFactor = 0): void {
@@ -2226,55 +2248,75 @@ export class LakeScene {
     waterDepthAttr.needsUpdate = true;
   }
 
-  private captureWaterReflectionCubemap(spotX: number, spotZ: number, facingYaw: number): void {
+  private computePlanarReflSize(): [number, number] {
+    const shortSide = this.currentQuality === 'high' ? 320 : 240;
+    const aspect = Math.max(0.35, Math.min(2.8, this.camera.aspect || 1));
+    if (aspect < 1) {
+      return [shortSide, Math.min(512, Math.max(shortSide, Math.round(shortSide / aspect)))];
+    }
+    return [Math.min(512, Math.max(shortSide, Math.round(shortSide * aspect))), shortSide];
+  }
+
+  private ensurePlanarReflectionTarget(): THREE.WebGLRenderTarget | null {
     if (this.currentQuality === 'low') {
-      this.waterUniforms.uHasWaterEnvMap.value = 0.0;
-      this.waterUniforms.uWaterEnvMap.value = null;
-      if (this.waterEnvRT) {
-        this.waterEnvRT.dispose();
-        this.waterEnvRT = null;
+      this.waterUniforms.uHasPlanarRefl.value = 0.0;
+      this.waterUniforms.uPlanarReflMap.value = null;
+      if (this.planarReflRT) {
+        this.planarReflRT.dispose();
+        this.planarReflRT = null;
       }
-      this.waterCubeCamera = null;
-      this.waterEnvDirty = false;
-      return;
+      this.planarReflDirty = false;
+      return null;
     }
 
-    if (!this.waterEnvRT || !this.waterCubeCamera) {
-      this.waterEnvRT = new THREE.WebGLCubeRenderTarget(256, {
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
+    const [rw, rh] = this.computePlanarReflSize();
+    if (!this.planarReflRT) {
+      const useHalfFloat =
+        this.renderer.capabilities.isWebGL2 &&
+        (this.renderer.extensions.has('EXT_color_buffer_half_float') ||
+          this.renderer.extensions.has('EXT_color_buffer_float'));
+      this.planarReflRT = new THREE.WebGLRenderTarget(rw, rh, {
+        minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
-        type: THREE.UnsignedByteType,
+        type: useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+        depthBuffer: true,
+        stencilBuffer: false,
+        generateMipmaps: false,
       });
-      this.waterCubeCamera = new THREE.CubeCamera(0.6, 1500, this.waterEnvRT);
+    } else if (this.planarReflRT.width !== rw || this.planarReflRT.height !== rh) {
+      this.planarReflRT.setSize(rw, rh);
     }
+    return this.planarReflRT;
+  }
 
-    // Place the CubeCamera over open water in front of the angler so it is never buried in a bank
-    const fwdX = -Math.sin(facingYaw);
-    const fwdZ = -Math.cos(facingYaw);
-    let capX = spotX + fwdX * 12;
-    let capZ = spotZ + fwdZ * 12;
-    for (const dist of [14, 8, 4]) {
-      const tx = spotX + fwdX * dist;
-      const tz = spotZ + fwdZ * dist;
-      const h = this.getTerrainElevation(tx, tz) ?? -1;
-      if (h < 0.05) {
-        capX = tx;
-        capZ = tz;
-        break;
-      }
-    }
-    const camY = Math.max(1.8, (this.getTerrainElevation(capX, capZ) ?? 0) + 1.6);
+  private renderPlanarWaterReflection(targetX: number, targetY: number, targetZ: number): void {
+    const rt = this.ensurePlanarReflectionTarget();
+    if (!rt) return;
 
-    this.waterCubeCamera.position.set(capX, camY, capZ);
+    const camY = Math.max(0.15, this.camera.position.y);
+    this.planarReflCamera.fov = this.camera.fov;
+    this.planarReflCamera.aspect = this.camera.aspect;
+    this.planarReflCamera.near = this.camera.near;
+    this.planarReflCamera.far = Math.min(this.camera.far, 1800);
+    this.planarReflCamera.updateProjectionMatrix();
+    this.planarReflCamera.position.set(this.camera.position.x, -camY, this.camera.position.z);
+    this.planarReflCamera.up.set(0, 1, 0);
+    this.planarReflCamera.lookAt(targetX, -targetY, targetZ);
+    this.planarReflCamera.updateMatrixWorld(true);
+
+    const prevRT = this.renderer.getRenderTarget();
+    const prevShadow = this.renderer.shadowMap.enabled;
+    const prevToneMapping = this.renderer.toneMapping;
+    const prevClipPlanes = this.renderer.clippingPlanes;
     const prevWater = this.waterMesh.visible;
     const prevAngler = this.anglerGroup.visible;
     const prevLure = this.lureGroup.visible;
     const prevLine = this.fishingLine.visible;
     const prevRain = this.rainLines.visible;
     const prevSplash = this.splashRing.visible;
+    const prevCrosshair = this.crosshairGroup.visible;
+    const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevSkyPos = this.skyDome.position.clone();
-    const prevToneMapping = this.renderer.toneMapping;
 
     try {
       this.waterMesh.visible = false;
@@ -2283,25 +2325,43 @@ export class LakeScene {
       this.fishingLine.visible = false;
       this.rainLines.visible = false;
       this.splashRing.visible = false;
-      this.skyDome.position.set(capX, camY, capZ);
+      this.crosshairGroup.visible = false;
+      if (this.dustPoints) this.dustPoints.visible = false;
+
+      this.skyDome.position.copy(this.planarReflCamera.position);
+      this.renderer.shadowMap.enabled = false;
       this.renderer.toneMapping = THREE.NoToneMapping;
-      this.waterCubeCamera.update(this.renderer, this.scene);
-      this.waterUniforms.uWaterEnvMap.value = this.waterEnvRT.texture;
-      this.waterUniforms.uHasWaterEnvMap.value = 1.0;
-      this.lastWaterEnvCapturePos = { x: spotX, z: spotZ };
-      this.waterEnvDirty = false;
+      this.renderer.clippingPlanes = [this.waterReflectClipPlane];
+
+      this.renderer.setRenderTarget(rt);
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.planarReflCamera);
+
+      this.planarReflMatrix.multiplyMatrices(
+        this.planarReflCamera.projectionMatrix,
+        this.planarReflCamera.matrixWorldInverse
+      );
+      this.waterUniforms.uReflMatrix.value.copy(this.planarReflMatrix);
+      this.waterUniforms.uPlanarReflMap.value = rt.texture;
+      this.waterUniforms.uHasPlanarRefl.value = 1.0;
+      this.planarReflDirty = false;
     } catch {
-      this.waterUniforms.uHasWaterEnvMap.value = 0.0;
-      this.waterEnvDirty = false;
+      this.waterUniforms.uHasPlanarRefl.value = 0.0;
+      this.planarReflDirty = false;
     } finally {
+      this.renderer.setRenderTarget(prevRT);
+      this.renderer.shadowMap.enabled = prevShadow;
+      this.renderer.toneMapping = prevToneMapping;
+      this.renderer.clippingPlanes = prevClipPlanes;
       this.waterMesh.visible = prevWater;
       this.anglerGroup.visible = prevAngler;
       this.lureGroup.visible = prevLure;
       this.fishingLine.visible = prevLine;
       this.rainLines.visible = prevRain;
       this.splashRing.visible = prevSplash;
+      this.crosshairGroup.visible = prevCrosshair;
+      if (this.dustPoints) this.dustPoints.visible = prevDust;
       this.skyDome.position.copy(prevSkyPos);
-      this.renderer.toneMapping = prevToneMapping;
     }
   }
 
@@ -3192,6 +3252,7 @@ export class LakeScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.planarReflDirty = true;
   };
 
   private updateRodGeometry(
@@ -3826,17 +3887,6 @@ export class LakeScene {
       }
 
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
-      if (
-        !this.terrainGrid.isEmpty &&
-        (this.waterEnvDirty ||
-          !this.lastWaterEnvCapturePos ||
-          Math.hypot(
-            st.spot.x - this.lastWaterEnvCapturePos.x,
-            st.spot.z - this.lastWaterEnvCapturePos.z
-          ) > 22)
-      ) {
-        this.captureWaterReflectionCubemap(st.spot.x, st.spot.z, st.spot.facingYaw);
-      }
       this.syncPartyMeshes(st.partyMembers ?? []);
       let camCastDiff = this.smoothCamYaw - castYaw;
       while (camCastDiff > Math.PI) camCastDiff -= Math.PI * 2;
@@ -3858,11 +3908,12 @@ export class LakeScene {
         new THREE.Vector3(0, 1, 0),
         this.smoothCamYaw
       );
-      this.camera.lookAt(
+      this.lastCamLookTarget.set(
         this.camera.position.x + lookDir.x * 25,
         this.camera.position.y + lookDir.y * 25,
         this.camera.position.z + lookDir.z * 25
       );
+      this.camera.lookAt(this.lastCamLookTarget);
 
       const rodVisKey = `${st.loadout.rod.id}_${st.rodInstance?.instanceId ?? 'b'}_${st.rodInstance?.rarity ?? 'basic'}_${Object.values(st.rodInstance?.upgrades ?? {}).join(',')}`;
       if (this.currentRodColor !== rodVisKey) {
@@ -4352,6 +4403,21 @@ export class LakeScene {
       }
     }
 
+    if (this.currentQuality === 'low') {
+      if (this.planarReflRT) {
+        this.ensurePlanarReflectionTarget();
+      }
+    } else if (!this.terrainGrid.isEmpty) {
+      this.planarReflFrame = (this.planarReflFrame + 1) % 2;
+      if (this.planarReflDirty || this.planarReflFrame === 0) {
+        this.renderPlanarWaterReflection(
+          this.lastCamLookTarget.x,
+          this.lastCamLookTarget.y,
+          this.lastCamLookTarget.z
+        );
+      }
+    }
+
     try {
       this.renderer.render(this.scene, this.camera);
     } catch {
@@ -4453,7 +4519,10 @@ export class LakeScene {
       this.bakeWaterGeometryDepthFade();
       this.rebuildInstancedShorelineDetails();
     }
-    this.waterEnvDirty = true;
+    this.planarReflDirty = true;
+    if (quality === 'low') {
+      this.ensurePlanarReflectionTarget();
+    }
   }
 
   public dispose(): void {
@@ -4472,9 +4541,8 @@ export class LakeScene {
     this.clearShorelineDetails();
     this.envTextures?.dispose();
     this.envTextures = null;
-    this.waterEnvRT?.dispose();
-    this.waterEnvRT = null;
-    this.waterCubeCamera = null;
+    this.planarReflRT?.dispose();
+    this.planarReflRT = null;
     this.envRenderTarget?.dispose();
     this.envRenderTarget = null;
     this.pmremGenerator?.dispose();
