@@ -148,7 +148,7 @@ export function applyRealisticTerrainMaterial(
   mat.roughness = 0.88;
   mat.metalness = 0.02;
   mat.flatShading = false;
-  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v5';
+  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v6';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTexGrass = { value: pack.grass.diffuse };
@@ -172,14 +172,15 @@ varying vec3 vEnvWorldNormal;`
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vec4 uwCheck = modelMatrix * vec4( transformed, 1.0 );
-float uwMaskV = smoothstep( -0.02, -0.45, uwCheck.y );
+float uwMaskV = smoothstep( -0.12, -0.75, uwCheck.y );
 if ( uwMaskV > 0.001 ) {
   float bedUndul =
-    sin( uwCheck.x * 0.52 + uwCheck.z * 0.34 ) * cos( uwCheck.z * 0.64 - uwCheck.x * 0.41 ) * 0.09 +
-    sin( uwCheck.x * 1.35 - uwCheck.z * 1.15 ) * 0.035;
+    sin( uwCheck.x * 0.52 + uwCheck.z * 0.34 ) * cos( uwCheck.z * 0.64 - uwCheck.x * 0.41 ) * 0.065 +
+    sin( uwCheck.x * 1.25 - uwCheck.z * 1.05 ) * 0.022;
   float dispY = bedUndul * uwMaskV;
-  if ( uwCheck.y + dispY < -0.04 ) {
-    transformed.y += dispY;
+  if ( uwCheck.y + dispY < -0.08 ) {
+    float uwScaleY = max( length( modelMatrix[ 1 ].xyz ), 0.0001 );
+    transformed.y += dispY / uwScaleY;
   }
 }`
       )
@@ -225,7 +226,7 @@ varying vec3 vEnvWorldNormal;`
   if (uwMask > 0.01 && detailFade > 0.02) {
     float w1 = sin(vEnvWorldPos.x * 1.85 + vEnvWorldPos.z * 0.95 + uEnvTime * 2.0);
     float w2 = cos(vEnvWorldPos.z * 2.05 - vEnvWorldPos.x * 1.10 - uEnvTime * 1.7);
-    uwWarp = vec2(w1, w2) * (0.042 * uwMask * detailFade);
+    uwWarp = vec2(w1, w2) * (0.028 * uwMask * detailFade);
   }
 
   float grassW = (1.0 - rockMask) * (1.0 - gravelMask);
