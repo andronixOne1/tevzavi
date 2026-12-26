@@ -385,28 +385,22 @@ export const GENERATED_LAKES: Record<
     ],
     "walkableRects": [
       {
-        "minX": -185.5,
-        "maxX": -161.3,
-        "minZ": 27.3,
-        "maxZ": 60.7
+        "minX": 156.5,
+        "maxX": 180.5,
+        "minZ": -32.5,
+        "maxZ": 0.5
       },
       {
-        "minX": -191,
-        "maxX": -182.5,
-        "minZ": 39,
-        "maxZ": 49
+        "minX": 179.5,
+        "maxX": 186.5,
+        "minZ": -21,
+        "maxZ": -11
       },
       {
         "minX": -97.7,
         "maxX": -90.5,
         "minZ": -58,
         "maxZ": -44.4
-      },
-      {
-        "minX": 180.3,
-        "maxX": 187.5,
-        "minZ": -39.4,
-        "maxZ": -25.8
       },
       {
         "minX": 22.6,
@@ -442,6 +436,13 @@ export const GENERATED_LAKES: Record<
       }
     ],
     "presetSpots": [
+      {
+        "id": "turtle_lake_east_pier",
+        "label": "East Pier",
+        "x": 161.5,
+        "z": -16,
+        "facingYaw": 1.5708
+      },
       {
         "id": "turtle_lake_spot_01",
         "label": "North Spot #1",

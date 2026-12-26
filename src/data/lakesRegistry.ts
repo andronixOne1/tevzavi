@@ -92,9 +92,9 @@ const bazaleti = GENERATED_LAKES.bazaleti_lake;
 const tbilisi = GENERATED_LAKES.tbilisi_sea;
 const algeti = GENERATED_LAKES.algeti_reservoir;
 
-// Re-order Turtle Lake so West Platform is the hero default spot #1!
+// Re-order Turtle Lake so East Pier is the hero default spot #1!
 const turtleSpotsSorted = [...turtle.presetSpots].sort((a, b) =>
-  a.id === 'turtle_lake_west_platform' ? -1 : b.id === 'turtle_lake_west_platform' ? 1 : 0
+  a.id === 'turtle_lake_east_pier' ? -1 : b.id === 'turtle_lake_east_pier' ? 1 : 0
 );
 
 export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
@@ -143,7 +143,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     id: 'turtle_lake',
     name: 'Turtle Lake (Kus Tba)',
     shortName: 'Turtle',
-    subtitle: 'Mtatsminda forest ridge, West Platform & 4 piers (0–3.6m)',
+    subtitle: 'Mtatsminda forest ridge, East Pier & wooden docks (0–3.6m)',
     modelFile: 'turtle_lake.glb',
     thumbnailUrl: `${import.meta.env.BASE_URL}images/lakes/turtle_lake.jpg`,
     coords: turtle.center,
@@ -176,7 +176,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     walkableRects: turtle.walkableRects,
     presetSpots: turtleSpotsSorted,
     landmarks: [
-      { name: 'West Platform', type: 'pier', x: -172, z: 44 },
+      { name: 'East Pier', type: 'pier', x: 168, z: -16 },
       ...turtle.landmarks,
     ],
   },
@@ -502,7 +502,10 @@ function trySingle3DBorderStep(
   walkBounds?: WalkZoneBounds
 ): { x: number; z: number; moved: boolean } {
   const maxBackM = walkBounds?.maxBackFromWaterM ?? MAX_WALK_BACK_FROM_WATER_M;
-  const curH = curSample.terrainY ?? 0;
+  const curH =
+    curSample.pierY !== null
+      ? Math.max(curSample.pierY, curSample.terrainY ?? 0)
+      : (curSample.terrainY ?? 0);
   const anchorH = walkBounds?.anchorTerrainY ?? curH;
 
   const isValid3D = (nx: number, nz: number): boolean => {
@@ -636,6 +639,40 @@ export function snapToLakeShore(
 ): FishingSpot | null {
   if (lakeId === 'lisi_lake') return snapToLisiShore(x, z, label);
   const cfg = getLakeConfig(lakeId);
+  const centerX = (cfg.minX + cfg.maxX) * 0.5;
+  const centerZ = (cfg.minZ + cfg.maxZ) * 0.5;
+
+  // Snap directly onto any walkable pier/platform when tapped inside or within 4.5m
+  let bestPierRect: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
+  let bestPierDistSq = 4.5 * 4.5;
+  for (const r of cfg.walkableRects) {
+    const cx = Math.max(r.minX, Math.min(r.maxX, x));
+    const cz = Math.max(r.minZ, Math.min(r.maxZ, z));
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq <= bestPierDistSq) {
+      bestPierDistSq = dSq;
+      bestPierRect = r;
+    }
+  }
+  if (bestPierRect) {
+    const padX = bestPierRect.maxX - bestPierRect.minX > 3.0 ? 1.0 : 0;
+    const padZ = bestPierRect.maxZ - bestPierRect.minZ > 3.0 ? 1.0 : 0;
+    const sx = Number(
+      Math.max(bestPierRect.minX + padX, Math.min(bestPierRect.maxX - padX, x)).toFixed(1)
+    );
+    const sz = Number(
+      Math.max(bestPierRect.minZ + padZ, Math.min(bestPierRect.maxZ - padZ, z)).toFixed(1)
+    );
+    const facingYaw = Math.atan2(sx - centerX, sz - centerZ);
+    return {
+      id: `${lakeId}_pier_${Math.round(sx)}_${Math.round(sz)}`,
+      label: label ?? `${cfg.shortName} Pier`,
+      x: sx,
+      z: sz,
+      facingYaw,
+    };
+  }
+
   const pts = cfg.shorelinePts;
   let bestX = pts[0][0];
   let bestZ = pts[0][1];
@@ -658,8 +695,6 @@ export function snapToLakeShore(
       bestZ = cz;
     }
   }
-  const centerX = (cfg.minX + cfg.maxX) * 0.5;
-  const centerZ = (cfg.minZ + cfg.maxZ) * 0.5;
   const toCx = centerX - bestX;
   const toCz = centerZ - bestZ;
   const len = Math.hypot(toCx, toCz) || 1;

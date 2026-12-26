@@ -1390,6 +1390,9 @@ export class LakeScene {
               this.terrainMeshes.push(child);
               this.terrainOnlyMeshes.push(child);
             } else if (isPier) {
+              if (this.lakeId === 'turtle_lake' && name.includes('Landmarks_Wood')) {
+                this.relocateTurtleLakePier(child);
+              }
               child.layers.enable(1);
               this.terrainMeshes.push(child);
               this.pierMeshes.push(child);
@@ -2306,13 +2309,86 @@ export class LakeScene {
     }
   }
 
+  /**
+   * Relocates Turtle Lake's hero wooden pier from the West end to the opposite (East) shore
+   * by baking its Meshopt-scaled Int16 geometry into world-space Float32, sinking the old
+   * overlapping inland East dock, and rotating the hero pier 180° around Y onto the East bank.
+   */
+  private relocateTurtleLakePier(mesh: THREE.Mesh): void {
+    const geo = mesh.geometry;
+    const pos = geo.attributes.position;
+    if (!pos) return;
+
+    mesh.updateMatrixWorld(true);
+    const mw = mesh.matrixWorld;
+    const count = pos.count;
+    const outPos = new Float32Array(count * 3);
+    const v = new THREE.Vector3();
+
+    const norm = geo.attributes.normal;
+    const outNorm = norm ? new Float32Array(count * 3) : null;
+    const nMat = norm ? new THREE.Matrix3().getNormalMatrix(mw) : null;
+    const n = new THREE.Vector3();
+
+    for (let i = 0; i < count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mw);
+      let wx = v.x;
+      let wy = v.y;
+      let wz = v.z;
+      let nx = 0;
+      let ny = 1;
+      let nz = 0;
+      if (norm && nMat) {
+        n.fromBufferAttribute(norm, i).applyMatrix3(nMat).normalize();
+        nx = n.x;
+        ny = n.y;
+        nz = n.z;
+      }
+
+      // Pass 1: sink the old small inland East pier so it cannot Z-fight with the relocated pier
+      if (wx > 175 && wz > -45 && wz < -20) {
+        wy -= 25;
+      } else if (wx < -150 && wz > 15 && wz < 70) {
+        // Pass 2: rotate the hero pier 180° around Y (det = +1 preserves winding & normals)
+        wx = -wx - 5.0;
+        wy = wy + 0.12;
+        wz = -wz + 28.0;
+        nx = -nx;
+        nz = -nz;
+      }
+
+      outPos[i * 3] = wx;
+      outPos[i * 3 + 1] = wy;
+      outPos[i * 3 + 2] = wz;
+      if (outNorm) {
+        outNorm[i * 3] = nx;
+        outNorm[i * 3 + 1] = ny;
+        outNorm[i * 3 + 2] = nz;
+      }
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+    if (outNorm) {
+      geo.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+    }
+    if (geo.attributes.uv) {
+      geo.deleteAttribute('uv');
+    }
+    mesh.position.set(0, 0, 0);
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(1, 1, 1);
+    mesh.updateMatrixWorld(true);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  }
+
   /** Fast O(1) vertical height lookup against the active lake's spatial terrain & pier grids. */
   public getGroundHeight(x: number, z: number): number | null {
     if (this.terrainGrid.isEmpty && this.pierGrid.isEmpty) return null;
     const tHit = this.terrainGrid.raycastDown(x, z);
-    const pHit = this.pierGrid.raycastDown(x, z);
-    if (tHit && pHit) return Math.max(tHit.y, pHit.y);
-    return tHit?.y ?? pHit?.y ?? null;
+    const pierY = this.getPierDeckHeight(x, z);
+    if (tHit && pierY !== null) return Math.max(tHit.y, pierY);
+    return tHit?.y ?? pierY ?? null;
   }
 
   /** Returns positive underwater depth (m) directly to the sculpted lakebed mesh. */
@@ -3423,7 +3499,10 @@ if (uwWeedWp.y > -0.06) {
   }
 
   private getPierDeckHeight(x: number, z: number): number | null {
-    return this.pierGrid.raycastDown(x, z, 0.05, 4.0)?.y ?? null;
+    const maxPierY = this.lakeId === 'turtle_lake' ? 1.15 : 4.0;
+    const hit = this.pierGrid.raycastDown(x, z, 0.05, maxPierY);
+    if (!hit || hit.slopeTan > 0.85) return null;
+    return hit.y;
   }
 
   private nearestWaterBorder(
