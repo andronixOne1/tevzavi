@@ -453,15 +453,15 @@ const WATER_FRAGMENT_SHADER = `
     float caustic = pow(clamp(causticRaw, 0.0001, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
     waterBody += uSunColor * caustic * 0.28;
 
-    // Sky reflection using real horizon-to-zenith gradient + spot-captured environment cubemap
-    vec3 R = reflect(-V, N);
+    // Sky reflection using real horizon-to-zenith gradient + spot-captured open-water cubemap
+    vec3 Nref = normalize(vec3(baseSlope.x * 0.48 + rippleSlope.x * 0.85, 1.0, baseSlope.y * 0.48 + rippleSlope.y * 0.85));
+    vec3 R = reflect(-V, Nref);
     float refElev = clamp(R.y, 0.0001, 1.0);
     vec3 skyRef = mix(uHorizonColor, uSkyColor, pow(refElev, 0.55));
     if (uHasWaterEnvMap > 0.5) {
-      vec3 reflDir = normalize(vec3(R.x, max(0.012, R.y), R.z));
+      vec3 reflDir = normalize(vec3(R.x, max(0.002, R.y), R.z));
       vec3 envSample = textureCube(uWaterEnvMap, reflDir).rgb;
-      vec3 envLinear = pow(max(envSample, vec3(0.0001)), vec3(2.2));
-      skyRef = mix(skyRef, clamp(envLinear, vec3(0.0), vec3(2.5)), 0.78);
+      skyRef = mix(skyRef, clamp(envSample * 1.18, vec3(0.0), vec3(2.6)), 0.90);
     }
 
     // Dual-lobe sun/moon specular (razor-sharp sparkle + softer wind-broadened glitter path)
@@ -488,7 +488,8 @@ const WATER_FRAGMENT_SHADER = `
     float sss = pow(sssBase, 3.0) * max(0.0, vWaveH + vRippleH) * 2.2 * sunVis;
     vec3 foamCol = mix(vec3(0.55, 0.60, 0.64), uSunColor, 0.22 * (1.0 - uNightFactor));
 
-    vec3 col = mix(waterBody, skyRef, clamp(fresnel * 0.88, 0.0, 0.90))
+    float reflMix = clamp(0.18 + 0.74 * pow(oneMinusNdotV, 2.4), 0.0, 0.90);
+    vec3 col = mix(waterBody, skyRef, reflMix)
       + specular
       + uShallowColor * sss * 0.65
       + foamCol * clamp(shoreFoam + rippleFoam * 0.85 + windCrest, 0.0, 0.92);
@@ -2225,7 +2226,7 @@ export class LakeScene {
     waterDepthAttr.needsUpdate = true;
   }
 
-  private captureWaterReflectionCubemap(x: number, z: number): void {
+  private captureWaterReflectionCubemap(spotX: number, spotZ: number, facingYaw: number): void {
     if (this.currentQuality === 'low') {
       this.waterUniforms.uHasWaterEnvMap.value = 0.0;
       this.waterUniforms.uWaterEnvMap.value = null;
@@ -2239,7 +2240,7 @@ export class LakeScene {
     }
 
     if (!this.waterEnvRT || !this.waterCubeCamera) {
-      this.waterEnvRT = new THREE.WebGLCubeRenderTarget(128, {
+      this.waterEnvRT = new THREE.WebGLCubeRenderTarget(256, {
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
         magFilter: THREE.LinearFilter,
@@ -2248,13 +2249,32 @@ export class LakeScene {
       this.waterCubeCamera = new THREE.CubeCamera(0.6, 1500, this.waterEnvRT);
     }
 
-    this.waterCubeCamera.position.set(x, 1.35, z);
+    // Place the CubeCamera over open water in front of the angler so it is never buried in a bank
+    const fwdX = -Math.sin(facingYaw);
+    const fwdZ = -Math.cos(facingYaw);
+    let capX = spotX + fwdX * 12;
+    let capZ = spotZ + fwdZ * 12;
+    for (const dist of [14, 8, 4]) {
+      const tx = spotX + fwdX * dist;
+      const tz = spotZ + fwdZ * dist;
+      const h = this.getTerrainElevation(tx, tz) ?? -1;
+      if (h < 0.05) {
+        capX = tx;
+        capZ = tz;
+        break;
+      }
+    }
+    const camY = Math.max(1.8, (this.getTerrainElevation(capX, capZ) ?? 0) + 1.6);
+
+    this.waterCubeCamera.position.set(capX, camY, capZ);
     const prevWater = this.waterMesh.visible;
     const prevAngler = this.anglerGroup.visible;
     const prevLure = this.lureGroup.visible;
     const prevLine = this.fishingLine.visible;
     const prevRain = this.rainLines.visible;
     const prevSplash = this.splashRing.visible;
+    const prevSkyPos = this.skyDome.position.clone();
+    const prevToneMapping = this.renderer.toneMapping;
 
     try {
       this.waterMesh.visible = false;
@@ -2263,10 +2283,12 @@ export class LakeScene {
       this.fishingLine.visible = false;
       this.rainLines.visible = false;
       this.splashRing.visible = false;
+      this.skyDome.position.set(capX, camY, capZ);
+      this.renderer.toneMapping = THREE.NoToneMapping;
       this.waterCubeCamera.update(this.renderer, this.scene);
       this.waterUniforms.uWaterEnvMap.value = this.waterEnvRT.texture;
       this.waterUniforms.uHasWaterEnvMap.value = 1.0;
-      this.lastWaterEnvCapturePos = { x, z };
+      this.lastWaterEnvCapturePos = { x: spotX, z: spotZ };
       this.waterEnvDirty = false;
     } catch {
       this.waterUniforms.uHasWaterEnvMap.value = 0.0;
@@ -2278,6 +2300,8 @@ export class LakeScene {
       this.fishingLine.visible = prevLine;
       this.rainLines.visible = prevRain;
       this.splashRing.visible = prevSplash;
+      this.skyDome.position.copy(prevSkyPos);
+      this.renderer.toneMapping = prevToneMapping;
     }
   }
 
@@ -3811,7 +3835,7 @@ export class LakeScene {
             st.spot.z - this.lastWaterEnvCapturePos.z
           ) > 22)
       ) {
-        this.captureWaterReflectionCubemap(st.spot.x, st.spot.z);
+        this.captureWaterReflectionCubemap(st.spot.x, st.spot.z, st.spot.facingYaw);
       }
       this.syncPartyMeshes(st.partyMembers ?? []);
       let camCastDiff = this.smoothCamYaw - castYaw;
