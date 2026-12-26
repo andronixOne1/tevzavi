@@ -119,7 +119,7 @@ export interface LakeLeaderboardEntry {
 }
 
 export const DEFAULT_LAKE_ID = 'lisi_lake';
-export const LEADERBOARD_TOP_CAP = 20;
+export const LEADERBOARD_TOP_CAP = 10;
 
 const LOCAL_PROFILE_KEY = 'tevzavi_player_profile_v2';
 const PENDING_LB_QUEUE_KEY = 'tevzavi_pending_lb_v1';
@@ -503,7 +503,8 @@ export async function fetchSpeciesLeaderboard(
     try {
       const qFallback = query(
         collection(db, 'leaderboard'),
-        where('species', '==', speciesKey)
+        where('species', '==', speciesKey),
+        limit(100)
       );
       const snap = await getDocs(qFallback);
       return sortByLength(

@@ -440,7 +440,12 @@ export async function claimUnclaimedSalesAtomic(sellerId: string): Promise<{
   let latestProfile: PlayerProfile | undefined;
 
   try {
-    const q = query(collection(db, MARKET_COLL), where('sellerId', '==', sellerId));
+    const q = query(
+      collection(db, MARKET_COLL),
+      where('sellerId', '==', sellerId),
+      where('status', '==', 'sold'),
+      where('sellerClaimed', '==', false)
+    );
     const snap = await getDocs(q);
     const pendingIds: string[] = [];
     snap.forEach((d) => {
@@ -517,16 +522,16 @@ export function subscribeUnclaimedSalesCount(
   playerId: string,
   onCount: (count: number) => void
 ): () => void {
-  const q = query(collection(db, MARKET_COLL), where('sellerId', '==', playerId));
+  const q = query(
+    collection(db, MARKET_COLL),
+    where('sellerId', '==', playerId),
+    where('status', '==', 'sold'),
+    where('sellerClaimed', '==', false)
+  );
   return onSnapshot(
     q,
     (snap) => {
-      let count = 0;
-      snap.forEach((d) => {
-        const data = d.data() as MarketplaceListing;
-        if (data.status === 'sold' && !data.sellerClaimed) count++;
-      });
-      onCount(count);
+      onCount(snap.size);
     },
     (err) => {
       console.warn('[Marketplace] Unclaimed listener error:', err);

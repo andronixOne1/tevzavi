@@ -2056,15 +2056,28 @@ export default function App() {
     [activePartyId, profile, showToast]
   );
 
-  // Live online presence heartbeat (only while visible & signed in)
+  const lastPresencePushRef = useRef<{ at: number; partyId: string | null }>({
+    at: 0,
+    partyId: null,
+  });
+
+  // Live online presence: write once on login (throttled when solo),
+  // and run the 3-min heartbeat only while Party Lobby is open or inside a party.
   useEffect(() => {
     const pid = profile?.playerId;
     const pname = profile?.name;
     if (!pid || !pname) return;
 
     const presenceStatus: 'lobby' | 'fishing' = screen === 'fishing' ? 'fishing' : 'lobby';
-    const pushPresence = () => {
+    const presenceHeartbeatActive = showPartyModal || Boolean(activePartyId);
+    const pushPresence = (force = false) => {
       if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      const prev = lastPresencePushRef.current;
+      if (!force && prev.partyId === activePartyId && now - prev.at < 60_000) {
+        return;
+      }
+      lastPresencePushRef.current = { at: now, partyId: activePartyId };
       upsertPlayerPresence({
         playerId: pid,
         name: pname,
@@ -2074,10 +2087,14 @@ export default function App() {
       });
     };
 
-    pushPresence();
-    const iv = window.setInterval(pushPresence, PRESENCE_HEARTBEAT_MS);
+    pushPresence(presenceHeartbeatActive);
+    const iv = presenceHeartbeatActive
+      ? window.setInterval(() => pushPresence(true), PRESENCE_HEARTBEAT_MS)
+      : undefined;
     const onVis = () => {
-      if (document.visibilityState === 'visible') pushPresence();
+      if (presenceHeartbeatActive && document.visibilityState === 'visible') {
+        pushPresence(true);
+      }
     };
     const onHide = () => {
       flushPendingProfileSync().catch(() => {});
@@ -2092,12 +2109,12 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisFlush);
     window.addEventListener('pagehide', onHide);
     return () => {
-      window.clearInterval(iv);
+      if (iv !== undefined) window.clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);
       document.removeEventListener('visibilitychange', onVisFlush);
       window.removeEventListener('pagehide', onHide);
     };
-  }, [profile?.playerId, profile?.name, screen, lakeId, activePartyId]);
+  }, [profile?.playerId, profile?.name, screen, lakeId, activePartyId, showPartyModal]);
 
   // Real-time incoming party invites + OS/Service Worker push notification trigger
   useEffect(() => {

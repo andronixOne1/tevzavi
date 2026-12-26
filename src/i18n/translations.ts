@@ -293,6 +293,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     // Leaderboard
     'rec.title': '{lake} Records',
     'rec.top20': 'Top 20',
+    'rec.top10': 'Top 10',
     'rec.totalLength': 'Total Length',
     'rec.otherFish': 'Other Fish',
     'rec.bonusHint': 'Top 3 Record Sell Bonus (this lake only) · 01 +20% · 02 +10% · 03 +5%',
@@ -879,6 +880,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     // Leaderboard
     'rec.title': 'Рекорды: {lake}',
     'rec.top20': 'Топ 20',
+    'rec.top10': 'Топ 10',
     'rec.totalLength': 'Сумма длин',
     'rec.otherFish': 'Другая рыба',
     'rec.bonusHint': 'Бонус Топ-3 (только это озеро) · 01 +20% · 02 +10% · 03 +5%',
@@ -1465,6 +1467,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     // Leaderboard
     'rec.title': 'რეკორდები: {lake}',
     'rec.top20': 'ტოპ 20',
+    'rec.top10': 'ტოპ 10',
     'rec.totalLength': 'ჯამური სიგრძე',
     'rec.otherFish': 'სხვა თევზი',
     'rec.bonusHint': 'ტოპ 3 ბონუსი (მხოლოდ ამ ტბაზე) · 01 +20% · 02 +10% · 03 +5%',

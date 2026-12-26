@@ -84,7 +84,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             <h3 className="display-modal-title">
               {t('rec.title', { lake: translateLakeName(selectedLake, lang, true) })}
             </h3>
-            <span className="meta-pill">{t('rec.top20')}</span>
+            <span className="meta-pill">{t('rec.top10')}</span>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem' }}>
             <button

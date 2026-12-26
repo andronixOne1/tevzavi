@@ -60,7 +60,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((resp) => {
-        if (resp && resp.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) {
+        if (
+          resp &&
+          resp.ok &&
+          (url.pathname === '/' ||
+            url.pathname.startsWith('/assets/') ||
+            url.pathname.startsWith('/scanner/'))
+        ) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }

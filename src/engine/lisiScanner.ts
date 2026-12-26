@@ -79,13 +79,13 @@ export const LISI_LAKE_COORDS = {
   elevationM: 624,
 };
 
-const SCANNER_BASE_URL = 'https://tbilisi-sea-scanner.onrender.com/js';
+const SCANNER_BASE_URL = `${(import.meta.env.BASE_URL || '/').replace(/\/$/, '')}/scanner`;
 const SCANNER_SCRIPTS = [
-  'tbilisi_data.js?v=22',
-  'lakes_data.js?v=22',
-  'bathymetry.js?v=22',
-  'weather.js?v=22',
-  'ecology.js?v=22',
+  'tbilisi_data.js',
+  'lakes_data.js',
+  'bathymetry.js',
+  'weather.js',
+  'ecology.js',
 ];
 
 const WORLD_TO_SCANNER_METER_SCALE: Record<LakeId, number> = {
@@ -799,10 +799,10 @@ export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
 }
 
 /**
- * Fetches live Lisi Lake activity scores AND live spatial fish concentration clouds
- * directly from https://tbilisi-sea-scanner.onrender.com/ (exact 3-model ECMWF/ICON-EU/UKMO
+ * Fetches live lake activity scores AND live spatial fish concentration clouds
+ * using the locally bundled scanner engine under `/scanner/` (exact 3-model ECMWF/ICON-EU/UKMO
  * consensus + 30-day limnology + continuous ecology cloud fields).
- * Falls back cleanly to direct Open-Meteo if the scanner scripts cannot be reached.
+ * Falls back cleanly to direct Open-Meteo if the scanner engine cannot be initialized.
  */
 const WEATHER_CACHE_COLLECTION = 'lake_weather_cache';
 const WEATHER_CACHE_TTL_MS = 10 * 60_000;

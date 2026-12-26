@@ -1066,7 +1066,7 @@ export async function clearSettledChallenge(partyId: string, leaderId: string): 
 
 export const PRESENCE_COLLECTION = 'presence';
 export const INVITES_COLLECTION = 'party_invites';
-export const ONLINE_TTL_MS = 420_000;
+export const ONLINE_TTL_MS = 900_000;
 export const PRESENCE_HEARTBEAT_MS = 180_000;
 export const INVITE_COOLDOWN_MS = 30_000;
 export const INVITE_TTL_MS = 120_000;
