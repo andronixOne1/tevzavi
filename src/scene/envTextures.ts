@@ -128,12 +128,13 @@ export function ensureWorldBoxUVs(mesh: THREE.Mesh, tileSizeM: number): void {
 export interface TerrainShaderHandle {
   normalStrength: { value: number };
   reflMode: { value: number };
+  time: { value: number };
 }
 
 /**
  * Applies world-space multi-texture PBR splatting (meadow grass, steep cliff rock,
  * shoreline river gravel & wet-bank darkening/sheen), distance-faded normal maps,
- * and zero-pass stylized ambient occlusion directly onto terrain materials.
+ * subtle underwater seabed undulation/refraction shimmer, and zero-pass stylized AO.
  * Uses conditional biome fetches & a reflection fast-path uniform to minimize mobile bandwidth.
  */
 export function applyRealisticTerrainMaterial(
@@ -143,10 +144,11 @@ export function applyRealisticTerrainMaterial(
 ): TerrainShaderHandle {
   const normalStrengthUniform = { value: useNormalMaps ? 1.0 : 0.0 };
   const reflModeUniform = { value: 0.0 };
+  const timeUniform = { value: 0.0 };
   mat.roughness = 0.88;
   mat.metalness = 0.02;
   mat.flatShading = false;
-  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v4';
+  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v5';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTexGrass = { value: pack.grass.diffuse };
@@ -157,6 +159,7 @@ export function applyRealisticTerrainMaterial(
     shader.uniforms.uNormGravel = { value: pack.gravel.normal };
     shader.uniforms.uTerrainNormalStrength = normalStrengthUniform;
     shader.uniforms.uTerrainReflMode = reflModeUniform;
+    shader.uniforms.uEnvTime = timeUniform;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -164,6 +167,21 @@ export function applyRealisticTerrainMaterial(
         `#include <common>
 varying vec3 vEnvWorldPos;
 varying vec3 vEnvWorldNormal;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vec4 uwCheck = modelMatrix * vec4( transformed, 1.0 );
+float uwMaskV = smoothstep( -0.02, -0.45, uwCheck.y );
+if ( uwMaskV > 0.001 ) {
+  float bedUndul =
+    sin( uwCheck.x * 0.52 + uwCheck.z * 0.34 ) * cos( uwCheck.z * 0.64 - uwCheck.x * 0.41 ) * 0.09 +
+    sin( uwCheck.x * 1.35 - uwCheck.z * 1.15 ) * 0.035;
+  float dispY = bedUndul * uwMaskV;
+  if ( uwCheck.y + dispY < -0.04 ) {
+    transformed.y += dispY;
+  }
+}`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -189,6 +207,7 @@ uniform sampler2D uNormRock;
 uniform sampler2D uNormGravel;
 uniform float uTerrainNormalStrength;
 uniform float uTerrainReflMode;
+uniform float uEnvTime;
 varying vec3 vEnvWorldPos;
 varying vec3 vEnvWorldNormal;`
       )
@@ -200,6 +219,14 @@ varying vec3 vEnvWorldNormal;`
   float detailFade = (1.0 - smoothstep(16.0, 46.0, envCamDist)) * (1.0 - uTerrainReflMode);
   float gravelMask = 1.0 - smoothstep(0.35, 1.85, vEnvWorldPos.y);
   float rockMask = smoothstep(0.84, 0.56, abs(vEnvWorldNormal.y));
+  float uwMask = 1.0 - smoothstep(-0.06, 0.04, vEnvWorldPos.y);
+
+  vec2 uwWarp = vec2(0.0);
+  if (uwMask > 0.01 && detailFade > 0.02) {
+    float w1 = sin(vEnvWorldPos.x * 1.85 + vEnvWorldPos.z * 0.95 + uEnvTime * 2.0);
+    float w2 = cos(vEnvWorldPos.z * 2.05 - vEnvWorldPos.x * 1.10 - uEnvTime * 1.7);
+    uwWarp = vec2(w1, w2) * (0.042 * uwMask * detailFade);
+  }
 
   float grassW = (1.0 - rockMask) * (1.0 - gravelMask);
   float rockW = rockMask * (1.0 - gravelMask);
@@ -207,7 +234,7 @@ varying vec3 vEnvWorldNormal;`
   vec3 texCol = vec3(0.0);
 
   if (grassW > 0.01) {
-    vec2 gUv1 = vEnvWorldPos.xz * 0.11;
+    vec2 gUv1 = vEnvWorldPos.xz * 0.11 + uwWarp;
     vec3 gCol = texture2D(uTexGrass, gUv1).rgb;
     if (detailFade > 0.02) {
       vec2 gUv2 = vEnvWorldPos.xz * 0.026 + vec2(0.37, 0.71);
@@ -216,7 +243,7 @@ varying vec3 vEnvWorldNormal;`
     texCol += gCol * grassW;
   }
   if (rockW > 0.01) {
-    vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
+    vec2 rUv = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10 + uwWarp;
     vec3 rCol = texture2D(uTexRock, rUv).rgb;
     if (detailFade > 0.02) {
       vec2 rUv2 = vEnvWorldPos.xz * 0.06 + vec2(0.51, 0.23);
@@ -225,7 +252,7 @@ varying vec3 vEnvWorldNormal;`
     texCol += rCol * rockW;
   }
   if (gravelW > 0.01) {
-    vec2 grUv1 = vEnvWorldPos.xz * 0.16;
+    vec2 grUv1 = vEnvWorldPos.xz * 0.16 + uwWarp;
     vec3 grCol = texture2D(uTexGravel, grUv1).rgb;
     if (detailFade > 0.02) {
       vec2 grUv2 = vEnvWorldPos.xz * 0.042 + vec2(0.19, 0.63);
@@ -237,6 +264,16 @@ varying vec3 vEnvWorldNormal;`
   // Gentle shoreline dampening without crushing shadows
   float wetMask = 1.0 - smoothstep(0.0, 0.34, vEnvWorldPos.y);
   texCol *= mix(1.0, 0.80, wetMask);
+
+  // Subtle underwater sandbar mottling & dancing shallow-bed caustics
+  if (uwMask > 0.01) {
+    float mottle = 0.5 + 0.5 * sin(vEnvWorldPos.x * 0.85 + sin(vEnvWorldPos.z * 0.72) * 1.4);
+    float cWave1 = sin(vEnvWorldPos.x * 2.3 + vEnvWorldPos.z * 1.7 + uEnvTime * 2.3);
+    float cWave2 = sin(vEnvWorldPos.x * 1.6 - vEnvWorldPos.z * 2.5 - uEnvTime * 1.9);
+    float uwCaustic = pow(max(0.0, (cWave1 * cWave2) * 0.5 + 0.5), 3.0) * smoothstep(-2.4, -0.08, vEnvWorldPos.y);
+    texCol *= mix(1.0, 0.86 + 0.24 * mottle, uwMask * 0.55);
+    texCol += vec3(0.08, 0.14, 0.14) * uwCaustic * uwMask * detailFade;
+  }
 
   // Luminous WoW-style biome tint (never crushes painted texture brightness)
   vec3 biomeTint = clamp(diffuseColor.rgb * 1.65 + 0.38, vec3(0.76), vec3(1.28));
@@ -304,7 +341,7 @@ varying vec3 vEnvWorldNormal;`
       );
   };
   mat.needsUpdate = true;
-  return { normalStrength: normalStrengthUniform, reflMode: reflModeUniform };
+  return { normalStrength: normalStrengthUniform, reflMode: reflModeUniform, time: timeUniform };
 }
 
 /**

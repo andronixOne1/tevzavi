@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.23';
+export const APP_VERSION = '1.3.24';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.24',
+    date: 'Dec 27, 2026',
+    title: 'Lively Underwater Seabed, Swaying Weeds & Ambient Fish',
+    highlights: [
+      'Added subtle submerged seabed micro-undulation, animated underwater UV refraction shimmer, sandbar mottling, and shallow dancing caustics directly in the terrain shader.',
+      'Populated the visible shallow lakebed with mossy submerged boulders and extended river-pebble beds inside existing instanced meshes (0 extra draw calls).',
+      'Added 100% GPU swaying underwater pondweed/eelgrass clumps and flat 2D ambient fish silhouettes cruising in small schools and solo patrols (only 2 new draw calls total, <1% GPU cost).',
+    ],
+  },
   {
     version: '1.3.23',
     date: 'Dec 27, 2026',

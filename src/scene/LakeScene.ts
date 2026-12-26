@@ -828,6 +828,11 @@ export class LakeScene {
   private shorelineDetailGroup: THREE.Group | null = null;
   private shoreGrassMesh: THREE.InstancedMesh | null = null;
   private shorePebbleMesh: THREE.InstancedMesh | null = null;
+  private underwaterWeedMesh: THREE.InstancedMesh | null = null;
+  private underwaterFishMesh: THREE.InstancedMesh | null = null;
+  private underwaterTimeUniform = { value: 0 };
+  private underwaterFishTintUniform = { value: new THREE.Color('#7e9488') };
+  private underwaterFogColorUniform = { value: new THREE.Color('#0c3844') };
   private envTextures: EnvTexturePack | null = null;
   private terrainShaderHandles: TerrainShaderHandle[] = [];
   private propNormalEntries: Array<{ mat: THREE.MeshStandardMaterial; normalTex: THREE.Texture }> = [];
@@ -2209,6 +2214,16 @@ export class LakeScene {
       true
     );
     this.rebuildSkyEnvironmentMap(nightFactor);
+    if (weather.lightPhase === 'night') {
+      this.underwaterFishTintUniform.value.set('#3a5562');
+    } else if (weather.lightPhase === 'dawn' || weather.lightPhase === 'dusk') {
+      this.underwaterFishTintUniform.value.set('#5e6b62');
+    } else if (weather.condition === 'rain' || weather.condition === 'storm' || weather.condition === 'overcast') {
+      this.underwaterFishTintUniform.value.set('#6a7c75');
+    } else {
+      this.underwaterFishTintUniform.value.set('#7e9488');
+    }
+    this.underwaterFogColorUniform.value.copy(this.waterUniforms.uDeepColor.value);
     this.planarReflDirty = true;
     this.sceneDepthDirty = true;
     this.shadowMapDirty = true;
@@ -2439,6 +2454,8 @@ export class LakeScene {
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
     const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
+    const prevWeed = this.underwaterWeedMesh ? this.underwaterWeedMesh.visible : false;
+    const prevUwFish = this.underwaterFishMesh ? this.underwaterFishMesh.visible : false;
     const prevSkyPos = this.skyDome.position.clone();
     this.prevMistVis.length = this.mistSprites.length;
     for (let i = 0; i < this.mistSprites.length; i++) this.prevMistVis[i] = this.mistSprites[i].sprite.visible;
@@ -2454,6 +2471,8 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = false;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
+      if (this.underwaterWeedMesh) this.underwaterWeedMesh.visible = false;
+      if (this.underwaterFishMesh) this.underwaterFishMesh.visible = false;
       for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = false;
       for (let i = 0; i < this.terrainShaderHandles.length; i++) {
         this.terrainShaderHandles[i].reflMode.value = 1.0;
@@ -2491,6 +2510,8 @@ export class LakeScene {
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
+      if (this.underwaterWeedMesh) this.underwaterWeedMesh.visible = prevWeed;
+      if (this.underwaterFishMesh) this.underwaterFishMesh.visible = prevUwFish;
       for (let i = 0; i < this.mistSprites.length; i++) this.mistSprites[i].sprite.visible = this.prevMistVis[i];
       this.skyDome.position.copy(prevSkyPos);
     }
@@ -2614,6 +2635,8 @@ export class LakeScene {
     this.shorelineDetailGroup = null;
     this.shoreGrassMesh = null;
     this.shorePebbleMesh = null;
+    this.underwaterWeedMesh = null;
+    this.underwaterFishMesh = null;
   }
 
   private mergeBufferGeos(
@@ -2748,8 +2771,10 @@ export class LakeScene {
     const q = this.currentQuality;
     const grassTarget = q === 'low' ? 450 : q === 'medium' ? 950 : 1500;
     const shrubTarget = q === 'low' ? 90 : q === 'medium' ? 180 : 280;
-    const rockTarget = q === 'low' ? 160 : q === 'medium' ? 340 : 520;
-    const pebbleTarget = q === 'low' ? 280 : q === 'medium' ? 600 : 950;
+    const rockTarget = q === 'low' ? 200 : q === 'medium' ? 420 : 620;
+    const pebbleTarget = q === 'low' ? 320 : q === 'medium' ? 680 : 1050;
+    const weedTarget = q === 'low' ? 140 : q === 'medium' ? 320 : 520;
+    const fishTarget = q === 'low' ? 18 : q === 'medium' ? 40 : 64;
 
     const group = new THREE.Group();
     const dummy = new THREE.Object3D();
@@ -2903,21 +2928,37 @@ export class LakeScene {
     rockMesh.matrixAutoUpdate = false;
     const wetRockPalette = ['#a8b2b6', '#b6bfc2', '#9ea9ae', '#bcc2bc'];
     const dryRockPalette = ['#d0cec6', '#dcd8ce', '#c6c8be', '#e0d9cc', '#c4ccb8'];
+    const submergedRockPalette = ['#4e6258', '#5c6c60', '#4a5a56', '#626d5c', '#546466'];
+    const submergedRockQuota = Math.floor(rockTarget * 0.4);
     let rockPlaced = 0;
     for (let a = 0; a < rockTarget * 6 && rockPlaced < rockTarget; a++) {
-      const pt = pickShorePoint(-0.4, 6.5, true);
-      if (!pt || pt.y < -0.25 || pt.y > 3.4 || pt.slopeTan >= 1.15) continue;
-      if (!isFarFromSpots(pt.x, pt.z, 2.2)) continue;
-      const rBase = 0.14 + Math.pow(rand(), 1.9) * 0.56;
+      const wantSubmerged = rockPlaced < submergedRockQuota;
+      const pt = wantSubmerged
+        ? pickShorePoint(-12.0, -0.35, true)
+        : pickShorePoint(-0.4, 6.5, true);
+      if (!pt || pt.slopeTan >= 1.15) continue;
+      if (wantSubmerged) {
+        if (pt.y < -2.4 || pt.y > -0.08) continue;
+      } else {
+        if (pt.y < -0.25 || pt.y > 3.4) continue;
+        if (!isFarFromSpots(pt.x, pt.z, 2.2)) continue;
+      }
+      const rBase = wantSubmerged
+        ? 0.20 + Math.pow(rand(), 1.6) * 0.62
+        : 0.14 + Math.pow(rand(), 1.9) * 0.56;
       const sx = rBase * (0.85 + rand() * 0.65);
-      const sy = rBase * (0.45 + rand() * 0.45);
+      const sy = rBase * (0.42 + rand() * 0.40);
       const sz = rBase * (0.85 + rand() * 0.65);
-      dummy.position.set(pt.x, pt.y + sy * 0.40 - sy * 0.30, pt.z);
+      dummy.position.set(pt.x, pt.y + sy * 0.40 - sy * 0.32, pt.z);
       dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
       dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
       rockMesh.setMatrixAt(rockPlaced, dummy.matrix);
-      const pal = pt.y < 0.25 ? wetRockPalette : dryRockPalette;
+      const pal = wantSubmerged
+        ? submergedRockPalette
+        : pt.y < 0.25
+        ? wetRockPalette
+        : dryRockPalette;
       tmpColor.set(pal[Math.floor(rand() * pal.length)]);
       rockMesh.setColorAt(rockPlaced, tmpColor);
       rockPlaced++;
@@ -2972,8 +3013,8 @@ export class LakeScene {
     const dryPebPalette = ['#d6d2c8', '#e0dad0', '#ccc8be', '#e4dcd0'];
     let pebPlaced = 0;
     for (let a = 0; a < pebbleTarget * 6 && pebPlaced < pebbleTarget; a++) {
-      const pt = pickShorePoint(-0.75, 3.0, true);
-      if (!pt || pt.y < -0.32 || pt.y > 1.45) continue;
+      const pt = pickShorePoint(-5.5, 3.0, true);
+      if (!pt || pt.y < -1.45 || pt.y > 1.45) continue;
       dummy.position.set(pt.x, pt.y + 0.01, pt.z);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
       const s = 0.70 + rand() * 1.15;
@@ -2990,8 +3031,306 @@ export class LakeScene {
     if (pebbleMesh.instanceColor) pebbleMesh.instanceColor.needsUpdate = true;
     group.add(pebbleMesh);
 
+    // 5) Swaying Underwater Foliage / Pondweed Clumps (1 instanced draw call, 100% GPU sway)
+    const weedBlades: THREE.BufferGeometry[] = [];
+    for (let b = 0; b < 4; b++) {
+      const ang = (b * Math.PI * 2) / 4 + 0.28;
+      const bw = 0.075;
+      const bh = 0.44 + (b % 2) * 0.18;
+      const cx = Math.cos(ang) * bw;
+      const cz = Math.sin(ang) * bw;
+      const ox = Math.cos(ang) * 0.05;
+      const oz = Math.sin(ang) * 0.05;
+      const leanX = Math.cos(ang) * 0.14;
+      const leanZ = Math.sin(ang) * 0.14;
+      const frond = new THREE.BufferGeometry();
+      const verts = new Float32Array([
+        ox - cx, 0, oz - cz,
+        ox + cx, 0, oz + cz,
+        ox + leanX * 0.45 + cx * 0.75, bh * 0.52, oz + leanZ * 0.45 + cz * 0.75,
+        ox - cx, 0, oz - cz,
+        ox + leanX * 0.45 + cx * 0.75, bh * 0.52, oz + leanZ * 0.45 + cz * 0.75,
+        ox + leanX * 0.45 - cx * 0.75, bh * 0.52, oz + leanZ * 0.45 - cz * 0.75,
+        ox + leanX * 0.45 - cx * 0.75, bh * 0.52, oz + leanZ * 0.45 - cz * 0.75,
+        ox + leanX * 0.45 + cx * 0.75, bh * 0.52, oz + leanZ * 0.45 + cz * 0.75,
+        ox + leanX, bh, oz + leanZ,
+      ]);
+      const cols = new Float32Array([
+        0.14, 0.25, 0.13,
+        0.14, 0.25, 0.13,
+        0.24, 0.42, 0.20,
+        0.14, 0.25, 0.13,
+        0.24, 0.42, 0.20,
+        0.24, 0.42, 0.20,
+        0.24, 0.42, 0.20,
+        0.24, 0.42, 0.20,
+        0.38, 0.58, 0.30,
+      ]);
+      frond.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      frond.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      frond.computeVertexNormals();
+      weedBlades.push(frond);
+    }
+    const weedGeo = this.mergeBufferGeos(weedBlades, true);
+    const weedMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    weedMat.customProgramCacheKey = () => 'tevzavi_uw_weed_v1';
+    weedMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uUwTime = this.underwaterTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uUwTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vec4 uwWeedWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  uwWeedWp = instanceMatrix * uwWeedWp;
+#endif
+uwWeedWp = modelMatrix * uwWeedWp;
+float uwH = clamp(transformed.y / 0.62, 0.0, 1.0);
+float uwPhase = uwWeedWp.x * 0.65 + uwWeedWp.z * 0.55;
+float uwSway = sin(uUwTime * 1.45 + uwPhase) * 0.14 * pow(uwH, 1.5);
+transformed.x += uwSway;
+transformed.z += cos(uUwTime * 1.15 + uwPhase * 1.2) * 0.08 * pow(uwH, 1.5);
+if (uwWeedWp.y > -0.06) {
+  transformed.y -= (uwWeedWp.y + 0.06);
+}`
+        );
+    };
+    const weedMesh = new THREE.InstancedMesh(weedGeo, weedMat, weedTarget);
+    weedMesh.castShadow = false;
+    weedMesh.receiveShadow = false;
+    weedMesh.matrixAutoUpdate = false;
+    const weedPalette = ['#7fa870', '#6d9a66', '#92b476', '#5f8f62', '#8aa268'];
+    let weedPlaced = 0;
+    for (let a = 0; a < weedTarget * 7 && weedPlaced < weedTarget; a++) {
+      const pt = pickShorePoint(-14.0, -0.65, true);
+      if (!pt || pt.y < -2.6 || pt.y > -0.22 || pt.slopeTan >= 0.85) continue;
+      const maxScaleY = Math.max(0.22, (-pt.y - 0.10) / 0.62);
+      const sXZ = 0.75 + rand() * 0.95;
+      const sY = Math.min(maxScaleY, 0.55 + rand() * 1.05);
+      dummy.position.set(pt.x, pt.y - 0.04, pt.z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.set(sXZ, sY, sXZ);
+      dummy.updateMatrix();
+      weedMesh.setMatrixAt(weedPlaced, dummy.matrix);
+      tmpColor.set(weedPalette[Math.floor(rand() * weedPalette.length)]);
+      weedMesh.setColorAt(weedPlaced, tmpColor);
+      weedPlaced++;
+    }
+    weedMesh.count = weedPlaced;
+    weedMesh.instanceMatrix.needsUpdate = true;
+    if (weedMesh.instanceColor) weedMesh.instanceColor.needsUpdate = true;
+    group.add(weedMesh);
+
+    // 6) 2D Flat Swimming Ambient Fish (1 instanced draw call, 100% GPU orbit & tail wiggle)
+    const fPos = new Float32Array([
+      // Left front cheek
+       0.000, 0, -0.500,  -0.125, 0, -0.180,   0.000, 0, -0.050,
+      // Right front cheek
+       0.000, 0, -0.500,   0.000, 0, -0.050,   0.125, 0, -0.180,
+      // Left mid body
+      -0.125, 0, -0.180,  -0.105, 0,  0.080,   0.000, 0, -0.050,
+      // Right mid body
+       0.125, 0, -0.180,   0.000, 0, -0.050,   0.105, 0,  0.080,
+      // Left rear taper
+       0.000, 0, -0.050,  -0.105, 0,  0.080,   0.000, 0,  0.300,
+      // Right rear taper
+       0.000, 0, -0.050,   0.000, 0,  0.300,   0.105, 0,  0.080,
+      // Left tail fork
+       0.000, 0,  0.300,  -0.120, 0,  0.500,   0.000, 0,  0.400,
+      // Right tail fork
+       0.000, 0,  0.300,   0.000, 0,  0.400,   0.120, 0,  0.500,
+    ]);
+    const fDark = [0.42, 0.48, 0.46];
+    const fMid = [0.76, 0.80, 0.76];
+    const fCore = [0.92, 0.94, 0.90];
+    const fTail = [0.36, 0.40, 0.38];
+    const fCols = new Float32Array([
+      ...fDark, ...fMid, ...fCore,
+      ...fDark, ...fCore, ...fMid,
+      ...fMid, ...fMid, ...fCore,
+      ...fMid, ...fCore, ...fMid,
+      ...fCore, ...fMid, ...fDark,
+      ...fCore, ...fDark, ...fMid,
+      ...fDark, ...fTail, ...fTail,
+      ...fDark, ...fTail, ...fTail,
+    ]);
+    const uwFishGeo = new THREE.BufferGeometry();
+    uwFishGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    uwFishGeo.setAttribute('color', new THREE.BufferAttribute(fCols, 3));
+
+    const orbitArr = new Float32Array(fishTarget * 4);
+    const phaseArr = new Float32Array(fishTarget * 4);
+    const tintArr = new Float32Array(fishTarget * 3);
+    const fishPalette: Array<[number, number, number]> = [
+      [0.42, 0.56, 0.38], // dark perch olive
+      [0.72, 0.76, 0.78], // silvery roach / chub
+      [0.70, 0.56, 0.36], // bronze carp
+      [0.34, 0.38, 0.36], // shadowy predator
+    ];
+
+    let fishPlaced = 0;
+    for (let a = 0; a < fishTarget * 8 && fishPlaced < fishTarget; a++) {
+      const pt = pickShorePoint(-15.0, -1.4, true);
+      if (!pt || pt.y > -0.45 || pt.y < -3.8) continue;
+
+      const baseRx = 0.9 + rand() * 1.7;
+      const baseRz = 0.7 + rand() * 1.5;
+      let minBedY = pt.y;
+      let clearWater = true;
+      const probes = [
+        [pt.x + baseRx, pt.z],
+        [pt.x - baseRx, pt.z],
+        [pt.x, pt.z + baseRz],
+        [pt.x, pt.z - baseRz],
+      ];
+      for (let k = 0; k < 4; k++) {
+        const hit = this.terrainGrid.raycastDown(probes[k][0], probes[k][1]);
+        if (!hit || hit.y > -0.30) {
+          clearWater = false;
+          break;
+        }
+        if (hit.y > minBedY) minBedY = hit.y;
+      }
+      if (!clearWater) continue;
+
+      const schoolSize = rand() < 0.65 ? Math.min(fishTarget - fishPlaced, 2 + Math.floor(rand() * 3)) : 1;
+      const pal = fishPalette[Math.floor(rand() * fishPalette.length)];
+      const baseDir = rand() < 0.5 ? 1 : -1;
+      const baseSpeed = baseDir * (0.28 + rand() * 0.28);
+      const baseAngle = rand() * Math.PI * 2;
+      const maxDepthY = -0.16;
+      const minDepthY = Math.min(maxDepthY - 0.04, minBedY + 0.14);
+
+      for (let m = 0; m < schoolSize && fishPlaced < fishTarget; m++) {
+        const cx = pt.x + (m === 0 ? 0 : (rand() - 0.5) * 0.9);
+        const cz = pt.z + (m === 0 ? 0 : (rand() - 0.5) * 0.9);
+        const depthY = minDepthY + (maxDepthY - minDepthY) * (0.35 + rand() * 0.55);
+        const rx = Math.max(0.75, baseRx + (m === 0 ? 0 : (rand() - 0.5) * 0.55));
+        const rz = Math.max(0.60, baseRz + (m === 0 ? 0 : (rand() - 0.5) * 0.45));
+        const spd = baseSpeed * (0.90 + rand() * 0.22);
+        const startAng = baseAngle + m * 0.45 + (rand() - 0.5) * 0.25;
+        const fScale = 0.24 + rand() * 0.28;
+
+        orbitArr[fishPlaced * 4] = cx;
+        orbitArr[fishPlaced * 4 + 1] = Math.min(-0.16, depthY);
+        orbitArr[fishPlaced * 4 + 2] = cz;
+        orbitArr[fishPlaced * 4 + 3] = rx;
+
+        phaseArr[fishPlaced * 4] = rz;
+        phaseArr[fishPlaced * 4 + 1] = spd;
+        phaseArr[fishPlaced * 4 + 2] = startAng;
+        phaseArr[fishPlaced * 4 + 3] = fScale;
+
+        const shade = 0.85 + rand() * 0.30;
+        tintArr[fishPlaced * 3] = Math.min(1, pal[0] * shade);
+        tintArr[fishPlaced * 3 + 1] = Math.min(1, pal[1] * shade);
+        tintArr[fishPlaced * 3 + 2] = Math.min(1, pal[2] * shade);
+        fishPlaced++;
+      }
+    }
+
+    uwFishGeo.setAttribute('aFishOrbit', new THREE.InstancedBufferAttribute(orbitArr, 4));
+    uwFishGeo.setAttribute('aFishPhase', new THREE.InstancedBufferAttribute(phaseArr, 4));
+    uwFishGeo.setAttribute('aFishTint', new THREE.InstancedBufferAttribute(tintArr, 3));
+
+    const uwFishMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: this.underwaterTimeUniform,
+        uFishTint: this.underwaterFishTintUniform,
+        uWaterDeepColor: this.underwaterFogColorUniform,
+      },
+      vertexShader: `
+        uniform float uTime;
+        attribute vec3 color;
+        attribute vec4 aFishOrbit;
+        attribute vec4 aFishPhase;
+        attribute vec3 aFishTint;
+        varying vec3 vColor;
+        varying float vDepth;
+        varying float vCamDist;
+
+        void main() {
+          float ang = aFishPhase.z + uTime * aFishPhase.y;
+          float rx = aFishOrbit.w;
+          float rz = aFishPhase.x;
+          float w8 = 0.16;
+
+          // Smooth elliptical + gentle figure-8 patrol path
+          float ox = aFishOrbit.x + cos(ang) * rx;
+          float oz = aFishOrbit.z + sin(ang) * rz + sin(ang * 2.0) * rz * w8;
+
+          // Exact analytical velocity tangent so nose faces travel direction
+          float vx = -sin(ang) * rx * aFishPhase.y;
+          float vz = (cos(ang) + 2.0 * cos(ang * 2.0) * w8) * rz * aFishPhase.y;
+          float spd = max(length(vec2(vx, vz)), 0.001);
+          vec2 fwd = vec2(vx, vz) / spd;
+          vec2 right = vec2(-fwd.y, fwd.x);
+
+          // S-wave lateral tail wiggle increasing from shoulder to tail fork
+          float tailFlex = smoothstep(-0.25, 0.50, position.z);
+          float tailFreq = 4.8 + abs(aFishPhase.y) * 9.0;
+          float localX = position.x + sin(uTime * tailFreq + aFishPhase.z * 3.1 - position.z * 5.2) * tailFlex * 0.13;
+          float s = aFishPhase.w;
+          float lx = localX * s;
+          float lz = -position.z * s; // nose is local -Z, align with +fwd
+
+          vec2 worldXZ = vec2(ox, oz) + right * lx + fwd * lz;
+          vec3 wp = vec3(worldXZ.x, aFishOrbit.y, worldXZ.y);
+          vColor = color * aFishTint;
+          vDepth = max(0.0, -wp.y);
+          vCamDist = length(cameraPosition - wp);
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uFishTint;
+        uniform vec3 uWaterDeepColor;
+        varying vec3 vColor;
+        varying float vDepth;
+        varying float vCamDist;
+
+        void main() {
+          vec3 col = vColor * uFishTint;
+          float depthFade = smoothstep(0.15, 2.2, vDepth);
+          float distFade = smoothstep(14.0, 48.0, vCamDist);
+          col = mix(col, uWaterDeepColor, clamp(max(depthFade * 0.62, distFade * 0.72), 0.0, 0.85));
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+      transparent: false,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      toneMapped: true,
+    });
+
+    const uwFishMesh = new THREE.InstancedMesh(uwFishGeo, uwFishMat, fishPlaced);
+    const identityMat = new THREE.Matrix4();
+    for (let i = 0; i < fishPlaced; i++) {
+      uwFishMesh.setMatrixAt(i, identityMat);
+    }
+    uwFishMesh.count = fishPlaced;
+    uwFishMesh.instanceMatrix.needsUpdate = true;
+    uwFishMesh.frustumCulled = false;
+    uwFishMesh.castShadow = false;
+    uwFishMesh.receiveShadow = false;
+    uwFishMesh.matrixAutoUpdate = false;
+    group.add(uwFishMesh);
+
     this.shoreGrassMesh = grassMesh;
     this.shorePebbleMesh = pebbleMesh;
+    this.underwaterWeedMesh = weedMesh;
+    this.underwaterFishMesh = uwFishMesh;
     this.shorelineDetailGroup = group;
     this.scene.add(group);
     this.sceneDepthDirty = true;
@@ -3970,6 +4309,10 @@ export class LakeScene {
 
     this.skyUniforms.uTime.value = elapsed;
     this.waterUniforms.uTime.value = elapsed;
+    this.underwaterTimeUniform.value = elapsed;
+    for (let i = 0; i < this.terrainShaderHandles.length; i++) {
+      this.terrainShaderHandles[i].time.value = elapsed;
+    }
     let activeRipples = 0;
     if (elapsed - this.latestRippleEmitTime < 4.7) {
       for (let i = 0; i < MAX_WATER_RIPPLES; i++) {
