@@ -72,8 +72,8 @@ export function loadEnvTexturePack(
   const pairs = {} as Record<(typeof ENV_TEXTURE_NAMES)[number][0], EnvTexturePair>;
   for (const [key, fileBase] of ENV_TEXTURE_NAMES) {
     pairs[key] = {
-      diffuse: loadTex(`${base}/${fileBase}_diffuse.jpg?v=2`, true),
-      normal: loadTex(`${base}/${fileBase}_normal.jpg?v=2`, false),
+      diffuse: loadTex(`${base}/${fileBase}_diffuse.jpg?v=3`, true),
+      normal: loadTex(`${base}/${fileBase}_normal.jpg?v=3`, false),
     };
   }
 
@@ -127,22 +127,29 @@ export function ensureWorldBoxUVs(mesh: THREE.Mesh, tileSizeM: number): void {
 
 /**
  * Applies world-space multi-texture PBR splatting (meadow grass, steep cliff rock,
- * shoreline river gravel & wet-bank darkening/sheen) directly onto terrain materials.
- * Preserves regional vertex colors subtly while removing flat untextured look.
+ * shoreline river gravel & wet-bank darkening/sheen), distance-faded normal maps,
+ * and zero-pass stylized ambient occlusion directly onto terrain materials.
+ * Returns the mutable normal-strength uniform so quality toggles update live.
  */
 export function applyRealisticTerrainMaterial(
   mat: THREE.MeshStandardMaterial,
-  pack: EnvTexturePack
-): void {
+  pack: EnvTexturePack,
+  useNormalMaps = true
+): { value: number } {
+  const normalStrengthUniform = { value: useNormalMaps ? 1.0 : 0.0 };
   mat.roughness = 0.88;
   mat.metalness = 0.02;
   mat.flatShading = false;
-  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v2';
+  mat.customProgramCacheKey = () => 'tevzavi_wow_terrain_v3';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTexGrass = { value: pack.grass.diffuse };
     shader.uniforms.uTexRock = { value: pack.rock.diffuse };
     shader.uniforms.uTexGravel = { value: pack.gravel.diffuse };
+    shader.uniforms.uNormGrass = { value: pack.grass.normal };
+    shader.uniforms.uNormRock = { value: pack.rock.normal };
+    shader.uniforms.uNormGravel = { value: pack.gravel.normal };
+    shader.uniforms.uTerrainNormalStrength = normalStrengthUniform;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -170,6 +177,10 @@ vEnvWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
 uniform sampler2D uTexGrass;
 uniform sampler2D uTexRock;
 uniform sampler2D uTexGravel;
+uniform sampler2D uNormGrass;
+uniform sampler2D uNormRock;
+uniform sampler2D uNormGravel;
+uniform float uTerrainNormalStrength;
 varying vec3 vEnvWorldPos;
 varying vec3 vEnvWorldNormal;`
       )
@@ -205,11 +216,106 @@ varying vec3 vEnvWorldNormal;`
 }`
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float envCamDist = length(cameraPosition - vEnvWorldPos);
+  float normFade = (1.0 - smoothstep(18.0, 58.0, envCamDist)) * uTerrainNormalStrength;
+  if (normFade > 0.01) {
+    vec3 envN = normalize(vEnvWorldNormal);
+    vec2 gUvN = vEnvWorldPos.xz * 0.11;
+    vec2 grUvN = vEnvWorldPos.xz * 0.16;
+    vec2 rUvN = vec2(vEnvWorldPos.x + vEnvWorldPos.z, vEnvWorldPos.y) * 0.10;
+    float gMaskN = 1.0 - smoothstep(0.35, 1.85, vEnvWorldPos.y);
+    float rMaskN = smoothstep(0.84, 0.56, abs(envN.y));
+    vec3 nG = texture2D(uNormGrass, gUvN).rgb * 2.0 - 1.0;
+    vec3 nR = texture2D(uNormRock, rUvN).rgb * 2.0 - 1.0;
+    vec3 nGr = texture2D(uNormGravel, grUvN).rgb * 2.0 - 1.0;
+    vec3 nMix = mix(nG, nR, rMaskN);
+    nMix = mix(nMix, nGr, gMaskN);
+    vec3 upRef = abs(envN.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+    vec3 tW = normalize(cross(upRef, envN));
+    vec3 bW = cross(envN, tW);
+    vec3 pertWorldN = normalize(envN + (tW * nMix.x + bW * nMix.y) * (0.72 * normFade));
+    normal = normalize(mat3(viewMatrix) * pertWorldN);
+  }
+}`
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 {
   float wetRoughMask = 1.0 - smoothstep(0.0, 0.34, vEnvWorldPos.y);
   roughnessFactor = mix(roughnessFactor, 0.42, wetRoughMask);
+}`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+{
+  vec3 aoN = normalize(vEnvWorldNormal);
+  // Hemispheric sky-visibility AO (grounds steep overhangs & bank lips without muddying sunlit flats)
+  float hemiAo = mix(0.70, 1.03, clamp(aoN.y * 0.5 + 0.5, 0.0, 1.0));
+  // Texture-cavity micro-AO (darkens rock crevices & pebble gaps softly in indirect light)
+  float texLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  float cavityAo = mix(0.78, 1.04, smoothstep(0.14, 0.58, texLuma));
+  // Gentle underwater bed & wet shoreline foot grounding
+  float bedAo = mix(0.76, 1.0, smoothstep(-1.1, 0.25, vEnvWorldPos.y));
+  float stylizedAo = clamp(hemiAo * cavityAo * bedAo, 0.48, 1.06);
+  reflectedLight.indirectDiffuse *= stylizedAo;
+  reflectedLight.indirectSpecular *= mix(0.65, 1.0, stylizedAo);
+}`
+      );
+  };
+  mat.needsUpdate = true;
+  return normalStrengthUniform;
+}
+
+/**
+ * Adds zero-pass stylized ambient occlusion (hemispheric sky-visibility + texture cavity)
+ * to regular or instanced MeshStandardMaterials via indirect light attenuation.
+ */
+export function applyStylizedWorldAO(
+  mat: THREE.MeshStandardMaterial,
+  strength = 0.55
+): void {
+  mat.customProgramCacheKey = () => 'tevzavi_stylized_ao_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uStylizedAoStrength = { value: strength };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vAoWorldNormal;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec3 aoObjN = objectNormal;
+#ifdef USE_INSTANCING
+  aoObjN = mat3( instanceMatrix ) * aoObjN;
+#endif
+vAoWorldNormal = normalize( mat3( modelMatrix ) * aoObjN );`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uStylizedAoStrength;
+varying vec3 vAoWorldNormal;`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+{
+  vec3 aoN = normalize(vAoWorldNormal);
+  float skyVis = clamp(aoN.y * 0.5 + 0.5, 0.0, 1.0);
+  float hemiAo = mix(1.0 - 0.52 * uStylizedAoStrength, 1.04, smoothstep(0.08, 0.78, skyVis));
+  float texLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  float cavityAo = mix(1.0 - 0.28 * uStylizedAoStrength, 1.03, smoothstep(0.14, 0.58, texLuma));
+  float finalAo = clamp(hemiAo * cavityAo, 0.44, 1.06);
+  reflectedLight.indirectDiffuse *= finalAo;
+  reflectedLight.indirectSpecular *= mix(0.65, 1.0, finalAo);
 }`
       );
   };

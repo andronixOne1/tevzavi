@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.20';
+export const APP_VERSION = '1.3.21';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.21',
+    date: 'Dec 27, 2026',
+    title: 'Upgraded Normal Maps & Zero-Pass Stylized AO',
+    highlights: [
+      'Regenerated all 8 environment normal maps using seamless multi-scale Scharr synthesis (macro/mid/fine relief, no 4:2:0 chroma smearing) for crisp rocks, masonry, wood planks, bark, pebbles, foliage, and grass.',
+      'Wired distance-faded normal map splatting directly into the terrain shader (Medium/High) with live quality toggling.',
+      'Added zero-pass stylized ambient occlusion across terrain, piers, rocks, bark, foliage, bushes, grass roots, and pebbles for richer 3D grounding with near-zero mobile GPU cost.',
+    ],
+  },
   {
     version: '1.3.20',
     date: 'Dec 27, 2026',

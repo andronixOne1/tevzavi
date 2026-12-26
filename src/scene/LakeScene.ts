@@ -29,6 +29,7 @@ import {
 } from './valheimTextures';
 import {
   applyRealisticTerrainMaterial,
+  applyStylizedWorldAO,
   ensureWorldBoxUVs,
   loadEnvTexturePack,
   type EnvTexturePack,
@@ -813,6 +814,8 @@ export class LakeScene {
   });
   private shorelineDetailGroup: THREE.Group | null = null;
   private envTextures: EnvTexturePack | null = null;
+  private terrainNormalStrengthUniforms: Array<{ value: number }> = [];
+  private propNormalEntries: Array<{ mat: THREE.MeshStandardMaterial; normalTex: THREE.Texture }> = [];
   private rippleCursor = 0;
   private latestRippleEmitTime = -99;
   private prevSplashPulse = 0;
@@ -1379,55 +1382,62 @@ export class LakeScene {
 
                 const tag = `${name} ${mName}`;
                 if (isTerrain || mName.includes('Terrain')) {
-                  applyRealisticTerrainMaterial(m, envPack);
+                  const normUniform = applyRealisticTerrainMaterial(m, envPack, useNormalMaps);
+                  this.terrainNormalStrengthUniforms.push(normUniform);
                 } else if (/PierWood|RailWood|Wood|Cafe/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.2);
                   m.map = envPack.wood.diffuse;
                   m.normalMap = useNormalMaps ? envPack.wood.normal : null;
-                  m.normalScale.set(0.55, 0.55);
+                  m.normalScale.set(0.74, 0.74);
                   m.color.set('#f4ede4');
                   m.roughness = 0.76;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.55);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.wood.normal });
                 } else if (/Asphalt/i.test(tag)) {
                   ensureWorldBoxUVs(child, 3.4);
                   m.map = envPack.asphalt.diffuse;
                   m.normalMap = useNormalMaps ? envPack.asphalt.normal : null;
-                  m.normalScale.set(0.45, 0.45);
+                  m.normalScale.set(0.58, 0.58);
                   m.color.set('#e8e4dc');
                   m.roughness = 0.84;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.35);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.asphalt.normal });
                 } else if (/Concrete|Landmark/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.8);
                   m.map = envPack.concrete.diffuse;
                   m.normalMap = useNormalMaps ? envPack.concrete.normal : null;
-                  m.normalScale.set(0.50, 0.50);
+                  m.normalScale.set(0.70, 0.70);
                   m.color.set('#f2efe8');
                   m.roughness = 0.82;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.58);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.concrete.normal });
                 } else if (/RipRap|Stone|Rocks|Pebbles/i.test(tag)) {
                   ensureWorldBoxUVs(child, 1.8);
                   m.map = envPack.rock.diffuse;
                   m.normalMap = useNormalMaps ? envPack.rock.normal : null;
-                  m.normalScale.set(0.65, 0.65);
+                  m.normalScale.set(0.84, 0.84);
                   m.color.set('#eceae4');
                   m.roughness = 0.84;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.68);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.rock.normal });
                 } else if (/Bark|TreeTrunks/i.test(tag)) {
                   ensureWorldBoxUVs(child, 1.5);
                   m.map = envPack.bark.diffuse;
                   m.normalMap = useNormalMaps ? envPack.bark.normal : null;
-                  m.normalScale.set(0.60, 0.60);
+                  m.normalScale.set(0.78, 0.78);
                   m.color.set('#ebd8c4');
                   m.roughness = 0.86;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.62);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.bark.normal });
                 } else if (/Pine|Willow|Reed/i.test(tag)) {
                   ensureWorldBoxUVs(child, 2.4);
                   m.map = envPack.foliage.diffuse;
                   m.normalMap = useNormalMaps ? envPack.foliage.normal : null;
-                  m.normalScale.set(0.40, 0.40);
+                  m.normalScale.set(0.54, 0.54);
                   m.color.set('#e8f2e2');
                   m.roughness = 0.80;
-                  m.needsUpdate = true;
+                  applyStylizedWorldAO(m, 0.52);
+                  this.propNormalEntries.push({ mat: m, normalTex: envPack.foliage.normal });
                 }
               }
             }
@@ -2702,12 +2712,12 @@ export class LakeScene {
         tipShiftX, h, tipShiftZ,
       ]);
       const cols = new Float32Array([
-        0.34, 0.46, 0.24,
-        0.34, 0.46, 0.24,
-        0.74, 0.84, 0.46,
-        0.34, 0.46, 0.24,
-        0.54, 0.66, 0.34,
-        0.74, 0.84, 0.46,
+        0.22, 0.33, 0.16,
+        0.22, 0.33, 0.16,
+        0.80, 0.90, 0.50,
+        0.22, 0.33, 0.16,
+        0.54, 0.68, 0.34,
+        0.80, 0.90, 0.50,
       ]);
       blade.setAttribute('position', new THREE.BufferAttribute(verts, 3));
       blade.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -2759,12 +2769,29 @@ export class LakeScene {
       lobes.push(lGeo);
     }
     const shrubGeo = this.mergeBufferGeos(lobes, false, true);
+    {
+      const sPos = shrubGeo.attributes.position;
+      const sCols = new Float32Array(sPos.count * 3);
+      for (let i = 0; i < sPos.count; i++) {
+        const vx = sPos.getX(i);
+        const vy = sPos.getY(i);
+        const vz = sPos.getZ(i);
+        const h01 = Math.max(0, Math.min(1, (vy + 0.08) / 0.68));
+        const rad01 = Math.max(0, Math.min(1, Math.hypot(vx, vz) / 0.52));
+        const ao = Math.max(0.46, Math.min(1.05, 0.48 + 0.38 * h01 + 0.18 * rad01));
+        sCols[i * 3] = ao * 0.94;
+        sCols[i * 3 + 1] = ao * 1.0;
+        sCols[i * 3 + 2] = ao * 0.95;
+      }
+      shrubGeo.setAttribute('color', new THREE.BufferAttribute(sCols, 3));
+    }
     const useDetailNorms = q !== 'low';
     const shrubMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
+      vertexColors: true,
       map: this.envTextures?.foliage.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.foliage.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.50, 0.50),
+      normalScale: new THREE.Vector2(0.62, 0.62),
       roughness: 0.84,
       metalness: 0.02,
       flatShading: false,
@@ -2800,11 +2827,12 @@ export class LakeScene {
       color: '#ffffff',
       map: this.envTextures?.rock.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.rock.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.65, 0.65),
+      normalScale: new THREE.Vector2(0.82, 0.82),
       roughness: 0.84,
       metalness: 0.04,
       flatShading: false,
     });
+    applyStylizedWorldAO(rockMat, 0.72);
     const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockTarget);
     rockMesh.castShadow = false;
     rockMesh.receiveShadow = false;
@@ -2849,11 +2877,25 @@ export class LakeScene {
       pebGeos.push(pg);
     }
     const pebbleGeo = this.mergeBufferGeos(pebGeos, false, true);
+    {
+      const pPos = pebbleGeo.attributes.position;
+      const pCols = new Float32Array(pPos.count * 3);
+      for (let i = 0; i < pPos.count; i++) {
+        const vy = pPos.getY(i);
+        const h01 = Math.max(0, Math.min(1, (vy + 0.02) / 0.08));
+        const ao = Math.max(0.52, Math.min(1.04, 0.54 + 0.48 * h01));
+        pCols[i * 3] = ao;
+        pCols[i * 3 + 1] = ao;
+        pCols[i * 3 + 2] = ao;
+      }
+      pebbleGeo.setAttribute('color', new THREE.BufferAttribute(pCols, 3));
+    }
     const pebbleMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
+      vertexColors: true,
       map: this.envTextures?.gravel.diffuse ?? null,
       normalMap: useDetailNorms ? this.envTextures?.gravel.normal ?? null : null,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.72, 0.72),
       roughness: 0.80,
       metalness: 0.03,
       flatShading: false,
@@ -4685,6 +4727,16 @@ export class LakeScene {
       this.bakeWaterGeometryDepthFade();
       this.rebuildInstancedShorelineDetails();
     }
+    const useNorm = quality !== 'low';
+    for (let i = 0; i < this.terrainNormalStrengthUniforms.length; i++) {
+      this.terrainNormalStrengthUniforms[i].value = useNorm ? 1.0 : 0.0;
+    }
+    for (let i = 0; i < this.propNormalEntries.length; i++) {
+      const entry = this.propNormalEntries[i];
+      entry.mat.normalMap = useNorm ? entry.normalTex : null;
+      entry.mat.needsUpdate = true;
+    }
+
     this.planarReflDirty = true;
     if (quality === 'low') {
       this.ensurePlanarReflectionTarget();
@@ -4706,6 +4758,8 @@ export class LakeScene {
     this.animatedFish?.dispose();
     this.animatedFish = null;
     this.clearShorelineDetails();
+    this.terrainNormalStrengthUniforms.length = 0;
+    this.propNormalEntries.length = 0;
     this.envTextures?.dispose();
     this.envTextures = null;
     this.planarReflRT?.dispose();
