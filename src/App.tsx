@@ -63,6 +63,7 @@ import {
   triggerSnapHaptic,
   triggerSplashHaptic,
   unlockAudioAndHaptics,
+  type LureWobbleStyle,
 } from './engine/haptics';
 import {
   ensureAudioUnlocked,
@@ -81,6 +82,7 @@ import {
   playErrorSfx,
   playFootstepSfx,
   playHooksetSfx,
+  playLureWobbleSfx,
   playPartyInviteSfx,
   playPresetSwitchSfx,
   playPurchaseSfx,
@@ -659,6 +661,9 @@ export default function App() {
     lastDragAudioMs: 0,
     lastPullHapticMs: 0,
     lastLureVibMs: 0,
+    lureWobbleStep: 0,
+    lureWobbleAmp: 0,
+    lureWobbleFreqHz: 0,
     nextHeadShakeTimer: 0.45,
     headShakeActiveTimer: 0,
     gyroPitch: 0,
@@ -1054,6 +1059,8 @@ export default function App() {
     s.rodBendLoad = 0;
     s.rodLateralLoad = 0;
     s.rodShakeAmplitude = 0;
+    s.lureWobbleAmp = 0;
+    s.lureWobbleFreqHz = 0;
     s.headShakeActiveTimer = 0;
     s.rodLiftPower = 0;
     s.pumpSlackTimer = 0;
@@ -2413,6 +2420,7 @@ export default function App() {
       let lureWorldY = -s.lureDepthM;
       let lureVisible = false;
       let lineSlack = 0;
+      let wobblingHardbaitNow = false;
 
       if (s.phase === 'aiming') {
         const oscSpeed = Math.max(14, maxAllowedCast * 0.85);
@@ -2556,53 +2564,75 @@ export default function App() {
             playReelTickSfx(retSpd);
           }
 
-          // Subtle underwater wobble/flutter vibration when reeling hardbaits & spoons
+          // Underwater wobble/flutter vibration when reeling hardbaits & spoons
           if (
             (ld.lure.category === 'hardbait' || ld.lure.category === 'spoon') &&
             s.lureDistanceM > 1.3
           ) {
             const weightNorm = Math.min(1, Math.sqrt(Math.max(1, ld.lure.weightG)) / 8.5);
-            const isTopwater = (ld.lure.targetRunDepthM ?? 1) <= 0.08;
+            const isTopwater = isTopwaterHardbait;
             const isVib =
               /tn60|tn70|trigon|vib|ratlin/i.test(ld.lure.name) ||
               /tn60|tn70|vib/i.test(ld.lure.id);
             const isCrank =
               /chubby|deep|magnum|crank/i.test(ld.lure.name) ||
-              (ld.lure.targetRunDepthM ?? 0) >= 2.0;
+              (ld.lure.targetRunDepthM ?? 0) >= 1.5;
+            let wobbleStyle: LureWobbleStyle;
             let vibProfile: number;
             let sharpness: number;
             let vibIntervalMs: number;
             if (ld.lure.category === 'spoon') {
+              wobbleStyle = 'spoon';
               vibProfile = 0.46 + weightNorm * 0.44;
               sharpness = 0.30;
               vibIntervalMs = retSpd === 1 ? 260 : retSpd === 2 ? 185 : 135;
             } else if (isTopwater) {
+              wobbleStyle = 'none';
               vibProfile = 0.28 + weightNorm * 0.16;
               sharpness = 0.38;
               vibIntervalMs = retSpd === 1 ? 260 : retSpd === 2 ? 190 : 145;
             } else if (isVib) {
+              wobbleStyle = 'vib';
               vibProfile = 0.78 + weightNorm * 0.22;
               sharpness = 0.84;
-              vibIntervalMs = retSpd === 1 ? 175 : retSpd === 2 ? 120 : 88;
+              vibIntervalMs = retSpd === 1 ? 155 : retSpd === 2 ? 112 : 82;
             } else if (isCrank) {
+              wobbleStyle = 'crank';
               vibProfile = 0.68 + weightNorm * 0.26;
               sharpness = 0.58;
-              vibIntervalMs = retSpd === 1 ? 195 : retSpd === 2 ? 135 : 98;
+              vibIntervalMs = retSpd === 1 ? 180 : retSpd === 2 ? 128 : 94;
             } else {
+              wobbleStyle = 'minnow';
               vibProfile = 0.44 + weightNorm * 0.34;
               sharpness = 0.50;
-              vibIntervalMs = retSpd === 1 ? 235 : retSpd === 2 ? 165 : 120;
+              vibIntervalMs = retSpd === 1 ? 210 : retSpd === 2 ? 150 : 110;
+            }
+            const speedStrength = retSpd === 1 ? 0.56 : retSpd === 2 ? 0.8 : 1.0;
+            const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+            const isSubsurfaceWobble =
+              wobbleStyle === 'crank' || wobbleStyle === 'vib' || wobbleStyle === 'minnow';
+            if (isSubsurfaceWobble) {
+              wobblingHardbaitNow = true;
+              const styleAmpScale = wobbleStyle === 'crank' ? 1.0 : wobbleStyle === 'vib' ? 0.85 : 0.68;
+              const targetAmp = Math.min(1.0, vibProfile * speedStrength * effSens * styleAmpScale);
+              s.lureWobbleAmp += (targetAmp - s.lureWobbleAmp) * Math.min(1, dt * 12);
+              s.lureWobbleFreqHz = 1000 / (vibIntervalMs * 2);
             }
             if (now - s.lastLureVibMs >= vibIntervalMs) {
               s.lastLureVibMs = now;
-              const speedStrength = retSpd === 1 ? 0.56 : retSpd === 2 ? 0.8 : 1.0;
-              const effSens = ph.tackleSensitivity * computeDistanceHapticFactor(s.lureDistanceM);
+              s.lureWobbleStep += 1;
+              const beatStrength = vibProfile * speedStrength;
               triggerLureVibrationHaptic(
                 ld.lure.category,
-                vibProfile * speedStrength,
+                beatStrength,
                 sharpness,
-                effSens
+                effSens,
+                { wobbleStyle, wobblePhase: s.lureWobbleStep }
               );
+              if (wobbleStyle === 'crank' || wobbleStyle === 'vib' || wobbleStyle === 'minnow') {
+                const pan = s.lureWobbleStep % 2 === 0 ? -0.55 : 0.55;
+                playLureWobbleSfx(pan, beatStrength * effSens, wobbleStyle);
+              }
             }
           }
         } else {
@@ -4473,6 +4503,10 @@ export default function App() {
           rodBendLoad: s.rodBendLoad,
           rodLateralLoad: s.rodLateralLoad,
           rodShakeAmplitude: s.rodShakeAmplitude,
+          lureWobbleAmplitude: wobblingHardbaitNow
+            ? s.lureWobbleAmp
+            : (s.lureWobbleAmp = Math.max(0, s.lureWobbleAmp - dt * 6.5)),
+          lureWobbleFreqHz: s.lureWobbleFreqHz,
           tipBiteDip: s.tipBiteDip,
           rodPitchImpulse: s.rodPitchImpulse + s.gyroPitch * 0.65,
           rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,

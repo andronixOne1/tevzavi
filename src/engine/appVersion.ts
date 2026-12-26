@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.11';
+export const APP_VERSION = '1.3.12';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.12',
+    date: 'Dec 26, 2026',
+    title: 'Subsurface Hardbait Wobble Feel',
+    highlights: [
+      'Added alternating left/right asymmetric CoreHaptics wobble waves when reeling subsurface hardbaits (crankbaits, VIBs, and minnows) so a single motor feels side-to-side.',
+      'Paired the wobble with a soft stereo-panned underwater thrum and synchronized 3D rod-tip lateral wobble.',
+    ],
+  },
   {
     version: '1.3.11',
     date: 'Dec 26, 2026',

@@ -143,6 +143,10 @@ export interface SceneVisualState {
   rodLateralLoad: number;
   /** 0..1 erratic head-shake tremor on the rod tip */
   rodShakeAmplitude: number;
+  /** 0..1 lateral subsurface hardbait wobble on the rod tip */
+  lureWobbleAmplitude?: number;
+  /** Wobble oscillation frequency in Hz (1 full left-right cycle) */
+  lureWobbleFreqHz?: number;
   tipBiteDip: number;
   rodPitchImpulse: number;
   rodRollImpulse: number;
@@ -2625,7 +2629,9 @@ export class LakeScene {
     pullDirLocal: THREE.Vector3 | null,
     rodTipHex: string,
     isBiting: boolean,
-    elapsed: number
+    elapsed: number,
+    lureWobbleAmp = 0,
+    lureWobbleFreqHz = 0
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const segLen = visualLen / this.rodSegments;
@@ -2657,6 +2663,12 @@ export class LakeScene {
 
       if (shakeDown > 0.001) {
         segDir.y -= Math.pow(t, 1.8) * shakeDown;
+      }
+      if (lureWobbleAmp > 0.001 && t > 0.52) {
+        const tipW = Math.pow((t - 0.52) / 0.48, 1.5);
+        const wAngle = elapsed * Math.PI * 2 * Math.max(2, lureWobbleFreqHz);
+        segDir.x += Math.sin(wAngle) * tipW * lureWobbleAmp * 0.095;
+        segDir.y -= Math.abs(Math.sin(wAngle)) * tipW * lureWobbleAmp * 0.055;
       }
       if (tipBiteDip > 0.001 && t > 0.62) {
         const tipT = (t - 0.62) / 0.38;
@@ -3466,7 +3478,9 @@ export class LakeScene {
         pullDirLocal,
         st.loadout.rod.accentColor,
         isBiting,
-        elapsed
+        elapsed,
+        st.lureWobbleAmplitude ?? 0,
+        st.lureWobbleFreqHz ?? 0
       );
 
       this.anglerGroup.updateMatrixWorld(true);

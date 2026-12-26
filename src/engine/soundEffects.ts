@@ -402,6 +402,50 @@ export function playCatchFanfareSfx(tier: 'small' | 'big' | 'trophy' | 'ambush')
 }
 
 /**
+ * Soft stereo-panned underwater thrum for subsurface hardbait wobble.
+ * Alternating left/right panning reinforces the single-motor haptic swing.
+ */
+export function playLureWobbleSfx(
+  pan: number,
+  strength01: number,
+  style: 'crank' | 'vib' | 'minnow'
+): void {
+  const ctx = getSfxContext();
+  if (!ctx) return;
+  try {
+    const s = Math.max(0, Math.min(1, strength01));
+    const startFreq = style === 'vib' ? 165 : style === 'minnow' ? 120 : 95;
+    const endFreq = style === 'vib' ? 120 : style === 'minnow' ? 88 : 68;
+    const durS = style === 'vib' ? 0.045 : style === 'minnow' ? 0.056 : 0.068;
+    const gainPeak = 0.012 + s * 0.018;
+
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = style === 'vib' ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(startFreq, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t0 + durS);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.01, durS * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durS);
+
+    osc.connect(gain);
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.65, Math.min(0.65, pan)), t0);
+      gain.connect(panner);
+      panner.connect(ctx.destination);
+    } else {
+      gain.connect(ctx.destination);
+    }
+    osc.start(t0);
+    osc.stop(t0 + durS + 0.015);
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * Installs a lightweight global UI click listener so every interactive button, tab, and chip
  * plays a soft acoustic click without adding boilerplate to hundreds of JSX handlers.
  */

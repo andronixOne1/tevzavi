@@ -598,16 +598,104 @@ export function triggerCastCancelHaptic(): void {
  * Deliberately much softer than fish bites (0.34–1.0) and bottom taps (0.12–0.62)
  * so strikes and structure contact always stand out clearly.
  */
+export type LureWobbleStyle = 'none' | 'crank' | 'vib' | 'minnow' | 'spoon';
+
+/**
+ * Tactile lure retrieve vibration.
+ * For subsurface hardbaits ('crank' | 'vib' | 'minnow'), alternates asymmetric
+ * CoreHaptics waves (warmer left bill-catch vs crisper right counter-turn) with
+ * gentle water-resistance swell so a single motor reads like a side-to-side wobble.
+ */
 export function triggerLureVibrationHaptic(
   category: 'hardbait' | 'spoon',
   intensity01: number,
   sharpness01: number,
-  sensitivityFactor = 0.8
+  sensitivityFactor = 0.8,
+  opts?: { wobbleStyle?: LureWobbleStyle; wobblePhase?: number }
 ): void {
   if (isPriorityHapticActive()) return;
   const sens = Math.max(0.22, Math.min(1.0, sensitivityFactor));
   const i01 = clamp01(intensity01);
   const s01 = clamp01(sharpness01);
+  const style: LureWobbleStyle = opts?.wobbleStyle ?? (category === 'spoon' ? 'spoon' : 'none');
+
+  if (
+    category === 'hardbait' &&
+    (style === 'crank' || style === 'vib' || style === 'minnow')
+  ) {
+    const phase = opts?.wobblePhase ?? 0;
+    const isLeft = phase % 2 === 0;
+    const swell = 0.88 + 0.14 * Math.sin(phase * 0.65);
+    const baseSharp = 0.18 + s01 * 0.46;
+
+    let baseI: number;
+    let leftTailMs: number;
+    let rightTailMs: number;
+    if (style === 'crank') {
+      baseI = Math.min(0.30, (0.11 + i01 * 0.17) * sens * swell);
+      leftTailMs = 54;
+      rightTailMs = 40;
+    } else if (style === 'vib') {
+      baseI = Math.min(0.29, (0.10 + i01 * 0.16) * sens * swell);
+      leftTailMs = 34;
+      rightTailMs = 26;
+    } else {
+      baseI = Math.min(0.25, (0.08 + i01 * 0.14) * sens * swell);
+      leftTailMs = 46;
+      rightTailMs = 36;
+    }
+
+    const fallbackWobble = () => {
+      if (isLeft || i01 <= 0.45) {
+        Haptics.selectionChanged().catch(() => nativeImpact(ImpactStyle.Light));
+      } else {
+        nativeImpact(ImpactStyle.Light);
+      }
+    };
+
+    if (canUseCoreHaptics()) {
+      const events: CoreHapticsEventSpec[] = isLeft
+        ? [
+            {
+              type: 'transient',
+              timeMs: 0,
+              intensity: baseI * 0.72,
+              sharpness: clamp01(baseSharp - 0.14),
+            },
+            {
+              type: 'continuous',
+              timeMs: 12,
+              durationMs: leftTailMs,
+              intensity: Math.min(0.32, baseI * 1.06),
+              sharpness: clamp01(baseSharp - 0.12),
+            },
+          ]
+        : [
+            {
+              type: 'transient',
+              timeMs: 0,
+              intensity: baseI * 0.96,
+              sharpness: clamp01(baseSharp + 0.16),
+            },
+            {
+              type: 'continuous',
+              timeMs: 10,
+              durationMs: rightTailMs,
+              intensity: baseI * 0.86,
+              sharpness: clamp01(baseSharp + 0.10),
+            },
+          ];
+      corePattern(events, fallbackWobble);
+    } else if (isNative()) {
+      fallbackWobble();
+    } else {
+      const dA = Math.max(6, Math.min(12, Math.round((6 + i01 * 6) * sens)));
+      const dB = Math.max(5, Math.min(10, Math.round((5 + i01 * 4) * sens)));
+      vibrate(isLeft ? [dA, 14, dB] : [dB, 14, dA]);
+    }
+    return;
+  }
+
   if (canUseCoreHaptics()) {
     const intensity = (0.045 + i01 * 0.115) * sens;
     const sharpness = 0.18 + s01 * 0.44;
