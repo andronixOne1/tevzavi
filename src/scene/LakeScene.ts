@@ -287,11 +287,13 @@ const WATER_VERTEX_SHADER = `
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   attribute float aShoreDist;
   attribute float aWaterDepth;
+  attribute float aGeomDepth;
   varying vec3 vWorldPos;
   varying float vWaveH;
   varying float vRippleH;
   varying float vShoreDist;
   varying float vWaterDepth;
+  varying float vGeomDepth;
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -332,6 +334,7 @@ const WATER_VERTEX_SHADER = `
     vRippleH = rippleDisp;
     vShoreDist = aShoreDist;
     vWaterDepth = aWaterDepth;
+    vGeomDepth = aGeomDepth;
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -352,6 +355,8 @@ const WATER_FRAGMENT_SHADER = `
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   uniform float uCloudCover;
+  uniform samplerCube uWaterEnvMap;
+  uniform float uHasWaterEnvMap;
   uniform vec4 uRipples[${MAX_WATER_RIPPLES}];
   uniform vec2 uRippleMeta[${MAX_WATER_RIPPLES}];
   varying vec3 vWorldPos;
@@ -359,6 +364,7 @@ const WATER_FRAGMENT_SHADER = `
   varying float vRippleH;
   varying float vShoreDist;
   varying float vWaterDepth;
+  varying float vGeomDepth;
 
   void main() {
     // Let the water plane extend cleanly beneath dry shoreline banks so the GPU depth buffer
@@ -438,10 +444,16 @@ const WATER_FRAGMENT_SHADER = `
     float caustic = pow(clamp(causticRaw, 0.0001, 1.0), 1.6) * shallowCausticMask * sunVis * (1.0 - uNightFactor * 0.9);
     waterBody += uSunColor * caustic * 0.28;
 
-    // Sky reflection using real horizon-to-zenith gradient
+    // Sky reflection using real horizon-to-zenith gradient + spot-captured environment cubemap
     vec3 R = reflect(-V, N);
     float refElev = clamp(R.y, 0.0001, 1.0);
     vec3 skyRef = mix(uHorizonColor, uSkyColor, pow(refElev, 0.55));
+    if (uHasWaterEnvMap > 0.5) {
+      vec3 reflDir = normalize(vec3(R.x, max(0.012, R.y), R.z));
+      vec3 envSample = textureCube(uWaterEnvMap, reflDir).rgb;
+      vec3 envLinear = pow(max(envSample, vec3(0.0001)), vec3(2.2));
+      skyRef = mix(skyRef, clamp(envLinear, vec3(0.0), vec3(2.5)), 0.78);
+    }
 
     // Dual-lobe sun/moon specular (razor-sharp sparkle + softer wind-broadened glitter path)
     vec3 L = normalize(uSunDir);
@@ -451,10 +463,12 @@ const WATER_FRAGMENT_SHADER = `
     float broadGlitter = pow(NdotH, mix(44.0, 18.0, clamp(uWind, 0.0, 1.0))) * 0.22;
     vec3 specular = uSunColor * (crispSpec + broadGlitter) * sunVis;
 
-    // Subtle organic animated shoreline lapping foam
+    // Subtle organic animated shoreline lapping foam anchored to real terrain contact
     float foamEdge = smoothstep(-0.25, 0.38, vShoreDist);
     float lapWave = sin(vShoreDist * 3.8 - uTime * 2.25 + n1.x * 2.6 + n2.y * 1.9);
-    float shoreFoam = (1.0 - smoothstep(0.0, 1.45, max(0.0, vShoreDist)))
+    float geomFoamBand = smoothstep(0.01, 0.14, vGeomDepth) * (1.0 - smoothstep(0.10, 0.85, vGeomDepth));
+    float polyFoamBand = 1.0 - smoothstep(0.0, 1.45, max(0.0, vShoreDist));
+    float shoreFoam = mix(polyFoamBand, geomFoamBand, 0.65)
       * smoothstep(0.18, 0.82, lapWave)
       * foamEdge
       * (0.42 + uWind * 0.24);
@@ -476,10 +490,11 @@ const WATER_FRAGMENT_SHADER = `
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.96));
     col = clamp(col, vec3(0.0), vec3(4.0));
 
-    // Progressive depth-fading transparency (stays visible right up to exact y=0.0 terrain contact)
-    float depthAlpha = mix(0.32, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
+    // Progressive depth-fading transparency + smooth real-terrain contact fade
+    float depthAlpha = mix(0.18, 0.92, pow(max(clamp(depthAbsorb, 0.0, 1.0), 0.0001), 0.85));
     float finalAlpha = max(depthAlpha, max(fresnel * 0.82, clamp(shoreFoam + rippleFoam * 0.9, 0.0, 0.92)));
-    finalAlpha = clamp(finalAlpha, 0.0, 0.96);
+    float contactFade = smoothstep(0.0, 0.36, vGeomDepth + vWaveH * 0.45);
+    finalAlpha = clamp(finalAlpha * contactFade, 0.0, 0.96);
 
     gl_FragColor = vec4(col, finalAlpha);
     #include <tonemapping_fragment>
@@ -719,9 +734,16 @@ export class LakeScene {
     uFogColor: { value: THREE.Color };
     uFogDensity: { value: number };
     uCloudCover: { value: number };
+    uWaterEnvMap: { value: THREE.CubeTexture | null };
+    uHasWaterEnvMap: { value: number };
     uRipples: { value: THREE.Vector4[] };
     uRippleMeta: { value: THREE.Vector2[] };
   };
+  private waterEnvRT: THREE.WebGLCubeRenderTarget | null = null;
+  private waterCubeCamera: THREE.CubeCamera | null = null;
+  private lastWaterEnvCapturePos: { x: number; z: number } | null = null;
+  private waterEnvDirty = true;
+  private shorelineDetailGroup: THREE.Group | null = null;
   private rippleCursor = 0;
   private latestRippleEmitTime = -99;
   private prevSplashPulse = 0;
@@ -1005,6 +1027,8 @@ export class LakeScene {
       uFogColor: { value: new THREE.Color('#96b5c4') },
       uFogDensity: { value: 0.0038 },
       uCloudCover: { value: 0.35 },
+      uWaterEnvMap: { value: null },
+      uHasWaterEnvMap: { value: 0.0 },
       uRipples: { value: initialRipples },
       uRippleMeta: { value: initialRippleMeta },
     };
@@ -1332,6 +1356,9 @@ export class LakeScene {
           });
         });
         this.rebuildWaterBorderIndex();
+        this.bakeWaterGeometryDepthFade();
+        this.rebuildInstancedShorelineDetails();
+        this.waterEnvDirty = true;
       },
       (xhr) => {
         if (this.disposed) return;
@@ -2001,6 +2028,7 @@ export class LakeScene {
       true
     );
     this.rebuildSkyEnvironmentMap(nightFactor);
+    this.waterEnvDirty = true;
   }
 
   private rebuildSkyEnvironmentMap(nightFactor = 0): void {
@@ -2092,6 +2120,421 @@ export class LakeScene {
   public getUnderwaterFloorDepth(x: number, z: number): number | null {
     const hit = this.terrainGrid.raycastDown(x, z, -200, -0.001);
     return hit ? Math.max(0.15, -hit.y) : null;
+  }
+
+  private bakeWaterGeometryDepthFade(): void {
+    if (this.terrainGrid.isEmpty) return;
+    const geo = this.waterMesh.geometry;
+    const pos = geo.attributes.position as THREE.BufferAttribute | undefined;
+    const shoreAttr = geo.attributes.aShoreDist as THREE.BufferAttribute | undefined;
+    const waterDepthAttr = geo.attributes.aWaterDepth as THREE.BufferAttribute | undefined;
+    const geomDepthAttr = geo.attributes.aGeomDepth as THREE.BufferAttribute | undefined;
+    if (!pos || !shoreAttr || !waterDepthAttr || !geomDepthAttr) return;
+
+    for (let i = 0; i < pos.count; i++) {
+      const sd = shoreAttr.getX(i);
+      if (sd >= -10.0 && sd <= 18.0) {
+        const wx = pos.getX(i);
+        const wz = pos.getZ(i);
+        const tHit = this.terrainGrid.raycastDown(wx, wz);
+        if (tHit !== null) {
+          const gDepth = Math.max(0, -tHit.y);
+          geomDepthAttr.setX(i, gDepth);
+          if (tHit.y < 0) {
+            waterDepthAttr.setX(i, Math.min(waterDepthAttr.getX(i), Math.max(0.02, gDepth)));
+          }
+        }
+      } else if (sd > 18.0 && geomDepthAttr.getX(i) < 2.0) {
+        geomDepthAttr.setX(i, Math.max(2.0, waterDepthAttr.getX(i)));
+      }
+    }
+    geomDepthAttr.needsUpdate = true;
+    waterDepthAttr.needsUpdate = true;
+  }
+
+  private captureWaterReflectionCubemap(x: number, z: number): void {
+    if (this.currentQuality === 'low') {
+      this.waterUniforms.uHasWaterEnvMap.value = 0.0;
+      this.waterUniforms.uWaterEnvMap.value = null;
+      if (this.waterEnvRT) {
+        this.waterEnvRT.dispose();
+        this.waterEnvRT = null;
+      }
+      this.waterCubeCamera = null;
+      this.waterEnvDirty = false;
+      return;
+    }
+
+    if (!this.waterEnvRT || !this.waterCubeCamera) {
+      this.waterEnvRT = new THREE.WebGLCubeRenderTarget(128, {
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+        type: THREE.UnsignedByteType,
+      });
+      this.waterCubeCamera = new THREE.CubeCamera(0.6, 1500, this.waterEnvRT);
+    }
+
+    this.waterCubeCamera.position.set(x, 1.35, z);
+    const prevWater = this.waterMesh.visible;
+    const prevAngler = this.anglerGroup.visible;
+    const prevLure = this.lureGroup.visible;
+    const prevLine = this.fishingLine.visible;
+    const prevRain = this.rainLines.visible;
+    const prevSplash = this.splashRing.visible;
+
+    try {
+      this.waterMesh.visible = false;
+      this.anglerGroup.visible = false;
+      this.lureGroup.visible = false;
+      this.fishingLine.visible = false;
+      this.rainLines.visible = false;
+      this.splashRing.visible = false;
+      this.waterCubeCamera.update(this.renderer, this.scene);
+      this.waterUniforms.uWaterEnvMap.value = this.waterEnvRT.texture;
+      this.waterUniforms.uHasWaterEnvMap.value = 1.0;
+      this.lastWaterEnvCapturePos = { x, z };
+      this.waterEnvDirty = false;
+    } catch {
+      this.waterUniforms.uHasWaterEnvMap.value = 0.0;
+      this.waterEnvDirty = false;
+    } finally {
+      this.waterMesh.visible = prevWater;
+      this.anglerGroup.visible = prevAngler;
+      this.lureGroup.visible = prevLure;
+      this.fishingLine.visible = prevLine;
+      this.rainLines.visible = prevRain;
+      this.splashRing.visible = prevSplash;
+    }
+  }
+
+  private clearShorelineDetails(): void {
+    if (!this.shorelineDetailGroup) return;
+    this.scene.remove(this.shorelineDetailGroup);
+    this.shorelineDetailGroup.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry?.dispose();
+        if (Array.isArray(child.material)) {
+          for (const m of child.material) m.dispose();
+        } else {
+          child.material?.dispose();
+        }
+      }
+    });
+    this.shorelineDetailGroup = null;
+  }
+
+  private mergeBufferGeos(geos: THREE.BufferGeometry[], withColors = false): THREE.BufferGeometry {
+    const nonIdx = geos.map((g) => (g.index ? g.toNonIndexed() : g.clone()));
+    let totalVerts = 0;
+    for (const g of nonIdx) {
+      totalVerts += g.attributes.position.count;
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const col = withColors ? new Float32Array(totalVerts * 3) : null;
+    let offset = 0;
+    for (const g of nonIdx) {
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const p = g.attributes.position;
+      const n = g.attributes.normal;
+      const c = withColors ? g.attributes.color : undefined;
+      for (let i = 0; i < p.count; i++) {
+        const i3 = (offset + i) * 3;
+        pos[i3] = p.getX(i);
+        pos[i3 + 1] = p.getY(i);
+        pos[i3 + 2] = p.getZ(i);
+        norm[i3] = n.getX(i);
+        norm[i3 + 1] = n.getY(i);
+        norm[i3 + 2] = n.getZ(i);
+        if (col && c) {
+          col[i3] = c.getX(i);
+          col[i3 + 1] = c.getY(i);
+          col[i3 + 2] = c.getZ(i);
+        }
+      }
+      offset += p.count;
+      g.dispose();
+    }
+    for (const g of geos) g.dispose();
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return out;
+  }
+
+  private rebuildInstancedShorelineDetails(): void {
+    this.clearShorelineDetails();
+    if (this.terrainGrid.isEmpty || this.waterBorderSegments.length < 4) return;
+
+    const lakeCfg = getLakeConfig(this.lakeId);
+    const segs = this.waterBorderSegments;
+    const segCount = Math.floor(segs.length / 4);
+    if (segCount === 0) return;
+
+    // Deterministic seeded PRNG keyed by lakeId
+    let seed = 2166136261;
+    for (let i = 0; i < this.lakeId.length; i++) {
+      seed = Math.imul(seed ^ this.lakeId.charCodeAt(i), 16777619) >>> 0;
+    }
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const nearSpotSegs: number[] = [];
+    const spots = lakeCfg.presetSpots;
+    for (let s = 0; s < segCount; s++) {
+      const mx = (segs[s * 4] + segs[s * 4 + 2]) * 0.5;
+      const mz = (segs[s * 4 + 1] + segs[s * 4 + 3]) * 0.5;
+      for (let p = 0; p < spots.length; p++) {
+        if (Math.hypot(mx - spots[p].x, mz - spots[p].z) <= 38) {
+          nearSpotSegs.push(s);
+          break;
+        }
+      }
+    }
+
+    const pickShorePoint = (
+      minInland: number,
+      maxInland: number,
+      biasNearSpots: boolean
+    ): { x: number; z: number; y: number; slopeTan: number } | null => {
+      const useNear = biasNearSpots && nearSpotSegs.length > 0 && rand() < 0.55;
+      const sIdx = useNear
+        ? nearSpotSegs[Math.floor(rand() * nearSpotSegs.length)]
+        : Math.floor(rand() * segCount);
+      const off = sIdx * 4;
+      const x1 = segs[off];
+      const z1 = segs[off + 1];
+      const x2 = segs[off + 2];
+      const z2 = segs[off + 3];
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-4) return null;
+      const t = rand();
+      const bx = x1 + dx * t;
+      const bz = z1 + dz * t;
+      let nx = -dz / len;
+      let nz = dx / len;
+      const probePlus = this.getTerrainElevation(bx + nx * 1.4, bz + nz * 1.4);
+      const probeMinus = this.getTerrainElevation(bx - nx * 1.4, bz - nz * 1.4);
+      if (probeMinus !== null && (probePlus === null || probeMinus > probePlus)) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const d = minInland + rand() * (maxInland - minInland);
+      const x = bx + nx * d;
+      const z = bz + nz * d;
+      if (this.getPierDeckHeight(x, z) !== null) return null;
+      const hit = this.terrainGrid.raycastDown(x, z);
+      if (!hit) return null;
+      return { x, z, y: hit.y, slopeTan: hit.slopeTan };
+    };
+
+    const isFarFromSpots = (x: number, z: number, minDist: number): boolean => {
+      for (let i = 0; i < spots.length; i++) {
+        if (Math.hypot(x - spots[i].x, z - spots[i].z) < minDist) return false;
+      }
+      return true;
+    };
+
+    const q = this.currentQuality;
+    const grassTarget = q === 'low' ? 450 : q === 'medium' ? 950 : 1500;
+    const shrubTarget = q === 'low' ? 90 : q === 'medium' ? 180 : 280;
+    const rockTarget = q === 'low' ? 160 : q === 'medium' ? 340 : 520;
+    const pebbleTarget = q === 'low' ? 280 : q === 'medium' ? 600 : 950;
+
+    const group = new THREE.Group();
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+
+    // 1) Grass Tufts (3 crossed tapered blades = 6 triangles per tuft, vertex-colored base -> tip)
+    const grassBlades: THREE.BufferGeometry[] = [];
+    for (let b = 0; b < 3; b++) {
+      const ang = (b * Math.PI) / 3;
+      const w = 0.085;
+      const h = 0.42;
+      const cx = Math.cos(ang) * w;
+      const cz = Math.sin(ang) * w;
+      const tipShiftX = (b - 1) * 0.04;
+      const tipShiftZ = (b === 1 ? 0.035 : -0.025);
+      const blade = new THREE.BufferGeometry();
+      const verts = new Float32Array([
+        -cx, 0, -cz,
+        cx, 0, cz,
+        tipShiftX, h, tipShiftZ,
+        cx, 0, cz,
+        tipShiftX + cx * 0.25, h * 0.52, tipShiftZ + cz * 0.25,
+        tipShiftX, h, tipShiftZ,
+      ]);
+      const cols = new Float32Array([
+        0.16, 0.24, 0.11,
+        0.16, 0.24, 0.11,
+        0.64, 0.72, 0.34,
+        0.16, 0.24, 0.11,
+        0.42, 0.52, 0.22,
+        0.64, 0.72, 0.34,
+      ]);
+      blade.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      blade.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      blade.computeVertexNormals();
+      grassBlades.push(blade);
+    }
+    const grassGeo = this.mergeBufferGeos(grassBlades, true);
+    const grassMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassTarget);
+    grassMesh.castShadow = false;
+    grassMesh.receiveShadow = false;
+    grassMesh.matrixAutoUpdate = false;
+    const grassPalette = ['#7fa14a', '#6b8f3e', '#92aa50', '#a3a858', '#5c7f36'];
+    let grassPlaced = 0;
+    for (let a = 0; a < grassTarget * 5 && grassPlaced < grassTarget; a++) {
+      const pt = pickShorePoint(0.45, 16.0, true);
+      if (!pt || pt.y < 0.10 || pt.y > 6.8 || pt.slopeTan >= 0.72) continue;
+      dummy.position.set(pt.x, pt.y - 0.03, pt.z);
+      dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
+      const sXZ = 0.75 + rand() * 0.95;
+      const sY = 0.65 + rand() * 1.15;
+      dummy.scale.set(sXZ, sY, sXZ);
+      dummy.updateMatrix();
+      grassMesh.setMatrixAt(grassPlaced, dummy.matrix);
+      tmpColor.set(grassPalette[Math.floor(rand() * grassPalette.length)]);
+      grassMesh.setColorAt(grassPlaced, tmpColor);
+      grassPlaced++;
+    }
+    grassMesh.count = grassPlaced;
+    grassMesh.instanceMatrix.needsUpdate = true;
+    if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+    group.add(grassMesh);
+
+    // 2) Shore Foliage / Shrubs & Fern Clumps (3-lobe faceted organic bush)
+    const lobes: THREE.BufferGeometry[] = [];
+    const lobeSpecs = [
+      { x: 0, y: 0.28, z: 0, sx: 0.42, sy: 0.34, sz: 0.38 },
+      { x: 0.24, y: 0.20, z: 0.14, sx: 0.30, sy: 0.24, sz: 0.28 },
+      { x: -0.22, y: 0.22, z: -0.14, sx: 0.32, sy: 0.26, sz: 0.30 },
+    ];
+    for (const ls of lobeSpecs) {
+      const lGeo = new THREE.IcosahedronGeometry(1, 0);
+      lGeo.scale(ls.sx, ls.sy, ls.sz);
+      lGeo.translate(ls.x, ls.y, ls.z);
+      lobes.push(lGeo);
+    }
+    const shrubGeo = this.mergeBufferGeos(lobes, false);
+    const shrubMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubTarget);
+    shrubMesh.castShadow = false;
+    shrubMesh.receiveShadow = false;
+    shrubMesh.matrixAutoUpdate = false;
+    const shrubPalette = ['#3f6132', '#4c6e3b', '#5d7b46', '#677c43', '#445934'];
+    let shrubPlaced = 0;
+    for (let a = 0; a < shrubTarget * 6 && shrubPlaced < shrubTarget; a++) {
+      const pt = pickShorePoint(1.5, 22.0, true);
+      if (!pt || pt.y < 0.22 || pt.y > 9.0 || pt.slopeTan >= 0.80) continue;
+      if (!isFarFromSpots(pt.x, pt.z, 3.0)) continue;
+      dummy.position.set(pt.x, pt.y - 0.06, pt.z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      const s = 0.72 + rand() * 1.15;
+      dummy.scale.set(s * (0.9 + rand() * 0.25), s * (0.75 + rand() * 0.45), s * (0.9 + rand() * 0.25));
+      dummy.updateMatrix();
+      shrubMesh.setMatrixAt(shrubPlaced, dummy.matrix);
+      tmpColor.set(shrubPalette[Math.floor(rand() * shrubPalette.length)]);
+      shrubMesh.setColorAt(shrubPlaced, tmpColor);
+      shrubPlaced++;
+    }
+    shrubMesh.count = shrubPlaced;
+    shrubMesh.instanceMatrix.needsUpdate = true;
+    if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
+    group.add(shrubMesh);
+
+    // 3) Shoreline Rocks & Boulders (20-tri icosahedron, embedded 30% into terrain)
+    const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.86,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockTarget);
+    rockMesh.castShadow = false;
+    rockMesh.receiveShadow = false;
+    rockMesh.matrixAutoUpdate = false;
+    const wetRockPalette = ['#3f474c', '#4a5256', '#384044', '#505652'];
+    const dryRockPalette = ['#7a7c75', '#8a867b', '#6d7068', '#91897c', '#6a7263'];
+    let rockPlaced = 0;
+    for (let a = 0; a < rockTarget * 6 && rockPlaced < rockTarget; a++) {
+      const pt = pickShorePoint(-0.4, 6.5, true);
+      if (!pt || pt.y < -0.25 || pt.y > 3.4 || pt.slopeTan >= 1.15) continue;
+      if (!isFarFromSpots(pt.x, pt.z, 2.2)) continue;
+      const rBase = 0.14 + Math.pow(rand(), 1.9) * 0.56;
+      const sx = rBase * (0.85 + rand() * 0.65);
+      const sy = rBase * (0.45 + rand() * 0.45);
+      const sz = rBase * (0.85 + rand() * 0.65);
+      dummy.position.set(pt.x, pt.y + sy * 0.40 - sy * 0.30, pt.z);
+      dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      rockMesh.setMatrixAt(rockPlaced, dummy.matrix);
+      const pal = pt.y < 0.25 ? wetRockPalette : dryRockPalette;
+      tmpColor.set(pal[Math.floor(rand() * pal.length)]);
+      rockMesh.setColorAt(rockPlaced, tmpColor);
+      rockPlaced++;
+    }
+    rockMesh.count = rockPlaced;
+    rockMesh.instanceMatrix.needsUpdate = true;
+    if (rockMesh.instanceColor) rockMesh.instanceColor.needsUpdate = true;
+    group.add(rockMesh);
+
+    // 4) Coastal Pebbles & Gravel Clusters (3 merged flattened pebbles = 3x density per draw call)
+    const pebGeos: THREE.BufferGeometry[] = [];
+    const pebOffsets = [
+      { x: 0, z: 0, sx: 1.0, sy: 0.42, sz: 0.85 },
+      { x: 0.22, z: 0.12, sx: 0.78, sy: 0.38, sz: 0.68 },
+      { x: -0.18, z: 0.16, sx: 0.68, sy: 0.35, sz: 0.80 },
+    ];
+    for (const po of pebOffsets) {
+      const pg = new THREE.IcosahedronGeometry(0.11, 0);
+      pg.scale(po.sx, po.sy, po.sz);
+      pg.translate(po.x, 0.02, po.z);
+      pebGeos.push(pg);
+    }
+    const pebbleGeo = this.mergeBufferGeos(pebGeos, false);
+    const pebbleMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleTarget);
+    pebbleMesh.castShadow = false;
+    pebbleMesh.receiveShadow = false;
+    pebbleMesh.matrixAutoUpdate = false;
+    const wetPebPalette = ['#4b5257', '#585c5e', '#434b50', '#605a52'];
+    const dryPebPalette = ['#8f8a80', '#9f9789', '#7d7a72', '#a89f90'];
+    let pebPlaced = 0;
+    for (let a = 0; a < pebbleTarget * 6 && pebPlaced < pebbleTarget; a++) {
+      const pt = pickShorePoint(-0.75, 3.0, true);
+      if (!pt || pt.y < -0.32 || pt.y > 1.45) continue;
+      dummy.position.set(pt.x, pt.y + 0.01, pt.z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      const s = 0.70 + rand() * 1.15;
+      dummy.scale.set(s, 0.7 + rand() * 0.6, s);
+      dummy.updateMatrix();
+      pebbleMesh.setMatrixAt(pebPlaced, dummy.matrix);
+      const pal = pt.y < 0.16 ? wetPebPalette : dryPebPalette;
+      tmpColor.set(pal[Math.floor(rand() * pal.length)]);
+      pebbleMesh.setColorAt(pebPlaced, tmpColor);
+      pebPlaced++;
+    }
+    pebbleMesh.count = pebPlaced;
+    pebbleMesh.instanceMatrix.needsUpdate = true;
+    if (pebbleMesh.instanceColor) pebbleMesh.instanceColor.needsUpdate = true;
+    group.add(pebbleMesh);
+
+    this.shorelineDetailGroup = group;
+    this.scene.add(group);
   }
 
   /**
@@ -3244,6 +3687,17 @@ export class LakeScene {
       }
 
       this.anglerGroup.position.set(st.spot.x, bankBaseY, st.spot.z);
+      if (
+        !this.terrainGrid.isEmpty &&
+        (this.waterEnvDirty ||
+          !this.lastWaterEnvCapturePos ||
+          Math.hypot(
+            st.spot.x - this.lastWaterEnvCapturePos.x,
+            st.spot.z - this.lastWaterEnvCapturePos.z
+          ) > 22)
+      ) {
+        this.captureWaterReflectionCubemap(st.spot.x, st.spot.z);
+      }
       this.syncPartyMeshes(st.partyMembers ?? []);
       let camCastDiff = this.smoothCamYaw - castYaw;
       while (camCastDiff > Math.PI) camCastDiff -= Math.PI * 2;
@@ -3794,6 +4248,7 @@ export class LakeScene {
     }
     waterGeo.setAttribute('aShoreDist', new THREE.BufferAttribute(shoreDists, 1));
     waterGeo.setAttribute('aWaterDepth', new THREE.BufferAttribute(waterDepths, 1));
+    waterGeo.setAttribute('aGeomDepth', new THREE.BufferAttribute(new Float32Array(waterDepths), 1));
 
     // Prune dry inland triangles where all 3 vertices are >18m from water (big mobile GPU win!)
     const origIdx = waterGeo.getIndex();
@@ -3855,6 +4310,11 @@ export class LakeScene {
     const oldWaterGeo = this.waterMesh.geometry;
     this.waterMesh.geometry = nextWaterGeo;
     oldWaterGeo.dispose();
+    if (!this.terrainGrid.isEmpty) {
+      this.bakeWaterGeometryDepthFade();
+      this.rebuildInstancedShorelineDetails();
+    }
+    this.waterEnvDirty = true;
   }
 
   public dispose(): void {
@@ -3870,6 +4330,10 @@ export class LakeScene {
     this.partyMeshes.clear();
     this.animatedFish?.dispose();
     this.animatedFish = null;
+    this.clearShorelineDetails();
+    this.waterEnvRT?.dispose();
+    this.waterEnvRT = null;
+    this.waterCubeCamera = null;
     this.envRenderTarget?.dispose();
     this.envRenderTarget = null;
     this.pmremGenerator?.dispose();
