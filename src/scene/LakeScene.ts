@@ -126,6 +126,7 @@ export interface SceneVisualState {
   reelInstance?: OwnedGearInstance | null;
   lureChameleon?: boolean;
   activity: FishActivityLevel;
+  overallActivityScore?: number;
   weather: {
     condition: WeatherCondition;
     cloudCoverPct: number;
@@ -725,6 +726,7 @@ export class LakeScene {
   private prevSplashPulse = 0;
   private nextFishRippleTime = 0;
   private nextLureWakeTime = 0;
+  private nextAmbientRippleTime = 2.5;
   private rainLines: THREE.LineSegments;
   private rainPositions: Float32Array;
   private readonly rainCount = 300;
@@ -2914,12 +2916,12 @@ export class LakeScene {
     };
 
     // Energetic impact ripples right at the lure
-    this.emitWaterRipple(opts.x, opts.z, opts.style === 'splash' ? 1.42 : 1.28, true);
+    this.emitWaterRipple(opts.x, opts.z, opts.style === 'splash' ? 1.42 : 1.28, 'fish_thrash');
     this.emitWaterRipple(
       opts.x + (Math.random() - 0.5) * 0.55,
       opts.z + (Math.random() - 0.5) * 0.55,
       0.95,
-      false
+      'default'
     );
 
     // Swap in the real cached 3D fish model seamlessly if available while strike plays
@@ -2937,7 +2939,12 @@ export class LakeScene {
       .catch(() => {});
   }
 
-  private emitWaterRipple(x: number, z: number, intensity: number, isFishThrash = false): void {
+  private emitWaterRipple(
+    x: number,
+    z: number,
+    intensity: number,
+    style: 'default' | 'fish_thrash' | 'ambient_rise' = 'default'
+  ): void {
     const idx = this.rippleCursor % MAX_WATER_RIPPLES;
     this.rippleCursor = (this.rippleCursor + 1) % MAX_WATER_RIPPLES;
     const t = this.waterUniforms.uTime.value;
@@ -2948,8 +2955,13 @@ export class LakeScene {
       t,
       Math.max(0.12, Math.min(1.45, intensity))
     );
-    if (isFishThrash) {
+    if (style === 'fish_thrash') {
       this.waterUniforms.uRippleMeta.value[idx].set(2.45, 5.8);
+    } else if (style === 'ambient_rise') {
+      this.waterUniforms.uRippleMeta.value[idx].set(
+        1.95 + Math.random() * 0.45,
+        5.2 + Math.random() * 1.6
+      );
     } else {
       this.waterUniforms.uRippleMeta.value[idx].set(3.05, 8.6);
     }
@@ -3095,7 +3107,7 @@ export class LakeScene {
         ss.fishPivot.rotation.set(-Math.cos(t * Math.PI) * 0.78, ss.yaw, Math.sin(t * Math.PI * 2) * 0.14);
         if (t >= 0.78 && !ss.splashdownDone) {
           ss.splashdownDone = true;
-          this.emitWaterRipple(ss.x + dirX * 0.6, ss.z + dirZ * 0.6, 1.25, true);
+          this.emitWaterRipple(ss.x + dirX * 0.6, ss.z + dirZ * 0.6, 1.25, 'fish_thrash');
         }
       } else if (ss.style === 'side_lunge') {
         const travel = (t - 0.5) * 1.85;
@@ -3104,7 +3116,7 @@ export class LakeScene {
         ss.fishPivot.rotation.set(-Math.cos(t * Math.PI) * 0.3, ss.yaw, ss.side * 0.35 * Math.sin(t * Math.PI));
         if (t >= 0.45 && !ss.splashdownDone) {
           ss.splashdownDone = true;
-          this.emitWaterRipple(ss.x, ss.z, 1.12, true);
+          this.emitWaterRipple(ss.x, ss.z, 1.12, 'fish_thrash');
         }
       } else {
         const breachY = Math.sin(t * Math.PI) * 0.32 - 0.18;
@@ -3634,7 +3646,12 @@ export class LakeScene {
           st.phase === 'fight'
             ? 1.05
             : Math.max(0.38, Math.min(1.18, 0.34 + Math.sqrt(Math.max(0.2, weightG)) * 0.16));
-        this.emitWaterRipple(st.lureWorldPos.x, st.lureWorldPos.z, splashStrength, st.phase === 'fight');
+        this.emitWaterRipple(
+          st.lureWorldPos.x,
+          st.lureWorldPos.z,
+          splashStrength,
+          st.phase === 'fight' ? 'fish_thrash' : 'default'
+        );
       }
       this.prevSplashPulse = st.splashPulse;
 
@@ -3650,7 +3667,7 @@ export class LakeScene {
           st.lureWorldPos.x,
           st.lureWorldPos.z,
           (0.22 + (st.isReeling ? 0.12 : 0.18)) * surfFactor,
-          false
+          'default'
         );
         this.nextLureWakeTime = elapsed + 0.28;
       }
@@ -3664,16 +3681,68 @@ export class LakeScene {
         const prox = Math.max(0.18, 1.0 - Math.max(0, -st.lureWorldPos.y) / 0.95);
         const massBoost = Math.min(1.35, 0.65 + Math.sqrt(Math.max(0.05, st.fishVisual.weightKg)) * 0.35);
         const thrashPower = (st.fishVisual.isBursting ? 1.05 : 0.56) * prox * massBoost;
-        this.emitWaterRipple(st.lureWorldPos.x, st.lureWorldPos.z, thrashPower, true);
+        this.emitWaterRipple(st.lureWorldPos.x, st.lureWorldPos.z, thrashPower, 'fish_thrash');
         if (st.fishVisual.isBursting) {
           this.emitWaterRipple(
             st.lureWorldPos.x + (Math.random() - 0.5) * 0.65,
             st.lureWorldPos.z + (Math.random() - 0.5) * 0.65,
             thrashPower * 0.72,
-            false
+            'default'
           );
         }
         this.nextFishRippleTime = elapsed + (st.fishVisual.isBursting ? 0.19 : 0.36);
+      }
+
+      // Occasional ambient fish-rise ripples driven by total lake fish activity
+      if (elapsed >= this.nextAmbientRippleTime) {
+        if (st.phase === 'fight' || this.surfaceStrike !== null) {
+          this.nextAmbientRippleTime = elapsed + 1.8;
+        } else {
+          const rawScore =
+            typeof st.overallActivityScore === 'number' && Number.isFinite(st.overallActivityScore)
+              ? st.overallActivityScore
+              : st.activity === 'active'
+              ? 78
+              : st.activity === 'neutral'
+              ? 50
+              : 22;
+          const act01 = Math.max(0, Math.min(1, (rawScore - 15) / 75));
+          const minGapS = 14.0 - act01 * 10.6;
+          const maxGapS = 24.0 - act01 * 16.8;
+          this.nextAmbientRippleTime = elapsed + minGapS + Math.random() * (maxGapS - minGapS);
+
+          const isValidRippleWater = (wx: number, wz: number): boolean => {
+            const inBorder = this.isPointInWaterBorder(wx, wz, 1.5);
+            return (
+              inBorder === true ||
+              (inBorder === null &&
+                signedDistanceToLakeShore(this.lakeId, wx, wz) > 1.8 &&
+                getLakeDepthFor(this.lakeId, wx, wz) >= 0.45)
+            );
+          };
+
+          const viewYaw = st.spot.facingYaw + st.aimYawOffsetRad + st.lookYawOffsetRad;
+          for (let attempt = 0; attempt < 8; attempt++) {
+            const angle = viewYaw + (Math.random() - 0.5) * 1.55;
+            const distM = 7 + Math.random() * 44;
+            const rx = st.spot.x - Math.sin(angle) * distM;
+            const rz = st.spot.z - Math.cos(angle) * distM;
+            if (!isValidRippleWater(rx, rz)) continue;
+
+            const intensity = 0.36 + Math.random() * (0.22 + act01 * 0.14);
+            this.emitWaterRipple(rx, rz, intensity, 'ambient_rise');
+            if (act01 > 0.45 && Math.random() < 0.18) {
+              const pairAngle = Math.random() * Math.PI * 2;
+              const pairDist = 0.8 + Math.random() * 1.4;
+              const px = rx + Math.cos(pairAngle) * pairDist;
+              const pz = rz + Math.sin(pairAngle) * pairDist;
+              if (isValidRippleWater(px, pz)) {
+                this.emitWaterRipple(px, pz, intensity * 0.65, 'ambient_rise');
+              }
+            }
+            break;
+          }
+        }
       }
 
       if (st.splashPulse > 0.01) {

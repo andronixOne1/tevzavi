@@ -4489,6 +4489,7 @@ export default function App() {
           reelInstance: latestPropsRef.current.activeReelInstance,
           lureChameleon: latestPropsRef.current.rpgBonuses.lureChameleon,
           activity: actLvl,
+          overallActivityScore: scSnap.overallActivityScore,
           weather: {
             condition: scSnap.weatherCondition,
             cloudCoverPct: scSnap.cloudCoverPct,
