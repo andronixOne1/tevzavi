@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.5.3';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.3',
+    date: 'Dec 27, 2026',
+    title: 'Square 3D Item Thumbnails Fix',
+    highlights: [
+      'Fixed horizontally stretched 3D item thumbnails in the Tackle Shop caused by .shop-item-top > div flex expansion.',
+      'Locked all item thumbnails strictly to 1:1 square dimensions (44×44 md, 36×36 sm) across Shop, Inventory, Marketplace, and Trade views.',
+    ],
+  },
   {
     version: '1.5.2',
     date: 'Dec 27, 2026',
