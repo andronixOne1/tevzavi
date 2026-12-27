@@ -40,7 +40,7 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
   const solar = computeSolarLightCondition(midDate, refCoords.lat, refCoords.lon, 40);
 
   const lakePool = solar.isSunUp ? ALL_LAKE_IDS : NOCTURNAL_LAKES;
-  const lakeId = lakePool[Math.abs(hourSlot * 3 + 1) % lakePool.length];
+  const lakeId = lakePool[Math.abs(hourSlot * 2 + 1) % lakePool.length];
   const isCompetition = Math.abs(hourSlot) % 2 === 0;
 
   if (isCompetition) {
