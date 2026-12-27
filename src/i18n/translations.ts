@@ -488,6 +488,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
       'High gear ratio ({code} {ratio}:1) reduces bites from Passive fish — switch to PG/STD or slow down.',
     'warn.budgetBlank':
       '{rod} is a budget blank — weak bite haptics and no jig bottom-tap feedback.',
+    'warn.sinkerOversized':
+      'Oversized sinker ({w}g) on {lure} (ideal ≤{max}g): -{pct}% bite rate. Use a lighter sinker, bigger softbait, or Drop Shot / Carolina rig.',
     'ws.promoted': 'PROMOTED TO {rarity}! Rolled {stat}',
     'ws.installedUpgrade': 'Installed {slot} upgrade ({count}/{max}).',
     'ws.upgradeFailed': 'Upgrade failed.',
@@ -1213,6 +1215,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
       'Высокая передатка ({code} {ratio}:1) снижает клёв пассивной рыбы — возьмите PG/STD или мотайте медленнее.',
     'warn.budgetBlank':
       '{rod} — бюджетный бланк: слабая вибропередача поклёвок и нет отбоя дна.',
+    'warn.sinkerOversized':
+      'Слишком тяжёлый груз ({w}г) для {lure} (норма ≤{max}г): -{pct}% клёва. Возьмите груз легче, крупнее приманку или Дроп-шот / Каролину.',
     'ws.promoted': 'ПОВЫШЕНО ДО {rarity}! Выпало: {stat}',
     'ws.installedUpgrade': 'Установлен апгрейд: {slot} ({count}/{max}).',
     'ws.upgradeFailed': 'Не удалось улучшить.',
@@ -1938,6 +1942,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
       'მაღალი გადაცემა ({code} {ratio}:1) ამცირებს პასიური თევზის ჩაკვრას — გადართეთ PG/STD-ზე.',
     'warn.budgetBlank':
       '{rod} ბიუჯეტური ბლანკია — სუსტი ვიბრაცია და ფსკერზე დარტყმის გარეშე.',
+    'warn.sinkerOversized':
+      'ზედმეტად მძიმე სიმძიმე ({w}გ) {lure}-ზე (ოპტ. ≤{max}გ): -{pct}% ჩარტყმა. გამოიყენეთ მსუბუქი სიმძიმე, დიდი სილიკონი ან დროპ-შოტი / კაროლინა.',
     'ws.promoted': 'აწეულია: {rarity}! ამოვიდა {stat}',
     'ws.installedUpgrade': 'დაყენდა {slot} გაუმჯობესება ({count}/{max}).',
     'ws.upgradeFailed': 'გაუმჯობესება ვერ მოხერხდა.',

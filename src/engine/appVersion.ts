@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.4';
+export const APP_VERSION = '1.5.5';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.5',
+    date: 'Dec 28, 2026',
+    title: 'Big-Bait Trophy Balance, Pike Softbait AI & Sinker Physics',
+    highlights: [
+      'Rebalanced lure size vs fish size & Trophy odds so larger 5"–7" baits strongly filter out small fish and dramatically boost Big & Trophy chances per bite (plus higher within-tier length rolls).',
+      'Widened Zander preferred lure range to 175 mm and scaled Wels Catfish softbait bite rate by bait length (rare on 2.5" perch jigs, strong on big swimbaits).',
+      'Pike now prefer softbaits over hardbaits & spoons when passive, and LOVE oversized softbaits (120 mm+) in every activity state.',
+      'Added a linear oversized-sinker bite penalty for small softbaits on attached rigs (Jig Head, Cheburashka, Texas, Jig Rig) with a setup warning — Drop Shot & Carolina rigs are exempt.',
+    ],
+  },
   {
     version: '1.5.4',
     date: 'Dec 28, 2026',

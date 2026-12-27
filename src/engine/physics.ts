@@ -18,6 +18,8 @@ import type {
   FishSizeCategory,
   FishSpeciesId,
   FishSpeciesSpec,
+  LureSpec,
+  RigSpec,
   TackleLoadout,
 } from '../data/tackle';
 import type { LisiScannerSnapshot } from './lisiScanner';
@@ -125,6 +127,35 @@ export function isInsideLake(
   lakeId: LakeId = 'lisi_lake'
 ): boolean {
   return isInsideLakeFor(lakeId, x, z, marginM);
+}
+
+/**
+ * Computes a linear bite-rate penalty when pairing a small softbait with an
+ * oversized sinker on attached rigs (Jig Head, Cheburashka, Texas, Jig Rig).
+ * Drop Shot and Carolina rigs are exempt because the lure isn't fixed to the weight.
+ */
+export function computeOversizedSinkerPenalty(
+  lure: LureSpec,
+  rig: RigSpec,
+  sinkerG: number
+): { maxIdealSinkerG: number; biteMultiplier: number; penaltyPct: number } {
+  if (
+    !lure.supportsRig ||
+    lure.category !== 'softbait' ||
+    sinkerG <= 0 ||
+    rig.id === 'dropshot' ||
+    rig.id === 'carolina'
+  ) {
+    return { maxIdealSinkerG: Infinity, biteMultiplier: 1.0, penaltyPct: 0 };
+  }
+  const maxIdealSinkerG = Number(Math.max(1.8, Math.pow(lure.lengthMm / 21.5, 2.0)).toFixed(1));
+  if (sinkerG <= maxIdealSinkerG) {
+    return { maxIdealSinkerG, biteMultiplier: 1.0, penaltyPct: 0 };
+  }
+  const excessRatio = (sinkerG - maxIdealSinkerG) / maxIdealSinkerG;
+  const biteMultiplier = Math.max(0.15, Number((1 - excessRatio * 0.28).toFixed(3)));
+  const penaltyPct = Math.round((1 - biteMultiplier) * 100);
+  return { maxIdealSinkerG, biteMultiplier, penaltyPct };
 }
 
 /**
@@ -389,6 +420,17 @@ export function evaluateSetup(
       translateKey(getCurrentLang(), 'warn.budgetBlank', { rod: rod.name })
     );
   }
+  const sinkerPen = computeOversizedSinkerPenalty(lure, rig, sinkerG);
+  if (sinkerPen.penaltyPct >= 10) {
+    warnings.push(
+      translateKey(getCurrentLang(), 'warn.sinkerOversized', {
+        w: sinkerG,
+        lure: lure.name,
+        max: sinkerPen.maxIdealSinkerG,
+        pct: sinkerPen.penaltyPct,
+      })
+    );
+  }
 
   return {
     totalWeightG,
@@ -583,9 +625,9 @@ export function evaluateFishBite(
 
   let activitySizeWeightFit = 1.0;
   if (activity === 'passive') {
-    const smallLureBonus = lure.lengthMm <= 62 ? 1.35 : lure.lengthMm <= 95 ? 1.05 : 0.58;
+    const smallLureBonus = lure.lengthMm <= 62 ? 1.35 : lure.lengthMm <= 95 ? 1.05 : 0.72;
     const lightWeightBonus =
-      physics.totalWeightG <= 5.0 ? 1.32 : physics.totalWeightG <= 11 ? 1.0 : 0.58;
+      physics.totalWeightG <= 5.0 ? 1.32 : physics.totalWeightG <= 11 ? 1.0 : 0.72;
     activitySizeWeightFit = smallLureBonus * lightWeightBonus;
   } else if (activity === 'active') {
     const bigLureBonus = lure.lengthMm >= 70 ? 1.24 : lure.lengthMm >= 45 ? 1.0 : 0.82;
@@ -615,6 +657,7 @@ export function evaluateFishBite(
       (scanner?.cloudCoverPct ?? 0) >= 80);
 
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
+  const oversizedSinker = computeOversizedSinkerPenalty(lure, rig, sinkerG);
 
   for (const id of speciesList) {
     if (id === 'goldfish') continue;
@@ -703,6 +746,15 @@ export function evaluateFishBite(
       const isBigSoft = lure.category === 'softbait' && lure.lengthMm >= 62;
       if (!isSinkingHard && !isBigSoft) continue;
       specialTackleMult = isNocturnalActive ? 1.32 : isDimDaylight ? 0.4 : 0.3;
+      if (isBigSoft && !isSinkingHard) {
+        const catfishSoftSizeMult =
+          lure.lengthMm < 75
+            ? 0.28
+            : lure.lengthMm < 120
+            ? 0.65 + ((lure.lengthMm - 75) / 45) * 0.4
+            : 1.05 + Math.min(1, (lure.lengthMm - 120) / 60) * 0.5;
+        specialTackleMult *= catfishSoftSizeMult;
+      }
     }
 
     const [minD, maxD] = sp.preferredDepthM;
@@ -783,27 +835,6 @@ export function evaluateFishBite(
       smallPerchFinesseMult = tinyBaitBoost * tinyWeightBoost;
     }
 
-    // Catching Pike on a jig/softbait is MUCH harder than on hardbaits or spoons!
-    let pikeLureTypeMult = 1.0;
-    if (sp.baseSpecies === 'pike') {
-      if (lure.category === 'softbait') {
-        pikeLureTypeMult = 0.22;
-      } else if (lure.category === 'hardbait') {
-        pikeLureTypeMult = 1.38;
-      } else if (lure.category === 'spoon') {
-        pikeLureTypeMult = 1.32;
-      }
-    }
-
-    // Color scheme match against weather, water clarity, light & activity (supports Chameleon & All-Weather Edge)
-    const colorMult = evaluateLureColorMultiplier(
-      loadout.lureColorId,
-      scanner,
-      activity,
-      sp.baseSpecies,
-      { chameleon: rpg?.lureChameleon, allWeatherEdgePct: rpg?.allWeatherEdgePct }
-    );
-
     // Live scanner per-species activity (12..96):
     // Realistic non-linear scaling so 13% activity is genuinely tough & slow (NEVER 0, ~1 bite per several casts),
     // while 70-95% active feeding windows deliver lively action!
@@ -819,6 +850,48 @@ export function evaluateFishBite(
     const isPassive = activity === 'passive' || liveSpScore < 38;
     const isVeryPassive =
       liveSpScore < 24 || (activity === 'passive' && liveSpScore < 30);
+
+    // Passive pike prefer softbaits over hardbaits & spoons, and pike LOVE oversized softbaits!
+    let pikeLureTypeMult = 1.0;
+    if (sp.baseSpecies === 'pike') {
+      if (lure.category === 'softbait') {
+        const mm = lure.lengthMm;
+        if (isPassive) {
+          if (mm >= 120) {
+            const bigRamp = Math.min(1, (mm - 120) / 60);
+            pikeLureTypeMult = (id === 'large_pike' ? 1.68 : 1.42) + bigRamp * 0.42;
+          } else if (mm >= 75) {
+            const midRamp = (mm - 75) / 45;
+            pikeLureTypeMult = 1.24 + midRamp * 0.34;
+          } else {
+            pikeLureTypeMult = 1.12;
+          }
+        } else {
+          if (mm >= 120) {
+            const bigRamp = Math.min(1, (mm - 120) / 60);
+            pikeLureTypeMult = (id === 'large_pike' ? 1.52 : 1.32) + bigRamp * 0.38;
+          } else if (mm >= 80) {
+            const midRamp = (mm - 80) / 40;
+            pikeLureTypeMult = 0.58 + midRamp * 0.72;
+          } else {
+            pikeLureTypeMult = 0.32;
+          }
+        }
+      } else if (lure.category === 'hardbait') {
+        pikeLureTypeMult = isPassive ? 0.84 : 1.36;
+      } else if (lure.category === 'spoon') {
+        pikeLureTypeMult = isPassive ? 0.78 : 1.30;
+      }
+    }
+
+    // Color scheme match against weather, water clarity, light & activity (supports Chameleon & All-Weather Edge)
+    const colorMult = evaluateLureColorMultiplier(
+      loadout.lureColorId,
+      scanner,
+      activity,
+      sp.baseSpecies,
+      { chameleon: rpg?.lureChameleon, allWeatherEdgePct: rpg?.allWeatherEdgePct }
+    );
     const isThickFluoro =
       leader.category === 'fluorocarbon' && leader.diameterMm >= 0.35;
 
@@ -920,8 +993,17 @@ export function evaluateFishBite(
     const spBaseBiteRate = isNocturnalHunting
       ? Math.max(act.baseBiteRate, FISH_ACTIVITY_LEVELS.neutral.baseBiteRate)
       : act.baseBiteRate;
-    const spSizeWeightFit =
+    let spSizeWeightFit =
       isNocturnalHunting && activity === 'passive' ? 0.8 : activitySizeWeightFit;
+    if (sp.baseSpecies === 'pike' && lure.category === 'softbait' && activity === 'passive') {
+      spSizeWeightFit = Math.max(spSizeWeightFit, lure.lengthMm >= 120 ? 1.15 : 0.96);
+    } else if (
+      activity !== 'passive' &&
+      lure.lengthMm >= 110 &&
+      (id === 'large_pike' || id === 'zander' || id === 'wels_catfish')
+    ) {
+      spSizeWeightFit = Math.max(spSizeWeightFit, 0.85);
+    }
 
     const score =
       sp.abundanceWeight *
@@ -941,6 +1023,7 @@ export function evaluateFishBite(
       habitatZoneMult *
       speciesRpgMult *
       topwaterMult *
+      oversizedSinker.biteMultiplier *
       spBaseBiteRate;
 
     if (score > 0.002) {
@@ -1157,9 +1240,14 @@ export function createHookedFish(
   rpg?: AggregatedRpgBonuses,
   maxDepthCapM: number = MAX_LAKE_DEPTH_M
 ): HookedFish {
-  // 3-tier size category roll (small / big / trophy), scaled by lure size, depth & RPG bigger-fish stats
+  // 3-tier size category roll (small / big / trophy), scaled strongly by lure size, depth & RPG bigger-fish stats
   const tiers = FISH_SIZE_TIERS[species.id];
-  const lureRatio = Math.max(0.35, Math.min(1.45, lureLengthMm / Math.max(25, species.preferredLureMm[1])));
+  const minPrefMm = Math.max(15, species.preferredLureMm[0]);
+  const maxPrefMm = Math.max(minPrefMm + 20, species.preferredLureMm[1]);
+  const lureSizePos = Math.max(
+    0,
+    Math.min(1.25, (lureLengthMm - minPrefMm) / (maxPrefMm - minPrefMm))
+  );
   const depthRatio = Math.max(0, Math.min(1, depthM / Math.max(4, maxDepthCapM)));
   const rpgBigBoost = Math.max(
     0,
@@ -1179,7 +1267,10 @@ export function createHookedFish(
       min: tiers.small.minLengthCm,
       max: tiers.small.maxLengthCm,
       exp: tiers.small.rarityExponent,
-      w: tiers.small.baseShare * Math.max(0.65, 1.05 - lureRatio * 0.14 - rpgBigBoost * 0.25),
+      w:
+        tiers.small.baseShare *
+        Math.max(0.24, 1.24 - lureSizePos * 0.84) *
+        Math.max(0.55, 1 - rpgBigBoost * 0.35),
     });
   }
   if (tiers.big) {
@@ -1190,7 +1281,10 @@ export function createHookedFish(
       exp: tiers.big.rarityExponent,
       w:
         tiers.big.baseShare *
-        Math.min(1.85, 1 + (lureRatio - 0.5) * 0.22 + depthRatio * 0.12 + rpgBigBoost * 0.45) *
+        Math.min(
+          2.3,
+          (0.72 + lureSizePos * 0.88) * (1 + depthRatio * 0.12 + rpgBigBoost * 0.45)
+        ) *
         (hasSpeciesBig2x && tiers.small ? 1.65 : 1.0),
     });
   }
@@ -1202,7 +1296,11 @@ export function createHookedFish(
       exp: tiers.trophy.rarityExponent,
       w:
         tiers.trophy.baseShare *
-        Math.min(2.1, 1 + (lureRatio - 0.5) * 0.3 + depthRatio * 0.16 + rpgBigBoost * 0.72) *
+        Math.min(
+          3.4,
+          (0.62 + Math.pow(lureSizePos, 1.25) * 1.48) *
+            (1 + depthRatio * 0.16 + rpgBigBoost * 0.72)
+        ) *
         (hasSpeciesBig2x ? 2.0 : 1.0),
     });
   }
@@ -1221,8 +1319,11 @@ export function createHookedFish(
   const tierRoll = Math.pow(
     Math.random(),
     Math.max(
-      hasSpeciesBig2x ? 1.05 : 1.15,
-      chosen.exp - Math.min(0.45, rpgBigBoost * 0.32) - (hasSpeciesBig2x ? 0.22 : 0)
+      hasSpeciesBig2x ? 1.02 : 1.1,
+      chosen.exp -
+        Math.min(0.45, rpgBigBoost * 0.32) -
+        Math.min(0.26, lureSizePos * 0.22) -
+        (hasSpeciesBig2x ? 0.22 : 0)
     )
   );
   const lengthCm = Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
