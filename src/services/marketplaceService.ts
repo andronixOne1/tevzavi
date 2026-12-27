@@ -31,6 +31,7 @@ export interface MarketplaceListing extends MarketplaceItemSnapshot {
   sellerName: string;
   priceFc: number;
   listingFeeFc: number;
+  tradeOnly?: boolean;
   status: MarketplaceListingStatus;
   buyerId?: string;
   buyerName?: string;
@@ -220,6 +221,7 @@ export async function createMarketplaceListingAtomic(params: {
   instanceOrStackKey?: string;
   colorId?: string;
   priceFc: number;
+  tradeOnly?: boolean;
 }): Promise<{
   ok: boolean;
   profile?: PlayerProfile;
@@ -252,18 +254,21 @@ export async function createMarketplaceListingAtomic(params: {
         instanceOrStackKey: params.instanceOrStackKey,
         colorId: params.colorId,
         priceFc: params.priceFc,
+        tradeOnly: Boolean(params.tradeOnly),
       });
       if (removal.error || !removal.snapshot) {
         return { ok: false as const, error: removal.error ?? 'Could not list item.' };
       }
 
+      const isTradeOnly = Boolean(params.tradeOnly);
       const listing: MarketplaceListing = {
         ...removal.snapshot,
         id: params.listingId,
         sellerId: params.sellerId,
         sellerName: params.sellerName,
-        priceFc: Math.round(params.priceFc),
+        priceFc: isTradeOnly ? 0 : Math.round(params.priceFc),
         listingFeeFc: removal.feeFc,
+        ...(isTradeOnly ? { tradeOnly: true } : {}),
         status: 'active',
         createdAt: Date.now(),
         sellerClaimed: false,
@@ -333,6 +338,9 @@ export async function buyMarketplaceListingAtomic(params: {
       }
       if (listingData.sellerId === params.buyerId) {
         return { ok: false as const, error: 'You cannot buy your own listing.' };
+      }
+      if (listingData.tradeOnly || listingData.priceFc <= 0) {
+        return { ok: false as const, error: 'This listing only accepts trade offers.' };
       }
       if (!playerSnap.exists()) {
         return { ok: false as const, error: 'Player cloud profile not found. Please retry.' };
@@ -505,7 +513,9 @@ export async function claimUnclaimedSalesAtomic(sellerId: string): Promise<{
           if (
             listingData.sellerId !== sellerId ||
             listingData.status !== 'sold' ||
-            listingData.sellerClaimed
+            listingData.sellerClaimed ||
+            listingData.tradeOnly ||
+            listingData.priceFc <= 0
           ) {
             return null;
           }

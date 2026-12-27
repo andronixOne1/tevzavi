@@ -835,3 +835,63 @@
     background-position: 30% 50% !important;
   }
 }
+
+/* ==================== MARKETPLACE TRADES-ONLY (v1.5.4) ==================== */
+.market-trade-only-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  margin-bottom: 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.market-trade-only-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.market-trade-only-toggle-pill {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #0b0d14;
+}
+.market-trade-only-toggle.active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(124, 92, 252, 0.14));
+  color: #e0f2fe;
+}
+.market-trade-only-toggle.active .market-trade-only-toggle-pill {
+  background: #38bdf8;
+  border-color: #7dd3fc;
+}
+.market-price.trade-only {
+  color: #67e8f9;
+  font-size: 0.78rem;
+}
+.market-trade-only-hint {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.08);
+  color: #bae6fd;
+  font-size: 0.68rem;
+  line-height: 1.38;
+}

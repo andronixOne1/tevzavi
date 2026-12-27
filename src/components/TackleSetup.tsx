@@ -3,7 +3,9 @@ import {
   Activity,
   AlertTriangle,
   Anchor,
+  ArrowLeftRight,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -190,6 +192,7 @@ interface TackleSetupProps {
     instanceOrStackKey?: string;
     colorId?: string;
     priceFc: number;
+    tradeOnly?: boolean;
   }) => Promise<boolean>;
   marketplaceBusy?: boolean;
   onOpenCustomize: (initialKind?: 'rod' | 'reel') => void;
@@ -357,6 +360,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   } | null>(null);
   const [sellMode, setSellMode] = useState<'choice' | 'market'>('choice');
   const [marketPriceInput, setMarketPriceInput] = useState<string>('');
+  const [marketTradeOnly, setMarketTradeOnly] = useState(false);
   const [marketSuggestedFc, setMarketSuggestedFc] = useState<number | null>(null);
   const heroSwipeStartXRef = React.useRef<number | null>(null);
   const heroSwipeStartYRef = React.useRef<number | null>(null);
@@ -440,6 +444,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     setSellMode('choice');
     setMarketSuggestedFc(null);
     setMarketPriceInput('');
+    setMarketTradeOnly(false);
     setPendingSell({
       kind,
       id,
@@ -476,6 +481,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     );
     setMarketSuggestedFc(suggested);
     setMarketPriceInput(String(suggested));
+    setMarketTradeOnly(false);
   };
 
   const playable = useMemo(() => hasPlayableLoadout(profile), [profile]);
@@ -2766,11 +2772,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
       {pendingSell && (() => {
         const parsedMarketPrice = Math.max(0, Math.round(Number(marketPriceInput) || 0));
-        const feeFc = getMarketplaceListingFeeFc(parsedMarketPrice);
+        const feeFc = marketTradeOnly ? 0 : getMarketplaceListingFeeFc(parsedMarketPrice);
         const canSubmitMarket =
-          parsedMarketPrice >= 10 &&
-          parsedMarketPrice <= 5_000_000 &&
-          profile.coins >= feeFc &&
+          (marketTradeOnly ||
+            (parsedMarketPrice >= 10 &&
+              parsedMarketPrice <= 5_000_000 &&
+              profile.coins >= feeFc)) &&
           !marketplaceBusy;
         return (
           <div
@@ -2843,34 +2850,55 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <p className="sell-confirm-body" style={{ marginBottom: 8 }}>
                     <strong>{pendingSell.label}</strong>
                   </p>
-                  <label className="market-price-label">
-                    {t('mkt.enterPrice')}
-                    <span className="market-approx-hint">
-                      {marketSuggestedFc
-                        ? t('mkt.suggestedPrice', {
-                            price: marketSuggestedFc.toLocaleString(),
-                          })
-                        : ''}
+                  <button
+                    type="button"
+                    className={`market-trade-only-toggle ${marketTradeOnly ? 'active' : ''}`}
+                    disabled={marketplaceBusy}
+                    onClick={() => setMarketTradeOnly((v) => !v)}
+                    aria-pressed={marketTradeOnly}
+                  >
+                    <span className="market-trade-only-toggle-left">
+                      <ArrowLeftRight size={13} />
+                      <span>{t('mkt.onlyAcceptTrades')}</span>
                     </span>
-                  </label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={5000000}
-                    inputMode="numeric"
-                    className="market-price-input"
-                    value={marketPriceInput}
-                    placeholder={marketSuggestedFc ? `~${marketSuggestedFc}` : '100'}
-                    onChange={(e) => setMarketPriceInput(e.target.value)}
-                  />
-                  <div className="market-fee-row">
-                    <span>
-                      {t('mkt.listingFee')}: <strong>-{feeFc.toLocaleString()} FC (10%)</strong>
+                    <span className="market-trade-only-toggle-pill" aria-hidden="true">
+                      {marketTradeOnly ? <Check size={11} strokeWidth={3} /> : null}
                     </span>
-                    <span className={profile.coins < feeFc ? 'text-rose-400' : 'text-emerald-400'}>
-                      {t('mkt.netIfSold')}: <strong>{(parsedMarketPrice - feeFc).toLocaleString()} FC</strong>
-                    </span>
-                  </div>
+                  </button>
+                  {marketTradeOnly ? (
+                    <div className="market-trade-only-hint">{t('mkt.tradesOnlyHint')}</div>
+                  ) : (
+                    <>
+                      <label className="market-price-label">
+                        {t('mkt.enterPrice')}
+                        <span className="market-approx-hint">
+                          {marketSuggestedFc
+                            ? t('mkt.suggestedPrice', {
+                                price: marketSuggestedFc.toLocaleString(),
+                              })
+                            : ''}
+                        </span>
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={5000000}
+                        inputMode="numeric"
+                        className="market-price-input"
+                        value={marketPriceInput}
+                        placeholder={marketSuggestedFc ? `~${marketSuggestedFc}` : '100'}
+                        onChange={(e) => setMarketPriceInput(e.target.value)}
+                      />
+                      <div className="market-fee-row">
+                        <span>
+                          {t('mkt.listingFee')}: <strong>-{feeFc.toLocaleString()} FC (10%)</strong>
+                        </span>
+                        <span className={profile.coins < feeFc ? 'text-rose-400' : 'text-emerald-400'}>
+                          {t('mkt.netIfSold')}: <strong>{(parsedMarketPrice - feeFc).toLocaleString()} FC</strong>
+                        </span>
+                      </div>
+                    </>
+                  )}
                   <div className="sell-confirm-actions">
                     <button
                       type="button"
@@ -2891,12 +2919,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           baseId: pendingSell.id,
                           instanceOrStackKey: pendingSell.instanceOrStackKey,
                           colorId: pendingSell.colorId,
-                          priceFc: parsedMarketPrice,
+                          priceFc: marketTradeOnly ? 0 : parsedMarketPrice,
+                          tradeOnly: marketTradeOnly || undefined,
                         });
                         if (ok) setPendingSell(null);
                       }}
                     >
-                      <Store size={14} strokeWidth={1.8} /> {t('mkt.putForSale')} (-{feeFc.toLocaleString()} FC)
+                      {marketTradeOnly ? (
+                        <>
+                          <ArrowLeftRight size={14} strokeWidth={1.8} /> {t('mkt.putForTrade')}
+                        </>
+                      ) : (
+                        <>
+                          <Store size={14} strokeWidth={1.8} /> {t('mkt.putForSale')} (-{feeFc.toLocaleString()} FC)
+                        </>
+                      )}
                     </button>
                   </div>
                 </>

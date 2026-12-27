@@ -77,6 +77,7 @@ export interface MarketplaceListParams {
   instanceOrStackKey?: string;
   colorId?: string;
   priceFc: number;
+  tradeOnly?: boolean;
 }
 
 interface ListableInventoryItem {
@@ -309,6 +310,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [inspectItem, setInspectItem] = useState<InspectableInventoryItem | null>(null);
   const [listingDraft, setListingDraft] = useState<ListableInventoryItem | null>(null);
   const [listingPriceInput, setListingPriceInput] = useState<string>('');
+  const [listingTradeOnly, setListingTradeOnly] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -497,12 +499,16 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const openListDialog = (item: ListableInventoryItem) => {
     setListingDraft(item);
     setListingPriceInput(String(item.suggestedPriceFc));
+    setListingTradeOnly(false);
   };
 
   const handleConfirmList = async () => {
     if (!listingDraft || !onListOnMarketplace || busy || actingId) return;
-    const parsedPrice = Math.round(Number(listingPriceInput));
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 10 || parsedPrice > 5_000_000) return;
+    if (!listingTradeOnly) {
+      const parsedPrice = Math.round(Number(listingPriceInput));
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 10 || parsedPrice > 5_000_000) return;
+    }
+    const finalPrice = listingTradeOnly ? 0 : Math.round(Number(listingPriceInput));
     setActingId(listingDraft.key);
     try {
       const ok = await onListOnMarketplace({
@@ -510,7 +516,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         baseId: listingDraft.baseId,
         instanceOrStackKey: listingDraft.instanceOrStackKey,
         colorId: listingDraft.colorId,
-        priceFc: parsedPrice,
+        priceFc: finalPrice,
+        tradeOnly: listingTradeOnly || undefined,
       });
       if (ok) {
         setListingDraft(null);
@@ -552,7 +559,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     const effRarity = listing.setId ? 'set' : listing.rarity ?? 'basic';
     const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
     const isMine = listing.sellerId === profile.playerId;
-    const canAfford = profile.coins >= listing.priceFc;
+    const isTradeOnly = Boolean(listing.tradeOnly) || listing.priceFc <= 0;
+    const canAfford = !isTradeOnly && profile.coins >= listing.priceFc;
     const setDef = listing.setId ? GEAR_SETS[listing.setId] : undefined;
     const visualSpec = buildVisualSpecFromSnapshot(listing);
     const isSellerHistory = mode === 'history' && listing.sellerId === profile.playerId;
@@ -615,9 +623,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             <span className="market-item-sub">{listing.subtitle}</span>
           </div>
           <div className="market-price-col">
-            <strong className="market-price">
-              <Coins size={13} strokeWidth={2} /> {listing.priceFc.toLocaleString()}
-            </strong>
+            {isTradeOnly ? (
+              <strong className="market-price trade-only">
+                <ArrowLeftRight size={12} strokeWidth={2.1} /> {t('mkt.tradesOnly')}
+              </strong>
+            ) : (
+              <strong className="market-price">
+                <Coins size={13} strokeWidth={2} /> {listing.priceFc.toLocaleString()}
+              </strong>
+            )}
             <span className="market-seller">
               {mode === 'history'
                 ? listing.status === 'cancelled'
@@ -685,19 +699,21 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   <ArrowLeftRight size={12} /> {t('mkt.offerTrade')}
                 </button>
               )}
-              <button
-                type="button"
-                className="btn-gold-pill market-buy-btn"
-                disabled={!canAfford || busy || actingId === listing.id}
-                onClick={() => setConfirmBuy(listing)}
-              >
-                {actingId === listing.id ? (
-                  <Loader2 size={13} className="spin" />
-                ) : (
-                  <ShoppingBag size={13} />
-                )}{' '}
-                {canAfford ? t('mkt.buy') : t('mkt.needFc')}
-              </button>
+              {!isTradeOnly && (
+                <button
+                  type="button"
+                  className="btn-gold-pill market-buy-btn"
+                  disabled={!canAfford || busy || actingId === listing.id}
+                  onClick={() => setConfirmBuy(listing)}
+                >
+                  {actingId === listing.id ? (
+                    <Loader2 size={13} className="spin" />
+                  ) : (
+                    <ShoppingBag size={13} />
+                  )}{' '}
+                  {canAfford ? t('mkt.buy') : t('mkt.needFc')}
+                </button>
+              )}
             </div>
           )}
 
@@ -740,6 +756,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             >
               {listing.status === 'cancelled'
                 ? t('mkt.cancelled')
+                : listing.tradedViaOfferId || isTradeOnly
+                ? t('mkt.traded')
                 : isSellerHistory
                 ? `+${listing.priceFc.toLocaleString()} FC`
                 : `-${listing.priceFc.toLocaleString()} FC`}
@@ -1051,8 +1069,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                 {isIn ? t('mkt.forYourListing') : t('mkt.forListing')}
                               </span>
                               <span>
-                                {t('mkt.askPrice')}: {offer.listingPriceFc.toLocaleString()} FC ·{' '}
-                                20%: {offer.listingDirectSellFc.toLocaleString()} FC
+                                {offer.listingPriceFc <= 0
+                                  ? `${t('mkt.tradesOnly')} · 20%: ${offer.listingDirectSellFc.toLocaleString()} FC`
+                                  : `${t('mkt.askPrice')}: ${offer.listingPriceFc.toLocaleString()} FC · 20%: ${offer.listingDirectSellFc.toLocaleString()} FC`}
                               </span>
                             </div>
                             <div className="offer-ref-main">
@@ -1363,9 +1382,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
         {listingDraft && (() => {
           const parsedPrice = Math.round(Number(listingPriceInput) || 0);
-          const validPrice = Number.isFinite(parsedPrice) && parsedPrice >= 10 && parsedPrice <= 5_000_000;
-          const feeFc = validPrice ? getMarketplaceListingFeeFc(parsedPrice) : 0;
-          const canPayFee = profile.coins >= feeFc;
+          const validPrice =
+            listingTradeOnly ||
+            (Number.isFinite(parsedPrice) && parsedPrice >= 10 && parsedPrice <= 5_000_000);
+          const feeFc = listingTradeOnly ? 0 : validPrice ? getMarketplaceListingFeeFc(parsedPrice) : 0;
+          const canPayFee = listingTradeOnly || profile.coins >= feeFc;
           const isActing = actingId === listingDraft.key;
           return createPortal(
             <div className="sell-confirm-backdrop" onClick={() => !isActing && setListingDraft(null)}>
@@ -1384,38 +1405,59 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 <p className="sell-confirm-body" style={{ marginBottom: 8 }}>
                   <strong>{listingDraft.itemName}</strong> ({listingDraft.subtitle})
                 </p>
-                <div className="market-search-box" style={{ marginBottom: 8 }}>
-                  <Coins size={13} />
-                  <input
-                    type="number"
-                    min={10}
-                    max={5000000}
-                    step={10}
-                    value={listingPriceInput}
-                    onChange={(e) => setListingPriceInput(e.target.value)}
-                    placeholder="Price in FC"
-                  />
-                </div>
-                <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-                  {[1, 1.5, 2].map((mult) => {
-                    const p = Math.max(10, Math.round(listingDraft.suggestedPriceFc * mult));
-                    return (
-                      <button
-                        key={mult}
-                        type="button"
-                        className="pill-btn"
-                        style={{ flex: 1 }}
-                        onClick={() => setListingPriceInput(String(p))}
-                      >
-                        {mult}× ({p.toLocaleString()})
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="sell-confirm-body" style={{ fontSize: '0.72rem', marginBottom: 10 }}>
-                  <div>Listing Fee (10%): <strong>{feeFc.toLocaleString()} FC</strong> {!canPayFee && <span style={{ color: '#f87171' }}>(Need more FC)</span>}</div>
-                  <div>Payout when sold: <strong>+{validPrice ? parsedPrice.toLocaleString() : '0'} FC</strong></div>
-                </div>
+                <button
+                  type="button"
+                  className={`market-trade-only-toggle ${listingTradeOnly ? 'active' : ''}`}
+                  disabled={isActing}
+                  onClick={() => setListingTradeOnly((v) => !v)}
+                  aria-pressed={listingTradeOnly}
+                >
+                  <span className="market-trade-only-toggle-left">
+                    <ArrowLeftRight size={13} />
+                    <span>{t('mkt.onlyAcceptTrades')}</span>
+                  </span>
+                  <span className="market-trade-only-toggle-pill" aria-hidden="true">
+                    {listingTradeOnly ? <Check size={11} strokeWidth={3} /> : null}
+                  </span>
+                </button>
+                {listingTradeOnly ? (
+                  <div className="market-trade-only-hint">{t('mkt.tradesOnlyHint')}</div>
+                ) : (
+                  <>
+                    <div className="market-search-box" style={{ marginBottom: 8 }}>
+                      <Coins size={13} />
+                      <input
+                        type="number"
+                        min={10}
+                        max={5000000}
+                        step={10}
+                        value={listingPriceInput}
+                        onChange={(e) => setListingPriceInput(e.target.value)}
+                        placeholder="Price in FC"
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+                      {[1, 1.5, 2].map((mult) => {
+                        const p = Math.max(10, Math.round(listingDraft.suggestedPriceFc * mult));
+                        return (
+                          <button
+                            key={mult}
+                            type="button"
+                            className="pill-btn"
+                            style={{ flex: 1 }}
+                            onClick={() => setListingPriceInput(String(p))}
+                          >
+                            {mult}× ({p.toLocaleString()})
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="sell-confirm-body" style={{ fontSize: '0.72rem', marginBottom: 10 }}>
+                      <div>Listing Fee (10%): <strong>{feeFc.toLocaleString()} FC</strong> {!canPayFee && <span style={{ color: '#f87171' }}>(Need more FC)</span>}</div>
+                      <div>Payout when sold: <strong>+{validPrice ? parsedPrice.toLocaleString() : '0'} FC</strong></div>
+                    </div>
+                  </>
+                )}
                 <div className="sell-confirm-actions">
                   <button
                     type="button"
@@ -1431,8 +1473,16 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                     disabled={!validPrice || !canPayFee || isActing || busy}
                     onClick={handleConfirmList}
                   >
-                    {isActing ? <Loader2 size={14} className="spin" /> : <Check size={14} />}{' '}
-                    List ({validPrice ? parsedPrice.toLocaleString() : '—'} FC)
+                    {isActing ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : listingTradeOnly ? (
+                      <ArrowLeftRight size={14} />
+                    ) : (
+                      <Check size={14} />
+                    )}{' '}
+                    {listingTradeOnly
+                      ? t('mkt.putForTrade')
+                      : `List (${validPrice ? parsedPrice.toLocaleString() : '—'} FC)`}
                   </button>
                 </div>
               </div>

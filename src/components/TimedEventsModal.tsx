@@ -5,6 +5,7 @@ import {
   EVENT_COMP_PRIZES,
   MIN_EVENT_ANGLERS,
   formatCountdownMs,
+  getTimedEventForHourSlot,
   getTimedEventState,
   type TimedEventDef,
 } from '../data/timedEvents';
@@ -37,6 +38,8 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
   }, []);
 
   const { current, next, inWindow, remainingMs } = getTimedEventState(nowMs);
+  const afterNext = getTimedEventForHourSlot(next.hourSlot + 1);
+  const upcoming = inWindow ? next : afterNext;
   const participants = Object.values(eventDoc?.participants ?? {});
   const pCount = participants.length;
   const activated = Boolean(eventDoc?.activated) || pCount >= MIN_EVENT_ANGLERS;
@@ -212,9 +215,9 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
           <div className="ev-next-card">
             <span>
               <Timer size={12} style={{ display: 'inline', verticalAlign: -2, marginRight: 4 }} />
-              {t('ev.nextEvent')}: <strong>{eventTitle(next)}</strong> ({translateLakeName(next.lakeId, lang, true)})
+              {inWindow ? t('ev.nextEvent') : t('ev.thenEvent')}: <strong>{eventTitle(upcoming)}</strong> ({translateLakeName(upcoming.lakeId, lang, true)})
             </span>
-            <strong>{formatCountdownMs(Math.max(0, next.startAt - nowMs))}</strong>
+            <strong>{formatCountdownMs(Math.max(0, upcoming.startAt - nowMs))}</strong>
           </div>
         </div>
       </div>

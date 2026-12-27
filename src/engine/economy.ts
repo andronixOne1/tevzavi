@@ -2166,14 +2166,16 @@ export function removeItemForMarketplaceListing(
     instanceOrStackKey?: string;
     colorId?: string;
     priceFc: number;
+    tradeOnly?: boolean;
   }
 ): { profile: PlayerProfile; snapshot?: MarketplaceItemSnapshot; feeFc: number; error?: string } {
-  const cleanPrice = Math.round(params.priceFc);
-  if (!Number.isFinite(cleanPrice) || cleanPrice < 10 || cleanPrice > 5_000_000) {
+  const isTradeOnly = Boolean(params.tradeOnly);
+  const cleanPrice = isTradeOnly ? 0 : Math.round(params.priceFc);
+  if (!isTradeOnly && (!Number.isFinite(cleanPrice) || cleanPrice < 10 || cleanPrice > 5_000_000)) {
     return { profile, feeFc: 0, error: 'Listing price must be between 10 and 5,000,000 FC.' };
   }
-  const feeFc = getMarketplaceListingFeeFc(cleanPrice);
-  if (profile.coins < feeFc) {
+  const feeFc = isTradeOnly ? 0 : getMarketplaceListingFeeFc(cleanPrice);
+  if (feeFc > 0 && profile.coins < feeFc) {
     return {
       profile,
       feeFc,

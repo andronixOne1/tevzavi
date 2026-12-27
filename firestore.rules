@@ -154,8 +154,18 @@ service cloud.firestore {
         && request.resource.data.baseId is string
         && request.resource.data.itemName is string
         && request.resource.data.priceFc is number
-        && request.resource.data.priceFc >= 10
-        && request.resource.data.priceFc <= 5000000
+        && (
+          (
+            (!('tradeOnly' in request.resource.data) || request.resource.data.tradeOnly == false)
+            && request.resource.data.priceFc >= 10
+            && request.resource.data.priceFc <= 5000000
+          )
+          || (
+            'tradeOnly' in request.resource.data
+            && request.resource.data.tradeOnly == true
+            && request.resource.data.priceFc == 0
+          )
+        )
         && request.resource.data.status == 'active'
         && (!('sellerClaimed' in request.resource.data) || request.resource.data.sellerClaimed == false)
         && request.resource.data.createdAt is number;
@@ -166,11 +176,22 @@ service cloud.firestore {
         && request.resource.data.priceFc == resource.data.priceFc
         && request.resource.data.createdAt == resource.data.createdAt
         && (
+          !('tradeOnly' in resource.data)
+            ? (!('tradeOnly' in request.resource.data) || request.resource.data.tradeOnly == false)
+            : ('tradeOnly' in request.resource.data && request.resource.data.tradeOnly == resource.data.tradeOnly)
+        )
+        && (
           (resource.data.status == 'active'
             && request.resource.data.status == 'sold'
             && 'buyerId' in request.resource.data
             && request.resource.data.buyerId is string
-            && request.resource.data.buyerId != resource.data.sellerId)
+            && request.resource.data.buyerId != resource.data.sellerId
+            && (
+              !('tradeOnly' in resource.data) || resource.data.tradeOnly == false
+              || ('tradedViaOfferId' in request.resource.data
+                  && request.resource.data.tradedViaOfferId is string
+                  && request.resource.data.sellerClaimed == true)
+            ))
           || (resource.data.status == 'active'
             && request.resource.data.status == 'cancelled')
           || (resource.data.status == 'sold'

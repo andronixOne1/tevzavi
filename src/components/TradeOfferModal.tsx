@@ -261,6 +261,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
   };
 
   const targetMeta = RARITY_META[listing.rarity ?? 'basic'] ?? RARITY_META.basic;
+  const isTradeOnly = Boolean(listing.tradeOnly) || listing.priceFc <= 0;
   const targetSet = listing.setId ? GEAR_SETS[listing.setId] : undefined;
 
   const kindLabel = (k: 'rod' | 'reel' | 'braid' | 'lure') =>
@@ -349,9 +350,15 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
               )}
             </div>
             <div className="trade-target-right">
-              <strong className="market-price">
-                <Coins size={12} strokeWidth={2} /> {listing.priceFc.toLocaleString()}
-              </strong>
+              {isTradeOnly ? (
+                <strong className="market-price trade-only">
+                  <ArrowLeftRight size={12} strokeWidth={2.1} /> {t('mkt.tradesOnly')}
+                </strong>
+              ) : (
+                <strong className="market-price">
+                  <Coins size={12} strokeWidth={2} /> {listing.priceFc.toLocaleString()}
+                </strong>
+              )}
               <span className="trade-direct-pill">
                 {t('mkt.directSell20')}: {targetDirectFc.toLocaleString()} FC
               </span>
@@ -385,7 +392,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
               <span className="trade-val-kicker">{t('mkt.targetDirect')}</span>
               <strong className="trade-val-num">{targetDirectFc.toLocaleString()} FC</strong>
               <span className="trade-val-sub">
-                {t('mkt.askPrice')}: {listing.priceFc.toLocaleString()} FC
+                {isTradeOnly
+                  ? t('mkt.tradesOnly')
+                  : `${t('mkt.askPrice')}: ${listing.priceFc.toLocaleString()} FC`}
               </span>
             </div>
           </div>

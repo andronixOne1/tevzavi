@@ -5265,6 +5265,7 @@ export default function App() {
       instanceOrStackKey?: string;
       colorId?: string;
       priceFc: number;
+      tradeOnly?: boolean;
     }): Promise<boolean> => {
       if (!profile || marketplaceBusyRef.current) return false;
       marketplaceBusyRef.current = true;
@@ -5282,6 +5283,7 @@ export default function App() {
           instanceOrStackKey: params.instanceOrStackKey,
           colorId: params.colorId,
           priceFc: params.priceFc,
+          tradeOnly: params.tradeOnly,
         });
         if (!res.ok || !res.profile) {
           showToast(res.error ?? 'Could not list item.', 'warn', 3800);
@@ -5291,7 +5293,9 @@ export default function App() {
         saveLocalProfile(res.profile);
         setLoadout((cur) => resolveOwnedLoadout(res.profile!, cur));
         showToast(
-          `Listed on Marketplace for ${Math.round(params.priceFc).toLocaleString()} FC (-${(res.feeFc ?? 0).toLocaleString()} FC fee)`,
+          params.tradeOnly
+            ? 'Listed on Marketplace (Trades Only)!'
+            : `Listed on Marketplace for ${Math.round(params.priceFc).toLocaleString()} FC (-${(res.feeFc ?? 0).toLocaleString()} FC fee)`,
           'success',
           4200
         );
