@@ -24,6 +24,7 @@ interface CachedFishAsset {
 
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+const FISH_ASSET_VERSION = 'v3';
 
 const SPECIES_FALLBACK_COLOR: Record<BaseSpeciesId, string> = {
   perch: '#6b8e23',
@@ -108,8 +109,8 @@ async function createFishPbrMaterial(
 
   if (species === 'goldfish') {
     const [normalImg, roughImg] = await Promise.all([
-      loadVerifiedImage(`${base}models/textures/common_carp_normal.jpg`),
-      loadVerifiedImage(`${base}models/textures/common_carp_roughness.jpg`),
+      loadVerifiedImage(`${base}models/textures/common_carp_normal.jpg?${FISH_ASSET_VERSION}`),
+      loadVerifiedImage(`${base}models/textures/common_carp_roughness.jpg?${FISH_ASSET_VERSION}`),
     ]);
     const textures: THREE.Texture[] = [];
     const matParams: THREE.MeshStandardMaterialParameters = {
@@ -144,9 +145,9 @@ async function createFishPbrMaterial(
   }
 
   const [baseImg, normalImg, roughImg] = await Promise.all([
-    loadVerifiedImage(`${base}models/textures/${species}_basecolor.jpg`),
-    loadVerifiedImage(`${base}models/textures/${species}_normal.jpg`),
-    loadVerifiedImage(`${base}models/textures/${species}_roughness.jpg`),
+    loadVerifiedImage(`${base}models/textures/${species}_basecolor.jpg?${FISH_ASSET_VERSION}`),
+    loadVerifiedImage(`${base}models/textures/${species}_normal.jpg?${FISH_ASSET_VERSION}`),
+    loadVerifiedImage(`${base}models/textures/${species}_roughness.jpg?${FISH_ASSET_VERSION}`),
   ]);
 
   const textures: THREE.Texture[] = [];
@@ -201,7 +202,7 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
   const promise = (async () => {
     const base = import.meta.env.BASE_URL;
     const glbSpecies = species === 'goldfish' ? 'common_carp' : species;
-    const url = `${base}models/${glbSpecies}.glb`;
+    const url = `${base}models/${glbSpecies}.glb?${FISH_ASSET_VERSION}`;
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(url);
@@ -254,9 +255,9 @@ export function preloadFishModels(): void {
   const base = import.meta.env.BASE_URL;
   for (const sp of ['perch', 'pike'] as const) {
     loadFishAsset(sp).catch(() => {});
-    loadVerifiedImage(`${base}models/textures/${sp}_basecolor.jpg`).catch(() => {});
-    loadVerifiedImage(`${base}models/textures/${sp}_normal.jpg`).catch(() => {});
-    loadVerifiedImage(`${base}models/textures/${sp}_roughness.jpg`).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_basecolor.jpg?${FISH_ASSET_VERSION}`).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_normal.jpg?${FISH_ASSET_VERSION}`).catch(() => {});
+    loadVerifiedImage(`${base}models/textures/${sp}_roughness.jpg?${FISH_ASSET_VERSION}`).catch(() => {});
   }
 }
 
