@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
@@ -5760,51 +5761,70 @@ export default function App() {
 
   const activeLureStack = activeLureStackObj;
 
+  const globalToastNode = toast
+    ? createPortal(
+        <div
+          className={`hud-toast global-toast ${toast.tone}`}
+          role="status"
+          aria-live="polite"
+        >
+          {toast.text}
+        </div>,
+        document.body
+      )
+    : null;
+
   if (screen === 'customize') {
     return (
-      <Suspense fallback={null}>
-        <CustomizePage
-          profile={profile}
-          initialKind={customizeInitialKind}
-          equippedRodInstanceId={activeRodInstance?.instanceId}
-          equippedReelInstanceId={activeReelInstance?.instanceId}
-          onUpgrade={handleUpgradeGear}
-          onEquipInstance={(kind, instanceId) => {
-            if (kind === 'rod') {
-              const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
-              const rod = inst && RODS.find((r) => r.id === inst.baseId);
-              if (rod) {
-                setRodInstanceId(instanceId);
-                setLoadout((cur) => ({ ...cur, rod }));
-                showToast(`Equipped ${rod.name}!`, 'success', 2000);
+      <>
+        <Suspense fallback={null}>
+          <CustomizePage
+            profile={profile}
+            initialKind={customizeInitialKind}
+            equippedRodInstanceId={activeRodInstance?.instanceId}
+            equippedReelInstanceId={activeReelInstance?.instanceId}
+            onUpgrade={handleUpgradeGear}
+            onEquipInstance={(kind, instanceId) => {
+              if (kind === 'rod') {
+                const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
+                const rod = inst && RODS.find((r) => r.id === inst.baseId);
+                if (rod) {
+                  setRodInstanceId(instanceId);
+                  setLoadout((cur) => ({ ...cur, rod }));
+                  showToast(`Equipped ${rod.name}!`, 'success', 2000);
+                }
+              } else {
+                const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
+                const reel = inst && REELS.find((r) => r.id === inst.baseId);
+                if (reel) {
+                  setReelInstanceId(instanceId);
+                  setLoadout((cur) => ({ ...cur, reel }));
+                  showToast(`Equipped ${reel.name}!`, 'success', 2000);
+                }
               }
-            } else {
-              const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
-              const reel = inst && REELS.find((r) => r.id === inst.baseId);
-              if (reel) {
-                setReelInstanceId(instanceId);
-                setLoadout((cur) => ({ ...cur, reel }));
-                showToast(`Equipped ${reel.name}!`, 'success', 2000);
-              }
-            }
-          }}
-          onBack={() => setScreen('setup')}
-        />
-      </Suspense>
+            }}
+            onBack={() => setScreen('setup')}
+          />
+        </Suspense>
+        {globalToastNode}
+      </>
     );
   }
 
   if (screen === 'lootbox') {
     return (
-      <Suspense fallback={null}>
-        <LootboxPage
-          profile={profile}
-          onOpenBox={handleOpenLootbox}
-          onBuyKeys={handleBuyKeys}
-          onEquipReward={handleEquipLootboxReward}
-          onBack={() => setScreen('setup')}
-        />
-      </Suspense>
+      <>
+        <Suspense fallback={null}>
+          <LootboxPage
+            profile={profile}
+            onOpenBox={handleOpenLootbox}
+            onBuyKeys={handleBuyKeys}
+            onEquipReward={handleEquipLootboxReward}
+            onBack={() => setScreen('setup')}
+          />
+        </Suspense>
+        {globalToastNode}
+      </>
     );
   }
 
@@ -6142,6 +6162,7 @@ export default function App() {
         )}
         {incomingInviteBannerNode}
         {ariNaninaOverlayNode}
+        {globalToastNode}
       </>
     );
   }
@@ -6194,7 +6215,7 @@ export default function App() {
         biteSpeciesHint={hudState.biteSpeciesHint}
         musicEnabled={musicEnabled}
         sfxEnabled={sfxEnabled}
-        toastMessage={toast}
+        toastMessage={null}
         catches={catches}
         onOpenSetup={() => {
           setInGameReturnReady(true);
@@ -6514,6 +6535,7 @@ export default function App() {
           </div>
         );
       })()}
+      {globalToastNode}
     </div>
   );
 }

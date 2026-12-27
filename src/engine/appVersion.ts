@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.6';
+export const APP_VERSION = '1.5.7';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.7',
+    date: 'Dec 28, 2026',
+    title: 'Trades-Only Firestore Rules Fix & Global Toasts',
+    highlights: [
+      'Deployed the updated Firestore security rules allowing Trades-Only (0 FC) marketplace listings (the earlier rules deploy skipped rules).',
+      'Promoted toast notifications to a global top-layer overlay so confirmations and errors are always visible on Tackle Setup, Workshop, Lootboxes, and above every modal.',
+    ],
+  },
   {
     version: '1.5.6',
     date: 'Dec 28, 2026',

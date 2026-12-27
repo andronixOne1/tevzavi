@@ -895,3 +895,9 @@
   font-size: 0.68rem;
   line-height: 1.38;
 }
+
+.hud-toast.global-toast {
+  position: fixed;
+  z-index: 220;
+  pointer-events: none;
+}
