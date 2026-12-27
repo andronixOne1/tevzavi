@@ -633,3 +633,205 @@
   justify-content: center;
   flex-shrink: 0;
 }
+
+/* ==================== IRIDESCENT SET-ITEM VISUAL SYSTEM (v1.5.2) ==================== */
+:root {
+  --irid-grad: linear-gradient(
+    125deg,
+    #f0abfc 0%,
+    #818cf8 22%,
+    #5eead4 46%,
+    #fda4af 70%,
+    #c084fc 88%,
+    #f0abfc 100%
+  );
+  --irid-text-grad: linear-gradient(
+    90deg,
+    #f5d0fe 0%,
+    #c7d2fe 28%,
+    #99f6e4 55%,
+    #fecdd3 80%,
+    #f5d0fe 100%
+  );
+  --irid-wash: linear-gradient(
+    135deg,
+    rgba(240, 171, 252, 0.11) 0%,
+    rgba(129, 140, 248, 0.08) 48%,
+    rgba(94, 234, 212, 0.11) 100%
+  );
+  --irid-wash-active: linear-gradient(
+    135deg,
+    rgba(240, 171, 252, 0.21) 0%,
+    rgba(129, 140, 248, 0.16) 48%,
+    rgba(94, 234, 212, 0.2) 100%
+  );
+}
+
+@keyframes iridShift {
+  0% { background-position: 0% 50%, 0% 50%, 0% 50%; }
+  50% { background-position: 0% 50%, 0% 50%, 100% 50%; }
+  100% { background-position: 0% 50%, 0% 50%, 0% 50%; }
+}
+
+@keyframes iridShiftSingle {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* 1. Cards: Inventory, Marketplace, Trade Picker, Workshop, Active Buffs, Catch Drops */
+.select-chip.rarity-set,
+.market-card.rarity-set,
+.trade-target-box.rarity-set,
+.trade-inv-row.rarity-set,
+.offer-bundle-item.rarity-set,
+.rpg-inst-card.rarity-set,
+.rpg-blueprint-card.rarity-set,
+.buff-gear-card.rarity-set,
+.buff-set-card,
+.active-set-row,
+.catch-bonus-lure-row.rarity-set,
+.jackpot-drop-row.rarity-set,
+.loot-bonus-lure-box.rarity-set {
+  border: 1.5px solid transparent !important;
+  background:
+    var(--irid-wash) padding-box,
+    linear-gradient(180deg, #181d31 0%, #121524 100%) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 280% 280% !important;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.36),
+    0 0 16px rgba(232, 121, 249, 0.14);
+  animation: iridShift 5.5s ease-in-out infinite;
+}
+
+.jackpot-drop-row.rarity-set {
+  border-left-width: 3.5px !important;
+}
+
+/* Equipped / Selected State: stronger 2px border + brighter opalescent wash + faster shimmer */
+.select-chip.rarity-set.active,
+.rpg-inst-card.rarity-set.selected,
+.trade-inv-row.rarity-set.selected {
+  border: 2px solid transparent !important;
+  background:
+    var(--irid-wash-active) padding-box,
+    linear-gradient(180deg, #1c2138 0%, #14182b 100%) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 280% 280% !important;
+  box-shadow:
+    0 0 0 1px rgba(240, 171, 252, 0.34),
+    0 0 22px rgba(232, 121, 249, 0.32),
+    0 0 12px rgba(94, 234, 212, 0.22);
+  animation: iridShift 3.6s ease-in-out infinite;
+}
+
+/* 2. Hero Modals & Lootbox Reveal Stage (2px border, deep obsidian core) */
+.item-info-modal.rarity-set,
+.loot-reveal-stage.rarity-set {
+  border: 2px solid transparent !important;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(240, 171, 252, 0.16), transparent 55%) padding-box,
+    linear-gradient(180deg, #181d2e 0%, #10131e 100%) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 300% 300% !important;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.8),
+    0 0 30px rgba(232, 121, 249, 0.26),
+    0 0 18px rgba(94, 234, 212, 0.18);
+  animation: iridShift 4.8s ease-in-out infinite;
+}
+
+/* 3. Inventory / Market / Trade 3D Thumbnail Frame inside Set Cards */
+.select-chip.rarity-set .item-thumb-frame,
+.market-card.rarity-set .item-thumb-frame,
+.trade-inv-row.rarity-set .item-thumb-frame {
+  border: 1.5px solid transparent !important;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(240, 171, 252, 0.22) 0%, #090c14 82%) padding-box,
+    linear-gradient(#090c14, #090c14) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 260% 260% !important;
+  animation: iridShift 5s ease-in-out infinite;
+}
+
+/* 4. Small Pills & Badges (crisp #fdf4ff text on obsidian + moving iridescent rim) */
+.rarity-pill.rarity-set,
+.rarity-mini-tag.rarity-set,
+.set-name-pill.iridescent {
+  border: 1.25px solid transparent !important;
+  background:
+    linear-gradient(135deg, rgba(240, 171, 252, 0.16), rgba(94, 234, 212, 0.12)) padding-box,
+    linear-gradient(#0e1120, #0e1120) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 260% 260% !important;
+  color: #fdf4ff !important;
+  text-shadow: 0 0 10px rgba(240, 171, 252, 0.52);
+  animation: iridShift 4.5s ease-in-out infinite;
+}
+
+/* Iridescent text utility for Set titles / Lootbox reveal headings */
+.irid-text {
+  background: var(--irid-text-grad);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: iridShiftSingle 4.5s ease-in-out infinite;
+}
+
+/* 5. Preset / Slot Rarity Dot (tiny holographic pearl gem) */
+.preset-rarity-dot.rarity-set {
+  background: var(--irid-grad) !important;
+  background-size: 260% 260% !important;
+  box-shadow:
+    0 0 8px rgba(232, 121, 249, 0.78),
+    0 0 4px rgba(94, 234, 212, 0.6);
+  animation: iridShiftSingle 4s ease-in-out infinite;
+}
+
+/* 6. Active Sets Card Wrapper on Setup Hub */
+.active-sets-card {
+  background: rgba(232, 121, 249, 0.07) !important;
+  border-color: rgba(232, 121, 249, 0.34) !important;
+}
+.active-sets-head {
+  color: #f0abfc !important;
+}
+.active-set-tiers .unlocked {
+  color: #f5d0fe !important;
+}
+
+/* 7. Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .select-chip.rarity-set,
+  .market-card.rarity-set,
+  .trade-target-box.rarity-set,
+  .trade-inv-row.rarity-set,
+  .offer-bundle-item.rarity-set,
+  .rpg-inst-card.rarity-set,
+  .rpg-blueprint-card.rarity-set,
+  .buff-gear-card.rarity-set,
+  .buff-set-card,
+  .active-set-row,
+  .catch-bonus-lure-row.rarity-set,
+  .jackpot-drop-row.rarity-set,
+  .loot-bonus-lure-box.rarity-set,
+  .item-info-modal.rarity-set,
+  .loot-reveal-stage.rarity-set,
+  .select-chip.rarity-set .item-thumb-frame,
+  .market-card.rarity-set .item-thumb-frame,
+  .trade-inv-row.rarity-set .item-thumb-frame,
+  .rarity-pill.rarity-set,
+  .rarity-mini-tag.rarity-set,
+  .set-name-pill.iridescent {
+    animation: none !important;
+    background-position: 0% 50%, 0% 50%, 30% 50% !important;
+  }
+
+  .irid-text,
+  .preset-rarity-dot.rarity-set {
+    animation: none !important;
+    background-position: 30% 50% !important;
+  }
+}

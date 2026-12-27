@@ -370,35 +370,36 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       onClick={onClose}
     >
       <div
-        className={`modal-card item-info-modal rarity-${rarity}`}
-        style={{
-          borderColor: rMeta.borderColor,
-          boxShadow: `0 22px 60px rgba(0,0,0,0.78), ${rMeta.glow !== 'none' ? rMeta.glow : 'none'}`,
-        }}
+        className={`modal-card item-info-modal rarity-${setId ? 'set' : rarity}`}
+        style={
+          setId || rarity === 'set'
+            ? undefined
+            : {
+                borderColor: rMeta.borderColor,
+                boxShadow: `0 22px 60px rgba(0,0,0,0.78), ${rMeta.glow !== 'none' ? rMeta.glow : 'none'}`,
+              }
+        }
         onClick={(e) => e.stopPropagation()}
       >
         <div className="item-info-head">
           <div className="item-info-title-block">
             <div className="item-info-badges">
               <span
-                className="rarity-pill"
-                style={{
-                  color: rMeta.color,
-                  borderColor: rMeta.borderColor,
-                  background: rMeta.bgTint,
-                }}
+                className={`rarity-pill rarity-${setId ? 'set' : rarity}`}
+                style={
+                  setId || rarity === 'set'
+                    ? undefined
+                    : {
+                        color: rMeta.color,
+                        borderColor: rMeta.borderColor,
+                        background: rMeta.bgTint,
+                      }
+                }
               >
-                {translateRarity(rarity, lang)}
+                {translateRarity(setId ? 'set' : rarity, lang)}
               </span>
               {setDef && (
-                <span
-                  className="set-name-pill"
-                  style={{
-                    color: setDef.accentColor,
-                    borderColor: `${setDef.accentColor}66`,
-                    background: `${setDef.accentColor}18`,
-                  }}
-                >
+                <span className="set-name-pill iridescent">
                   {setDef.name}
                 </span>
               )}

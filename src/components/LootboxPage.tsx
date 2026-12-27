@@ -293,20 +293,28 @@ export function LootboxPage({
         {reward && (
           <div
             className={`loot-reveal-stage revealed rarity-${reward.rarity}`}
-            style={{
-              borderColor: RARITY_META[reward.rarity].color,
-              boxShadow: RARITY_META[reward.rarity].glow,
-            }}
+            style={
+              reward.rarity === 'set'
+                ? undefined
+                : {
+                    borderColor: RARITY_META[reward.rarity].color,
+                    boxShadow: RARITY_META[reward.rarity].glow,
+                  }
+            }
           >
             <div className="loot-reward-card">
               <div className="loot-reward-top">
                 <span
-                  className="rarity-pill"
-                  style={{
-                    color: RARITY_META[reward.rarity].color,
-                    borderColor: RARITY_META[reward.rarity].borderColor,
-                    background: RARITY_META[reward.rarity].bgTint,
-                  }}
+                  className={`rarity-pill rarity-${reward.rarity}`}
+                  style={
+                    reward.rarity === 'set'
+                      ? undefined
+                      : {
+                          color: RARITY_META[reward.rarity].color,
+                          borderColor: RARITY_META[reward.rarity].borderColor,
+                          background: RARITY_META[reward.rarity].bgTint,
+                        }
+                  }
                 >
                   {translateRarity(reward.rarity, lang)}{' '}
                   {reward.kind === 'rod'
@@ -323,7 +331,7 @@ export function LootboxPage({
                   </span>
                 )}
               </div>
-              <h3>{reward.name}</h3>
+              <h3 className={reward.rarity === 'set' ? 'irid-text' : undefined}>{reward.name}</h3>
               <p className="loot-reward-sub">{reward.subtitle}</p>
 
               {reward.instance && reward.instance.stats.length > 0 && (
@@ -383,20 +391,28 @@ export function LootboxPage({
 
               {reward.bonusLure && (
                 <div
-                  className="loot-bonus-lure-box"
-                  style={{ borderColor: RARITY_META[reward.bonusLure.rarity].borderColor }}
+                  className={`loot-bonus-lure-box rarity-${reward.bonusLure.rarity}`}
+                  style={
+                    reward.bonusLure.rarity === 'set'
+                      ? undefined
+                      : { borderColor: RARITY_META[reward.bonusLure.rarity].borderColor }
+                  }
                 >
                   <div className="loot-bonus-lure-head">
                     <span className="loot-bonus-label">
                       <Sparkles size={10} strokeWidth={2} /> {t('lb.complimentaryLure')}
                     </span>
                     <span
-                      className="rarity-pill"
-                      style={{
-                        color: RARITY_META[reward.bonusLure.rarity].color,
-                        borderColor: RARITY_META[reward.bonusLure.rarity].borderColor,
-                        background: RARITY_META[reward.bonusLure.rarity].bgTint,
-                      }}
+                      className={`rarity-pill rarity-${reward.bonusLure.rarity}`}
+                      style={
+                        reward.bonusLure.rarity === 'set'
+                          ? undefined
+                          : {
+                              color: RARITY_META[reward.bonusLure.rarity].color,
+                              borderColor: RARITY_META[reward.bonusLure.rarity].borderColor,
+                              background: RARITY_META[reward.bonusLure.rarity].bgTint,
+                            }
+                      }
                     >
                       {translateRarity(reward.bonusLure.rarity, lang)}
                     </span>
@@ -429,20 +445,28 @@ export function LootboxPage({
 
               {reward.bonusBraid && (
                 <div
-                  className="loot-bonus-lure-box"
-                  style={{ borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor }}
+                  className={`loot-bonus-lure-box rarity-${reward.bonusBraid.rarity}`}
+                  style={
+                    reward.bonusBraid.rarity === 'set'
+                      ? undefined
+                      : { borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor }
+                  }
                 >
                   <div className="loot-bonus-lure-head">
                     <span className="loot-bonus-label">
                       <Sparkles size={10} strokeWidth={2} /> {t('lb.complimentaryLine')}
                     </span>
                     <span
-                      className="rarity-pill"
-                      style={{
-                        color: RARITY_META[reward.bonusBraid.rarity].color,
-                        borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor,
-                        background: RARITY_META[reward.bonusBraid.rarity].bgTint,
-                      }}
+                      className={`rarity-pill rarity-${reward.bonusBraid.rarity}`}
+                      style={
+                        reward.bonusBraid.rarity === 'set'
+                          ? undefined
+                          : {
+                              color: RARITY_META[reward.bonusBraid.rarity].color,
+                              borderColor: RARITY_META[reward.bonusBraid.rarity].borderColor,
+                              background: RARITY_META[reward.bonusBraid.rarity].bgTint,
+                            }
+                      }
                     >
                       {translateRarity(reward.bonusBraid.rarity, lang)}
                     </span>

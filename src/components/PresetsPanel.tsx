@@ -223,18 +223,18 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
   const getRodLabel = (rodId: string, instId?: string) => {
     const inst = instId ? profile.rodInstances?.find((i) => i.instanceId === instId) : undefined;
     const spec = RODS.find((r) => r.id === (inst?.baseId ?? rodId));
-    return { name: spec ? `${spec.brand} ${spec.name}` : rodId, rarity: inst?.rarity ?? 'basic', setId: inst?.setId, spec };
+    return { name: spec ? `${spec.brand} ${spec.name}` : rodId, rarity: (inst?.setId ? 'set' : inst?.rarity ?? 'basic') as ItemRarity, setId: inst?.setId, spec };
   };
   const getReelLabel = (reelId: string, ratioId: string, instId?: string) => {
     const inst = instId ? profile.reelInstances?.find((i) => i.instanceId === instId) : undefined;
     const spec = REELS.find((r) => r.id === (inst?.baseId ?? reelId));
     const ratio = REEL_GEAR_RATIOS.find((g) => g.id === ratioId) ?? REEL_GEAR_RATIOS[0];
-    return { name: spec ? `${spec.name} ${ratio.code}` : reelId, rarity: inst?.rarity ?? 'basic', setId: inst?.setId, spec, ratio };
+    return { name: spec ? `${spec.name} ${ratio.code}` : reelId, rarity: (inst?.setId ? 'set' : inst?.rarity ?? 'basic') as ItemRarity, setId: inst?.setId, spec, ratio };
   };
   const getBraidLabel = (braidId: string, instId?: string) => {
     const inst = instId ? profile.braidInstances?.find((i) => i.instanceId === instId) : undefined;
     const spec = BRAIDS.find((b) => b.id === (inst?.baseId ?? braidId));
-    return { name: spec ? `${spec.label} #${spec.pe}` : braidId, rarity: inst?.rarity ?? 'basic', spec };
+    return { name: spec ? `${spec.label} #${spec.pe}` : braidId, rarity: (inst?.setId ? 'set' : inst?.rarity ?? 'basic') as ItemRarity, spec };
   };
   const getLeaderLabel = (leaderId: string) => {
     const spec = LEADERS.find((l) => l.id === leaderId);
@@ -251,7 +251,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
       colorShort: col.shortName,
       colorHex: col.primaryHex,
       colorHex2: col.secondaryHex,
-      rarity: stack?.rarity ?? 'basic',
+      rarity: (stack?.setId ? 'set' : stack?.rarity ?? 'basic') as ItemRarity,
       spec,
       stack,
     };
@@ -423,7 +423,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
         const lureInfo = getLureLabel(editing.lureId, editing.lureColorId, editing.lureStackKey);
         const rarityDot = (rarity: ItemRarity) => (
           <span
-            className="preset-rarity-dot"
+            className={`preset-rarity-dot rarity-${rarity}`}
             style={{ '--rarity-color': RARITY_META[rarity]?.color ?? '#94a3b8' } as React.CSSProperties}
           />
         );
@@ -584,7 +584,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               <button
                                 key={inst.instanceId}
                                 type="button"
-                                className={`select-chip compact ${act ? 'active' : ''}`}
+                                className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
                                   setEditing((cur) =>
                                     cur
@@ -596,9 +596,12 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               >
                                 <div className="lure-chip-top">
                                   <span className="chip-title inline-icon">
-                                    {rarityDot(inst.rarity)} {sp.brand} {sp.name}
+                                    {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.name}
                                   </span>
-                                  <span className="rarity-mini-tag" style={{ color: RARITY_META[inst.rarity].color }}>
+                                  <span
+                                    className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
+                                    style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
+                                  >
                                     {inst.setId
                                       ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
                                       : translateRarity(inst.rarity, lang)}
@@ -658,7 +661,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               <button
                                 key={inst.instanceId}
                                 type="button"
-                                className={`select-chip compact ${act ? 'active' : ''}`}
+                                className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
                                   setEditing((cur) =>
                                     cur
@@ -670,9 +673,12 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               >
                                 <div className="lure-chip-top">
                                   <span className="chip-title inline-icon">
-                                    {rarityDot(inst.rarity)} {sp.brand} {sp.name}
+                                    {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.name}
                                   </span>
-                                  <span className="rarity-mini-tag" style={{ color: RARITY_META[inst.rarity].color }}>
+                                  <span
+                                    className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
+                                    style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
+                                  >
                                     {inst.setId
                                       ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
                                       : translateRarity(inst.rarity, lang)}
@@ -718,7 +724,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               <button
                                 key={inst.instanceId}
                                 type="button"
-                                className={`select-chip compact ${act ? 'active' : ''}`}
+                                className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
                                   setEditing((cur) =>
                                     cur
@@ -730,10 +736,15 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               >
                                 <div className="lure-chip-top">
                                   <span className="chip-title inline-icon">
-                                    {rarityDot(inst.rarity)} {sp.brand} {sp.label}
+                                    {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.label}
                                   </span>
-                                  <span className="rarity-mini-tag" style={{ color: RARITY_META[inst.rarity].color }}>
-                                    {translateRarity(inst.rarity, lang)}
+                                  <span
+                                    className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
+                                    style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
+                                  >
+                                    {inst.setId
+                                      ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                      : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
                                 <div className="chip-sub">
@@ -819,7 +830,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                           {sortedOwnedLureStacks.map(({ stack: st, spec: sp }) => {
                             const sKey = st.stackKey || makeLureStackKey(sp.id, st.colorId);
                             const col = getLureColorById(st.colorId, sp.category);
-                            const rar = st.rarity ?? 'basic';
+                            const rar = st.setId ? 'set' : st.rarity ?? 'basic';
                             const act = editing.lureStackKey
                               ? editing.lureStackKey === sKey
                               : editing.lureId === sp.id && editing.lureColorId === st.colorId;
@@ -827,7 +838,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               <button
                                 key={sKey}
                                 type="button"
-                                className={`select-chip compact ${act ? 'active' : ''}`}
+                                className={`select-chip compact rarity-${rar} ${act ? 'active' : ''}`}
                                 onClick={() => {
                                   setEditing((cur) =>
                                     cur

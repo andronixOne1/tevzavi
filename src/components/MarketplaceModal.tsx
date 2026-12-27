@@ -549,7 +549,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   };
 
   const renderListingCard = (listing: MarketplaceListing, mode: 'market' | 'mine' | 'history') => {
-    const rMeta = RARITY_META[listing.rarity ?? 'basic'] ?? RARITY_META.basic;
+    const effRarity = listing.setId ? 'set' : listing.rarity ?? 'basic';
+    const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
     const isMine = listing.sellerId === profile.playerId;
     const canAfford = profile.coins >= listing.priceFc;
     const setDef = listing.setId ? GEAR_SETS[listing.setId] : undefined;
@@ -560,11 +561,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     return (
       <div
         key={listing.id}
-        className={`market-card rarity-${listing.rarity}`}
-        style={{
-          borderColor: rMeta.borderColor,
-          background: rMeta.bgTint,
-        }}
+        className={`market-card rarity-${effRarity}`}
+        style={
+          effRarity === 'set'
+            ? undefined
+            : {
+                borderColor: rMeta.borderColor,
+                background: rMeta.bgTint,
+              }
+        }
       >
         <div className="market-card-top">
           {visualSpec && (
@@ -586,17 +591,21 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   : t('mkt.kindLure')}
               </span>
               <span
-                className="rarity-pill"
-                style={{
-                  color: rMeta.color,
-                  borderColor: rMeta.borderColor,
-                  background: 'rgba(10,12,20,0.45)',
-                }}
+                className={`rarity-pill rarity-${effRarity}`}
+                style={
+                  effRarity === 'set'
+                    ? undefined
+                    : {
+                        color: rMeta.color,
+                        borderColor: rMeta.borderColor,
+                        background: 'rgba(10,12,20,0.45)',
+                      }
+                }
               >
                 {listing.setId ? translateRarity('set', lang) : translateRarity(listing.rarity, lang)}
               </span>
               {setDef && (
-                <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                <span className="set-name-pill iridescent">
                   {setDef.shortName}
                 </span>
               )}
@@ -1049,15 +1058,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                             <div className="offer-ref-main">
                               <span className="market-kind-pill">{kindLbl(tSnap.kind)}</span>
                               <span
-                                className="rarity-pill"
-                                style={{ color: tMeta.color, borderColor: tMeta.borderColor }}
+                                className={`rarity-pill rarity-${tSnap.setId ? 'set' : tSnap.rarity ?? 'basic'}`}
+                                style={tSnap.setId ? undefined : { color: tMeta.color, borderColor: tMeta.borderColor }}
                               >
                                 {tSnap.setId
                                   ? translateRarity('set', lang)
                                   : translateRarity(tSnap.rarity, lang)}
                               </span>
                               {tSet && (
-                                <span className="set-name-pill" style={{ color: tSet.accentColor }}>
+                                <span className="set-name-pill iridescent">
                                   {tSet.shortName}
                                 </span>
                               )}
@@ -1074,28 +1083,26 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                               </span>
                             </div>
                             {offer.offeredItems.map((it, idx) => {
-                              const iMeta = RARITY_META[it.rarity ?? 'basic'] ?? RARITY_META.basic;
+                              const iEffRarity = it.setId ? 'set' : it.rarity ?? 'basic';
+                              const iMeta = RARITY_META[iEffRarity] ?? RARITY_META.basic;
                               const iSet = it.setId ? GEAR_SETS[it.setId] : undefined;
                               const upgCount = Object.keys(it.upgrades ?? {}).length;
                               const dsVal = it.directSellFc ?? getSnapshotDirectSellFc(it);
                               return (
-                                <div key={`${offer.id}_it_${idx}`} className="offer-bundle-item">
+                                <div key={`${offer.id}_it_${idx}`} className={`offer-bundle-item rarity-${iEffRarity}`}>
                                   <div className="offer-bundle-left">
                                     <div className="market-card-badges">
                                       <span className="market-kind-pill">{kindLbl(it.kind)}</span>
                                       <span
-                                        className="rarity-pill"
-                                        style={{ color: iMeta.color, borderColor: iMeta.borderColor }}
+                                        className={`rarity-pill rarity-${iEffRarity}`}
+                                        style={iEffRarity === 'set' ? undefined : { color: iMeta.color, borderColor: iMeta.borderColor }}
                                       >
                                         {it.setId
                                           ? translateRarity('set', lang)
                                           : translateRarity(it.rarity, lang)}
                                       </span>
                                       {iSet && (
-                                        <span
-                                          className="set-name-pill"
-                                          style={{ color: iSet.accentColor }}
-                                        >
+                                        <span className="set-name-pill iridescent">
                                           {iSet.shortName}
                                         </span>
                                       )}
@@ -1218,16 +1225,21 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
               </div>
             ) : (
               filteredSellItems.map((item) => {
-                const rMeta = RARITY_META[item.rarity ?? 'basic'] ?? RARITY_META.basic;
+                const effRarity = item.setId ? 'set' : item.rarity ?? 'basic';
+                const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
                 const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
                 return (
                   <div
                     key={item.key}
-                    className={`market-card rarity-${item.rarity}`}
-                    style={{
-                      borderColor: rMeta.borderColor,
-                      background: rMeta.bgTint,
-                    }}
+                    className={`market-card rarity-${effRarity}`}
+                    style={
+                      effRarity === 'set'
+                        ? undefined
+                        : {
+                            borderColor: rMeta.borderColor,
+                            background: rMeta.bgTint,
+                          }
+                    }
                   >
                     <div className="market-card-top">
                       <ItemThumbnail
@@ -1247,17 +1259,21 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                               : t('mkt.kindLure')}
                           </span>
                           <span
-                            className="rarity-pill"
-                            style={{
-                              color: rMeta.color,
-                              borderColor: rMeta.borderColor,
-                              background: 'rgba(10,12,20,0.45)',
-                            }}
+                            className={`rarity-pill rarity-${effRarity}`}
+                            style={
+                              effRarity === 'set'
+                                ? undefined
+                                : {
+                                    color: rMeta.color,
+                                    borderColor: rMeta.borderColor,
+                                    background: 'rgba(10,12,20,0.45)',
+                                  }
+                            }
                           >
                             {item.setId ? translateRarity('set', lang) : translateRarity(item.rarity, lang)}
                           </span>
                           {setDef && (
-                            <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                            <span className="set-name-pill iridescent">
                               {setDef.shortName}
                             </span>
                           )}

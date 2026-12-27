@@ -492,11 +492,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
                         { req: 4, key: 'four' },
                       ];
                       return (
-                        <div
-                          key={setId}
-                          className="buff-set-card"
-                          style={{ borderColor: `${def.accentColor}66` }}
-                        >
+                        <div key={setId} className="buff-set-card">
                           <div className="buff-set-top">
                             <strong style={{ color: def.accentColor }}>{def.name}</strong>
                             <div className="buff-set-right">
@@ -586,17 +582,22 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
             )
           ) : (
             gearSlots.map((slot) => {
-              const rMeta = RARITY_META[slot.rarity] ?? RARITY_META.basic;
+              const effRarity = slot.setId ? 'set' : slot.rarity ?? 'basic';
+              const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
               const setDef = slot.setId ? GEAR_SETS[slot.setId] : undefined;
               const hasAny = slot.chips.length > 0 || slot.upgrades.length > 0;
               return (
                 <div
                   key={slot.key}
-                  className="buff-gear-card"
-                  style={{
-                    borderColor: rMeta.borderColor,
-                    background: rMeta.bgTint,
-                  }}
+                  className={`buff-gear-card rarity-${effRarity}`}
+                  style={
+                    effRarity === 'set'
+                      ? undefined
+                      : {
+                          borderColor: rMeta.borderColor,
+                          background: rMeta.bgTint,
+                        }
+                  }
                 >
                   <div className="buff-gear-head">
                     <div style={{ minWidth: 0 }}>
@@ -605,15 +606,15 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
                     </div>
                     <div className="buff-gear-badges">
                       <span
-                        className="rarity-pill"
-                        style={{ color: rMeta.color, borderColor: rMeta.borderColor }}
+                        className={`rarity-pill rarity-${effRarity}`}
+                        style={effRarity === 'set' ? undefined : { color: rMeta.color, borderColor: rMeta.borderColor }}
                       >
                         {setDef
                           ? translateRarity('set', lang)
                           : translateRarity(slot.rarity, lang)}
                       </span>
                       {setDef && (
-                        <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                        <span className="set-name-pill iridescent">
                           {setDef.shortName}
                         </span>
                       )}

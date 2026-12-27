@@ -296,19 +296,27 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             )}
             {bonus.bonusLure && (
               <div
-                className="catch-bonus-lure-row"
-                style={{
-                  borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
-                  background: RARITY_META[bonus.bonusLure.rarity].bgTint,
-                }}
+                className={`catch-bonus-lure-row rarity-${bonus.bonusLure.rarity}`}
+                style={
+                  bonus.bonusLure.rarity === 'set'
+                    ? undefined
+                    : {
+                        borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
+                        background: RARITY_META[bonus.bonusLure.rarity].bgTint,
+                      }
+                }
               >
                 <div className="catch-bonus-lure-top">
                   <span
-                    className="rarity-pill"
-                    style={{
-                      color: RARITY_META[bonus.bonusLure.rarity].color,
-                      borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
-                    }}
+                    className={`rarity-pill rarity-${bonus.bonusLure.rarity}`}
+                    style={
+                      bonus.bonusLure.rarity === 'set'
+                        ? undefined
+                        : {
+                            color: RARITY_META[bonus.bonusLure.rarity].color,
+                            borderColor: RARITY_META[bonus.bonusLure.rarity].borderColor,
+                          }
+                    }
                   >
                     {translateRarity(bonus.bonusLure.rarity, lang)}
                   </span>
@@ -347,7 +355,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                   }}
                 >
                   {bonus.goldfishBundle.map((entry, idx) => {
-                    const rMeta = RARITY_META[entry.rarity] ?? RARITY_META.unique;
+                    const effRarity = entry.setId ? 'set' : entry.rarity ?? 'unique';
+                    const rMeta = RARITY_META[effRarity] ?? RARITY_META.unique;
                     const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
                     const kindLabel =
                       entry.kind === 'rod'
@@ -364,13 +373,15 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                     return (
                       <div
                         key={`gf_${idx}_${entry.name}`}
-                        className="jackpot-drop-row"
+                        className={`jackpot-drop-row rarity-${effRarity}`}
                         style={
-                          {
-                            '--drop-color': rMeta.color,
-                            borderColor: rMeta.borderColor,
-                            background: rMeta.bgTint,
-                          } as React.CSSProperties
+                          effRarity === 'set'
+                            ? undefined
+                            : ({
+                                '--drop-color': rMeta.color,
+                                borderColor: rMeta.borderColor,
+                                background: rMeta.bgTint,
+                              } as React.CSSProperties)
                         }
                       >
                         <div className="jackpot-drop-top">
@@ -382,21 +393,22 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                           <div className="jackpot-drop-pills">
                             <span className="market-kind-pill">{kindLabel}</span>
                             <span
-                              className="rarity-pill"
-                              style={{
-                                color: rMeta.color,
-                                borderColor: rMeta.borderColor,
-                              }}
+                              className={`rarity-pill rarity-${effRarity}`}
+                              style={
+                                effRarity === 'set'
+                                  ? undefined
+                                  : {
+                                      color: rMeta.color,
+                                      borderColor: rMeta.borderColor,
+                                    }
+                              }
                             >
                               {entry.setId
                                 ? translateRarity('set', lang)
                                 : translateRarity(entry.rarity, lang)}
                             </span>
                             {setDef && (
-                              <span
-                                className="set-name-pill"
-                                style={{ color: setDef.accentColor }}
-                              >
+                              <span className="set-name-pill iridescent">
                                 {setDef.shortName}
                               </span>
                             )}

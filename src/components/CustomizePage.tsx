@@ -195,7 +195,8 @@ export function CustomizePage({
                     ? RODS.find((r) => r.id === inst.baseId)
                     : REELS.find((r) => r.id === inst.baseId);
                 if (!spec) return null;
-                const rm = RARITY_META[inst.rarity ?? 'basic'];
+                const effRarity = inst.setId ? 'set' : inst.rarity ?? 'basic';
+                const rm = RARITY_META[effRarity];
                 const upCount = getUpgradeCount(inst);
                 const eq =
                   (kind === 'rod' && inst.instanceId === equippedRodInstanceId) ||
@@ -203,16 +204,23 @@ export function CustomizePage({
                 return (
                   <button
                     key={inst.instanceId}
-                    className={`rpg-inst-card ${activeInst?.instanceId === inst.instanceId ? 'selected' : ''} rarity-${inst.rarity ?? 'basic'}`}
-                    style={{ borderColor: activeInst?.instanceId === inst.instanceId ? rm.color : rm.borderColor }}
+                    className={`rpg-inst-card ${activeInst?.instanceId === inst.instanceId ? 'selected' : ''} rarity-${effRarity}`}
+                    style={
+                      effRarity === 'set'
+                        ? undefined
+                        : { borderColor: activeInst?.instanceId === inst.instanceId ? rm.color : rm.borderColor }
+                    }
                     onClick={() => {
                       setSelectedId(inst.instanceId);
                       setFeedback(null);
                     }}
                   >
                     <div className="rpg-inst-top">
-                      <span className="rarity-pill" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                        {translateRarity(inst.rarity ?? 'basic', lang)}
+                      <span
+                        className={`rarity-pill rarity-${effRarity}`}
+                        style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
+                      >
+                        {translateRarity(effRarity, lang)}
                       </span>
                       {eq && <span className="rpg-eq-tag">{t('ws.eq')}</span>}
                     </div>
@@ -228,16 +236,21 @@ export function CustomizePage({
               })}
             </div>
 
-            {activeInst && (
+            {activeInst && (() => {
+              const bpRarity = activeInst.setId ? 'set' : rarity;
+              return (
               <div
-                className={`rpg-blueprint-card rarity-${rarity}`}
-                style={{ borderColor: meta.borderColor, boxShadow: meta.glow }}
+                className={`rpg-blueprint-card rarity-${bpRarity}`}
+                style={bpRarity === 'set' ? undefined : { borderColor: meta.borderColor, boxShadow: meta.glow }}
               >
                 <div className="rpg-bp-head">
                   <div>
                     <div className="rpg-bp-title-row">
-                      <span className="rarity-pill" style={{ color: meta.color, borderColor: meta.borderColor, background: meta.bgTint }}>
-                        {translateRarity(rarity, lang)}
+                      <span
+                        className={`rarity-pill rarity-${bpRarity}`}
+                        style={bpRarity === 'set' ? undefined : { color: meta.color, borderColor: meta.borderColor, background: meta.bgTint }}
+                      >
+                        {translateRarity(bpRarity, lang)}
                       </span>
                       <h3>{baseName}</h3>
                     </div>
@@ -398,7 +411,8 @@ export function CustomizePage({
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
           </>
         )}
       </div>

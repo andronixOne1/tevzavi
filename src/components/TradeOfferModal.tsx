@@ -317,22 +317,22 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         {/* Pinned Target + Live 20% Direct Sell Valuation Strip */}
         <div className="trade-sticky-summary">
           <div
-            className="trade-target-box"
+            className={`trade-target-box rarity-${listing.setId ? 'set' : listing.rarity ?? 'basic'}`}
             style={{ '--target-color': targetMeta.color } as React.CSSProperties}
           >
             <div className="trade-target-left">
               <div className="market-card-badges">
                 <span className="market-kind-pill">{kindLabel(listing.kind)}</span>
                 <span
-                  className="rarity-pill"
-                  style={{ color: targetMeta.color, borderColor: targetMeta.borderColor }}
+                  className={`rarity-pill rarity-${listing.setId ? 'set' : listing.rarity ?? 'basic'}`}
+                  style={listing.setId ? undefined : { color: targetMeta.color, borderColor: targetMeta.borderColor }}
                 >
                   {listing.setId
                     ? translateRarity('set', lang)
                     : translateRarity(listing.rarity, lang)}
                 </span>
                 {targetSet && (
-                  <span className="set-name-pill" style={{ color: targetSet.accentColor }}>
+                  <span className="set-name-pill iridescent">
                     {targetSet.shortName}
                   </span>
                 )}
@@ -490,14 +490,15 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
               {filteredRows.map((row) => {
                 const isSelected = selectedKeys.includes(row.key);
                 const disabled = row.locked || (!isSelected && selectedKeys.length >= MAX_TRADE_ITEMS);
-                const rMeta = RARITY_META[row.rarity ?? 'basic'] ?? RARITY_META.basic;
+                const effRarity = row.setId ? 'set' : row.rarity ?? 'basic';
+                const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
                 const setDef = row.setId ? GEAR_SETS[row.setId] : undefined;
                 return (
                   <button
                     key={row.key}
                     type="button"
                     disabled={disabled}
-                    className={`trade-inv-row ${isSelected ? 'selected' : ''}`}
+                    className={`trade-inv-row rarity-${effRarity} ${isSelected ? 'selected' : ''}`}
                     onClick={() => toggleItem(row.key)}
                   >
                     <span className="trade-check-box" aria-hidden="true">
@@ -508,15 +509,15 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                       <div className="market-card-badges">
                         <span className="market-kind-pill">{kindLabel(row.kind)}</span>
                         <span
-                          className="rarity-pill"
-                          style={{ color: rMeta.color, borderColor: rMeta.borderColor }}
+                          className={`rarity-pill rarity-${effRarity}`}
+                          style={effRarity === 'set' ? undefined : { color: rMeta.color, borderColor: rMeta.borderColor }}
                         >
                           {row.setId
                             ? translateRarity('set', lang)
                             : translateRarity(row.rarity, lang)}
                         </span>
                         {setDef && (
-                          <span className="set-name-pill" style={{ color: setDef.accentColor }}>
+                          <span className="set-name-pill iridescent">
                             {setDef.shortName}
                           </span>
                         )}

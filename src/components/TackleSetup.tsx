@@ -1556,7 +1556,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             const active = inst && rodInstanceId
                               ? inst.instanceId === rodInstanceId
                               : r.id === loadout.rod.id;
-                            const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                            const effRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                            const rm = RARITY_META[effRarity];
                             const upCount = getUpgradeCount(inst);
                             const refund = inst
                               ? getGearInstanceSellRefundFc(inst, r.priceFc)
@@ -1564,8 +1565,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             return (
                               <div key={inst?.instanceId ?? r.id} className="gear-chip-wrap">
                                 <button
-                                  className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
-                                  style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                  className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                                  style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                                   {...makeLongPressProps(
                                     {
                                       kind: 'rod',
@@ -1598,8 +1599,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     />
                                     <div className="gear-card-badge-col">
                                       <span
-                                        className="rarity-mini-tag"
-                                        style={{ color: rm.color, borderColor: rm.borderColor }}
+                                        className={`rarity-mini-tag rarity-${effRarity}`}
+                                        style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                       >
                                         {inst?.setId
                                           ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
@@ -1757,7 +1758,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               ? inst.instanceId === reelInstanceId
                               : rl.id === loadout.reel.id;
                             const hp = Math.round(reelDurability[rl.id] ?? 100);
-                            const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                            const effRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                            const rm = RARITY_META[effRarity];
                             const upCount = getUpgradeCount(inst);
                             const refund = inst
                               ? getGearInstanceSellRefundFc(inst, rl.priceFc)
@@ -1765,8 +1767,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             return (
                               <div key={inst?.instanceId ?? rl.id} className="gear-chip-wrap">
                                 <button
-                                  className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''} rarity-${inst?.rarity ?? 'basic'}`}
-                                  style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                  className={`select-chip ${active ? 'active' : ''} ${hp <= 0 ? 'broken' : ''} rarity-${effRarity}`}
+                                  style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                                   {...makeLongPressProps(
                                     {
                                       kind: 'reel',
@@ -1800,8 +1802,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     />
                                     <div className="gear-card-badge-col">
                                       <span
-                                        className="rarity-mini-tag"
-                                        style={{ color: rm.color, borderColor: rm.borderColor }}
+                                        className={`rarity-mini-tag rarity-${effRarity}`}
+                                        style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                       >
                                         {inst?.setId
                                           ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
@@ -1919,7 +1921,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     const active = inst && braidInstanceId
                       ? inst.instanceId === braidInstanceId
                       : b.id === loadout.braid.id;
-                    const rm = RARITY_META[inst?.rarity ?? 'basic'];
+                    const effRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                    const rm = RARITY_META[effRarity];
                     const refund = inst
                       ? getBraidInstanceSellRefundFc(inst, b.priceFc)
                       : getSellRefundFc('braid', b.id);
@@ -1934,8 +1937,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     return (
                       <div key={inst?.instanceId ?? b.id} className="gear-chip-wrap">
                         <button
-                          className={`select-chip ${active ? 'active' : ''} rarity-${inst?.rarity ?? 'basic'}`}
-                          style={active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                          className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                          style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : inst && inst.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                           {...makeLongPressProps(
                             {
                               kind: 'braid',
@@ -1965,8 +1968,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             />
                             <div className="gear-card-badge-col">
                               <span
-                                className="rarity-mini-tag"
-                                style={{ color: rm.color, borderColor: rm.borderColor }}
+                                className={`rarity-mini-tag rarity-${effRarity}`}
+                                style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                               >
                                 {inst?.setId
                                   ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
@@ -2142,15 +2145,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       : lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
                     const col = getLureColorById(stack.colorId, lure.category);
                     const b = BUOYANCY_BADGE[lure.buoyancy];
-                    const rm = RARITY_META[stack.rarity ?? 'basic'];
+                    const effRarity = stack.setId ? 'set' : stack.rarity ?? 'basic';
+                    const rm = RARITY_META[effRarity];
                     const isInfinite = hasLureStat(stack.stats, 'lure_cannot_lose');
                     // Softbait lures must NEVER be sellable!
                     const refund = getLureStackSellRefundFc(stack, lure);
                     return (
                       <div key={sKey} className="gear-chip-wrap">
                         <button
-                          className={`select-chip ${active ? 'active' : ''} rarity-${stack.rarity ?? 'basic'}`}
-                          style={active ? { borderColor: rm.color } : stack.rarity && stack.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                          className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                          style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : stack.rarity && stack.rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
                           {...makeLongPressProps(
                             {
                               kind: 'lure',
@@ -2185,14 +2189,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   background: `linear-gradient(135deg, ${col.primaryHex}, ${col.secondaryHex})`,
                                 }}
                               />
-                              {stack.rarity && stack.rarity !== 'basic' && (
+                              {(effRarity !== 'basic') && (
                                 <span
-                                  className="rarity-mini-tag"
-                                  style={{ color: rm.color, borderColor: rm.borderColor }}
+                                  className={`rarity-mini-tag rarity-${effRarity}`}
+                                  style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                 >
                                   {stack.setId
                                     ? `${translateRarity('set', lang)} · ${GEAR_SETS[stack.setId].shortName}`
-                                    : translateRarity(stack.rarity, lang)}
+                                    : translateRarity(effRarity, lang)}
                                 </span>
                               )}
                             </div>
