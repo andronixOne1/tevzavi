@@ -438,14 +438,16 @@ export function evaluateFishBite(
   lureZ: number,
   dt: number,
   rpg?: AggregatedRpgBonuses,
-  lakeId: LakeId = 'lisi_lake'
+  lakeId: LakeId = 'lisi_lake',
+  eventModifiers?: { goldfishMult?: number; activityMult?: number }
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
 
   // Mythic Goldfish: takes ANY lure at ANY depth/time/weather on every lake (~1 bite per ~1 hr of active fishing ≈ 42 min of lure-in-water time)
   const isActivelyFished = isRetrieving || recentJigEnergy > 0.02 || pauseDurationS <= 15.0;
   if (isActivelyFished && dt > 0) {
-    const goldfishProb = Math.min(0.01, dt / 2520);
+    const goldfishMult = eventModifiers?.goldfishMult ?? 1.0;
+    const goldfishProb = Math.min(0.025, (dt / 2520) * goldfishMult);
     if (Math.random() < goldfishProb) {
       return FISH_SPECIES.goldfish;
     }
@@ -949,7 +951,8 @@ export function evaluateFishBite(
   const totalScore = candidates.reduce((acc, c) => acc + c.score, 0);
   if (totalScore <= 0) return null;
 
-  const biteProbThisTick = Math.min(0.28, totalScore * 0.0185 * dt);
+  const activityEventMult = eventModifiers?.activityMult ?? 1.0;
+  const biteProbThisTick = Math.min(0.32, totalScore * 0.0185 * activityEventMult * dt);
   if (Math.random() > biteProbThisTick) return null;
 
   let r = Math.random() * totalScore;

@@ -570,6 +570,29 @@ export async function fetchLakeLengthLeaderboard(
 }
 
 /**
+ * Fetches a player's historical catch records from the `leaderboard` collection
+ * using a single-field equality query (no composite index required).
+ * Intentionally rethrows network/permission errors so callers don't mark an
+ * offline backfill as complete.
+ */
+export async function fetchPlayerLeaderboardCatches(
+  playerId: string,
+  maxResults = 3000
+): Promise<LeaderboardEntry[]> {
+  if (!playerId) return [];
+  const q = query(
+    collection(db, 'leaderboard'),
+    where('playerId', '==', playerId),
+    limit(maxResults)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({
+    id: d.id,
+    ...(d.data() as Omit<LeaderboardEntry, 'id'>),
+  }));
+}
+
+/**
  * Checks the player's highest ranking on THIS LAKE ONLY (its supported species
  * buckets + its cumulative Total Length board). Top-3 bonuses never carry across lakes!
  */

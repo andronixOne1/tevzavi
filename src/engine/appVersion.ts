@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.1',
+    date: 'Dec 27, 2026',
+    title: 'Fishpedia History Sync & Live Event Gameplay Polish',
+    highlights: [
+      'Automatically backfills every player’s Fishpedia from their past catches saved in Firestore leaderboards (non-destructive merge preserving PB, stamps & catch counts).',
+      'Wired live 3-angler Timed Event bite modifiers (2x Goldfish rate during goldfish_2x and +30% bite activity during activity_plus_30).',
+      'Added near-shore thrashing water ripples during close fights, bursts, head-shakes, and pike candle jumps.',
+      'Drag click/zip audio pitch now climbs dynamically with live line tension.',
+    ],
+  },
   {
     version: '1.5.0',
     date: 'Dec 27, 2026',

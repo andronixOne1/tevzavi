@@ -1,6 +1,12 @@
-import type { BaseSpeciesId, FishSizeCategory } from './tackle';
+import {
+  getFishSizeCategory,
+  type BaseSpeciesId,
+  type FishSizeCategory,
+  type FishSpeciesId,
+} from './tackle';
 import { ALL_LAKE_IDS, getLakeConfig, type LakeId } from './lakesRegistry';
 import { addLootboxKeys, type PlayerProfile } from '../engine/economy';
+import type { LeaderboardEntry } from '../services/firebaseDb';
 
 export interface FishpediaEntry {
   bestCm: number;
@@ -17,6 +23,7 @@ export interface FishpediaEntry {
 export interface FishpediaState {
   byLake: Partial<Record<LakeId, Partial<Record<BaseSpeciesId, FishpediaEntry>>>>;
   claimedMilestones: string[];
+  backfilledFromLeaderboardAt?: number;
 }
 
 export interface FishpediaMilestone {
@@ -77,6 +84,9 @@ export function recordCatchInFishpedia(
     ? {
         byLake: { ...prev.byLake },
         claimedMilestones: [...(prev.claimedMilestones ?? [])],
+        ...(prev.backfilledFromLeaderboardAt !== undefined
+          ? { backfilledFromLeaderboardAt: prev.backfilledFromLeaderboardAt }
+          : {}),
       }
     : emptyFishpediaState();
 
@@ -229,6 +239,9 @@ export function claimFishpediaMilestone(
   const nextState: FishpediaState = {
     byLake: curState.byLake,
     claimedMilestones: [...(curState.claimedMilestones ?? []), milestoneId],
+    ...(curState.backfilledFromLeaderboardAt !== undefined
+      ? { backfilledFromLeaderboardAt: curState.backfilledFromLeaderboardAt }
+      : {}),
   };
 
   let working: PlayerProfile = {
@@ -242,4 +255,171 @@ export function claimFishpediaMilestone(
     working = addLootboxKeys(working, ms.rewardKeys);
   }
   return { profile: working, coins: ms.rewardFc, keys: ms.rewardKeys };
+}
+
+export function resolveLeaderboardEntryForFishpedia(row: LeaderboardEntry): {
+  lakeId: LakeId;
+  baseSpecies: BaseSpeciesId;
+  speciesId: FishSpeciesId;
+  sizeCategory: FishSizeCategory;
+  lengthCm: number;
+  weightKg: number;
+  lureName: string;
+} | null {
+  const lengthCm = Number(row.lengthCm);
+  const weightKg = Number(row.weightKg);
+  if (!Number.isFinite(lengthCm) || lengthCm <= 0 || !Number.isFinite(weightKg) || weightKg <= 0) {
+    return null;
+  }
+
+  let lakeId: LakeId = 'lisi_lake';
+  if (row.lakeId && ALL_LAKE_IDS.includes(row.lakeId as LakeId)) {
+    lakeId = row.lakeId as LakeId;
+  } else if (typeof row.species === 'string' && row.species.includes('::')) {
+    const prefix = row.species.split('::')[0] as LakeId;
+    if (ALL_LAKE_IDS.includes(prefix)) {
+      lakeId = prefix;
+    }
+  } else if (typeof row.spotLabel === 'string' && row.spotLabel.length > 0) {
+    const spotLower = row.spotLabel.toLowerCase();
+    if (spotLower.includes('turtle')) lakeId = 'turtle_lake';
+    else if (spotLower.includes('bazaleti')) lakeId = 'bazaleti_lake';
+    else if (spotLower.includes('tbilisi')) lakeId = 'tbilisi_sea';
+    else if (spotLower.includes('algeti')) lakeId = 'algeti_reservoir';
+  }
+
+  const label = (row.speciesLabel ?? '').trim().toLowerCase();
+  let baseSpecies: BaseSpeciesId | null = null;
+  let speciesId: FishSpeciesId | null = null;
+
+  if (label.includes('goldfish')) {
+    baseSpecies = 'goldfish';
+    speciesId = 'goldfish';
+  } else if (label.includes('wels') || label.includes('catfish')) {
+    baseSpecies = 'wels_catfish';
+    speciesId = 'wels_catfish';
+  } else if (label.includes('zander')) {
+    baseSpecies = 'zander';
+    speciesId = 'zander';
+  } else if (label.includes('grass carp')) {
+    baseSpecies = 'grass_carp';
+    speciesId = 'grass_carp';
+  } else if (label.includes('crucian')) {
+    baseSpecies = 'crucian_carp';
+    speciesId = 'crucian_carp';
+  } else if (label.includes('common carp') || label === 'carp') {
+    baseSpecies = 'common_carp';
+    speciesId = 'common_carp';
+  } else if (label.includes('chub')) {
+    baseSpecies = 'european_chub';
+    speciesId = 'european_chub';
+  } else if (label.includes('roach')) {
+    baseSpecies = 'common_roach';
+    speciesId = 'common_roach';
+  } else if (label.includes('perch')) {
+    baseSpecies = 'perch';
+    speciesId = lengthCm >= 26 ? 'big_perch' : 'small_perch';
+  } else if (label.includes('pike')) {
+    baseSpecies = 'pike';
+    speciesId = lengthCm >= 60 ? 'large_pike' : 'small_pike';
+  }
+
+  if (!baseSpecies || !speciesId) {
+    const rawSp = typeof row.species === 'string' ? row.species : '';
+    const bucket = (rawSp.includes('::') ? rawSp.split('::')[1] : rawSp).trim().toLowerCase();
+    if (bucket === 'perch') {
+      baseSpecies = 'perch';
+      speciesId = lengthCm >= 26 ? 'big_perch' : 'small_perch';
+    } else if (bucket === 'pike') {
+      baseSpecies = 'pike';
+      speciesId = lengthCm >= 60 ? 'large_pike' : 'small_pike';
+    } else if (bucket === 'zander') {
+      baseSpecies = 'zander';
+      speciesId = 'zander';
+    } else if (bucket === 'catfish') {
+      baseSpecies = 'wels_catfish';
+      speciesId = 'wels_catfish';
+    } else {
+      return null;
+    }
+  }
+
+  const sizeCategory = getFishSizeCategory(speciesId, lengthCm);
+  return {
+    lakeId,
+    baseSpecies,
+    speciesId,
+    sizeCategory,
+    lengthCm,
+    weightKg,
+    lureName: row.lureName || 'Lure',
+  };
+}
+
+export function mergeLeaderboardCatchesIntoFishpedia(
+  prev: FishpediaState | undefined,
+  rows: LeaderboardEntry[]
+): { nextState: FishpediaState; importedCount: number } {
+  let fromLb = emptyFishpediaState();
+  let importedCount = 0;
+
+  for (const row of rows) {
+    const resolved = resolveLeaderboardEntryForFishpedia(row);
+    if (!resolved) continue;
+    fromLb = recordCatchInFishpedia(fromLb, {
+      lakeId: resolved.lakeId,
+      baseSpecies: resolved.baseSpecies,
+      lengthCm: resolved.lengthCm,
+      weightKg: resolved.weightKg,
+      sizeCategory: resolved.sizeCategory,
+      lureName: resolved.lureName,
+    }).nextState;
+    importedCount += 1;
+  }
+
+  const mergedByLake: FishpediaState['byLake'] = { ...(prev?.byLake ?? {}) };
+  for (const lid of ALL_LAKE_IDS) {
+    const lbLakeMap = fromLb.byLake[lid];
+    if (!lbLakeMap) continue;
+    const prevLakeMap = mergedByLake[lid] ?? {};
+    const nextLakeMap: Partial<Record<BaseSpeciesId, FishpediaEntry>> = { ...prevLakeMap };
+    for (const [spKey, lbEntry] of Object.entries(lbLakeMap) as Array<
+      [BaseSpeciesId, FishpediaEntry | undefined]
+    >) {
+      if (!lbEntry) continue;
+      const old = prevLakeMap[spKey];
+      if (!old) {
+        nextLakeMap[spKey] = {
+          bestCm: lbEntry.bestCm,
+          bestKg: lbEntry.bestKg,
+          catches: lbEntry.catches,
+          bestLure: lbEntry.bestLure,
+          stamps: { ...lbEntry.stamps },
+        };
+      } else {
+        const lbWinsPb = lbEntry.bestCm > old.bestCm;
+        nextLakeMap[spKey] = {
+          bestCm: lbWinsPb ? lbEntry.bestCm : old.bestCm,
+          bestKg: lbWinsPb ? lbEntry.bestKg : old.bestKg,
+          bestLure: lbWinsPb ? lbEntry.bestLure : old.bestLure,
+          catches: Math.max(old.catches, lbEntry.catches),
+          stamps: {
+            ...(old.stamps.regular || lbEntry.stamps.regular ? { regular: true } : {}),
+            ...(old.stamps.big || lbEntry.stamps.big ? { big: true } : {}),
+            ...(old.stamps.trophy || lbEntry.stamps.trophy ? { trophy: true } : {}),
+          },
+        };
+      }
+    }
+    mergedByLake[lid] = nextLakeMap;
+  }
+
+  return {
+    nextState: {
+      byLake: mergedByLake,
+      claimedMilestones: [...(prev?.claimedMilestones ?? [])],
+      backfilledFromLeaderboardAt: Date.now(),
+    },
+    importedCount,
+  };
 }

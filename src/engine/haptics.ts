@@ -566,16 +566,20 @@ export function triggerFishPullDragHaptic(
   }
 }
 
-export function playDragClickAudio(peelSpeedMs: number): void {
-  playDragZipSfx(peelSpeedMs);
+export function playDragClickAudio(peelSpeedMs: number, tension01 = 0.5): void {
+  playDragZipSfx(peelSpeedMs, tension01);
 }
 
 /**
  * Subtle reel-drag micro-feedback triggered ONLY when the player is actively reeling
  * and the fish pulls hard enough to slip the reel drag clutch.
  */
-export function triggerDragMicroFeedback(peelSpeedMs: number, sensitivityFactor = 0.8): void {
-  playDragClickAudio(peelSpeedMs);
+export function triggerDragMicroFeedback(
+  peelSpeedMs: number,
+  sensitivityFactor = 0.8,
+  tension01 = 0.5
+): void {
+  playDragClickAudio(peelSpeedMs, tension01);
   if (isPriorityHapticActive()) return;
   const intensity01 = Math.min(1, Math.max(0.15, peelSpeedMs / 3.2));
   const sens = Math.max(0.3, Math.min(1.0, sensitivityFactor));

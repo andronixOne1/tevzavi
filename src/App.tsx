@@ -128,6 +128,7 @@ import {
 import {
   claimFishpediaMilestone,
   getFishpediaSummary,
+  mergeLeaderboardCatchesIntoFishpedia,
   recordCatchInFishpedia,
 } from './data/fishpedia';
 import {
@@ -259,6 +260,7 @@ import {
   awaitPendingProfileSync,
   ensureAnonymousAuth,
   fetchPlayerBestRecordRank,
+  fetchPlayerLeaderboardCatches,
   findProfileByDeviceId,
   findProfileByUsername,
   flushPendingLeaderboardQueue,
@@ -536,6 +538,8 @@ export default function App() {
   const [catches, setCatches] = useState<CatchRecord[]>([]);
   const [showMarketplace, setShowMarketplace] = useState(false);
   const [showFishpedia, setShowFishpedia] = useState(false);
+  const [cloudProfileSettled, setCloudProfileSettled] = useState(false);
+  const fishpediaBackfillAttemptedRef = useRef<Set<string>>(new Set());
   const [showContracts, setShowContracts] = useState(false);
   const [showTimedEvents, setShowTimedEvents] = useState(false);
   const [timedEventNow, setTimedEventNow] = useState(() => Date.now());
@@ -719,6 +723,7 @@ export default function App() {
     prevLureZ: 0,
     lastDragAudioMs: 0,
     lastPullHapticMs: 0,
+    lastNearShoreThrashMs: 0,
     lastLureVibMs: 0,
     lureWobbleStep: 0,
     lureWobbleAmp: 0,
@@ -988,6 +993,7 @@ export default function App() {
           }
         } finally {
           if (active) setCheckingDeviceAccount(false);
+          if (active) setCloudProfileSettled(true);
         }
         return;
       }
@@ -1056,6 +1062,9 @@ export default function App() {
             setProfile(recovered);
             syncProfileToCloud(recovered);
           }
+        })
+        .finally(() => {
+          if (active) setCloudProfileSettled(true);
         });
     };
     initAccount();
@@ -1133,6 +1142,7 @@ export default function App() {
     s.isPumpAndReelDanger = false;
     s.snagProgress = 0;
     s.snagOverloadS = 0;
+    s.lastNearShoreThrashMs = 0;
     s.snagGraceS = 0;
     s.lastLureVibMs = 0;
     s.fightLookYawOffsetRad = 0;
@@ -2845,6 +2855,19 @@ export default function App() {
             );
           } else {
             // 3) Roll for fish bite (integrates hidden scanner spatial habitat zones & lure color!)
+            const evLive = getTimedEventState(Date.now());
+            const evDocLive = activeEventDocRef.current;
+            const isEventBonusActive =
+              evLive.inWindow &&
+              evLive.current.kind === 'bonus' &&
+              evLive.current.lakeId === activeLakeId &&
+              Boolean(evDocLive?.activated);
+            const eventModifiers = isEventBonusActive
+              ? {
+                  goldfishMult: evLive.current.bonusType === 'goldfish_2x' ? 2.0 : 1.0,
+                  activityMult: evLive.current.bonusType === 'activity_plus_30' ? 1.3 : 1.0,
+                }
+              : undefined;
             const struck =
               s.biteCooldownS <= 0
                 ? evaluateFishBite(
@@ -2864,7 +2887,8 @@ export default function App() {
                     lureWorldZ,
                     dt,
                     rpgCur,
-                    activeLakeId
+                    activeLakeId,
+                    eventModifiers
                   )
                 : null;
             if (struck) {
@@ -3752,7 +3776,11 @@ export default function App() {
             if (peelSpeed > 0.15 && now - s.lastDragAudioMs > Math.max(125, 235 - peelSpeed * 32)) {
               s.lastDragAudioMs = now;
               const effDragSens = ph.tackleSensitivity * computeDistanceHapticFactor(fish.distanceM);
-              triggerDragMicroFeedback(peelSpeed, effDragSens);
+              const tension01 = Math.max(
+                0,
+                Math.min(1, s.tensionKg / Math.max(0.2, effectiveLimitKg))
+              );
+              triggerDragMicroFeedback(peelSpeed, effDragSens, tension01);
             }
           }
           if (fish.isBursting && reelBoost > 0.2) {
@@ -3983,6 +4011,18 @@ export default function App() {
         }
         if (fish.depthM < 0.75 && fish.isBursting) {
           s.splashPulse = Math.max(s.splashPulse, 0.72);
+        }
+        if (
+          fish.distanceM < 7.5 &&
+          fish.depthM < 0.9 &&
+          (fish.isBursting || s.headShakeActiveTimer > 0 || fish.isCandling) &&
+          now - s.lastNearShoreThrashMs > (fish.isCandling ? 240 : 420)
+        ) {
+          s.lastNearShoreThrashMs = now;
+          const fishWorldX = sp.x + lfx * fish.distanceM;
+          const fishWorldZ = sp.z + lfz * fish.distanceM;
+          const thrashScale = Math.max(0.65, Math.min(1.65, 0.7 + fish.lengthCm / 90));
+          sceneRef.current?.spawnNearShoreThrash(fishWorldX, fishWorldZ, thrashScale);
         }
 
         // Compute clean target swimming heading for the 3D fish mesh
@@ -4973,6 +5013,52 @@ export default function App() {
     }
     setCaughtShowcase(null);
   }, [caughtShowcase, profile, showToast]);
+
+  // One-time automatic Fishpedia backfill from Firestore `leaderboard` catch history
+  useEffect(() => {
+    if (!cloudProfileSettled || !profile) return;
+    if (profile.fishpedia?.backfilledFromLeaderboardAt) return;
+    const targetPlayerId = profile.playerId;
+    if (fishpediaBackfillAttemptedRef.current.has(targetPlayerId)) return;
+    fishpediaBackfillAttemptedRef.current.add(targetPlayerId);
+
+    let cancelled = false;
+    fetchPlayerLeaderboardCatches(targetPlayerId)
+      .then((rows) => {
+        if (cancelled) return;
+        const latest = latestPropsRef.current.profile;
+        if (!latest || latest.playerId !== targetPlayerId) return;
+        if (latest.fishpedia?.backfilledFromLeaderboardAt) return;
+        const res = mergeLeaderboardCatchesIntoFishpedia(latest.fishpedia, rows);
+        const updated: PlayerProfile = {
+          ...latest,
+          fishpedia: res.nextState,
+          updatedAt: Date.now(),
+        };
+        setProfile(updated);
+        syncProfileToCloud(updated, { immediate: true });
+        if (res.importedCount > 0) {
+          showToast(
+            `Fishpedia synced: ${res.importedCount} past catches imported!`,
+            'success',
+            3800
+          );
+        }
+      })
+      .catch((err) => {
+        console.warn('[Tevzavi Firebase] Fishpedia leaderboard backfill skipped:', err);
+        fishpediaBackfillAttemptedRef.current.delete(targetPlayerId);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    cloudProfileSettled,
+    profile?.playerId,
+    profile?.fishpedia?.backfilledFromLeaderboardAt,
+    showToast,
+  ]);
 
   // v1.5 Timed Events tick, live subscription & prize auto-claim
   const activeEventDocRef = useRef<TimedEventDoc | null>(null);
