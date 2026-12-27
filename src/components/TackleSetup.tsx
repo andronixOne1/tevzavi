@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   Anchor,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -23,7 +24,9 @@ import {
   Music,
   Package,
   Play,
+  Radio,
   RefreshCw,
+  ScrollText,
   Settings,
   Shield,
   ShieldAlert,
@@ -33,6 +36,7 @@ import {
   Sparkles,
   Store,
   Sun,
+  Timer,
   Trophy,
   Users,
   Vibrate,
@@ -87,10 +91,13 @@ import {
   getLureStackSellRefundFc,
   getMarketplaceListingFeeFc,
   getOwnedLureStacks,
+  getPresetUsedKeys,
   getSellRefundFc,
   getWeightStockQty,
   hasPlayableLoadout,
+  isItemLocked,
   isLoadoutRiggedToFish,
+  makeItemLockKey,
   makeLureStackKey,
   type PlayerProfile,
   type SellableGearKind,
@@ -187,6 +194,22 @@ interface TackleSetupProps {
   marketplaceBusy?: boolean;
   onOpenCustomize: (initialKind?: 'rod' | 'reel') => void;
   onOpenLootbox: () => void;
+  onOpenFishpedia?: () => void;
+  fishpediaBadge?: string;
+  fishpediaClaimable?: number;
+  onOpenContracts?: () => void;
+  contractsBadge?: string;
+  contractsClaimable?: number;
+  onOpenTimedEvents?: () => void;
+  timedEventBanner?: {
+    title: string;
+    lakeName: string;
+    inWindow: boolean;
+    activated: boolean;
+    participantCount: number;
+    remainingLabel: string;
+  } | null;
+  onToggleItemLock?: (kind: 'rod' | 'reel' | 'braid' | 'lure', idOrKey: string) => void;
   onOpenLeaderboard: () => void;
   activeParty?: PartyDoc | null;
   onOpenPartyLobby?: () => void;
@@ -259,6 +282,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   marketplaceBusy = false,
   onOpenCustomize,
   onOpenLootbox,
+  onOpenFishpedia,
+  fishpediaBadge,
+  fishpediaClaimable = 0,
+  onOpenContracts,
+  contractsBadge,
+  contractsClaimable = 0,
+  onOpenTimedEvents,
+  timedEventBanner = null,
+  onToggleItemLock,
   onOpenLeaderboard,
   activeParty,
   onOpenPartyLobby,
@@ -1221,6 +1253,115 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               </div>
             </button>
           </div>
+
+          {/* v1.5 PROGRESSION BENTO STRIP (FISHPEDIA & CONTRACTS) */}
+          {(onOpenFishpedia || onOpenContracts) && (
+            <div className="v15-hub-strip">
+              {onOpenFishpedia && (
+                <button
+                  type="button"
+                  className="quick-hub-card fishpedia"
+                  onClick={onOpenFishpedia}
+                >
+                  <div className="quick-hub-left">
+                    <span className="quick-hub-icon cyan">
+                      <BookOpen size={15} strokeWidth={1.9} />
+                    </span>
+                    <div className="quick-hub-text">
+                      <strong>{t('fp.title')}</strong>
+                      <span>{fishpediaBadge ?? t('fp.sub')}</span>
+                    </div>
+                  </div>
+                  <div className="quick-hub-right">
+                    {fishpediaClaimable > 0 && (
+                      <span className="v15-claim-badge">+{fishpediaClaimable}</span>
+                    )}
+                    <ChevronRight size={14} />
+                  </div>
+                </button>
+              )}
+              {onOpenContracts && (
+                <button
+                  type="button"
+                  className={`quick-hub-card contracts ${contractsClaimable > 0 ? 'has-claim' : ''}`}
+                  onClick={onOpenContracts}
+                >
+                  <div className="quick-hub-left">
+                    <span className="quick-hub-icon emerald">
+                      <ScrollText size={15} strokeWidth={1.9} />
+                    </span>
+                    <div className="quick-hub-text">
+                      <strong>{t('ct.title')}</strong>
+                      <span>{contractsBadge ?? t('ct.sub')}</span>
+                    </div>
+                  </div>
+                  <div className="quick-hub-right">
+                    {contractsClaimable > 0 && (
+                      <span className="v15-claim-badge">+{contractsClaimable}</span>
+                    )}
+                    <ChevronRight size={14} />
+                  </div>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* v1.5 LIVE TIMED EVENT BANNER (3-ANGLER THRESHOLD) */}
+          {onOpenTimedEvents && timedEventBanner && (
+            <button
+              type="button"
+              className={`v15-event-banner ${
+                timedEventBanner.inWindow && timedEventBanner.activated
+                  ? 'is-live'
+                  : !timedEventBanner.inWindow
+                  ? 'is-cooldown'
+                  : ''
+              }`}
+              onClick={onOpenTimedEvents}
+            >
+              <div className="v15-ev-left">
+                <span className="v15-ev-eyebrow">
+                  {timedEventBanner.inWindow ? (
+                    <>
+                      <Radio size={11} />
+                      {timedEventBanner.activated
+                        ? `${t('ev.liveNow')} · ${timedEventBanner.remainingLabel}`
+                        : `${t('ev.waiting')} · ${timedEventBanner.remainingLabel}`}
+                    </>
+                  ) : (
+                    <>
+                      <Timer size={11} /> {t('ev.nextIn')} {timedEventBanner.remainingLabel}
+                    </>
+                  )}
+                </span>
+                <strong className="v15-ev-title">
+                  {timedEventBanner.title} · {timedEventBanner.lakeName}
+                </strong>
+              </div>
+              <div className="v15-ev-right">
+                {timedEventBanner.inWindow && (
+                  <span className="v15-angler-pips">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className={`v15-pip ${
+                          timedEventBanner.activated
+                            ? 'live'
+                            : i < timedEventBanner.participantCount
+                            ? 'lit'
+                            : ''
+                        }`}
+                      />
+                    ))}
+                    {timedEventBanner.activated
+                      ? `${timedEventBanner.participantCount}`
+                      : `${timedEventBanner.participantCount}/3`}
+                  </span>
+                )}
+                <ChevronRight size={14} />
+              </div>
+            </button>
+          )}
 
           {/* ACTIVE SET BONUSES SUMMARY */}
           {rpgBonuses && rpgBonuses.activeSets.length > 0 && (
@@ -2583,13 +2724,41 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         </button>
       </nav>
 
-      {inspectedItem && (
-        <ItemInfoModal
-          item={inspectedItem}
-          rpgBonuses={rpgBonuses}
-          onClose={() => setInspectedItem(null)}
-        />
-      )}
+      {inspectedItem && (() => {
+        const lockKind =
+          inspectedItem.kind === 'rod' ||
+          inspectedItem.kind === 'reel' ||
+          inspectedItem.kind === 'braid' ||
+          inspectedItem.kind === 'lure'
+            ? inspectedItem.kind
+            : null;
+        const lockTargetId =
+          inspectedItem.kind === 'rod' || inspectedItem.kind === 'reel'
+            ? inspectedItem.instance?.instanceId
+            : inspectedItem.kind === 'braid'
+            ? inspectedItem.instance?.instanceId
+            : inspectedItem.kind === 'lure'
+            ? inspectedItem.stack.stackKey ?? makeLureStackKey(inspectedItem.spec.id, inspectedItem.stack.colorId)
+            : undefined;
+        const presetKeys = getPresetUsedKeys(profile);
+        const isLocked = Boolean(lockKind && lockTargetId && isItemLocked(profile, lockKind, lockTargetId));
+        const inPreset = Boolean(lockKind && lockTargetId && presetKeys.has(makeItemLockKey(lockKind, lockTargetId)));
+        return (
+          <ItemInfoModal
+            item={inspectedItem}
+            rpgBonuses={rpgBonuses}
+            isLocked={isLocked}
+            inPreset={inPreset}
+            onToggleLock={
+              lockKind && lockTargetId && onToggleItemLock
+                ? () => onToggleItemLock(lockKind, lockTargetId)
+                : undefined
+            }
+            equippedLoadout={loadout}
+            onClose={() => setInspectedItem(null)}
+          />
+        );
+      })()}
 
       {pendingSell && (() => {
         const parsedMarketPrice = Math.max(0, Math.round(Number(marketPriceInput) || 0));

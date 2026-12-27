@@ -1,0 +1,224 @@
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, Coins, KeyRound, Radio, Timer, Trophy, Users, X } from 'lucide-react';
+import {
+  EVENT_COMP_PRIZES,
+  MIN_EVENT_ANGLERS,
+  formatCountdownMs,
+  getTimedEventState,
+  type TimedEventDef,
+} from '../data/timedEvents';
+import type { TimedEventDoc } from '../services/timedEventService';
+import type { LakeId } from '../data/lakesRegistry';
+import { useI18n } from '../i18n/I18nContext';
+import { translateLakeName, translateSpeciesName } from '../i18n/translations';
+
+interface TimedEventsModalProps {
+  eventDoc: TimedEventDoc | null;
+  myPlayerId: string;
+  currentLakeId: LakeId;
+  onJoinAndGo: (def: TimedEventDef) => void;
+  onClose: () => void;
+}
+
+export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
+  eventDoc,
+  myPlayerId,
+  currentLakeId,
+  onJoinAndGo,
+  onClose,
+}) => {
+  const { lang, t } = useI18n();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const { current, next, inWindow, remainingMs } = getTimedEventState(nowMs);
+  const participants = Object.values(eventDoc?.participants ?? {});
+  const pCount = participants.length;
+  const activated = Boolean(eventDoc?.activated) || pCount >= MIN_EVENT_ANGLERS;
+  const joined = Boolean(eventDoc?.participants?.[myPlayerId]);
+  const sortedEntries = Object.values(eventDoc?.entries ?? {}).sort(
+    (a, b) => b.lengthCm - a.lengthCm
+  );
+
+  const eventTitle = (def: TimedEventDef) =>
+    def.kind === 'competition'
+      ? `${t('ev.biggest')} ${translateSpeciesName(def.targetSpecies ?? 'perch', lang)}`
+      : def.bonusType === 'goldfish_2x'
+      ? t('ev.bonusGoldfish')
+      : def.bonusType === 'fc_plus_40'
+      ? t('ev.bonusFc')
+      : t('ev.bonusActivity');
+
+  return createPortal(
+    <div className="modal-backdrop v15-modal-backdrop" onClick={onClose}>
+      <div className="modal-card v15-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="map-modal-title">
+            <Radio size={17} strokeWidth={2.1} className={activated && inWindow ? 'text-emerald-400' : 'text-cyan'} />
+            <div>
+              <h2>{t('ev.title')}</h2>
+              <span>{t('ev.subtitle')}</span>
+            </div>
+          </div>
+          <button type="button" className="btn-icon-sm" onClick={onClose} aria-label={t('common.close')}>
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="v15-modal-scroll">
+          {inWindow ? (
+            <div className={`ev-hero-card ${activated ? 'is-live' : ''}`}>
+              <div className="ct-eyebrow-row">
+                <span className="ct-diff medium">
+                  {current.kind === 'competition' ? t('ev.competition') : t('ev.bonusWindow')}
+                </span>
+                <span className="meta-pill">
+                  <Timer size={11} /> {formatCountdownMs(remainingMs)}
+                </span>
+              </div>
+              <h3 className="ev-title">{eventTitle(current)}</h3>
+              <p className="ev-desc">
+                {translateLakeName(current.lakeId, lang, true)} ·{' '}
+                {current.kind === 'competition'
+                  ? t('ev.compPrizeDesc')
+                  : t('ev.bonusDesc')}
+              </p>
+
+              {/* 3-Angler Activation Meter */}
+              <div className="ev-activation-box">
+                <div className="ev-act-head">
+                  <span>
+                    <Users size={12} style={{ display: 'inline', verticalAlign: -2, marginRight: 4 }} />
+                    {t('ev.activationTitle')}
+                  </span>
+                  <span style={{ color: activated ? '#4ade80' : '#fde68a' }}>
+                    {activated
+                      ? t('ev.activeCount', { n: pCount })
+                      : t('ev.needMore', { cur: pCount, need: Math.max(0, MIN_EVENT_ANGLERS - pCount) })}
+                  </span>
+                </div>
+                <div className="ev-meter-segs">
+                  {[0, 1, 2].map((i) => {
+                    const isFilled = i < pCount;
+                    const cls = activated
+                      ? 'active'
+                      : isFilled
+                      ? 'filled'
+                      : i === pCount
+                      ? 'next-slot'
+                      : '';
+                    return <div key={i} className={`ev-meter-seg ${cls}`} />;
+                  })}
+                </div>
+                {participants.length > 0 && (
+                  <div className="ev-participants">
+                    {participants.slice(0, 6).map((p, idx) => (
+                      <span key={idx} className="ev-participant-chip">
+                        {p.name}
+                      </span>
+                    ))}
+                    {participants.length > 6 && (
+                      <span className="ev-participant-chip">+{participants.length - 6}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {joined && currentLakeId === current.lakeId ? (
+                <div
+                  className="v15-prot-pill equipped"
+                  style={{ width: '100%', justifyContent: 'center', minHeight: 38, fontSize: '0.72rem' }}
+                >
+                  <Check size={14} />{' '}
+                  {activated
+                    ? `${translateLakeName(current.lakeId, lang, true)} · ${t('ev.liveNow')}`
+                    : `${t('ev.joinedWaiting')} (${pCount}/3)`}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-gold-pill"
+                  style={{ width: '100%', justifyContent: 'center', minHeight: 40 }}
+                  onClick={() => {
+                    onJoinAndGo(current);
+                    onClose();
+                  }}
+                >
+                  {t('ev.goAndJoin', { lake: translateLakeName(current.lakeId, lang, true) })}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="ev-hero-card">
+              <div className="ct-eyebrow-row">
+                <span className="ct-diff easy">{t('ev.cooldown')}</span>
+                <span className="meta-pill">
+                  <Timer size={11} /> {formatCountdownMs(remainingMs)}
+                </span>
+              </div>
+              <h3 className="ev-title">{eventTitle(next)}</h3>
+              <p className="ev-desc">
+                {t('ev.startsSoon', { lake: translateLakeName(next.lakeId, lang, true) })}
+              </p>
+            </div>
+          )}
+
+          {inWindow && current.kind === 'competition' && (
+            <>
+              <span className="buffs-section-kicker gold">
+                <Trophy size={11} /> {t('ev.top3')}
+              </span>
+              {sortedEntries.length === 0 ? (
+                <div className="ev-next-card">{t('ev.noCatchesYet')}</div>
+              ) : (
+                sortedEntries.slice(0, 5).map((e, idx) => {
+                  const prize = EVENT_COMP_PRIZES[idx];
+                  return (
+                    <div
+                      key={e.playerId}
+                      className={`ev-lb-row ${e.playerId === myPlayerId ? 'me' : ''}`}
+                    >
+                      <span className={`lb-rank rank-${idx + 1}`}>#{idx + 1}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong style={{ fontSize: '0.78rem', color: '#fff' }}>{e.playerName}</strong>
+                        <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)' }}>
+                          {e.lengthCm.toFixed(1)} cm · {e.weightKg.toFixed(2)} kg
+                        </div>
+                      </div>
+                      {prize && (
+                        <div className="ct-rewards">
+                          <span className="ct-reward-pill">
+                            <Coins size={10} /> {prize.fc}
+                          </span>
+                          {prize.keys > 0 && (
+                            <span className="ct-reward-pill">
+                              <KeyRound size={10} /> {prize.keys}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </>
+          )}
+
+          <div className="ev-next-card">
+            <span>
+              <Timer size={12} style={{ display: 'inline', verticalAlign: -2, marginRight: 4 }} />
+              {t('ev.nextEvent')}: <strong>{eventTitle(next)}</strong> ({translateLakeName(next.lakeId, lang, true)})
+            </span>
+            <strong>{formatCountdownMs(Math.max(0, next.startAt - nowMs))}</strong>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};

@@ -7,7 +7,10 @@ import {
   Coins,
   History,
   Inbox,
+  Info,
+  Layers,
   Loader2,
+  Lock,
   PackageCheck,
   PlusCircle,
   RefreshCw,
@@ -41,7 +44,10 @@ import {
 import {
   getMarketplaceListingFeeFc,
   getOwnedLureStacks,
+  getPresetUsedKeys,
   getSnapshotDirectSellFc,
+  isItemLocked,
+  makeItemLockKey,
   type MarketplaceItemSnapshot,
   type PlayerProfile,
   type TradeOfferItemPick,
@@ -49,6 +55,7 @@ import {
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   MARKET_PAGE_SIZE,
+  TRADE_OFFER_TTL_MS,
   fetchActiveMarketplaceListingsPage,
   fetchPlayerMarketplaceHistory,
   fetchPlayerTradeOffers,
@@ -56,6 +63,9 @@ import {
   type MarketplaceTradeOffer,
 } from '../services/marketplaceService';
 import { TradeOfferModal } from './TradeOfferModal';
+import { ItemThumbnail } from './ItemThumbnail';
+import { ItemInfoModal, type InspectableInventoryItem } from './ItemInfoModal';
+import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 
@@ -83,6 +93,149 @@ interface ListableInventoryItem {
   suggestedPriceFc: number;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
   upgradeCount: number;
+  locked: boolean;
+  inPreset: boolean;
+  visualSpec: Item3DVisualSpec;
+}
+
+function buildVisualSpecFromSnapshot(l: MarketplaceItemSnapshot): Item3DVisualSpec | null {
+  if (l.kind === 'rod') {
+    const spec = RODS.find((r) => r.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'rod',
+      spec,
+      instance: {
+        instanceId: 'preview',
+        kind: 'rod',
+        baseId: l.baseId,
+        rarity: l.rarity ?? 'basic',
+        setId: l.setId,
+        stats: (l.stats as RolledStat[]) ?? [],
+        upgrades: l.upgrades ?? {},
+        investedUpgradeFc: l.investedUpgradeFc ?? 0,
+        obtainedAt: 0,
+        source: 'marketplace',
+      },
+    };
+  }
+  if (l.kind === 'reel') {
+    const spec = REELS.find((r) => r.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'reel',
+      spec,
+      instance: {
+        instanceId: 'preview',
+        kind: 'reel',
+        baseId: l.baseId,
+        rarity: l.rarity ?? 'basic',
+        setId: l.setId,
+        stats: (l.stats as RolledStat[]) ?? [],
+        upgrades: l.upgrades ?? {},
+        investedUpgradeFc: l.investedUpgradeFc ?? 0,
+        obtainedAt: 0,
+        source: 'marketplace',
+      },
+    };
+  }
+  if (l.kind === 'braid') {
+    const spec = BRAIDS.find((b) => b.id === l.baseId);
+    return spec ? { kind: 'braid', spec } : null;
+  }
+  const spec = LURES.find((x) => x.id === l.baseId);
+  return spec ? { kind: 'lure', spec, colorId: l.colorId } : null;
+}
+
+function buildInspectableFromListing(l: MarketplaceListing): InspectableInventoryItem | null {
+  const refundFc = getSnapshotDirectSellFc(l);
+  if (l.kind === 'rod') {
+    const spec = RODS.find((r) => r.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'rod',
+      spec,
+      instance: {
+        instanceId: l.id,
+        kind: 'rod',
+        baseId: l.baseId,
+        rarity: l.rarity ?? 'basic',
+        setId: l.setId,
+        stats: (l.stats as RolledStat[]) ?? [],
+        upgrades: l.upgrades ?? {},
+        investedUpgradeFc: l.investedUpgradeFc ?? 0,
+        obtainedAt: l.createdAt,
+        source: 'marketplace',
+      },
+      active: false,
+      refundFc,
+      onEquip: () => {},
+    };
+  }
+  if (l.kind === 'reel') {
+    const spec = REELS.find((r) => r.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'reel',
+      spec,
+      instance: {
+        instanceId: l.id,
+        kind: 'reel',
+        baseId: l.baseId,
+        rarity: l.rarity ?? 'basic',
+        setId: l.setId,
+        stats: (l.stats as RolledStat[]) ?? [],
+        upgrades: l.upgrades ?? {},
+        investedUpgradeFc: l.investedUpgradeFc ?? 0,
+        obtainedAt: l.createdAt,
+        source: 'marketplace',
+      },
+      hpPct: 100,
+      active: false,
+      refundFc,
+      onEquip: () => {},
+    };
+  }
+  if (l.kind === 'braid') {
+    const spec = BRAIDS.find((b) => b.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'braid',
+      spec,
+      instance: {
+        instanceId: l.id,
+        baseId: l.baseId,
+        rarity: l.rarity ?? 'basic',
+        setId: l.setId,
+        stats: (l.stats as RolledBraidStat[]) ?? [],
+        maxLengthM: l.maxLengthM ?? spec.spoolLengthM,
+        remainingLengthM: l.remainingLengthM ?? spec.spoolLengthM,
+        obtainedAt: l.createdAt,
+        source: 'marketplace',
+      },
+      active: false,
+      refundFc,
+      onEquip: () => {},
+    };
+  }
+  const spec = LURES.find((x) => x.id === l.baseId);
+  if (!spec) return null;
+  return {
+    kind: 'lure',
+    spec,
+    stack: {
+      lureId: l.baseId,
+      colorId: l.colorId ?? spec.defaultColorId,
+      qty: l.qty,
+      durability: 100,
+      rarity: l.rarity ?? 'basic',
+      setId: l.setId,
+      stats: (l.stats as RolledLureStat[]) ?? [],
+    },
+    active: false,
+    refundFc,
+    onEquip: () => {},
+  };
 }
 
 interface MarketplaceModalProps {
@@ -153,6 +306,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [confirmBuy, setConfirmBuy] = useState<MarketplaceListing | null>(null);
   const [tradeDraftListing, setTradeDraftListing] = useState<MarketplaceListing | null>(null);
   const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<MarketplaceTradeOffer | null>(null);
+  const [inspectItem, setInspectItem] = useState<InspectableInventoryItem | null>(null);
   const [listingDraft, setListingDraft] = useState<ListableInventoryItem | null>(null);
   const [listingPriceInput, setListingPriceInput] = useState<string>('');
   const [actingId, setActingId] = useState<string | null>(null);
@@ -232,6 +386,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
   const listableInventory = useMemo<ListableInventoryItem[]>(() => {
     const out: ListableInventoryItem[] = [];
+    const presetKeys = getPresetUsedKeys(profile);
     for (const inst of profile.rodInstances ?? []) {
       const spec = RODS.find((r) => r.id === inst.baseId);
       if (!spec) continue;
@@ -249,6 +404,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+        locked: isItemLocked(profile, 'rod', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('rod', inst.instanceId)),
+        visualSpec: { kind: 'rod', spec, instance: inst },
       });
     }
     for (const inst of profile.reelInstances ?? []) {
@@ -268,6 +426,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+        locked: isItemLocked(profile, 'reel', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('reel', inst.instanceId)),
+        visualSpec: { kind: 'reel', spec, instance: inst },
       });
     }
     for (const inst of profile.braidInstances ?? []) {
@@ -286,6 +447,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         suggestedPriceFc: Math.max(40, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
         upgradeCount: 0,
+        locked: isItemLocked(profile, 'braid', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('braid', inst.instanceId)),
+        visualSpec: { kind: 'braid', spec },
       });
     }
     for (const st of getOwnedLureStacks(profile)) {
@@ -293,11 +457,12 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       if (!spec || st.qty <= 0) continue;
       const col = getLureColorById(st.colorId, spec.category);
       const rMult = RARITY_META[st.rarity ?? 'basic']?.sellMult ?? 1;
+      const sKey = st.stackKey ?? `${st.lureId}::${st.colorId}`;
       out.push({
-        key: `lure_${st.stackKey ?? `${st.lureId}_${st.colorId}`}`,
+        key: `lure_${sKey}`,
         kind: 'lure',
         baseId: st.lureId,
-        instanceOrStackKey: st.stackKey ?? `${st.lureId}::${st.colorId}`,
+        instanceOrStackKey: sKey,
         colorId: st.colorId,
         itemName: spec.name,
         subtitle: `${col.name} · ${spec.category}`,
@@ -306,6 +471,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         suggestedPriceFc: Math.max(25, Math.round(spec.priceFc * rMult)),
         stats: st.stats ?? [],
         upgradeCount: 0,
+        locked: isItemLocked(profile, 'lure', sKey),
+        inPreset: presetKeys.has(makeItemLockKey('lure', sKey)),
+        visualSpec: { kind: 'lure', spec, colorId: st.colorId },
       });
     }
     return out;
@@ -385,6 +553,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     const isMine = listing.sellerId === profile.playerId;
     const canAfford = profile.coins >= listing.priceFc;
     const setDef = listing.setId ? GEAR_SETS[listing.setId] : undefined;
+    const visualSpec = buildVisualSpecFromSnapshot(listing);
     const isSellerHistory = mode === 'history' && listing.sellerId === profile.playerId;
     const isBuyerHistory = mode === 'history' && listing.buyerId === profile.playerId;
 
@@ -398,6 +567,13 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         }}
       >
         <div className="market-card-top">
+          {visualSpec && (
+            <ItemThumbnail
+              item={visualSpec}
+              accentColor={setDef?.accentColor ?? rMeta.color}
+              size="sm"
+            />
+          )}
           <div className="market-card-title-col">
             <div className="market-card-badges">
               <span className="market-kind-pill">
@@ -477,6 +653,19 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
           {mode === 'market' && !isMine && (
             <div className="market-card-actions">
+              <button
+                type="button"
+                className="btn-icon-sm"
+                style={{ width: 32, height: 32 }}
+                title="Inspect 3D"
+                aria-label="Inspect 3D"
+                onClick={() => {
+                  const insp = buildInspectableFromListing(listing);
+                  if (insp) setInspectItem(insp);
+                }}
+              >
+                <Info size={13} />
+              </button>
               {onCreateTradeOffer && (
                 <button
                   type="button"
@@ -832,6 +1021,13 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 })}
+                                {isPending && (() => {
+                                  const hrsLeft = Math.max(
+                                    0,
+                                    Math.ceil((offer.createdAt + TRADE_OFFER_TTL_MS - Date.now()) / 3600000)
+                                  );
+                                  return ` · ${hrsLeft}h left`;
+                                })()}
                               </span>
                             </div>
                             {renderOfferStatus(offer.status)}
@@ -1034,6 +1230,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                     }}
                   >
                     <div className="market-card-top">
+                      <ItemThumbnail
+                        item={item.visualSpec}
+                        accentColor={setDef?.accentColor ?? rMeta.color}
+                        size="sm"
+                      />
                       <div className="market-card-title-col">
                         <div className="market-card-badges">
                           <span className="market-kind-pill">
@@ -1058,6 +1259,16 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                           {setDef && (
                             <span className="set-name-pill" style={{ color: setDef.accentColor }}>
                               {setDef.shortName}
+                            </span>
+                          )}
+                          {item.locked && (
+                            <span className="v15-prot-pill locked">
+                              <Lock size={8} /> {t('v15.locked')}
+                            </span>
+                          )}
+                          {item.inPreset && (
+                            <span className="v15-prot-pill preset">
+                              <Layers size={8} /> {t('v15.inPreset')}
                             </span>
                           )}
                           {item.qty > 1 && <span className="market-qty-pill">×{item.qty}</span>}
@@ -1094,10 +1305,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                       <button
                         type="button"
                         className="btn-gold-pill market-buy-btn"
-                        disabled={busy || Boolean(actingId)}
+                        disabled={item.locked || busy || Boolean(actingId)}
                         onClick={() => openListDialog(item)}
                       >
-                        <Tag size={12} /> List on Market
+                        {item.locked ? <Lock size={12} /> : <Tag size={12} />}{' '}
+                        {item.locked ? t('v15.locked') : t('mkt.tabList')}
                       </button>
                     </div>
                   </div>
@@ -1322,6 +1534,14 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             </div>
           </div>,
           document.body
+        )}
+
+        {inspectItem && (
+          <ItemInfoModal
+            item={inspectItem}
+            readOnly
+            onClose={() => setInspectItem(null)}
+          />
         )}
 
         {confirmBuy && createPortal(

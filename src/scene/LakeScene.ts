@@ -4168,6 +4168,30 @@ if (uwWeedWp.y > -0.06) {
     this.disposeObject3D(ss.fallbackMesh);
   }
 
+  public spawnTopwaterSplash(worldX: number, worldZ: number, strength = 1.0): void {
+    if (this.disposed) return;
+    const s = Math.max(0.35, Math.min(1.6, strength));
+    this.emitWaterRipple(worldX, worldZ, 0.72 * s, 'default');
+    this.emitWaterRipple(
+      worldX + (Math.random() - 0.5) * 0.28,
+      worldZ + (Math.random() - 0.5) * 0.28,
+      0.48 * s,
+      'default'
+    );
+  }
+
+  public spawnNearShoreThrash(worldX: number, worldZ: number, scale = 1.0): void {
+    if (this.disposed) return;
+    const s = Math.max(0.5, Math.min(1.8, scale));
+    this.emitWaterRipple(worldX, worldZ, 1.15 * s, 'fish_thrash');
+    this.emitWaterRipple(
+      worldX + (Math.random() - 0.5) * 0.45,
+      worldZ + (Math.random() - 0.5) * 0.45,
+      0.85 * s,
+      'default'
+    );
+  }
+
   public triggerSurfaceBiteStrike(opts: {
     x: number;
     z: number;

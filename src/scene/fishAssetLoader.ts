@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { BaseSpeciesId } from '../data/tackle';
 
@@ -121,6 +122,7 @@ async function createFishPbrMaterial(
     };
     if (normalImg) {
       const normalMap = new THREE.Texture(normalImg);
+      normalMap.flipY = false;
       normalMap.anisotropy = Math.min(2, safeAniso);
       normalMap.needsUpdate = true;
       matParams.normalMap = normalMap;
@@ -129,6 +131,7 @@ async function createFishPbrMaterial(
     }
     if (roughImg) {
       const roughnessMap = new THREE.Texture(roughImg);
+      roughnessMap.flipY = false;
       roughnessMap.anisotropy = Math.min(2, safeAniso);
       roughnessMap.needsUpdate = true;
       matParams.roughnessMap = roughnessMap;
@@ -155,6 +158,7 @@ async function createFishPbrMaterial(
 
   if (baseImg) {
     const baseColor = new THREE.Texture(baseImg);
+      baseColor.flipY = false;
     baseColor.colorSpace = THREE.SRGBColorSpace;
     baseColor.anisotropy = safeAniso;
     baseColor.needsUpdate = true;
@@ -166,6 +170,7 @@ async function createFishPbrMaterial(
 
   if (normalImg) {
     const normalMap = new THREE.Texture(normalImg);
+      normalMap.flipY = false;
     normalMap.anisotropy = Math.min(2, safeAniso);
     normalMap.needsUpdate = true;
     matParams.normalMap = normalMap;
@@ -175,6 +180,7 @@ async function createFishPbrMaterial(
 
   if (roughImg) {
     const roughnessMap = new THREE.Texture(roughImg);
+      roughnessMap.flipY = false;
     roughnessMap.anisotropy = Math.min(2, safeAniso);
     roughnessMap.needsUpdate = true;
     matParams.roughnessMap = roughnessMap;
@@ -194,21 +200,12 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 
   const promise = (async () => {
     const base = import.meta.env.BASE_URL;
-    const fbxSpecies = species === 'goldfish' ? 'common_carp' : species;
-    const ver = fbxSpecies === 'pike' ? '?v=2' : '';
-    const url = `${base}models/${fbxSpecies}.fbx${ver}`;
-    let resp = await fetch(url, { cache: 'force-cache' });
-    let ct = (resp.headers.get('content-type') || '').toLowerCase();
-    if (!resp.ok || ct.includes('text/html')) {
-      resp = await fetch(`${url}?cb=${Date.now()}`, { cache: 'reload' });
-      ct = (resp.headers.get('content-type') || '').toLowerCase();
-      if (!resp.ok || ct.includes('text/html')) {
-        throw new Error(`HTTP ${resp.status} loading ${url} (${ct})`);
-      }
-    }
-    const ab = await resp.arrayBuffer();
-    const loader = new FBXLoader();
-    const fbx = loader.parse(ab, '');
+    const glbSpecies = species === 'goldfish' ? 'common_carp' : species;
+    const url = `${base}models/${glbSpecies}.glb`;
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(url);
+    const fbx = gltf.scene;
     fbx.updateMatrixWorld(true);
 
     const box = new THREE.Box3().setFromObject(fbx);
@@ -221,7 +218,7 @@ function loadFishAsset(species: BaseSpeciesId): Promise<CachedFishAsset> {
 
     // Strip contaminated root/rig translation tracks (e.g. *_Rig.position shifting origin to [30, 0, 0])
     // and prefer species-native clips over leftover Perch_Rig clips on non-perch FBX exports.
-    const rawClips = fbx.animations ?? [];
+    const rawClips = gltf.animations ?? [];
     const cleanedClips = rawClips.map((clip) => {
       const filteredTracks = clip.tracks.filter(
         (t) => !/(_Rig|\.Rig)\.position$/i.test(t.name)

@@ -4,12 +4,16 @@ import {
   ArrowLeftRight,
   Check,
   Coins,
+  Layers,
   Loader2,
+  Lock,
   Search,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
+import { ItemThumbnail } from './ItemThumbnail';
+import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { BRAIDS, LURES, REELS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import {
@@ -28,7 +32,10 @@ import {
   getBraidInstanceSellRefundFc,
   getGearInstanceSellRefundFc,
   getOwnedLureStacks,
+  getPresetUsedKeys,
   getSnapshotDirectSellFc,
+  isItemLocked,
+  makeItemLockKey,
   type PlayerProfile,
   type TradeOfferItemPick,
 } from '../engine/economy';
@@ -52,6 +59,9 @@ interface TradeableInventoryRow {
   directSellFc: number;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
   upgradeCount: number;
+  locked: boolean;
+  inPreset: boolean;
+  visualSpec: Item3DVisualSpec;
 }
 
 interface TradeOfferModalProps {
@@ -92,6 +102,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
 
   const inventoryRows = useMemo<TradeableInventoryRow[]>(() => {
     const out: TradeableInventoryRow[] = [];
+    const presetKeys = getPresetUsedKeys(profile);
     for (const inst of profile.rodInstances ?? []) {
       const spec = RODS.find((r) => r.id === inst.baseId);
       if (!spec) continue;
@@ -108,6 +119,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         directSellFc: getGearInstanceSellRefundFc(inst, spec.priceFc),
         stats: inst.stats ?? [],
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+        locked: isItemLocked(profile, 'rod', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('rod', inst.instanceId)),
+        visualSpec: { kind: 'rod', spec, instance: inst },
       });
     }
     for (const inst of profile.reelInstances ?? []) {
@@ -126,6 +140,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         directSellFc: getGearInstanceSellRefundFc(inst, spec.priceFc),
         stats: inst.stats ?? [],
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
+        locked: isItemLocked(profile, 'reel', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('reel', inst.instanceId)),
+        visualSpec: { kind: 'reel', spec, instance: inst },
       });
     }
     for (const inst of profile.braidInstances ?? []) {
@@ -144,6 +161,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         directSellFc: getBraidInstanceSellRefundFc(inst, spec.priceFc),
         stats: inst.stats ?? [],
         upgradeCount: 0,
+        locked: isItemLocked(profile, 'braid', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('braid', inst.instanceId)),
+        visualSpec: { kind: 'braid', spec },
       });
     }
     for (const st of getOwnedLureStacks(profile)) {
@@ -171,6 +191,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         }),
         stats: st.stats ?? [],
         upgradeCount: 0,
+        locked: isItemLocked(profile, 'lure', sKey),
+        inPreset: presetKeys.has(makeItemLockKey('lure', sKey)),
+        visualSpec: { kind: 'lure', spec, colorId: st.colorId },
       });
     }
     return out;
@@ -466,7 +489,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
             <div className="trade-inv-list">
               {filteredRows.map((row) => {
                 const isSelected = selectedKeys.includes(row.key);
-                const disabled = !isSelected && selectedKeys.length >= MAX_TRADE_ITEMS;
+                const disabled = row.locked || (!isSelected && selectedKeys.length >= MAX_TRADE_ITEMS);
                 const rMeta = RARITY_META[row.rarity ?? 'basic'] ?? RARITY_META.basic;
                 const setDef = row.setId ? GEAR_SETS[row.setId] : undefined;
                 return (
@@ -478,8 +501,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                     onClick={() => toggleItem(row.key)}
                   >
                     <span className="trade-check-box" aria-hidden="true">
-                      {isSelected && <Check size={13} strokeWidth={3} />}
+                      {row.locked ? <Lock size={11} /> : isSelected ? <Check size={13} strokeWidth={3} /> : null}
                     </span>
+                    <ItemThumbnail item={row.visualSpec} accentColor={setDef?.accentColor ?? rMeta.color} size="sm" />
                     <div className="trade-inv-body">
                       <div className="market-card-badges">
                         <span className="market-kind-pill">{kindLabel(row.kind)}</span>
@@ -494,6 +518,16 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                         {setDef && (
                           <span className="set-name-pill" style={{ color: setDef.accentColor }}>
                             {setDef.shortName}
+                          </span>
+                        )}
+                        {row.locked && (
+                          <span className="v15-prot-pill locked">
+                            <Lock size={8} /> {t('v15.locked')}
+                          </span>
+                        )}
+                        {row.inPreset && (
+                          <span className="v15-prot-pill preset">
+                            <Layers size={8} /> {t('v15.inPreset')}
                           </span>
                         )}
                         {row.upgradeCount > 0 && (

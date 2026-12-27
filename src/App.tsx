@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
@@ -120,12 +120,47 @@ import { CatchShowcaseModal } from './components/CatchShowcaseModal';
 import type { CaughtFishDetails } from './components/CatchShowcaseModal';
 import { PlayerNameModal } from './components/PlayerNameModal';
 import { ForceUpdateModal } from './components/ForceUpdateModal';
-import { ShopModal } from './components/ShopModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
+import {
+  startAmbientSoundscape,
+  stopAmbientSoundscape,
+  updateAmbientSoundscape,
+} from './engine/ambientAudio';
+import {
+  claimFishpediaMilestone,
+  getFishpediaSummary,
+  recordCatchInFishpedia,
+} from './data/fishpedia';
+import {
+  advanceContractsOnCatch,
+  claimContractReward,
+  countClaimableContracts,
+  ensureFreshContracts,
+  rerollDailyContract,
+} from './data/contracts';
+import {
+  formatCountdownMs,
+  getTimedEventState,
+  type TimedEventDef,
+} from './data/timedEvents';
+import {
+  claimCompletedTimedEventPrizeAtomic,
+  joinTimedEventAtomic,
+  submitTimedEventCatchAtomic,
+  subscribeTimedEvent,
+  type TimedEventDoc,
+} from './services/timedEventService';
+import {
+  toggleItemLock,
+} from './engine/economy';
+const ShopModal = lazy(() => import('./components/ShopModal').then((m) => ({ default: m.ShopModal })));
+const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
 import { LakePickerModal } from './components/LakePickerModal';
-import { CustomizePage } from './components/CustomizePage';
-import { LootboxPage } from './components/LootboxPage';
-import { PartyLobbyModal } from './components/PartyLobbyModal';
+const CustomizePage = lazy(() => import('./components/CustomizePage').then((m) => ({ default: m.CustomizePage })));
+const LootboxPage = lazy(() => import('./components/LootboxPage').then((m) => ({ default: m.LootboxPage })));
+const PartyLobbyModal = lazy(() => import('./components/PartyLobbyModal').then((m) => ({ default: m.PartyLobbyModal })));
+const FishpediaModal = lazy(() => import('./components/FishpediaModal').then((m) => ({ default: m.FishpediaModal })));
+const ContractsModal = lazy(() => import('./components/ContractsModal').then((m) => ({ default: m.ContractsModal })));
+const TimedEventsModal = lazy(() => import('./components/TimedEventsModal').then((m) => ({ default: m.TimedEventsModal })));
 import { PartyChallengeModal } from './components/PartyChallengeModal';
 import {
   INVITE_COOLDOWN_MS,
@@ -168,7 +203,7 @@ import {
   type NotifPermissionState,
 } from './services/notifications';
 import { useI18n } from './i18n/I18nContext';
-import { LANG_OPTIONS, translateLakeName } from './i18n/translations';
+import { LANG_OPTIONS, translateLakeName, translateSpeciesName } from './i18n/translations';
 import type { SurfaceStrikeStyle } from './scene/LakeScene';
 import { getLureColorById } from './data/lureColors';
 import {
@@ -238,7 +273,9 @@ import {
   type LeaderboardSpeciesBucket,
 } from './services/firebaseDb';
 import type { TradeOfferItemPick } from './engine/economy';
-import { MarketplaceModal } from './components/MarketplaceModal';
+const MarketplaceModal = lazy(() =>
+  import('./components/MarketplaceModal').then((m) => ({ default: m.MarketplaceModal }))
+);
 import {
   acceptTradeOfferAtomic,
   buyMarketplaceListingAtomic,
@@ -498,6 +535,14 @@ export default function App() {
   const prevCountdownRef = useRef<number | null>(null);
   const [catches, setCatches] = useState<CatchRecord[]>([]);
   const [showMarketplace, setShowMarketplace] = useState(false);
+  const [showFishpedia, setShowFishpedia] = useState(false);
+  const [showContracts, setShowContracts] = useState(false);
+  const [showTimedEvents, setShowTimedEvents] = useState(false);
+  const [timedEventNow, setTimedEventNow] = useState(() => Date.now());
+  const [activeEventDoc, setActiveEventDoc] = useState<TimedEventDoc | null>(null);
+  const [techniqueCue, setTechniqueCue] = useState<{ id: number; label: string } | null>(null);
+  const techniqueCueTimerRef = useRef<number | null>(null);
+  const techniqueSeqRef = useRef(0);
   const [showPatchNotes, setShowPatchNotes] = useState(false);
   const [unclaimedSalesCount, setUnclaimedSalesCount] = useState(0);
   const [incomingTradeOffersCount, setIncomingTradeOffersCount] = useState(0);
@@ -1324,6 +1369,18 @@ export default function App() {
         s.wasOnBottom = false;
         s.splashPulse = Math.max(s.splashPulse, 0.85);
         playTopwaterPopSfx();
+        const fxT = -Math.sin(s.castGyroYaw);
+        const fzT = -Math.cos(s.castGyroYaw);
+        const spA = spotAnchorRef.current;
+        sceneRef.current?.spawnTopwaterSplash(
+          spA.x + fxT * s.lureDistanceM,
+          spA.z + fzT * s.lureDistanceM,
+          0.75 + strength * 0.45
+        );
+        const cueId = ++techniqueSeqRef.current;
+        setTechniqueCue({ id: cueId, label: 'WALK-THE-DOG · +15% BITE' });
+        if (techniqueCueTimerRef.current) window.clearTimeout(techniqueCueTimerRef.current);
+        techniqueCueTimerRef.current = window.setTimeout(() => setTechniqueCue(null), 1800);
       } else {
         const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
         const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
@@ -4313,34 +4370,92 @@ export default function App() {
                 goldfishBundle: dropRes.drops.goldfishBundle,
               };
             }
-            const updatedProf: PlayerProfile = {
+            const fpRes = recordCatchInFishpedia(dropRes.profile.fishpedia, {
+              lakeId: activeLakeId,
+              baseSpecies: fish.species.baseSpecies,
+              lengthCm: fish.lengthCm,
+              weightKg: fish.weightKg,
+              sizeCategory,
+              lureName: ld.lure.name,
+            });
+            let v15Prof: PlayerProfile = {
               ...dropRes.profile,
-              coins: dropRes.profile.coins + (challengePotMode ? 0 : totalSellPriceFc),
+              fishpedia: fpRes.nextState,
+            };
+            const isTopwaterCatch =
+              ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
+            const localHr = new Date().getHours();
+            const isNightCatch = localHr >= 21 || localHr < 6;
+            const evNow = getTimedEventState(Date.now());
+            const evDocNow = activeEventDocRef.current;
+            const evBonusFc =
+              evNow.inWindow &&
+              evNow.current.kind === 'bonus' &&
+              evNow.current.bonusType === 'fc_plus_40' &&
+              evNow.current.lakeId === activeLakeId &&
+              evDocNow?.activated;
+            const finalSellFc =
+              evBonusFc && !challengePotMode
+                ? Math.round(totalSellPriceFc * 1.4)
+                : totalSellPriceFc;
+            const ctRes = advanceContractsOnCatch(v15Prof, {
+              lakeId: activeLakeId,
+              baseSpecies: fish.species.baseSpecies,
+              sizeCategory,
+              isTopwater: isTopwaterCatch,
+              isNight: isNightCatch,
+              earnedFc: challengePotMode ? 0 : finalSellFc,
+            });
+            v15Prof = ctRes.profile;
+
+            if (
+              evNow.inWindow &&
+              evNow.current.kind === 'competition' &&
+              evNow.current.lakeId === activeLakeId &&
+              evNow.current.targetSpecies === fish.species.baseSpecies
+            ) {
+              submitTimedEventCatchAtomic(
+                evNow.current,
+                v15Prof.playerId,
+                v15Prof.name,
+                fish.lengthCm,
+                fish.weightKg
+              ).catch(() => {});
+            }
+
+            const updatedProf: PlayerProfile = {
+              ...v15Prof,
+              coins: v15Prof.coins + (challengePotMode ? 0 : finalSellFc),
               totalEarnedCoins:
-                dropRes.profile.totalEarnedCoins + (challengePotMode ? 0 : totalSellPriceFc),
-              totalCatches: dropRes.profile.totalCatches + (ambushPrey ? 2 : 1),
+                v15Prof.totalEarnedCoins + (challengePotMode ? 0 : finalSellFc),
+              totalCatches: v15Prof.totalCatches + (ambushPrey ? 2 : 1),
               bestPerchKg: Math.max(
-                dropRes.profile.bestPerchKg,
+                v15Prof.bestPerchKg,
                 fish.species.baseSpecies === 'perch' ? fish.weightKg : 0,
                 ambushPrey?.species.baseSpecies === 'perch' ? ambushPrey.weightKg : 0
               ),
               bestPerchCm: Math.max(
-                dropRes.profile.bestPerchCm,
+                v15Prof.bestPerchCm,
                 fish.species.baseSpecies === 'perch' ? fish.lengthCm : 0,
                 ambushPrey?.species.baseSpecies === 'perch' ? ambushPrey.lengthCm : 0
               ),
               bestPikeKg: Math.max(
-                dropRes.profile.bestPikeKg,
+                v15Prof.bestPikeKg,
                 fish.species.baseSpecies === 'pike' ? fish.weightKg : 0,
                 ambushPrey?.species.baseSpecies === 'pike' ? ambushPrey.weightKg : 0
               ),
               bestPikeCm: Math.max(
-                dropRes.profile.bestPikeCm,
+                v15Prof.bestPikeCm,
                 fish.species.baseSpecies === 'pike' ? fish.lengthCm : 0,
                 ambushPrey?.species.baseSpecies === 'pike' ? ambushPrey.lengthCm : 0
               ),
             };
             updateProfile(updatedProf);
+            if (ctRes.newlyCompletedCount > 0) {
+              showToast(`Contract complete! Open Contracts to claim reward.`, 'success', 3800);
+            } else if (fpRes.newStamp) {
+              showToast(`Fishpedia: New ${sizeCategory.toUpperCase()} stamp!`, 'info', 3000);
+            }
 
             const bonusNotes: string[] = [];
             if (doubled) bonusNotes.push('2x PAYOUT!');
@@ -4858,6 +4973,135 @@ export default function App() {
     }
     setCaughtShowcase(null);
   }, [caughtShowcase, profile, showToast]);
+
+  // v1.5 Timed Events tick, live subscription & prize auto-claim
+  const activeEventDocRef = useRef<TimedEventDoc | null>(null);
+  useEffect(() => {
+    activeEventDocRef.current = activeEventDoc;
+  }, [activeEventDoc]);
+
+  const timedEventState = useMemo(() => getTimedEventState(timedEventNow), [timedEventNow]);
+  useEffect(() => {
+    const id = window.setInterval(() => setTimedEventNow(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeTimedEvent(timedEventState.current.eventId, setActiveEventDoc);
+    return () => unsub();
+  }, [timedEventState.current.eventId]);
+
+  useEffect(() => {
+    const pid = profile?.playerId;
+    if (!pid) return;
+    const prevSlot = Math.floor(Date.now() / 3_600_000) - 1;
+    claimCompletedTimedEventPrizeAtomic(pid, prevSlot).then((res) => {
+      if (res.profile && res.rank) {
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        playCoinsSfx();
+        showToast(
+          `Timed Event #${res.rank}! +${res.coins.toLocaleString()} FC${res.keys > 0 ? ` + ${res.keys} Key(s)` : ''}`,
+          'success',
+          5200
+        );
+      }
+    });
+  }, [profile?.playerId, showToast]);
+
+  // v1.5 Dynamic ambient lake soundscape tied to fishing screen, weather & night
+  useEffect(() => {
+    if (screen !== 'fishing' || !sfxEnabled) {
+      stopAmbientSoundscape();
+      return;
+    }
+    const hr = new Date().getHours();
+    const isNight = hr >= 21 || hr < 6;
+    startAmbientSoundscape({ weather: scanner.weatherLabel, isNight });
+    updateAmbientSoundscape({ weather: scanner.weatherLabel, isNight });
+    return () => {
+      stopAmbientSoundscape();
+    };
+  }, [screen, sfxEnabled, scanner.weatherLabel]);
+
+  const handleToggleItemLock = useCallback(
+    (kind: 'rod' | 'reel' | 'braid' | 'lure', idOrKey: string) => {
+      if (!profile) return;
+      const next = toggleItemLock(profile, kind, idOrKey);
+      updateProfile(next);
+    },
+    [profile, updateProfile]
+  );
+
+  const handleClaimFishpediaMilestone = useCallback(
+    (milestoneId: string) => {
+      if (!profile) return;
+      const res = claimFishpediaMilestone(profile, milestoneId);
+      if (res.error) {
+        showToast(res.error, 'warn', 3000);
+        return;
+      }
+      updateProfile(res.profile);
+      playCoinsSfx();
+      showToast(
+        `Fishpedia Reward! +${res.coins.toLocaleString()} FC${res.keys > 0 ? ` + ${res.keys} Key` : ''}`,
+        'success',
+        4200
+      );
+    },
+    [profile, updateProfile, showToast]
+  );
+
+  const handleClaimContract = useCallback(
+    (targetId: string | 'daily_bonus') => {
+      if (!profile) return;
+      const res = claimContractReward(profile, targetId);
+      if (res.error) {
+        showToast(res.error, 'warn', 3000);
+        return;
+      }
+      updateProfile(res.profile);
+      playCoinsSfx();
+      showToast(
+        `Contract claimed!${res.coins > 0 ? ` +${res.coins.toLocaleString()} FC` : ''}${res.keys > 0 ? ` + ${res.keys} Key(s)` : ''}`,
+        'success',
+        4000
+      );
+    },
+    [profile, updateProfile, showToast]
+  );
+
+  const handleRerollContract = useCallback(
+    (contractId: string) => {
+      if (!profile) return;
+      const res = rerollDailyContract(profile, contractId);
+      if (res.error) {
+        showToast(res.error, 'warn', 3000);
+        return;
+      }
+      updateProfile(res.profile);
+      showToast('Daily contract rerolled!', 'info', 2500);
+    },
+    [profile, updateProfile, showToast]
+  );
+
+  const handleJoinTimedEvent = useCallback(
+    async (def: TimedEventDef) => {
+      if (!profile) return;
+      const res = await joinTimedEventAtomic(def, profile.playerId, profile.name);
+      if (res.ok) {
+        if (def.lakeId !== lakeId) handleChangeLake(def.lakeId);
+        showToast(
+          res.activated
+            ? `Joined LIVE Event! (${res.count} anglers)`
+            : `Joined! ${res.count}/3 anglers — invite friends to activate!`,
+          res.activated ? 'success' : 'info',
+          4200
+        );
+      }
+    },
+    [profile, lakeId, handleChangeLake, showToast]
+  );
 
   // Marketplace live unclaimed-sales + trade offer listeners + crash/call resume recovery
   const handleClaimMarketplaceSales = useCallback(async () => {
@@ -5439,45 +5683,49 @@ export default function App() {
 
   if (screen === 'customize') {
     return (
-      <CustomizePage
-        profile={profile}
-        initialKind={customizeInitialKind}
-        equippedRodInstanceId={activeRodInstance?.instanceId}
-        equippedReelInstanceId={activeReelInstance?.instanceId}
-        onUpgrade={handleUpgradeGear}
-        onEquipInstance={(kind, instanceId) => {
-          if (kind === 'rod') {
-            const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
-            const rod = inst && RODS.find((r) => r.id === inst.baseId);
-            if (rod) {
-              setRodInstanceId(instanceId);
-              setLoadout((cur) => ({ ...cur, rod }));
-              showToast(`Equipped ${rod.name}!`, 'success', 2000);
+      <Suspense fallback={null}>
+        <CustomizePage
+          profile={profile}
+          initialKind={customizeInitialKind}
+          equippedRodInstanceId={activeRodInstance?.instanceId}
+          equippedReelInstanceId={activeReelInstance?.instanceId}
+          onUpgrade={handleUpgradeGear}
+          onEquipInstance={(kind, instanceId) => {
+            if (kind === 'rod') {
+              const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
+              const rod = inst && RODS.find((r) => r.id === inst.baseId);
+              if (rod) {
+                setRodInstanceId(instanceId);
+                setLoadout((cur) => ({ ...cur, rod }));
+                showToast(`Equipped ${rod.name}!`, 'success', 2000);
+              }
+            } else {
+              const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
+              const reel = inst && REELS.find((r) => r.id === inst.baseId);
+              if (reel) {
+                setReelInstanceId(instanceId);
+                setLoadout((cur) => ({ ...cur, reel }));
+                showToast(`Equipped ${reel.name}!`, 'success', 2000);
+              }
             }
-          } else {
-            const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
-            const reel = inst && REELS.find((r) => r.id === inst.baseId);
-            if (reel) {
-              setReelInstanceId(instanceId);
-              setLoadout((cur) => ({ ...cur, reel }));
-              showToast(`Equipped ${reel.name}!`, 'success', 2000);
-            }
-          }
-        }}
-        onBack={() => setScreen('setup')}
-      />
+          }}
+          onBack={() => setScreen('setup')}
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'lootbox') {
     return (
-      <LootboxPage
-        profile={profile}
-        onOpenBox={handleOpenLootbox}
-        onBuyKeys={handleBuyKeys}
-        onEquipReward={handleEquipLootboxReward}
-        onBack={() => setScreen('setup')}
-      />
+      <Suspense fallback={null}>
+        <LootboxPage
+          profile={profile}
+          onOpenBox={handleOpenLootbox}
+          onBuyKeys={handleBuyKeys}
+          onEquipReward={handleEquipLootboxReward}
+          onBack={() => setScreen('setup')}
+        />
+      </Suspense>
     );
   }
 
@@ -5647,6 +5895,38 @@ export default function App() {
             setScreen('customize');
           }}
           onOpenLootbox={() => setScreen('lootbox')}
+          onOpenFishpedia={() => setShowFishpedia(true)}
+          fishpediaBadge={(() => {
+            const s = getFishpediaSummary(profile.fishpedia);
+            return `${s.earnedStamps}/${s.totalStamps}`;
+          })()}
+          fishpediaClaimable={getFishpediaSummary(profile.fishpedia).claimableCount}
+          onOpenContracts={() => setShowContracts(true)}
+          contractsBadge={(() => {
+            const c = ensureFreshContracts(profile.contracts);
+            const done = c.daily.filter((x) => x.progress >= x.goal).length;
+            return `${done}/3 Daily`;
+          })()}
+          contractsClaimable={countClaimableContracts(profile.contracts)}
+          onOpenTimedEvents={() => setShowTimedEvents(true)}
+          timedEventBanner={{
+            title:
+              timedEventState.current.kind === 'competition'
+                ? `${t('ev.biggest')} ${translateSpeciesName(timedEventState.current.targetSpecies ?? 'perch', lang)}`
+                : timedEventState.current.bonusType === 'goldfish_2x'
+                ? t('ev.bonusGoldfish')
+                : timedEventState.current.bonusType === 'fc_plus_40'
+                ? t('ev.bonusFc')
+                : t('ev.bonusActivity'),
+            lakeName: translateLakeName(timedEventState.current.lakeId, lang, true),
+            inWindow: timedEventState.inWindow,
+            activated:
+              Boolean(activeEventDoc?.activated) ||
+              Object.keys(activeEventDoc?.participants ?? {}).length >= 3,
+            participantCount: Object.keys(activeEventDoc?.participants ?? {}).length,
+            remainingLabel: formatCountdownMs(timedEventState.remainingMs),
+          }}
+          onToggleItemLock={handleToggleItemLock}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           activeParty={activeParty}
           onOpenPartyLobby={() => setShowPartyModal(true)}
@@ -5690,60 +5970,98 @@ export default function App() {
           />
         )}
         {showShop && (
-          <ShopModal
-            profile={profile}
-            onUpdateProfile={updateProfile}
-            onBuyStarterBundle={handleBuyStarterBundle}
-            onClose={() => setShowShop(false)}
-          />
+          <Suspense fallback={null}>
+            <ShopModal
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              onBuyStarterBundle={handleBuyStarterBundle}
+              onClose={() => setShowShop(false)}
+            />
+          </Suspense>
         )}
         {showLeaderboard && (
-          <LeaderboardModal
-            currentPlayerId={profile.playerId}
-            lakeId={lakeId}
-            onClose={() => setShowLeaderboard(false)}
-          />
+          <Suspense fallback={null}>
+            <LeaderboardModal
+              currentPlayerId={profile.playerId}
+              lakeId={lakeId}
+              onClose={() => setShowLeaderboard(false)}
+            />
+          </Suspense>
         )}
         {showMarketplace && (
-          <MarketplaceModal
-            profile={profile}
-            busy={marketplaceBusy}
-            claimedNotice={claimedSalesNotice}
-            onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
-            onBuyListing={handleBuyMarketplaceListing}
-            onCancelListing={handleCancelMarketplaceListing}
-            onListOnMarketplace={handleListOnMarketplace}
-            incomingOffersCount={incomingTradeOffersCount}
-            onCreateTradeOffer={handleCreateTradeOffer}
-            onAcceptTradeOffer={handleAcceptTradeOffer}
-            onDeclineTradeOffer={handleDeclineTradeOffer}
-            onCancelTradeOffer={handleCancelTradeOffer}
-            onClaimSales={handleClaimMarketplaceSales}
-            onClose={() => setShowMarketplace(false)}
-          />
+          <Suspense fallback={null}>
+            <MarketplaceModal
+              profile={profile}
+              busy={marketplaceBusy}
+              claimedNotice={claimedSalesNotice}
+              onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
+              onBuyListing={handleBuyMarketplaceListing}
+              onCancelListing={handleCancelMarketplaceListing}
+              onListOnMarketplace={handleListOnMarketplace}
+              incomingOffersCount={incomingTradeOffersCount}
+              onCreateTradeOffer={handleCreateTradeOffer}
+              onAcceptTradeOffer={handleAcceptTradeOffer}
+              onDeclineTradeOffer={handleDeclineTradeOffer}
+              onCancelTradeOffer={handleCancelTradeOffer}
+              onClaimSales={handleClaimMarketplaceSales}
+              onClose={() => setShowMarketplace(false)}
+            />
+          </Suspense>
+        )}
+        {showFishpedia && (
+          <Suspense fallback={null}>
+            <FishpediaModal
+              fishpedia={profile.fishpedia}
+              onClaimMilestone={handleClaimFishpediaMilestone}
+              onClose={() => setShowFishpedia(false)}
+            />
+          </Suspense>
+        )}
+        {showContracts && (
+          <Suspense fallback={null}>
+            <ContractsModal
+              contracts={profile.contracts}
+              onClaim={handleClaimContract}
+              onReroll={handleRerollContract}
+              onClose={() => setShowContracts(false)}
+            />
+          </Suspense>
+        )}
+        {showTimedEvents && (
+          <Suspense fallback={null}>
+            <TimedEventsModal
+              eventDoc={activeEventDoc}
+              myPlayerId={profile.playerId}
+              currentLakeId={lakeId}
+              onJoinAndGo={handleJoinTimedEvent}
+              onClose={() => setShowTimedEvents(false)}
+            />
+          </Suspense>
         )}
         {showPartyModal && (
-          <PartyLobbyModal
-            profile={profile}
-            activeParty={activeParty}
-            openParties={openParties}
-            currentLakeId={lakeId}
-            onCreateParty={handleCreateParty}
-            onJoinParty={handleJoinParty}
-            onJoinByCode={handleJoinPartyByCode}
-            onLeaveParty={handleLeaveParty}
-            onDisbandParty={handleDisbandParty}
-            onChangePartyLake={handleChangePartyLake}
-            onStartSession={handleStartPartySession}
-            onOpenChallengeCreator={() => setShowChallengeCreate(true)}
-            isInSetupScreen={true}
-            onReturnToGame={handleReturnToGame}
-            onSendInvite={handleSendPartyInvite}
-            inviteCooldowns={inviteCooldowns}
-            notifPermission={notifPermission}
-            onEnableNotifications={handleEnableNotifications}
-            onClose={() => setShowPartyModal(false)}
-          />
+          <Suspense fallback={null}>
+            <PartyLobbyModal
+              profile={profile}
+              activeParty={activeParty}
+              openParties={openParties}
+              currentLakeId={lakeId}
+              onCreateParty={handleCreateParty}
+              onJoinParty={handleJoinParty}
+              onJoinByCode={handleJoinPartyByCode}
+              onLeaveParty={handleLeaveParty}
+              onDisbandParty={handleDisbandParty}
+              onChangePartyLake={handleChangePartyLake}
+              onStartSession={handleStartPartySession}
+              onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+              isInSetupScreen={true}
+              onReturnToGame={handleReturnToGame}
+              onSendInvite={handleSendPartyInvite}
+              inviteCooldowns={inviteCooldowns}
+              notifPermission={notifPermission}
+              onEnableNotifications={handleEnableNotifications}
+              onClose={() => setShowPartyModal(false)}
+            />
+          </Suspense>
         )}
         {incomingInviteBannerNode}
         {ariNaninaOverlayNode}
@@ -5857,30 +6175,53 @@ export default function App() {
         partyCatchToast={partyCatchToast}
         challengeCountdownSec={challengeCountdownSec}
         challengeRemainingMs={challengeRemainingMs}
+        eventBannerInfo={
+          timedEventState.inWindow
+            ? {
+                title:
+                  timedEventState.current.kind === 'competition'
+                    ? `${t('ev.biggest')} ${translateSpeciesName(timedEventState.current.targetSpecies ?? 'perch', lang)}`
+                    : timedEventState.current.bonusType === 'goldfish_2x'
+                    ? t('ev.bonusGoldfish')
+                    : timedEventState.current.bonusType === 'fc_plus_40'
+                    ? t('ev.bonusFc')
+                    : t('ev.bonusActivity'),
+                activated:
+                  Boolean(activeEventDoc?.activated) ||
+                  Object.keys(activeEventDoc?.participants ?? {}).length >= 3,
+                count: Object.keys(activeEventDoc?.participants ?? {}).length,
+                remainingLabel: formatCountdownMs(timedEventState.remainingMs),
+              }
+            : null
+        }
+        onOpenTimedEvents={() => setShowTimedEvents(true)}
+        techniqueCue={techniqueCue}
         sceneRef={sceneRef}
       />
       {showPartyModal && (
-        <PartyLobbyModal
-          profile={profile}
-          activeParty={activeParty}
-          openParties={openParties}
-          currentLakeId={lakeId}
-          onCreateParty={handleCreateParty}
-          onJoinParty={handleJoinParty}
-          onJoinByCode={handleJoinPartyByCode}
-          onLeaveParty={handleLeaveParty}
-          onDisbandParty={handleDisbandParty}
-          onChangePartyLake={handleChangePartyLake}
-          onStartSession={handleStartPartySession}
-          onOpenChallengeCreator={() => setShowChallengeCreate(true)}
-          isInSetupScreen={false}
-          onReturnToGame={handleReturnToGame}
-          onSendInvite={handleSendPartyInvite}
-          inviteCooldowns={inviteCooldowns}
-          notifPermission={notifPermission}
-          onEnableNotifications={handleEnableNotifications}
-          onClose={() => setShowPartyModal(false)}
-        />
+        <Suspense fallback={null}>
+          <PartyLobbyModal
+            profile={profile}
+            activeParty={activeParty}
+            openParties={openParties}
+            currentLakeId={lakeId}
+            onCreateParty={handleCreateParty}
+            onJoinParty={handleJoinParty}
+            onJoinByCode={handleJoinPartyByCode}
+            onLeaveParty={handleLeaveParty}
+            onDisbandParty={handleDisbandParty}
+            onChangePartyLake={handleChangePartyLake}
+            onStartSession={handleStartPartySession}
+            onOpenChallengeCreator={() => setShowChallengeCreate(true)}
+            isInSetupScreen={false}
+            onReturnToGame={handleReturnToGame}
+            onSendInvite={handleSendPartyInvite}
+            inviteCooldowns={inviteCooldowns}
+            notifPermission={notifPermission}
+            onEnableNotifications={handleEnableNotifications}
+            onClose={() => setShowPartyModal(false)}
+          />
+        </Suspense>
       )}
       {incomingInviteBannerNode}
       {lowLinePrompt && (
@@ -6020,37 +6361,54 @@ export default function App() {
         />
       )}
       {showShop && (
-        <ShopModal
-          profile={profile}
-          onUpdateProfile={updateProfile}
-          onBuyStarterBundle={handleBuyStarterBundle}
-          onClose={() => setShowShop(false)}
-        />
+        <Suspense fallback={null}>
+          <ShopModal
+            profile={profile}
+            onUpdateProfile={updateProfile}
+            onBuyStarterBundle={handleBuyStarterBundle}
+            onClose={() => setShowShop(false)}
+          />
+        </Suspense>
       )}
       {showLeaderboard && (
-        <LeaderboardModal
-          currentPlayerId={profile.playerId}
-          lakeId={lakeId}
-          onClose={() => setShowLeaderboard(false)}
-        />
+        <Suspense fallback={null}>
+          <LeaderboardModal
+            currentPlayerId={profile.playerId}
+            lakeId={lakeId}
+            onClose={() => setShowLeaderboard(false)}
+          />
+        </Suspense>
       )}
       {showMarketplace && (
-        <MarketplaceModal
-          profile={profile}
-          busy={marketplaceBusy}
-          claimedNotice={claimedSalesNotice}
-          onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
-          onBuyListing={handleBuyMarketplaceListing}
-          onCancelListing={handleCancelMarketplaceListing}
-          onClaimSales={handleClaimMarketplaceSales}
-          onListOnMarketplace={handleListOnMarketplace}
-          incomingOffersCount={incomingTradeOffersCount}
-          onCreateTradeOffer={handleCreateTradeOffer}
-          onAcceptTradeOffer={handleAcceptTradeOffer}
-          onDeclineTradeOffer={handleDeclineTradeOffer}
-          onCancelTradeOffer={handleCancelTradeOffer}
-          onClose={() => setShowMarketplace(false)}
-        />
+        <Suspense fallback={null}>
+          <MarketplaceModal
+            profile={profile}
+            busy={marketplaceBusy}
+            claimedNotice={claimedSalesNotice}
+            onDismissClaimedNotice={() => setClaimedSalesNotice(null)}
+            onBuyListing={handleBuyMarketplaceListing}
+            onCancelListing={handleCancelMarketplaceListing}
+            onClaimSales={handleClaimMarketplaceSales}
+            onListOnMarketplace={handleListOnMarketplace}
+            incomingOffersCount={incomingTradeOffersCount}
+            onCreateTradeOffer={handleCreateTradeOffer}
+            onAcceptTradeOffer={handleAcceptTradeOffer}
+            onDeclineTradeOffer={handleDeclineTradeOffer}
+            onCancelTradeOffer={handleCancelTradeOffer}
+            onClose={() => setShowMarketplace(false)}
+          />
+        </Suspense>
+      )}
+      {showTimedEvents && (
+        <Suspense fallback={null}>
+          <TimedEventsModal
+            eventDoc={activeEventDoc}
+            myPlayerId={profile.playerId}
+            currentLakeId={lakeId}
+            onJoinAndGo={handleJoinTimedEvent}
+            onClose={() => setShowTimedEvents(false)}
+          />
+        </Suspense>
       )}
       {mapLoading.active && (() => {
         const loadingCfg = getLakeConfig(lakeId);

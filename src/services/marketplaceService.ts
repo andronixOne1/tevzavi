@@ -570,6 +570,8 @@ export function subscribeUnclaimedSalesCount(
 
 // ==================== TRADE OFFERS ====================
 
+export const TRADE_OFFER_TTL_MS = 72 * 60 * 60 * 1000;
+
 export function generateTradeOfferId(): string {
   const rand = Math.random().toString(36).slice(2, 9);
   return `trd_${Date.now().toString(36)}_${rand}`;
@@ -1012,13 +1014,40 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
   try {
     const q = query(collection(db, OFFERS_COLL), where('offererId', '==', playerId));
     const snap = await getDocs(q);
+    const now = Date.now();
     const pendingIds: string[] = [];
+    const expiredIds: string[] = [];
     snap.forEach((d) => {
       const data = d.data() as MarketplaceTradeOffer;
       if (!data.offererClaimed && data.status !== 'pending' && data.status !== 'cancelled') {
         pendingIds.push(d.id);
+      } else if (data.status === 'pending' && now - (data.createdAt ?? 0) >= TRADE_OFFER_TTL_MS) {
+        expiredIds.push(d.id);
       }
     });
+    for (const expId of expiredIds) {
+      const expRef = doc(db, OFFERS_COLL, expId);
+      try {
+        await runTransaction(db, async (tx) => {
+          const s = await tx.get(expRef);
+          if (!s.exists()) return;
+          const cur = s.data() as Omit<MarketplaceTradeOffer, 'id'>;
+          if (cur.status !== 'pending') return;
+          tx.set(
+            expRef,
+            sanitizeForFirestore({
+              ...cur,
+              status: 'superseded' as TradeOfferStatus,
+              offererClaimed: false,
+              resolvedAt: Date.now(),
+            })
+          );
+          pendingIds.push(expId);
+        });
+      } catch {
+        // non-fatal
+      }
+    }
     if (pendingIds.length === 0) {
       return { acceptedCount: 0, refundedCount: 0, refundedCoins: 0, receivedNames: [] };
     }

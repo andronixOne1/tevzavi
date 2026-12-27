@@ -16,6 +16,7 @@ import {
   Map,
   MoreHorizontal,
   Music,
+  Radio,
   Scissors,
   Sliders,
   SlidersHorizontal,
@@ -30,6 +31,7 @@ import {
   Waves,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import { LisiMapModal } from './LisiMapModal';
 import { ActiveBuffsModal, summarizeActiveBuffs } from './ActiveBuffsModal';
@@ -134,6 +136,9 @@ export interface FishingHudProps {
   partyCatchToast?: { text: string; colorSlot: number } | null;
   challengeCountdownSec?: number | null;
   challengeRemainingMs?: number | null;
+  eventBannerInfo?: { title: string; activated: boolean; count: number; remainingLabel: string } | null;
+  onOpenTimedEvents?: () => void;
+  techniqueCue?: { id: number; label: string } | null;
   sceneRef?: React.RefObject<LakeScene | null>;
 }
 
@@ -303,6 +308,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   partyCatchToast = null,
   challengeCountdownSec = null,
   challengeRemainingMs = null,
+  eventBannerInfo = null,
+  onOpenTimedEvents,
+  techniqueCue = null,
   sceneRef,
 }) => {
   const { lang, setLang, t } = useI18n();
@@ -312,6 +320,31 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const [showSonarChart, setShowSonarChart] = React.useState(true);
   const [showPresetPicker, setShowPresetPicker] = React.useState(false);
   const [showBuffsModal, setShowBuffsModal] = React.useState(false);
+  const [onboardStep, setOnboardStep] = React.useState<0 | 1 | 2 | 3>(() => {
+    try {
+      return localStorage.getItem('tevzavi_onboard_done_v1') === '1' ? 0 : 1;
+    } catch {
+      return 0;
+    }
+  });
+  const dismissOnboarding = React.useCallback(() => {
+    setOnboardStep(0);
+    try {
+      localStorage.setItem('tevzavi_onboard_done_v1', '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+  React.useEffect(() => {
+    if (onboardStep === 0) return;
+    if (onboardStep === 1 && (phase === 'casting' || phase === 'in_water')) {
+      setOnboardStep(2);
+    } else if (onboardStep === 2 && phase === 'fight') {
+      setOnboardStep(3);
+    } else if (onboardStep === 3 && catches.length > 0) {
+      dismissOnboarding();
+    }
+  }, [onboardStep, phase, catches.length, dismissOnboarding]);
 
   const effectiveRpgBonuses = rpgBonuses ?? ZERO_RPG_BONUSES;
   const buffSummary = React.useMemo(
@@ -840,6 +873,64 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {toastMessage && (
         <div className={`hud-toast ${toastMessage.tone}`}>
           {toastMessage.text}
+        </div>
+      )}
+
+      {/* IN-GAME TIMED EVENT PILL */}
+      {eventBannerInfo && onOpenTimedEvents && (
+        <button
+          type="button"
+          className={`ev-hud-pill ${eventBannerInfo.activated ? 'live' : ''} ${
+            activeParty?.challenge?.status === 'active' ? 'below-challenge' : ''
+          }`}
+          onClick={onOpenTimedEvents}
+        >
+          <Radio size={11} className={eventBannerInfo.activated ? 'text-emerald-400' : 'text-cyan'} />
+          <span>{eventBannerInfo.title}</span>
+          <span style={{ opacity: 0.72 }}>·</span>
+          <span>
+            {eventBannerInfo.activated
+              ? eventBannerInfo.remainingLabel
+              : `${eventBannerInfo.count}/3`}
+          </span>
+        </button>
+      )}
+
+      {/* LIVE TECHNIQUE RHYTHM PILL */}
+      {techniqueCue && (
+        <div key={techniqueCue.id} className="hud-technique-pill">
+          <Zap size={12} strokeWidth={2.3} /> {techniqueCue.label}
+        </div>
+      )}
+
+      {/* 3-STEP FIRST-CAST ONBOARDING BAR */}
+      {onboardStep > 0 && (
+        <div className="hud-onboard-bar" role="status">
+          <div className="hud-onboard-steps" aria-hidden="true">
+            {[1, 2, 3].map((n) => (
+              <span
+                key={n}
+                className={`hud-onboard-dot ${
+                  onboardStep > n ? 'done' : onboardStep === n ? 'active' : ''
+                }`}
+              />
+            ))}
+          </div>
+          <span className="hud-onboard-text">
+            {onboardStep === 1
+              ? t('v15.onboard1')
+              : onboardStep === 2
+              ? t('v15.onboard2')
+              : t('v15.onboard3')}
+          </span>
+          <button
+            type="button"
+            className="hud-onboard-skip"
+            onClick={dismissOnboarding}
+            aria-label={t('common.close')}
+          >
+            <X size={12} />
+          </button>
         </div>
       )}
 

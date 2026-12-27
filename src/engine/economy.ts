@@ -20,6 +20,8 @@ import {
   type TacklePreset,
 } from '../data/presets';
 import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
+import type { FishpediaState } from '../data/fishpedia';
+import type { ContractsState } from '../data/contracts';
 import {
   GEAR_SETS,
   LOOTBOX_TIERS,
@@ -130,6 +132,10 @@ export interface PlayerProfile {
   lootboxKeys?: number;
   /** Monotonically incremented on every atomic marketplace or instant-sell mutation */
   marketplaceRevision?: number;
+  /** Locked item keys protected against sell, list, and trade */
+  lockedItemKeys?: string[];
+  fishpedia?: FishpediaState;
+  contracts?: ContractsState;
   rodInstances?: OwnedGearInstance[];
   reelInstances?: OwnedGearInstance[];
   braidInstances?: OwnedBraidInstance[];
@@ -396,6 +402,50 @@ export function addGearInstance(
 
 export const INSTANT_SELL_PCT = 0.2;
 export const MARKETPLACE_LISTING_FEE_PCT = 0.1;
+
+export function makeItemLockKey(
+  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  idOrStackKey: string
+): string {
+  return `${kind}:${idOrStackKey}`;
+}
+
+export function isItemLocked(
+  profile: PlayerProfile | null | undefined,
+  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  idOrStackKey: string | undefined
+): boolean {
+  if (!profile || !idOrStackKey) return false;
+  const key = makeItemLockKey(kind, idOrStackKey);
+  return Boolean(profile.lockedItemKeys?.includes(key));
+}
+
+export function toggleItemLock(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  idOrStackKey: string
+): PlayerProfile {
+  const key = makeItemLockKey(kind, idOrStackKey);
+  const cur = new Set(profile.lockedItemKeys ?? []);
+  if (cur.has(key)) cur.delete(key);
+  else cur.add(key);
+  return {
+    ...profile,
+    lockedItemKeys: Array.from(cur),
+    updatedAt: Date.now(),
+  };
+}
+
+export function getPresetUsedKeys(profile: PlayerProfile | null | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const p of profile?.presets ?? []) {
+    if (p.rodInstanceId) out.add(makeItemLockKey('rod', p.rodInstanceId));
+    if (p.reelInstanceId) out.add(makeItemLockKey('reel', p.reelInstanceId));
+    if (p.braidInstanceId) out.add(makeItemLockKey('braid', p.braidInstanceId));
+    if (p.lureStackKey) out.add(makeItemLockKey('lure', p.lureStackKey));
+  }
+  return out;
+}
 
 export function getGearInstanceSellRefundFc(
   instance: OwnedGearInstance,
@@ -2142,6 +2192,9 @@ export function removeItemForMarketplaceListing(
       : list.findIndex((i) => i.baseId === params.baseId);
     if (idx < 0) return { profile, feeFc, error: 'Item no longer exists in your inventory.' };
     const inst = list[idx];
+    if (isItemLocked(profile, params.kind, inst.instanceId)) {
+      return { profile, feeFc: 0, error: 'This item is locked. Unlock it first.' };
+    }
     const spec =
       params.kind === 'rod'
         ? RODS.find((r) => r.id === inst.baseId)
@@ -2194,6 +2247,9 @@ export function removeItemForMarketplaceListing(
       : list.findIndex((b) => b.baseId === params.baseId);
     if (idx < 0) return { profile, feeFc, error: 'Braided line no longer exists in your inventory.' };
     const inst = list[idx];
+    if (isItemLocked(profile, 'braid', inst.instanceId)) {
+      return { profile, feeFc: 0, error: 'This line is locked. Unlock it first.' };
+    }
     const spec = BRAIDS.find((b) => b.id === inst.baseId);
     if (!spec) return { profile, feeFc, error: 'Braid specification not found.' };
     list.splice(idx, 1);
@@ -2426,6 +2482,14 @@ export function removeItemsForTradeOffer(
     }
     seenKeys.add(dedupKey);
 
+    if (isItemLocked(profile, pick.kind, pick.instanceOrStackKey)) {
+      return {
+        profile,
+        snapshots: [],
+        totalDirectSellFc: 0,
+        error: 'One of the selected items is locked. Unlock it first.',
+      };
+    }
     if (pick.kind === 'rod' || pick.kind === 'reel') {
       const list =
         pick.kind === 'rod'

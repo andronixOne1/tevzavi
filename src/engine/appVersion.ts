@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.31';
+export const APP_VERSION = '1.5.0';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,19 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.0',
+    date: 'Dec 27, 2026',
+    title: 'Tevzavi v1.5 — Fishpedia, Contracts, Timed Events & GLB Fish',
+    highlights: [
+      'Converted all 9 fish models from FBX to GLB (16.5 MB → 2.17 MB, -86.8% smaller & faster catch previews) with code-split lazy loading.',
+      'Added Fishpedia (Catch Book) with per-lake & global Regular/Big/Trophy stamps, personal bests, and FC/Key mastery rewards.',
+      'Added Daily Contracts (Easy/Medium/Hard + 1 free reroll + Daily Bonus Key) and a Weekly Trophy Contract.',
+      'Added hourly Timed Events (Competitions & Bonus Windows) featuring a 3-Angler Activation Meter — invite friends so events ignite!',
+      'Added Item Lock protection, Equipped/In-Preset badges, Quick-Compare stat deltas, 3D thumbnails in Marketplace/Shop/Trades, 3D listing inspection, and 72h trade auto-expiration.',
+      'Added topwater splash ripples, live Walk-the-Dog technique feedback, dynamic ambient lake soundscape, tension-scaled drag zip pitch, and a 3-step first-cast onboarding bar.',
+    ],
+  },
   {
     version: '1.3.31',
     date: 'Dec 27, 2026',

@@ -232,5 +232,19 @@ service cloud.firestore {
         && request.resource.data.weatherData is map;
       allow delete: if false;
     }
+
+    match /timed_events/{eventId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll([
+          'eventId', 'hourSlot', 'kind', 'lakeId', 'participants', 'activated', 'updatedAt'
+        ])
+        && request.resource.data.eventId == eventId
+        && request.resource.data.hourSlot is number
+        && request.resource.data.kind in ['competition', 'bonus']
+        && request.resource.data.participants is map
+        && request.resource.data.activated is bool
+        && request.resource.data.updatedAt is number;
+      allow delete: if false;
+    }
   }
 }

@@ -51,6 +51,7 @@ import {
   type LureSortState,
 } from '../data/lureSort';
 import { LureSortBar } from './LureSortBar';
+import { ItemThumbnail } from './ItemThumbnail';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
 
@@ -332,6 +333,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           return (
             <div key={modelGroup} className="shop-item-card">
               <div className="shop-item-top">
+                <ItemThumbnail
+                  item={{ kind: 'lure', spec: lure, colorId: chosenColorId }}
+                  accentColor="#38bdf8"
+                  size="sm"
+                />
                 <div>
                   <div className="shop-item-title">
                     <strong>{modelGroup}</strong>
@@ -505,6 +511,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 return (
                   <div key={modelGroup} className={`shop-item-card ${ownedCount > 0 ? 'owned' : ''}`}>
                     <div className="shop-item-top">
+                      <ItemThumbnail
+                        item={{ kind: 'rod', spec: r }}
+                        accentColor="#a78bfa"
+                        size="sm"
+                      />
                       <div>
                         <div className="shop-item-title">
                           <strong>{modelGroup}</strong>
@@ -569,6 +580,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 return (
                   <div key={modelGroup} className={`shop-item-card ${ownedCount > 0 ? 'owned' : ''}`}>
                     <div className="shop-item-top">
+                      <ItemThumbnail
+                        item={{ kind: 'reel', spec: r }}
+                        accentColor="#22d3ee"
+                        size="sm"
+                      />
                       <div>
                         <div className="shop-item-title">
                           <strong>{modelGroup}</strong>
@@ -647,6 +663,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 return (
                   <div key={b.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
                     <div className="shop-item-top">
+                      <ItemThumbnail
+                        item={{ kind: 'braid', spec: b }}
+                        accentColor="#2dd4bf"
+                        size="sm"
+                      />
                       <div>
                         <div className="shop-item-title">
                           <strong>{b.brand} {b.label}</strong>
@@ -701,6 +722,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 return (
                   <div key={l.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
                     <div className="shop-item-top">
+                      <ItemThumbnail
+                        item={{ kind: 'leader', spec: l }}
+                        accentColor={l.pikeBiteOffChance === 0 ? '#22c55e' : '#38bdf8'}
+                        size="sm"
+                      />
                       <div>
                         <div className="shop-item-title">
                           <strong>{l.name}</strong>

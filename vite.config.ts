@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 const REQUIRED_ANDROID_VERSION_CODE = 3
 const REQUIRED_ANDROID_VERSION_NAME = '1.2.1'
-const APP_VERSION = '1.3.31'
+const APP_VERSION = '1.5.0'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {
@@ -14,6 +14,17 @@ export default defineConfig(({ command }) => {
   return {
     define: {
       __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three')) return 'three-vendor';
+            if (id.includes('node_modules/firebase')) return 'firebase-vendor';
+            return undefined;
+          },
+        },
+      },
     },
     plugins: [
       react(),

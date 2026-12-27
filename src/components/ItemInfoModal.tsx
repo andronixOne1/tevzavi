@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Coins, Rotate3d, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Coins, Layers, Lock, LockOpen, Rotate3d, Sparkles, X } from 'lucide-react';
 import { Item3DPreview } from './Item3DPreview';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import {
@@ -27,6 +27,7 @@ import type {
   ReelSpec,
   RigSpec,
   RodSpec,
+  TackleLoadout,
   WeightSpec,
 } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
@@ -103,12 +104,22 @@ export type InspectableInventoryItem =
 interface ItemInfoModalProps {
   item: InspectableInventoryItem;
   rpgBonuses?: AggregatedRpgBonuses;
+  isLocked?: boolean;
+  inPreset?: boolean;
+  onToggleLock?: () => void;
+  equippedLoadout?: TackleLoadout;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
 export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
   item,
   rpgBonuses,
+  isLocked = false,
+  inPreset = false,
+  onToggleLock,
+  equippedLoadout,
+  readOnly = false,
   onClose,
 }) => {
   const { lang, t } = useI18n();
@@ -135,7 +146,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
 
   let title = '';
   let subtitle = '';
-  const specs: Array<{ label: string; value: string; accent?: string }> = [];
+  const specs: Array<{ label: string; value: string; accent?: string; delta?: string; deltaPos?: boolean }> = [];
   const bonuses: Array<{
     key: string;
     title: string;
@@ -146,12 +157,25 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
 
   if (item.kind === 'rod') {
     const r = item.spec;
+    const eqR = equippedLoadout && !item.active ? equippedLoadout.rod : undefined;
+    const sensDelta = eqR ? Math.round((r.sensitivity - eqR.sensitivity) * 100) : 0;
+    const lenDelta = eqR ? Number((r.lengthM - eqR.lengthM).toFixed(2)) : 0;
     title = `${r.brand} ${r.name}`;
     subtitle = r.variantLabel || translatePowerClass(r.powerLabel, lang);
     specs.push(
       { label: t('info.testRange'), value: `${r.minTestG}–${r.maxTestG} g` },
-      { label: t('info.length'), value: `${r.lengthM.toFixed(2)} m` },
-      { label: t('info.sensitivity'), value: `${Math.round(r.sensitivity * 100)}%` },
+      {
+        label: t('info.length'),
+        value: `${r.lengthM.toFixed(2)} m`,
+        delta: eqR && lenDelta !== 0 ? `${lenDelta > 0 ? '+' : ''}${lenDelta}m` : undefined,
+        deltaPos: lenDelta > 0,
+      },
+      {
+        label: t('info.sensitivity'),
+        value: `${Math.round(r.sensitivity * 100)}%`,
+        delta: eqR && sensDelta !== 0 ? `${sensDelta > 0 ? '+' : ''}${sensDelta}%` : undefined,
+        deltaPos: sensDelta > 0,
+      },
       { label: t('info.rarity'), value: translateRarity(rarity, lang), accent: rMeta.color }
     );
     for (const st of item.instance?.stats ?? []) {
@@ -168,13 +192,26 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     }
   } else if (item.kind === 'reel') {
     const rl = item.spec;
+    const eqRl = equippedLoadout && !item.active ? equippedLoadout.reel : undefined;
+    const dragDelta = eqRl ? Number((rl.maxDragKg - eqRl.maxDragKg).toFixed(1)) : 0;
+    const sensDelta = eqRl ? Math.round((rl.sensitivity - eqRl.sensitivity) * 100) : 0;
     title = `${rl.brand} ${rl.name}`;
     subtitle = `${t('ws.size')} ${rl.size}`;
     specs.push(
-      { label: t('info.maxDrag'), value: `${rl.maxDragKg} kg` },
+      {
+        label: t('info.maxDrag'),
+        value: `${rl.maxDragKg} kg`,
+        delta: eqRl && dragDelta !== 0 ? `${dragDelta > 0 ? '+' : ''}${dragDelta}kg` : undefined,
+        deltaPos: dragDelta > 0,
+      },
       { label: t('info.optimalWeight'), value: `≤${rl.optimalMaxWeightG} g` },
       { label: t('info.durability'), value: `${Math.round(item.hpPct)}%` },
-      { label: t('info.sensitivity'), value: `${Math.round(rl.sensitivity * 100)}%` }
+      {
+        label: t('info.sensitivity'),
+        value: `${Math.round(rl.sensitivity * 100)}%`,
+        delta: eqRl && sensDelta !== 0 ? `${sensDelta > 0 ? '+' : ''}${sensDelta}%` : undefined,
+        deltaPos: sensDelta > 0,
+      }
     );
     for (const st of item.instance?.stats ?? []) {
       const def = getGearStatDef(st.id);
@@ -190,6 +227,8 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     }
   } else if (item.kind === 'braid') {
     const b = item.spec;
+    const eqB = equippedLoadout && !item.active ? equippedLoadout.braid : undefined;
+    const brkDelta = eqB ? Number((b.breakKg - eqB.breakKg).toFixed(1)) : 0;
     const isInf = Boolean(item.instance?.stats.some((s) => s.id === 'braid_infinite_spool'));
     const spoolStr = isInf
       ? '∞ m'
@@ -200,7 +239,12 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     subtitle = `PE #${b.pe}`;
     specs.push(
       { label: t('info.peRating'), value: `#${b.pe}` },
-      { label: t('info.breakLoad'), value: `${b.breakKg} kg` },
+      {
+        label: t('info.breakLoad'),
+        value: `${b.breakKg} kg`,
+        delta: eqB && brkDelta !== 0 ? `${brkDelta > 0 ? '+' : ''}${brkDelta}kg` : undefined,
+        deltaPos: brkDelta > 0,
+      },
       { label: t('info.diameter'), value: `${b.diameterMm} mm` },
       { label: t('info.spool'), value: spoolStr }
     );
@@ -358,18 +402,49 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                   {setDef.name}
                 </span>
               )}
+              {item.active && !readOnly && (
+                <span className="v15-prot-pill equipped">{t('v15.equipped')}</span>
+              )}
+              {inPreset && !readOnly && (
+                <span className="v15-prot-pill preset">
+                  <Layers size={9} /> {t('v15.inPreset')}
+                </span>
+              )}
+              {isLocked && !readOnly && (
+                <span className="v15-prot-pill locked">
+                  <Lock size={9} /> {t('v15.locked')}
+                </span>
+              )}
             </div>
             <h3>{title}</h3>
             {subtitle && <span className="item-info-sub">{subtitle}</span>}
           </div>
-          <button
-            type="button"
-            className="btn-icon-sm"
-            onClick={onClose}
-            aria-label={t('common.close')}
-          >
-            <X size={15} strokeWidth={2} />
-          </button>
+          <div className="item-info-head-actions">
+            {onToggleLock &&
+              !readOnly &&
+              (item.kind === 'rod' ||
+                item.kind === 'reel' ||
+                item.kind === 'braid' ||
+                item.kind === 'lure') && (
+                <button
+                  type="button"
+                  className={`btn-icon-sm item-lock-btn ${isLocked ? 'locked' : ''}`}
+                  onClick={onToggleLock}
+                  title={isLocked ? t('v15.unlock') : t('v15.lock')}
+                  aria-label={isLocked ? t('v15.unlock') : t('v15.lock')}
+                >
+                  {isLocked ? <Lock size={14} /> : <LockOpen size={14} />}
+                </button>
+              )}
+            <button
+              type="button"
+              className="btn-icon-sm"
+              onClick={onClose}
+              aria-label={t('common.close')}
+            >
+              <X size={15} strokeWidth={2} />
+            </button>
+          </div>
         </div>
 
         <div className="item-info-scroll">
@@ -388,12 +463,31 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
             </span>
           </div>
 
-          <div className="item-info-section-label">{t('info.baseSpecs')}</div>
+          <div className="item-info-section-label">
+            {t('info.baseSpecs')}
+            {equippedLoadout && !item.active && (item.kind === 'rod' || item.kind === 'reel' || item.kind === 'braid') && (
+              <span className="spec-compare-sub">
+                {' '}· vs{' '}
+                {item.kind === 'rod'
+                  ? equippedLoadout.rod.name
+                  : item.kind === 'reel'
+                  ? equippedLoadout.reel.name
+                  : equippedLoadout.braid.label}
+              </span>
+            )}
+          </div>
           <div className="item-info-specs-grid">
             {specs.map((sp) => (
               <div key={sp.label} className="item-info-spec-cell">
                 <span>{sp.label}</span>
-                <strong style={sp.accent ? { color: sp.accent } : undefined}>{sp.value}</strong>
+                <strong style={sp.accent ? { color: sp.accent } : undefined}>
+                  {sp.value}
+                  {sp.delta && (
+                    <span className={`spec-delta ${sp.deltaPos ? 'pos' : 'neg'}`}>
+                      {sp.delta}
+                    </span>
+                  )}
+                </strong>
               </div>
             ))}
           </div>
@@ -481,23 +575,29 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
         </div>
 
         <div className="item-info-foot">
-          {item.active ? (
-            <span className="item-info-equipped-pill">
-              <CheckCircle2 size={14} /> {t('info.equippedNow')}
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="btn-gold-pill item-info-equip-btn"
-              onClick={() => {
-                item.onEquip();
-                onClose();
-              }}
-            >
-              {t('info.equipItem')}
-            </button>
-          )}
-          <button type="button" className="btn-ghost item-info-close-btn" onClick={onClose}>
+          {!readOnly &&
+            (item.active ? (
+              <span className="item-info-equipped-pill">
+                <CheckCircle2 size={14} /> {t('info.equippedNow')}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="btn-gold-pill item-info-equip-btn"
+                onClick={() => {
+                  item.onEquip();
+                  onClose();
+                }}
+              >
+                {t('info.equipItem')}
+              </button>
+            ))}
+          <button
+            type="button"
+            className="btn-ghost item-info-close-btn"
+            style={readOnly ? { flex: 1, justifyContent: 'center' } : undefined}
+            onClick={onClose}
+          >
             {t('common.close')}
           </button>
         </div>

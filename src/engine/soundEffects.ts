@@ -320,13 +320,14 @@ export function playHooksetSfx(): void {
   }
 }
 
-export function playDragZipSfx(peelSpeedMs: number): void {
+export function playDragZipSfx(peelSpeedMs: number, tension01 = 0.5): void {
   const ctx = getSfxContext();
   if (!ctx) return;
   try {
     const intensity = Math.min(1, peelSpeedMs / 3.5);
-    const pitch = 980 + intensity * 520;
-    playTone(ctx, pitch, 0.022, 'square', 0.018 + intensity * 0.012, pitch * 0.96, 0);
+    const tClamped = Math.max(0, Math.min(1, tension01));
+    const pitch = 940 + intensity * 460 + tClamped * 340;
+    playTone(ctx, pitch, 0.022, 'square', 0.017 + intensity * 0.012, pitch * 0.96, 0);
   } catch {
     // ignore
   }
