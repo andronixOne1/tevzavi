@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeftRight,
   Check,
@@ -260,7 +261,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
       ? t('mkt.offeringFcOnly', { fc: offeredFc.toLocaleString() })
       : t('mkt.pickItemsOrFc');
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop trade-composer-backdrop"
       onClick={() => !submitting && onClose()}
@@ -552,6 +553,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

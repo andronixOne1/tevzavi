@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -1138,7 +1139,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           const feeFc = validPrice ? getMarketplaceListingFeeFc(parsedPrice) : 0;
           const canPayFee = profile.coins >= feeFc;
           const isActing = actingId === listingDraft.key;
-          return (
+          return createPortal(
             <div className="sell-confirm-backdrop" onClick={() => !isActing && setListingDraft(null)}>
               <div className="sell-confirm-card" onClick={(e) => e.stopPropagation()}>
                 <div className="sell-confirm-head">
@@ -1207,7 +1208,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           );
         })()}
 
@@ -1230,7 +1232,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           />
         )}
 
-        {confirmAcceptOffer && onAcceptTradeOffer && (
+        {confirmAcceptOffer && onAcceptTradeOffer && createPortal(
           <div
             className="sell-confirm-backdrop"
             onClick={() => !actingId && setConfirmAcceptOffer(null)}
@@ -1318,10 +1320,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {confirmBuy && (
+        {confirmBuy && createPortal(
           <div className="sell-confirm-backdrop" onClick={() => !actingId && setConfirmBuy(null)}>
             <div className="sell-confirm-card" onClick={(e) => e.stopPropagation()}>
               <div className="sell-confirm-head">
@@ -1362,7 +1365,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </div>
