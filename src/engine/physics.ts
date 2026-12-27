@@ -678,12 +678,14 @@ export function evaluateFishBite(
       ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
         (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
 
+    const WHITEFISH_MAX_SOFTBAIT_MM = 90;
     let specialTackleMult = 1.0;
     if (id === 'common_carp') {
       if (!isSunUp) continue;
-      if (lure.category !== 'softbait' || lure.lengthMm > 39) continue;
-      if (sinkerG > 2.0) continue;
-      specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
+      if (lure.category !== 'softbait' || lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM) continue;
+      if (sinkerG > 5.0) continue;
+      specialTackleMult =
+        sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
       if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
       if (distFromBottom <= 1.2) specialTackleMult *= 1.25;
       if (isSlowMormish) specialTackleMult *= 1.55;
@@ -697,7 +699,9 @@ export function evaluateFishBite(
           lure.buoyancy === 'slow_floating' ||
           lureDepthM <= 0.28);
       const isSuperLightSoft =
-        lure.category === 'softbait' && lure.lengthMm <= 39 && sinkerG <= 2.0;
+        lure.category === 'softbait' &&
+        lure.lengthMm <= WHITEFISH_MAX_SOFTBAIT_MM &&
+        sinkerG <= 5.0;
       if (!isSmallSurfaceLure && !isSuperLightSoft) continue;
 
       let surfaceMult = 0;
@@ -709,22 +713,36 @@ export function evaluateFishBite(
 
       let softMult = 0;
       if (isSuperLightSoft) {
-        softMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 1.5 ? 0.72 : 0.08;
+        softMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
         if (loadout.braid.pe <= 0.4) softMult *= 1.15;
         if (isSlowMormish) softMult *= 1.55;
       }
 
       specialTackleMult = Math.max(surfaceMult, softMult);
     } else if (isCrucian) {
-      if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
-      specialTackleMult = sinkerG <= 1.0 ? 1.0 : 0.75;
+      if (
+        lure.category !== 'softbait' ||
+        lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM ||
+        sinkerG > 3.5
+      )
+        continue;
+      specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55;
       if (isSlowMormish) specialTackleMult *= 1.55;
     } else if (isChub) {
-      const okSoft = lure.category === 'softbait' && lure.lengthMm <= 52 && sinkerG <= 3.5;
+      const okSoft =
+        lure.category === 'softbait' &&
+        lure.lengthMm <= WHITEFISH_MAX_SOFTBAIT_MM &&
+        sinkerG <= 5.0;
       const okHardOrSpoon =
         (lure.category === 'spoon' || lure.category === 'hardbait') && lure.weightG <= 3.5;
       if (!okSoft && !okHardOrSpoon) continue;
-      specialTackleMult = okHardOrSpoon ? 1.25 : sinkerG <= 2.0 ? 1.0 : 0.72;
+      specialTackleMult = okHardOrSpoon
+        ? 1.25
+        : sinkerG <= 2.0
+        ? 1.0
+        : sinkerG <= 3.5
+        ? 0.78
+        : 0.58;
     } else if (id === 'zander') {
       // Zander takes pike & perch lures, peaking from sunset through 1h after sunrise in deeper water
       specialTackleMult = isNocturnalActive ? 1.22 : isDimDaylight ? 0.36 : 0.26;
@@ -732,9 +750,15 @@ export function evaluateFishBite(
         specialTackleMult *= 1.22;
       }
     } else if (id === 'common_roach') {
-      // Common Roach takes the same super-light lures as Crucian Carp; morning & evening active
-      if (lure.category !== 'softbait' || lure.lengthMm > 39 || sinkerG > 1.5) continue;
-      specialTackleMult = (sinkerG <= 1.0 ? 1.0 : 0.75) * (isDawnOrDusk ? 1.42 : 0.52);
+      // Common Roach takes softbaits up to 3.5" (90mm); morning & evening active
+      if (
+        lure.category !== 'softbait' ||
+        lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM ||
+        sinkerG > 3.5
+      )
+        continue;
+      specialTackleMult =
+        (sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55) * (isDawnOrDusk ? 1.42 : 0.52);
       if (isSlowMormish) specialTackleMult *= 1.45;
     } else if (id === 'wels_catfish') {
       // Wels Catfish: rarest deep nocturnal giant — sinking hardbaits OR bigger softbaits (>= 62mm)
