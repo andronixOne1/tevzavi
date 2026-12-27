@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  ChevronsDown,
   Coins,
   KeyRound,
   MapPin,
@@ -105,7 +106,9 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   const dragYawRef = useRef(0);
   const pointerDownRef = useRef<number | null>(null);
   const lastXRef = useRef(0);
+  const jackpotScrollRef = useRef<HTMLDivElement | null>(null);
   const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [jackpotAtBottom, setJackpotAtBottom] = useState(false);
 
   useEffect(() => {
     dragYawRef.current = 0;
@@ -137,20 +140,33 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
   const bonus = fish.bonusDrops;
   const prey = fish.ambushPrey;
+  const isGoldfishJackpot = Boolean(bonus?.goldfishBundle && bonus.goldfishBundle.length > 0);
   const hasBonus = Boolean(
     bonus &&
       (bonus.keysFound > 0 ||
         bonus.doubledPayout ||
         bonus.bonusLure ||
-        (bonus.goldfishBundle && bonus.goldfishBundle.length > 0))
+        isGoldfishJackpot)
   );
-  const bonusColor = bonus?.goldfishBundle?.length
+  const bonusColor = isGoldfishJackpot
     ? '#f59e0b'
     : bonus?.bonusLure
     ? RARITY_META[bonus.bonusLure.rarity].color
     : prey
     ? '#f97316'
     : '#f59e0b';
+
+  useEffect(() => {
+    const el = jackpotScrollRef.current;
+    if (!isGoldfishJackpot || !el) {
+      setJackpotAtBottom(true);
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      setJackpotAtBottom(el.scrollHeight <= el.clientHeight + 8);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isGoldfishJackpot, bonus?.goldfishBundle?.length]);
 
   return (
     <div className="catch-modal-backdrop" onClick={onSell}>
@@ -200,6 +216,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           <span className="catch-time-pill">{fish.timestamp}</span>
         </div>
 
+        <div className="catch-modal-scroll">
         {prey && (
           <div className="ambush-callout">
             {t('catch.ambushCallout', {
@@ -213,7 +230,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {/* High-Quality Auto-Rotating 3D Fish Viewer (rendered via shared single WebGL context) */}
         <div
-          className="catch-3d-stage"
+          className={`catch-3d-stage ${isGoldfishJackpot ? 'compact-jackpot' : ''}`}
           onPointerDown={(e) => {
             pointerDownRef.current = e.pointerId;
             lastXRef.current = e.clientX;
@@ -248,10 +265,17 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {/* Animated Bonus Loot Drops Received With Catch */}
         {hasBonus && bonus && (
-          <div className="catch-bonus-card">
-            <div className="catch-bonus-head">
-              <Sparkles size={11} strokeWidth={2} />{' '}
-              {bonus.goldfishBundle?.length ? t('catch.goldfishJackpot') : t('catch.bonusLoot')}
+          <div className={`catch-bonus-card ${isGoldfishJackpot ? 'is-jackpot' : ''}`}>
+            <div className="catch-bonus-head-bar">
+              <span className="catch-bonus-head">
+                <Sparkles size={11} strokeWidth={2} />{' '}
+                {isGoldfishJackpot ? t('catch.goldfishJackpot') : t('catch.bonusLoot')}
+              </span>
+              {isGoldfishJackpot && (
+                <span className="jackpot-count-pill">
+                  {t('catch.dropsCount', { n: bonus.goldfishBundle!.length })}
+                </span>
+              )}
             </div>
             {(bonus.keysFound > 0 || bonus.doubledPayout) && (
               <div className="catch-bonus-row">
@@ -312,78 +336,108 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                 )}
               </div>
             )}
-            {bonus.goldfishBundle && bonus.goldfishBundle.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-                {bonus.goldfishBundle.map((entry, idx) => {
-                  const rMeta = RARITY_META[entry.rarity] ?? RARITY_META.unique;
-                  const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
-                  const kindLabel =
-                    entry.kind === 'rod'
-                      ? t('mkt.kindRod')
-                      : entry.kind === 'reel'
-                      ? t('mkt.kindReel')
-                      : entry.kind === 'braid'
-                      ? t('mkt.kindBraid')
-                      : entry.kind === 'softbait'
-                      ? 'Softbait'
-                      : entry.kind === 'hardbait'
-                      ? 'Hardbait'
-                      : 'Spoon';
-                  return (
-                    <div
-                      key={`gf_${idx}_${entry.name}`}
-                      className="catch-bonus-lure-row"
-                      style={{
-                        borderColor: rMeta.borderColor,
-                        background: rMeta.bgTint,
-                      }}
-                    >
-                      <div className="catch-bonus-lure-top">
-                        <span className="market-kind-pill">{kindLabel}</span>
-                        <span
-                          className="rarity-pill"
-                          style={{
-                            color: rMeta.color,
+            {isGoldfishJackpot && bonus.goldfishBundle && (
+              <div className="jackpot-tray-wrap">
+                <div
+                  ref={jackpotScrollRef}
+                  className="jackpot-drops-scroll"
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    setJackpotAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 8);
+                  }}
+                >
+                  {bonus.goldfishBundle.map((entry, idx) => {
+                    const rMeta = RARITY_META[entry.rarity] ?? RARITY_META.unique;
+                    const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
+                    const kindLabel =
+                      entry.kind === 'rod'
+                        ? t('mkt.kindRod')
+                        : entry.kind === 'reel'
+                        ? t('mkt.kindReel')
+                        : entry.kind === 'braid'
+                        ? t('mkt.kindBraid')
+                        : entry.kind === 'softbait'
+                        ? t('mkt.kindSoftbait')
+                        : entry.kind === 'hardbait'
+                        ? t('mkt.kindHardbait')
+                        : t('mkt.kindSpoon');
+                    return (
+                      <div
+                        key={`gf_${idx}_${entry.name}`}
+                        className="jackpot-drop-row"
+                        style={
+                          {
+                            '--drop-color': rMeta.color,
                             borderColor: rMeta.borderColor,
-                          }}
-                        >
-                          {entry.setId ? translateRarity('set', lang) : translateRarity(entry.rarity, lang)}
-                        </span>
-                        {setDef && (
-                          <span className="set-name-pill" style={{ color: setDef.accentColor }}>
-                            {setDef.shortName}
-                          </span>
-                        )}
-                        <strong>{entry.name}</strong>
-                        <span className="catch-bonus-lure-meta">{entry.subtitle}</span>
-                      </div>
-                      <div className="rpg-stat-chips center">
-                        {entry.gearStats?.map((gs) => (
-                          <span key={gs.id} className="rpg-stat-chip extra-rare">
-                            {formatStatLabel(gs, lang)}
-                          </span>
-                        ))}
-                        {entry.braidStats?.map((bs) => (
-                          <span key={bs.id} className="rpg-stat-chip extra-rare">
-                            {formatBraidStatLabel(bs, lang)}
-                          </span>
-                        ))}
-                        {entry.lureStats?.map((ls) => {
-                          const def = getLureStatDef(ls.id);
-                          return (
+                            background: rMeta.bgTint,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <div className="jackpot-drop-top">
+                          <span className="jackpot-drop-idx">#{idx + 1}</span>
+                          <div className="jackpot-drop-name-col">
+                            <strong>{entry.name}</strong>
+                            <span>{entry.subtitle}</span>
+                          </div>
+                          <div className="jackpot-drop-pills">
+                            <span className="market-kind-pill">{kindLabel}</span>
                             <span
-                              key={ls.id}
-                              className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                              className="rarity-pill"
+                              style={{
+                                color: rMeta.color,
+                                borderColor: rMeta.borderColor,
+                              }}
                             >
-                              {def?.isChase ? <Sparkles size={9} strokeWidth={2} /> : null}
-                              {formatLureStatLabel(ls, lang)}
+                              {entry.setId
+                                ? translateRarity('set', lang)
+                                : translateRarity(entry.rarity, lang)}
                             </span>
-                          );
-                        })}
+                            {setDef && (
+                              <span
+                                className="set-name-pill"
+                                style={{ color: setDef.accentColor }}
+                              >
+                                {setDef.shortName}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="rpg-stat-chips">
+                          {entry.gearStats?.map((gs) => (
+                            <span key={gs.id} className="rpg-stat-chip extra-rare">
+                              {formatStatLabel(gs, lang)}
+                            </span>
+                          ))}
+                          {entry.braidStats?.map((bs) => (
+                            <span key={bs.id} className="rpg-stat-chip extra-rare">
+                              {formatBraidStatLabel(bs, lang)}
+                            </span>
+                          ))}
+                          {entry.lureStats?.map((ls) => {
+                            const def = getLureStatDef(ls.id);
+                            return (
+                              <span
+                                key={ls.id}
+                                className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                              >
+                                {def?.isChase ? <Sparkles size={9} strokeWidth={2} /> : null}
+                                {formatLureStatLabel(ls, lang)}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                {bonus.goldfishBundle.length > 2 && !jackpotAtBottom && (
+                  <div className="jackpot-scroll-fade" aria-hidden="true">
+                    <span className="jackpot-scroll-hint">
+                      <ChevronsDown size={11} strokeWidth={2.4} />{' '}
+                      {t('catch.swipeAllDrops', { n: bonus.goldfishBundle.length })}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -474,7 +528,9 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
           </div>
         </div>
 
-        <div className="catch-action-row">
+        </div>
+
+        <div className="catch-action-row pinned">
           {fish.challengePotMode ? (
             <button className="btn-gold-pill catch-sell-btn catch-save-pot-btn" onClick={onSell}>
               <Trophy size={15} strokeWidth={1.8} /> {t('catch.savePotBtn', { price: fish.sellPriceFc })}

@@ -20,6 +20,7 @@ import {
   Sliders,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Store,
   Swords,
   Trophy,
@@ -31,6 +32,14 @@ import {
   X,
 } from 'lucide-react';
 import { LisiMapModal } from './LisiMapModal';
+import { ActiveBuffsModal, summarizeActiveBuffs } from './ActiveBuffsModal';
+import {
+  ZERO_RPG_BONUSES,
+  type AggregatedRpgBonuses,
+  type OwnedBraidInstance,
+  type OwnedGearInstance,
+} from '../data/rpgItems';
+import type { OwnedLureStack } from '../engine/economy';
 import { LURES, RODS, type FishingSpot, type TackleLoadout } from '../data/tackle';
 import { getPresetIconDef, type TacklePreset } from '../data/presets';
 import { PresetIconGlyph } from './PresetIconGlyph';
@@ -96,6 +105,11 @@ export interface FishingHudProps {
   activePresetId?: string | null;
   onSelectPreset?: (preset: TacklePreset) => void;
   onOpenPresetsPage?: () => void;
+  rpgBonuses?: AggregatedRpgBonuses;
+  activeRodInstance?: OwnedGearInstance | null;
+  activeReelInstance?: OwnedGearInstance | null;
+  activeBraidInstance?: OwnedBraidInstance | null;
+  activeLureStack?: OwnedLureStack | null;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   snagProgress: number;
@@ -260,6 +274,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   activePresetId = null,
   onSelectPreset,
   onOpenPresetsPage,
+  rpgBonuses,
+  activeRodInstance = null,
+  activeReelInstance = null,
+  activeBraidInstance = null,
+  activeLureStack = null,
   graphicsQuality,
   onChangeGraphicsQuality,
   snagProgress,
@@ -292,6 +311,13 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const [showMoreMenu, setShowMoreMenu] = React.useState(false);
   const [showSonarChart, setShowSonarChart] = React.useState(true);
   const [showPresetPicker, setShowPresetPicker] = React.useState(false);
+  const [showBuffsModal, setShowBuffsModal] = React.useState(false);
+
+  const effectiveRpgBonuses = rpgBonuses ?? ZERO_RPG_BONUSES;
+  const buffSummary = React.useMemo(
+    () => summarizeActiveBuffs(effectiveRpgBonuses),
+    [effectiveRpgBonuses]
+  );
 
   React.useEffect(() => {
     if (phase === 'fight' || phase === 'snagged') {
@@ -698,6 +724,19 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         />
       )}
 
+      {/* ACTIVE GEAR BUFFS MODAL */}
+      {showBuffsModal && (
+        <ActiveBuffsModal
+          rpgBonuses={effectiveRpgBonuses}
+          loadout={loadout}
+          rodInstance={activeRodInstance}
+          reelInstance={activeReelInstance}
+          braidInstance={activeBraidInstance}
+          lureStack={activeLureStack}
+          onClose={() => setShowBuffsModal(false)}
+        />
+      )}
+
       {/* CATCH LOG POPOVER */}
       {showLog && (
         <div className="catch-log-panel">
@@ -870,7 +909,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
       {/* STREAMLINED SIDE TELEMETRY RAIL */}
       <div className="hud-mid-row">
-        {/* Quick Preset Selector pill directly above depth meter */}
+        {/* Quick Preset Selector & Active Buffs pills directly above depth meter */}
+        <div className="hud-mid-pills-row">
         {(() => {
           const activePreset = activePresetId
             ? presets.find((p) => p.id === activePresetId) ?? null
@@ -983,6 +1023,28 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </div>
           );
         })()}
+        <button
+          type="button"
+          className={`buffs-hud-btn ${
+            buffSummary.hasActiveSet
+              ? 'tier-set'
+              : buffSummary.hasUniqueTrait
+              ? 'tier-mythic'
+              : buffSummary.totalBuffCount > 0
+              ? 'tier-active'
+              : 'tier-empty'
+          }`}
+          onClick={() => {
+            setShowPresetPicker(false);
+            setShowBuffsModal(true);
+          }}
+          aria-label={t('buffs.title')}
+        >
+          <Sparkles size={13} strokeWidth={2.1} className="buffs-hud-ico" />
+          <span className="buffs-hud-label">{t('buffs.shortLabel')}</span>
+          <span className="buffs-hud-count">{buffSummary.totalBuffCount}</span>
+        </button>
+        </div>
 
         {/* Compact collapsible depth/sonar pill */}
         <div className={`sonar-card sleek ${showSonarChart ? '' : 'collapsed'}`}>

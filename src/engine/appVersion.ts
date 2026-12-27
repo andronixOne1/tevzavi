@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.27';
+export const APP_VERSION = '1.3.28';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.28',
+    date: 'Dec 27, 2026',
+    title: 'Scrollable Goldfish Rewards & In-Game Active Buffs HUD',
+    highlights: [
+      'Fixed Goldfish jackpot rewards not scrolling on mobile: pinned header & Sell footer, added a smooth touch-scrollable drop tray with drop counter and swipe hint.',
+      'Added a UI/UX-designed Buffs pill beside the Preset selector in the fishing HUD with live count badge and power-tier glow (Active / Mythic / Set).',
+      'Added the Active Buffs bottom-sheet modal showing Active Set Bonuses, Unique & Mythic Traits, categorized Total Stat Bonuses, and a By-Gear breakdown across Rod, Reel, Braid & Lure (EN / RU / KA).',
+    ],
+  },
   {
     version: '1.3.27',
     date: 'Dec 27, 2026',

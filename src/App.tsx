@@ -5671,6 +5671,11 @@ export default function App() {
         presets={profile.presets ?? []}
         activePresetId={activePreset?.id ?? null}
         onSelectPreset={handleApplyPreset}
+        rpgBonuses={rpgBonuses}
+        activeRodInstance={activeRodInstance}
+        activeReelInstance={activeReelInstance}
+        activeBraidInstance={activeBraidInstance}
+        activeLureStack={activeLureStackObj}
         onOpenPresetsPage={() => {
           setInGameReturnReady(true);
           setInitialTackleFolder('presets');
