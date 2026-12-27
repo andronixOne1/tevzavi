@@ -1,5 +1,7 @@
 import React from 'react';
-import { CheckCircle2, Coins, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Coins, Rotate3d, Sparkles, X } from 'lucide-react';
+import { Item3DPreview } from './Item3DPreview';
+import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import {
   GEAR_SETS,
   MAX_ITEM_UPGRADES,
@@ -300,6 +302,22 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     }
   }
 
+  const stageAccent = setDef?.accentColor ?? rMeta.color;
+  const visualSpec: Item3DVisualSpec =
+    item.kind === 'rod'
+      ? { kind: 'rod', spec: item.spec, instance: item.instance }
+      : item.kind === 'reel'
+      ? { kind: 'reel', spec: item.spec, instance: item.instance }
+      : item.kind === 'braid'
+      ? { kind: 'braid', spec: item.spec }
+      : item.kind === 'lure'
+      ? { kind: 'lure', spec: item.spec, colorId: item.stack.colorId }
+      : item.kind === 'leader'
+      ? { kind: 'leader', spec: item.spec }
+      : item.kind === 'rig'
+      ? { kind: 'rig', spec: item.spec }
+      : { kind: 'weight', spec: item.spec };
+
   return (
     <div
       className="modal-backdrop item-info-backdrop"
@@ -355,6 +373,21 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
         </div>
 
         <div className="item-info-scroll">
+          <div
+            className="item-info-3d-stage"
+            style={{ '--item-accent': stageAccent } as React.CSSProperties}
+          >
+            <Item3DPreview item={visualSpec} accentColor={stageAccent} />
+            <div className="item-info-3d-halo" aria-hidden="true" />
+            <span className="stage-reticle tl" aria-hidden="true" />
+            <span className="stage-reticle tr" aria-hidden="true" />
+            <span className="stage-reticle bl" aria-hidden="true" />
+            <span className="stage-reticle br" aria-hidden="true" />
+            <span className="item-info-3d-hint">
+              <Rotate3d size={11} strokeWidth={2} /> {t('info.dragInspect3d')}
+            </span>
+          </div>
+
           <div className="item-info-section-label">{t('info.baseSpecs')}</div>
           <div className="item-info-specs-grid">
             {specs.map((sp) => (

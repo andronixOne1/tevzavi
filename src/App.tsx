@@ -501,6 +501,9 @@ export default function App() {
   const [showPatchNotes, setShowPatchNotes] = useState(false);
   const [unclaimedSalesCount, setUnclaimedSalesCount] = useState(0);
   const [incomingTradeOffersCount, setIncomingTradeOffersCount] = useState(0);
+  const [pendingTradeClaimsCount, setPendingTradeClaimsCount] = useState(0);
+  const marketActivityCount =
+    unclaimedSalesCount + incomingTradeOffersCount + pendingTradeClaimsCount;
   const [marketplaceBusy, setMarketplaceBusy] = useState(false);
   const marketplaceBusyRef = useRef(false);
   const [claimedSalesNotice, setClaimedSalesNotice] = useState<{
@@ -4907,6 +4910,7 @@ export default function App() {
       setIncomingTradeOffersCount(count);
     });
     const unsubClaims = subscribeOffererPendingClaims(pid, (count) => {
+      setPendingTradeClaimsCount(count);
       if (count > 0) handleClaimMarketplaceSales().catch(() => {});
     });
     handleClaimMarketplaceSales().catch(() => {});
@@ -5635,7 +5639,7 @@ export default function App() {
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
           onOpenMarketplace={() => setShowMarketplace(true)}
-          unclaimedSalesCount={unclaimedSalesCount + incomingTradeOffersCount}
+          unclaimedSalesCount={marketActivityCount}
           onListOnMarketplace={handleListOnMarketplace}
           marketplaceBusy={marketplaceBusy}
           onOpenCustomize={(kind) => {
@@ -5835,7 +5839,7 @@ export default function App() {
         myPlayerId={profile.playerId}
         onOpenPartyModal={() => setShowPartyModal(true)}
         onOpenMarketplace={() => setShowMarketplace(true)}
-        unclaimedSalesCount={unclaimedSalesCount + incomingTradeOffersCount}
+        unclaimedSalesCount={marketActivityCount}
         presets={profile.presets ?? []}
         activePresetId={activePreset?.id ?? null}
         onSelectPreset={handleApplyPreset}

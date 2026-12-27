@@ -130,6 +130,8 @@ import {
   ItemInfoModal,
   type InspectableInventoryItem,
 } from './ItemInfoModal';
+import { ItemThumbnail } from './ItemThumbnail';
+import { preloadTackleModels } from '../scene/tackleAssetLoader';
 import { PresetsPanel } from './PresetsPanel';
 import {
   findMatchingPreset,
@@ -297,6 +299,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const [showMarketHint, setShowMarketHint] = useState(() =>
     Boolean(onOpenMarketplace && !hasShownMarketplaceLoginHint)
   );
+
+  useEffect(() => {
+    preloadTackleModels();
+  }, []);
 
   useEffect(() => {
     if (!showMarketHint) return;
@@ -1440,16 +1446,33 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     }
                                   )}
                                 >
-                                  <div className="lure-chip-top">
-                                    <span className="chip-title">
-                                      {r.brand} {r.name}
-                                    </span>
-                                    <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {inst?.setId
-                                        ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
-                                        : translateRarity(inst?.rarity ?? 'basic', lang)}
-                                      {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
-                                    </span>
+                                  <div className="gear-card-visual-row">
+                                    <ItemThumbnail
+                                      item={{ kind: 'rod', spec: r, instance: inst }}
+                                      accentColor={
+                                        inst?.setId
+                                          ? GEAR_SETS[inst.setId].accentColor
+                                          : rm.color
+                                      }
+                                    />
+                                    <div className="gear-card-badge-col">
+                                      <span
+                                        className="rarity-mini-tag"
+                                        style={{ color: rm.color, borderColor: rm.borderColor }}
+                                      >
+                                        {inst?.setId
+                                          ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                          : translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      </span>
+                                      {upCount > 0 && (
+                                        <span className="upgrade-mini-tag">
+                                          {upCount}/{MAX_ITEM_UPGRADES}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="chip-title">
+                                    {r.brand} {r.name}
                                   </div>
                                   <div className="chip-sub">
                                     {translatePowerClass(r.powerLabel, lang)} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · {t('setup.sens')}{' '}
@@ -1625,16 +1648,33 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     }
                                   )}
                                 >
-                                  <div className="lure-chip-top">
-                                    <span className="chip-title">
-                                      {rl.brand} {rl.name}
-                                    </span>
-                                    <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                                      {inst?.setId
-                                        ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
-                                        : translateRarity(inst?.rarity ?? 'basic', lang)}
-                                      {upCount > 0 ? ` · ${upCount}/${MAX_ITEM_UPGRADES}` : ''}
-                                    </span>
+                                  <div className="gear-card-visual-row">
+                                    <ItemThumbnail
+                                      item={{ kind: 'reel', spec: rl, instance: inst }}
+                                      accentColor={
+                                        inst?.setId
+                                          ? GEAR_SETS[inst.setId].accentColor
+                                          : rm.color
+                                      }
+                                    />
+                                    <div className="gear-card-badge-col">
+                                      <span
+                                        className="rarity-mini-tag"
+                                        style={{ color: rm.color, borderColor: rm.borderColor }}
+                                      >
+                                        {inst?.setId
+                                          ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                          : translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      </span>
+                                      {upCount > 0 && (
+                                        <span className="upgrade-mini-tag">
+                                          {upCount}/{MAX_ITEM_UPGRADES}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="chip-title">
+                                    {rl.brand} {rl.name}
                                   </div>
                                   <div className="chip-sub">
                                     {rl.size} · ≤{rl.optimalMaxWeightG} g · {t('hud.drag')} {rl.maxDragKg} kg
@@ -1775,15 +1815,26 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               )
                           )}
                         >
-                          <div className="lure-chip-top">
-                            <span className="chip-title">
-                              {b.brand} {b.label}
-                            </span>
-                            <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
-                              {inst?.setId
-                                ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
-                                : translateRarity(inst?.rarity ?? 'basic', lang)}
-                            </span>
+                          <div className="gear-card-visual-row">
+                            <ItemThumbnail
+                              item={{ kind: 'braid', spec: b }}
+                              accentColor={
+                                inst?.setId ? GEAR_SETS[inst.setId].accentColor : rm.color
+                              }
+                            />
+                            <div className="gear-card-badge-col">
+                              <span
+                                className="rarity-mini-tag"
+                                style={{ color: rm.color, borderColor: rm.borderColor }}
+                              >
+                                {inst?.setId
+                                  ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                  : translateRarity(inst?.rarity ?? 'basic', lang)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="chip-title">
+                            {b.brand} {b.label}
                           </div>
                           <div className="chip-sub">
                             PE #{b.pe} · {b.breakKg} kg · {b.diameterMm} mm · {spoolText}
@@ -1865,6 +1916,26 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           () => onChangeLoadout({ ...loadout, leader: ld })
                         )}
                       >
+                        <div className="gear-card-visual-row">
+                          <ItemThumbnail
+                            item={{ kind: 'leader', spec: ld }}
+                            accentColor={ld.pikeBiteOffChance === 0 ? '#22c55e' : '#38bdf8'}
+                          />
+                          <div className="gear-card-badge-col">
+                            <span
+                              className="rarity-mini-tag"
+                              style={{
+                                color: ld.pikeBiteOffChance === 0 ? '#86efac' : '#7dd3fc',
+                                borderColor:
+                                  ld.pikeBiteOffChance === 0
+                                    ? 'rgba(34,197,94,0.45)'
+                                    : 'rgba(56,189,248,0.45)',
+                              }}
+                            >
+                              {ld.breakKg} kg
+                            </span>
+                          </div>
+                        </div>
                         <div className="chip-title">{ld.name}</div>
                         <div className="chip-sub">
                           {ld.category === 'string_steel'
@@ -1954,30 +2025,39 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             }
                           )}
                         >
-                          <div className="lure-chip-top">
-                            <span className="chip-title inline-icon">
+                          <div className="gear-card-visual-row">
+                            <ItemThumbnail
+                              item={{ kind: 'lure', spec: lure, colorId: stack.colorId }}
+                              accentColor={
+                                stack.setId
+                                  ? GEAR_SETS[stack.setId].accentColor
+                                  : rm.color
+                              }
+                            />
+                            <div className="gear-card-badge-col">
+                              <span className={`buoy-tag ${b.cls}`}>
+                                ×{stack.qty} · {b.short}
+                              </span>
                               <span
                                 className="mini-color-dot"
                                 style={{
                                   background: `linear-gradient(135deg, ${col.primaryHex}, ${col.secondaryHex})`,
                                 }}
                               />
-                              {lure.name}
-                            </span>
-                            <span className={`buoy-tag ${b.cls}`}>
-                              ×{stack.qty} · {b.short}
-                            </span>
+                              {stack.rarity && stack.rarity !== 'basic' && (
+                                <span
+                                  className="rarity-mini-tag"
+                                  style={{ color: rm.color, borderColor: rm.borderColor }}
+                                >
+                                  {stack.setId
+                                    ? `${translateRarity('set', lang)} · ${GEAR_SETS[stack.setId].shortName}`
+                                    : translateRarity(stack.rarity, lang)}
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          <div className="chip-title">{lure.name}</div>
                           <div className="chip-sub">
-                            {stack.rarity && stack.rarity !== 'basic' && (
-                              <span style={{ color: rm.color, fontWeight: 700, marginRight: 5 }}>
-                                [
-                                {stack.setId
-                                  ? `${translateRarity('set', lang)} · ${GEAR_SETS[stack.setId].shortName}`
-                                  : translateRarity(stack.rarity, lang)}
-                                ]
-                              </span>
-                            )}
                             {col.shortName} · {lure.weightG} g · {lure.lengthMm} mm
                             {lure.category === 'softbait'
                               ? isInfinite
@@ -2194,7 +2274,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               () => onChangeLoadout({ ...loadout, rig: rg })
                             )}
                           >
-                            <div className="chip-title">{rg.name}</div>
+                            <div className="gear-card-visual-row">
+                              <ItemThumbnail
+                                item={{ kind: 'rig', spec: rg }}
+                                accentColor="#a78bfa"
+                                size="sm"
+                              />
+                              <div className="chip-title">{rg.name}</div>
+                            </div>
                             <div className="chip-sub">{rg.description}</div>
                           </button>
                           {refund > 0 && (
@@ -2242,6 +2329,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             () => onChangeLoadout({ ...loadout, weight: w })
                           )}
                         >
+                          <ItemThumbnail
+                            item={{ kind: 'weight', spec: w }}
+                            accentColor="#94a3b8"
+                            size="sm"
+                          />
                           <div className="chip-title">{w.label}</div>
                           <div className="chip-sub">×{qty}</div>
                         </button>
