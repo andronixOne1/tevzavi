@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.7';
+export const APP_VERSION = '1.5.8';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.8',
+    date: 'Dec 28, 2026',
+    title: 'Solar-Aware Timed Events',
+    highlights: [
+      'Timed Event competitions now match real sunrise/sunset windows in Georgia.',
+      'Nighttime events only run on nocturnal lakes (Bazaleti, Tbilisi Sea, Algeti) and strictly target Zander & Wels Catfish — no more night Carp or whitefish competitions.',
+      'Bright midday competitions focus on daytime-active species (Perch, Pike, Carp & Whitefish), while dawn/dusk allow the full lake roster.',
+    ],
+  },
   {
     version: '1.5.7',
     date: 'Dec 28, 2026',

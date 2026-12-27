@@ -1,6 +1,7 @@
 import type { BaseSpeciesId } from './tackle';
-import { ALL_LAKE_IDS, type LakeId } from './lakesRegistry';
+import { ALL_LAKE_IDS, getLakeConfig, type LakeId } from './lakesRegistry';
 import { getLakeBaseSpecies } from './fishpedia';
+import { computeSolarLightCondition } from '../engine/solarLight';
 
 export const MIN_EVENT_ANGLERS = 0;
 export const EVENT_WINDOW_MS = 30 * 60 * 1000;
@@ -27,15 +28,38 @@ export const EVENT_COMP_PRIZES: Array<{ fc: number; keys: number }> = [
   { fc: 600, keys: 0 },
 ];
 
+const NOCTURNAL_LAKES: LakeId[] = ['bazaleti_lake', 'tbilisi_sea', 'algeti_reservoir'];
+const NOCTURNAL_SPECIES = new Set<BaseSpeciesId>(['zander', 'wels_catfish']);
+
 export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
   const startAt = hourSlot * HOUR_MS;
   const endAt = startAt + EVENT_WINDOW_MS;
   const nextStartAt = (hourSlot + 1) * HOUR_MS;
-  const lakeId = ALL_LAKE_IDS[Math.abs(hourSlot * 3 + 1) % ALL_LAKE_IDS.length];
+  const midDate = new Date(startAt + EVENT_WINDOW_MS / 2);
+  const refCoords = getLakeConfig('lisi_lake').coords;
+  const solar = computeSolarLightCondition(midDate, refCoords.lat, refCoords.lon, 40);
+
+  const lakePool = solar.isSunUp ? ALL_LAKE_IDS : NOCTURNAL_LAKES;
+  const lakeId = lakePool[Math.abs(hourSlot * 3 + 1) % lakePool.length];
   const isCompetition = Math.abs(hourSlot) % 2 === 0;
 
   if (isCompetition) {
-    const candidates = getLakeBaseSpecies(lakeId).filter((sp) => sp !== 'goldfish');
+    const allLakeSpecies: BaseSpeciesId[] = getLakeBaseSpecies(lakeId).filter(
+      (sp) => sp !== 'goldfish'
+    );
+    let candidates: BaseSpeciesId[];
+    if (!solar.isSunUp) {
+      // Night competitions strictly target active nocturnal predators (Zander & Wels Catfish)
+      const nightWeighted: BaseSpeciesId[] = ['zander', 'zander', 'wels_catfish'];
+      candidates = nightWeighted.filter((sp) => allLakeSpecies.includes(sp));
+    } else if (solar.isTwilightWindow) {
+      // Dawn & dusk allow all active species on the lake
+      candidates = allLakeSpecies;
+    } else {
+      // Bright daytime excludes nocturnal predators so midday competitions feature daytime fish
+      candidates = allLakeSpecies.filter((sp) => !NOCTURNAL_SPECIES.has(sp));
+    }
+    if (candidates.length === 0) candidates = allLakeSpecies;
     const targetSpecies = candidates[Math.abs(hourSlot * 5) % candidates.length] ?? 'perch';
     return {
       eventId: `ev_${hourSlot}`,
