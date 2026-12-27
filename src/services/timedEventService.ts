@@ -84,11 +84,11 @@ export async function joinTimedEventAtomic(
           participants: { [playerId]: { name: playerName.slice(0, 24), joinedAt: now } },
           entries: {},
           claimedBy: {},
-          activated: false,
+          activated: 1 >= MIN_EVENT_ANGLERS,
           updatedAt: now,
         };
         tx.set(ref, sanitize(fresh));
-        return { ok: true, activated: false, count: 1 };
+        return { ok: true, activated: 1 >= MIN_EVENT_ANGLERS, count: 1 };
       }
       const cur = snap.data() as TimedEventDoc;
       const participants = { ...(cur.participants ?? {}) };
@@ -127,7 +127,32 @@ export async function submitTimedEventCatchAtomic(
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists()) return false;
+      const now = Date.now();
+      if (!snap.exists()) {
+        const fresh: TimedEventDoc = {
+          eventId: eventDef.eventId,
+          hourSlot: eventDef.hourSlot,
+          kind: eventDef.kind,
+          lakeId: eventDef.lakeId,
+          ...(eventDef.targetSpecies ? { targetSpecies: eventDef.targetSpecies } : {}),
+          ...(eventDef.bonusType ? { bonusType: eventDef.bonusType } : {}),
+          participants: { [playerId]: { name: playerName.slice(0, 24), joinedAt: now } },
+          entries: {
+            [playerId]: {
+              playerId,
+              playerName: playerName.slice(0, 24),
+              lengthCm: Number(lengthCm.toFixed(1)),
+              weightKg: Number(weightKg.toFixed(2)),
+              caughtAt: now,
+            },
+          },
+          claimedBy: {},
+          activated: 1 >= MIN_EVENT_ANGLERS,
+          updatedAt: now,
+        };
+        tx.set(ref, sanitize(fresh));
+        return true;
+      }
       const cur = snap.data() as TimedEventDoc;
       const participants = { ...(cur.participants ?? {}) };
       if (!participants[playerId]) {
@@ -176,7 +201,7 @@ export async function claimCompletedTimedEventPrizeAtomic(
       const [evSnap, pSnap] = await Promise.all([tx.get(evRef), tx.get(playerRef)]);
       if (!evSnap.exists() || !pSnap.exists()) return null;
       const ev = evSnap.data() as TimedEventDoc;
-      if (!ev.activated) return null;
+      if (MIN_EVENT_ANGLERS > 0 && !ev.activated) return null;
       if (ev.claimedBy?.[playerId]) return null;
       const sorted = Object.values(ev.entries ?? {}).sort((a, b) => b.lengthCm - a.lengthCm);
       const rankIdx = sorted.findIndex((e) => e.playerId === playerId);

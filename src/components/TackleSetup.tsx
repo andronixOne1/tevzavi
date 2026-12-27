@@ -1347,21 +1347,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="v15-ev-right">
                 {timedEventBanner.inWindow && (
                   <span className="v15-angler-pips">
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className={`v15-pip ${
-                          timedEventBanner.activated
-                            ? 'live'
-                            : i < timedEventBanner.participantCount
-                            ? 'lit'
-                            : ''
-                        }`}
-                      />
-                    ))}
-                    {timedEventBanner.activated
-                      ? `${timedEventBanner.participantCount}`
-                      : `${timedEventBanner.participantCount}/3`}
+                    <Users size={11} /> {timedEventBanner.participantCount}
                   </span>
                 )}
                 <ChevronRight size={14} />

@@ -2856,12 +2856,10 @@ export default function App() {
           } else {
             // 3) Roll for fish bite (integrates hidden scanner spatial habitat zones & lure color!)
             const evLive = getTimedEventState(Date.now());
-            const evDocLive = activeEventDocRef.current;
             const isEventBonusActive =
               evLive.inWindow &&
               evLive.current.kind === 'bonus' &&
-              evLive.current.lakeId === activeLakeId &&
-              Boolean(evDocLive?.activated);
+              evLive.current.lakeId === activeLakeId;
             const eventModifiers = isEventBonusActive
               ? {
                   goldfishMult: evLive.current.bonusType === 'goldfish_2x' ? 2.0 : 1.0,
@@ -4427,13 +4425,11 @@ export default function App() {
             const localHr = new Date().getHours();
             const isNightCatch = localHr >= 21 || localHr < 6;
             const evNow = getTimedEventState(Date.now());
-            const evDocNow = activeEventDocRef.current;
             const evBonusFc =
               evNow.inWindow &&
               evNow.current.kind === 'bonus' &&
               evNow.current.bonusType === 'fc_plus_40' &&
-              evNow.current.lakeId === activeLakeId &&
-              evDocNow?.activated;
+              evNow.current.lakeId === activeLakeId;
             const finalSellFc =
               evBonusFc && !challengePotMode
                 ? Math.round(totalSellPriceFc * 1.4)
@@ -5061,11 +5057,6 @@ export default function App() {
   ]);
 
   // v1.5 Timed Events tick, live subscription & prize auto-claim
-  const activeEventDocRef = useRef<TimedEventDoc | null>(null);
-  useEffect(() => {
-    activeEventDocRef.current = activeEventDoc;
-  }, [activeEventDoc]);
-
   const timedEventState = useMemo(() => getTimedEventState(timedEventNow), [timedEventNow]);
   useEffect(() => {
     const id = window.setInterval(() => setTimedEventNow(Date.now()), 5000);
@@ -5178,10 +5169,8 @@ export default function App() {
       if (res.ok) {
         if (def.lakeId !== lakeId) handleChangeLake(def.lakeId);
         showToast(
-          res.activated
-            ? `Joined LIVE Event! (${res.count} anglers)`
-            : `Joined! ${res.count}/3 anglers — invite friends to activate!`,
-          res.activated ? 'success' : 'info',
+          `Joined LIVE Event! (${res.count} ${res.count === 1 ? 'angler' : 'anglers'})`,
+          'success',
           4200
         );
       }
@@ -6010,9 +5999,7 @@ export default function App() {
                 : t('ev.bonusActivity'),
             lakeName: translateLakeName(timedEventState.current.lakeId, lang, true),
             inWindow: timedEventState.inWindow,
-            activated:
-              Boolean(activeEventDoc?.activated) ||
-              Object.keys(activeEventDoc?.participants ?? {}).length >= 3,
+            activated: timedEventState.inWindow,
             participantCount: Object.keys(activeEventDoc?.participants ?? {}).length,
             remainingLabel: formatCountdownMs(timedEventState.remainingMs),
           }}
@@ -6276,9 +6263,7 @@ export default function App() {
                     : timedEventState.current.bonusType === 'fc_plus_40'
                     ? t('ev.bonusFc')
                     : t('ev.bonusActivity'),
-                activated:
-                  Boolean(activeEventDoc?.activated) ||
-                  Object.keys(activeEventDoc?.participants ?? {}).length >= 3,
+                activated: timedEventState.inWindow,
                 count: Object.keys(activeEventDoc?.participants ?? {}).length,
                 remainingLabel: formatCountdownMs(timedEventState.remainingMs),
               }

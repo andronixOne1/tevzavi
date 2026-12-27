@@ -2,7 +2,7 @@ import type { BaseSpeciesId } from './tackle';
 import { ALL_LAKE_IDS, type LakeId } from './lakesRegistry';
 import { getLakeBaseSpecies } from './fishpedia';
 
-export const MIN_EVENT_ANGLERS = 3;
+export const MIN_EVENT_ANGLERS = 0;
 export const EVENT_WINDOW_MS = 30 * 60 * 1000;
 export const HOUR_MS = 60 * 60 * 1000;
 

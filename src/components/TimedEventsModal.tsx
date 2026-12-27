@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { Check, Coins, KeyRound, Radio, Timer, Trophy, Users, X } from 'lucide-react';
 import {
   EVENT_COMP_PRIZES,
-  MIN_EVENT_ANGLERS,
   formatCountdownMs,
   getTimedEventForHourSlot,
   getTimedEventState,
@@ -42,7 +41,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
   const upcoming = inWindow ? next : afterNext;
   const participants = Object.values(eventDoc?.participants ?? {});
   const pCount = participants.length;
-  const activated = Boolean(eventDoc?.activated) || pCount >= MIN_EVENT_ANGLERS;
+  const activated = inWindow;
   const joined = Boolean(eventDoc?.participants?.[myPlayerId]);
   const sortedEntries = Object.values(eventDoc?.entries ?? {}).sort(
     (a, b) => b.lengthCm - a.lengthCm
@@ -92,31 +91,16 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
                   : t('ev.bonusDesc')}
               </p>
 
-              {/* 3-Angler Activation Meter */}
+              {/* Live Participants */}
               <div className="ev-activation-box">
                 <div className="ev-act-head">
                   <span>
                     <Users size={12} style={{ display: 'inline', verticalAlign: -2, marginRight: 4 }} />
                     {t('ev.activationTitle')}
                   </span>
-                  <span style={{ color: activated ? '#4ade80' : '#fde68a' }}>
-                    {activated
-                      ? t('ev.activeCount', { n: pCount })
-                      : t('ev.needMore', { cur: pCount, need: Math.max(0, MIN_EVENT_ANGLERS - pCount) })}
+                  <span style={{ color: '#4ade80' }}>
+                    {t('ev.activeCount', { n: pCount })}
                   </span>
-                </div>
-                <div className="ev-meter-segs">
-                  {[0, 1, 2].map((i) => {
-                    const isFilled = i < pCount;
-                    const cls = activated
-                      ? 'active'
-                      : isFilled
-                      ? 'filled'
-                      : i === pCount
-                      ? 'next-slot'
-                      : '';
-                    return <div key={i} className={`ev-meter-seg ${cls}`} />;
-                  })}
                 </div>
                 {participants.length > 0 && (
                   <div className="ev-participants">
@@ -138,9 +122,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
                   style={{ width: '100%', justifyContent: 'center', minHeight: 38, fontSize: '0.72rem' }}
                 >
                   <Check size={14} />{' '}
-                  {activated
-                    ? `${translateLakeName(current.lakeId, lang, true)} · ${t('ev.liveNow')}`
-                    : `${t('ev.joinedWaiting')} (${pCount}/3)`}
+                  {`${translateLakeName(current.lakeId, lang, true)} · ${t('ev.liveNow')}`}
                 </div>
               ) : (
                 <button

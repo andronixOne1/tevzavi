@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.5';
+export const APP_VERSION = '1.5.6';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.6',
+    date: 'Dec 28, 2026',
+    title: 'Instant-Live Timed Events (No 3-Angler Minimum)',
+    highlights: [
+      'Removed the 3-angler activation requirement on hourly Timed Events — Competitions and Bonus Windows are now live immediately even solo.',
+      'Updated the event banner, modal, and auto-entry catch submission so qualifying catches create/enter the competition right away and pay out Top 3 prizes normally.',
+    ],
+  },
   {
     version: '1.5.5',
     date: 'Dec 28, 2026',
