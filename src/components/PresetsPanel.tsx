@@ -53,6 +53,13 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { translatePowerClass, translateRarity } from '../i18n/translations';
 import { PresetIconGlyph } from './PresetIconGlyph';
+import {
+  compareLures,
+  loadLureSortState,
+  saveLureSortState,
+  type LureSortState,
+} from '../data/lureSort';
+import { LureSortBar } from './LureSortBar';
 
 interface PresetsPanelProps {
   profile: PlayerProfile;
@@ -88,8 +95,23 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
   const [openSlot, setOpenSlot] = useState<EditorSlotId>(null);
   const [loadedFlash, setLoadedFlash] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lureSort, setLureSort] = useState<LureSortState>(() => loadLureSortState());
+  const handleLureSortChange = (next: LureSortState) => {
+    setLureSort(next);
+    saveLureSortState(next);
+  };
 
   const ownedStacks = useMemo(() => getOwnedLureStacks(profile), [profile]);
+  const sortedOwnedLureStacks = useMemo(
+    () =>
+      ownedStacks
+        .map((stack) => ({ stack, spec: LURES.find((l) => l.id === stack.lureId) }))
+        .filter((x): x is { stack: (typeof ownedStacks)[number]; spec: (typeof LURES)[number] } =>
+          Boolean(x.spec)
+        )
+        .sort((a, b) => compareLures(a.spec, b.spec, lureSort, a.stack.colorId, b.stack.colorId)),
+    [ownedStacks, lureSort]
+  );
   const ownedLeaders = useMemo(
     () => LEADERS.filter((l) => profile.ownedLeaders.includes(l.id)),
     [profile.ownedLeaders]
@@ -792,10 +814,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                     </button>
                     {openSlot === 'lure' && (
                       <div className="preset-slot-drawer">
+                        <LureSortBar value={lureSort} onChange={handleLureSortChange} compact />
                         <div className="preset-slot-options">
-                          {ownedStacks.map((st) => {
-                            const sp = LURES.find((l) => l.id === st.lureId);
-                            if (!sp) return null;
+                          {sortedOwnedLureStacks.map(({ stack: st, spec: sp }) => {
                             const sKey = st.stackKey || makeLureStackKey(sp.id, st.colorId);
                             const col = getLureColorById(st.colorId, sp.category);
                             const rar = st.rarity ?? 'basic';

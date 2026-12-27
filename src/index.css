@@ -140,3 +140,67 @@ input:focus-visible {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+.lure-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 4px 2px;
+}
+
+.lure-sort-bar.compact {
+  margin: 0 0 6px;
+  padding: 2px 0;
+}
+
+.lure-sort-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+}
+
+.lure-sort-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.lure-sort-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.lure-sort-bar.compact .lure-sort-pill {
+  min-height: 25px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
+.lure-sort-pill.active {
+  background: var(--accent-surface);
+  border-color: var(--accent-border);
+  color: var(--accent-bright);
+}
+
+.lure-sort-arrow {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}

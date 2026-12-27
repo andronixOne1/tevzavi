@@ -45,6 +45,12 @@ import {
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { playErrorSfx, playPurchaseSfx } from '../engine/soundEffects';
+import {
+  loadLureSortState,
+  saveLureSortState,
+  type LureSortState,
+} from '../data/lureSort';
+import { LureSortBar } from './LureSortBar';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
 
@@ -63,6 +69,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const { t } = useI18n();
   const [tab, setTab] = useState<ShopTab>('rods');
+  const [lureSort, setLureSort] = useState<LureSortState>(() => loadLureSortState());
+  const handleLureSortChange = (next: LureSortState) => {
+    setLureSort(next);
+    saveLureSortState(next);
+  };
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
   const [selectedLureByGroup, setSelectedLureByGroup] = useState<Record<string, string>>({});
   const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
@@ -267,16 +278,41 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       list.push(l);
       map.set(l.modelGroup, list);
     }
+    const dirMul = lureSort.dir === 'asc' ? 1 : -1;
     const groups = Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
-        variants: [...variants].sort(
-          (a, b) => a.weightG - b.weightG || a.lengthMm - b.lengthMm || a.priceFc - b.priceFc
+        variants: [...variants].sort((a, b) =>
+          lureSort.by === 'size'
+            ? a.lengthMm - b.lengthMm || a.weightG - b.weightG || a.priceFc - b.priceFc
+            : lureSort.by === 'weight'
+            ? a.weightG - b.weightG || a.lengthMm - b.lengthMm || a.priceFc - b.priceFc
+            : a.lengthMm - b.lengthMm || a.weightG - b.weightG || a.priceFc - b.priceFc
         ),
       }))
-      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
+      .sort((a, b) => {
+        const cmpGroup = () =>
+          a.modelGroup.localeCompare(b.modelGroup, undefined, { numeric: true, sensitivity: 'base' });
+        if (lureSort.by === 'name') {
+          return cmpGroup() * dirMul;
+        }
+        const metricOf = (vs: LureSpec[], key: 'lengthMm' | 'weightG') =>
+          lureSort.dir === 'asc'
+            ? Math.min(...vs.map((v) => v[key]))
+            : Math.max(...vs.map((v) => v[key]));
+        if (lureSort.by === 'size') {
+          const d = metricOf(a.variants, 'lengthMm') - metricOf(b.variants, 'lengthMm');
+          if (d !== 0) return d * dirMul;
+          return metricOf(a.variants, 'weightG') - metricOf(b.variants, 'weightG') || cmpGroup();
+        }
+        const d = metricOf(a.variants, 'weightG') - metricOf(b.variants, 'weightG');
+        if (d !== 0) return d * dirMul;
+        return metricOf(a.variants, 'lengthMm') - metricOf(b.variants, 'lengthMm') || cmpGroup();
+      });
     const colors = getColorsForCategory(category);
     return (
+      <>
+      <LureSortBar value={lureSort} onChange={handleLureSortChange} />
       <div className="shop-items-grid">
         {groups.map(({ modelGroup, variants }) => {
           const chosenId = selectedLureByGroup[modelGroup] ?? variants[0].id;
@@ -372,6 +408,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           );
         })}
       </div>
+      </>
     );
   };
 

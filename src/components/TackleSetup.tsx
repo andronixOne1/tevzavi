@@ -135,6 +135,13 @@ import {
   findMatchingPreset,
   type TacklePreset,
 } from '../data/presets';
+import {
+  compareLures,
+  loadLureSortState,
+  saveLureSortState,
+  type LureSortState,
+} from '../data/lureSort';
+import { LureSortBar } from './LureSortBar';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
@@ -280,6 +287,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     if (initialFolder) setActiveFolder(initialFolder);
   }, [initialFolder]);
   const [lureTab, setLureTab] = useState<LureCategory>(loadout.lure.category);
+  const [lureSort, setLureSort] = useState<LureSortState>(() => loadLureSortState());
+  const handleLureSortChange = (next: LureSortState) => {
+    setLureSort(next);
+    saveLureSortState(next);
+  };
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
   const [showMarketHint, setShowMarketHint] = useState(() =>
@@ -471,8 +483,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         .filter(
           (x): x is { stack: (typeof ownedStacks)[number]; lure: (typeof LURES)[number] } =>
             Boolean(x.lure && x.lure.category === lureTab)
-        ),
-    [ownedStacks, lureTab]
+        )
+        .sort((a, b) => compareLures(a.lure, b.lure, lureSort, a.stack.colorId, b.stack.colorId)),
+    [ownedStacks, lureTab, lureSort]
   );
 
   const activeColor = useMemo(
@@ -1907,6 +1920,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   </button>
                 </div>
               ) : (
+                <>
+                <LureSortBar value={lureSort} onChange={handleLureSortChange} />
                 <div className="chip-grid-2">
                   {filteredOwnedStacks.map(({ stack, lure }) => {
                     const sKey = stack.stackKey || makeLureStackKey(lure.id, stack.colorId);
@@ -2031,6 +2046,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     );
                   })}
                 </div>
+                </>
               )}
 
               {activeStack && (
