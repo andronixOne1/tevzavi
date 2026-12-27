@@ -2051,6 +2051,57 @@ export interface MarketplaceItemSnapshot {
   qty: number;
   remainingLengthM?: number;
   maxLengthM?: number;
+  directSellFc?: number;
+}
+
+export interface TradeOfferItemPick {
+  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  baseId: string;
+  instanceOrStackKey: string;
+  colorId?: string;
+}
+
+export function getSnapshotDirectSellFc(
+  item: Pick<
+    MarketplaceItemSnapshot,
+    'kind' | 'baseId' | 'rarity' | 'investedUpgradeFc' | 'qty' | 'directSellFc'
+  >
+): number {
+  if (typeof item.directSellFc === 'number' && Number.isFinite(item.directSellFc)) {
+    return Math.max(0, Math.floor(item.directSellFc));
+  }
+  const mult = RARITY_META[item.rarity ?? 'basic']?.sellMult ?? 1;
+  const qty = Math.max(1, item.qty ?? 1);
+  if (item.kind === 'rod') {
+    const spec = RODS.find((r) => r.id === item.baseId);
+    if (!spec) return 0;
+    return (
+      Math.max(0, Math.floor(spec.priceFc * INSTANT_SELL_PCT * mult)) +
+      Math.floor((item.investedUpgradeFc ?? 0) * INSTANT_SELL_PCT)
+    );
+  }
+  if (item.kind === 'reel') {
+    const spec = REELS.find((r) => r.id === item.baseId);
+    if (!spec) return 0;
+    return (
+      Math.max(0, Math.floor(spec.priceFc * INSTANT_SELL_PCT * mult)) +
+      Math.floor((item.investedUpgradeFc ?? 0) * INSTANT_SELL_PCT)
+    );
+  }
+  if (item.kind === 'braid') {
+    const spec = BRAIDS.find((b) => b.id === item.baseId);
+    if (!spec) return 0;
+    return Math.max(0, Math.floor(spec.priceFc * INSTANT_SELL_PCT * mult));
+  }
+  const lure = LURES.find((l) => l.id === item.baseId);
+  if (!lure || lure.priceFc <= 0) return 0;
+  if (lure.category === 'softbait') {
+    return Math.max(
+      0,
+      Math.floor((lure.priceFc * INSTANT_SELL_PCT * mult * qty) / Math.max(1, lure.packSize))
+    );
+  }
+  return Math.max(0, Math.floor(lure.priceFc * INSTANT_SELL_PCT * mult * qty));
 }
 
 /**
@@ -2131,6 +2182,7 @@ export function removeItemForMarketplaceListing(
         upgrades: { ...(inst.upgrades ?? {}) },
         investedUpgradeFc: inst.investedUpgradeFc ?? 0,
         qty: 1,
+        directSellFc: getGearInstanceSellRefundFc(inst, spec.priceFc),
       },
     };
   }
@@ -2168,6 +2220,7 @@ export function removeItemForMarketplaceListing(
         qty: 1,
         remainingLengthM: inst.remainingLengthM,
         maxLengthM: inst.maxLengthM,
+        directSellFc: getBraidInstanceSellRefundFc(inst, spec.priceFc),
       },
     };
   }
@@ -2210,6 +2263,12 @@ export function removeItemForMarketplaceListing(
       colorId: stack.colorId,
       colorName: colorSpec.name,
       qty: listQty,
+      directSellFc: getSnapshotDirectSellFc({
+        kind: 'lure',
+        baseId: lure.id,
+        rarity: stack.rarity ?? 'basic',
+        qty: listQty,
+      }),
     },
   };
 }
@@ -2295,6 +2354,269 @@ export function addMarketplaceItemToProfile(
     marketplaceRevision: nextRev,
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * Pure atomic helper used inside Firestore transactions when creating a Trade Offer.
+ * Removes up to 8 selected items (no listing fee!) and escrows offeredFc from the offerer.
+ */
+export function removeItemsForTradeOffer(
+  profile: PlayerProfile,
+  items: TradeOfferItemPick[],
+  offeredFc: number
+): {
+  profile: PlayerProfile;
+  snapshots: MarketplaceItemSnapshot[];
+  totalDirectSellFc: number;
+  error?: string;
+} {
+  const cleanFc = Math.max(0, Math.round(offeredFc));
+  if (!Number.isFinite(cleanFc) || cleanFc < 0 || cleanFc > 5_000_000) {
+    return {
+      profile,
+      snapshots: [],
+      totalDirectSellFc: 0,
+      error: 'Offered Fish Coins must be between 0 and 5,000,000 FC.',
+    };
+  }
+  if (items.length > 8) {
+    return {
+      profile,
+      snapshots: [],
+      totalDirectSellFc: 0,
+      error: 'You can offer up to 8 items per trade.',
+    };
+  }
+  if (items.length === 0 && cleanFc <= 0) {
+    return {
+      profile,
+      snapshots: [],
+      totalDirectSellFc: 0,
+      error: 'Select at least one item or enter Fish Coins to offer.',
+    };
+  }
+  if (profile.coins < cleanFc) {
+    return {
+      profile,
+      snapshots: [],
+      totalDirectSellFc: 0,
+      error: `Need ${cleanFc.toLocaleString()} FC (you have ${profile.coins.toLocaleString()} FC).`,
+    };
+  }
+
+  const seenKeys = new Set<string>();
+  let working: PlayerProfile = {
+    ...profile,
+    rodInstances: [...(profile.rodInstances ?? [])],
+    reelInstances: [...(profile.reelInstances ?? [])],
+    braidInstances: [...(profile.braidInstances ?? [])],
+    ownedLures: { ...(profile.ownedLures ?? {}) },
+  };
+  const snapshots: MarketplaceItemSnapshot[] = [];
+
+  for (const pick of items) {
+    const dedupKey = `${pick.kind}:${pick.instanceOrStackKey}`;
+    if (seenKeys.has(dedupKey)) {
+      return {
+        profile,
+        snapshots: [],
+        totalDirectSellFc: 0,
+        error: 'Duplicate item selected in trade offer.',
+      };
+    }
+    seenKeys.add(dedupKey);
+
+    if (pick.kind === 'rod' || pick.kind === 'reel') {
+      const list =
+        pick.kind === 'rod'
+          ? [...(working.rodInstances ?? [])]
+          : [...(working.reelInstances ?? [])];
+      const idx = list.findIndex((i) => i.instanceId === pick.instanceOrStackKey);
+      if (idx < 0) {
+        return {
+          profile,
+          snapshots: [],
+          totalDirectSellFc: 0,
+          error: 'One of the selected items is no longer in your inventory.',
+        };
+      }
+      const inst = list[idx];
+      const spec =
+        pick.kind === 'rod'
+          ? RODS.find((r) => r.id === inst.baseId)
+          : REELS.find((r) => r.id === inst.baseId);
+      if (!spec) {
+        return { profile, snapshots: [], totalDirectSellFc: 0, error: 'Gear spec not found.' };
+      }
+      list.splice(idx, 1);
+      const ownedIds = Array.from(new Set(list.map((i) => i.baseId)));
+      working =
+        pick.kind === 'rod'
+          ? { ...working, ownedRods: ownedIds, rodInstances: list }
+          : { ...working, ownedReels: ownedIds, reelInstances: list };
+      const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+      snapshots.push({
+        kind: pick.kind,
+        baseId: inst.baseId,
+        itemName: spec.name,
+        subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${spec.brand} · ${spec.variantLabel}`,
+        rarity: inst.rarity ?? 'basic',
+        ...(inst.setId ? { setId: inst.setId } : {}),
+        stats: [...(inst.stats ?? [])],
+        upgrades: { ...(inst.upgrades ?? {}) },
+        investedUpgradeFc: inst.investedUpgradeFc ?? 0,
+        qty: 1,
+        directSellFc: getGearInstanceSellRefundFc(inst, spec.priceFc),
+      });
+    } else if (pick.kind === 'braid') {
+      const list = [...(working.braidInstances ?? [])];
+      const idx = list.findIndex((b) => b.instanceId === pick.instanceOrStackKey);
+      if (idx < 0) {
+        return {
+          profile,
+          snapshots: [],
+          totalDirectSellFc: 0,
+          error: 'Selected braided line is no longer in your inventory.',
+        };
+      }
+      const inst = list[idx];
+      const spec = BRAIDS.find((b) => b.id === inst.baseId);
+      if (!spec) {
+        return { profile, snapshots: [], totalDirectSellFc: 0, error: 'Braid spec not found.' };
+      }
+      list.splice(idx, 1);
+      working = {
+        ...working,
+        ownedBraids: Array.from(new Set(list.map((b) => b.baseId))),
+        braidInstances: list,
+      };
+      const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+      snapshots.push({
+        kind: 'braid',
+        baseId: inst.baseId,
+        itemName: `${spec.brand} ${spec.series} #${spec.pe}`,
+        subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}PE #${spec.pe} · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
+        rarity: inst.rarity ?? 'basic',
+        ...(inst.setId ? { setId: inst.setId } : {}),
+        stats: [...(inst.stats ?? [])],
+        qty: 1,
+        remainingLengthM: inst.remainingLengthM,
+        maxLengthM: inst.maxLengthM,
+        directSellFc: getBraidInstanceSellRefundFc(inst, spec.priceFc),
+      });
+    } else {
+      const lure = LURES.find((l) => l.id === pick.baseId);
+      if (!lure) {
+        return { profile, snapshots: [], totalDirectSellFc: 0, error: 'Lure spec not found.' };
+      }
+      const key =
+        pick.instanceOrStackKey || makeLureStackKey(pick.baseId, pick.colorId ?? lure.defaultColorId);
+      const stack = working.ownedLures[key];
+      if (!stack || stack.qty <= 0) {
+        return {
+          profile,
+          snapshots: [],
+          totalDirectSellFc: 0,
+          error: 'Selected lure is no longer in your inventory.',
+        };
+      }
+      const colorSpec = getLureColorById(stack.colorId, lure.category);
+      const offerQty = lure.category === 'softbait' ? stack.qty : 1;
+      const nextLures = { ...working.ownedLures };
+      if (lure.category === 'softbait' || stack.qty <= 1) {
+        delete nextLures[key];
+      } else {
+        nextLures[key] = { ...stack, qty: stack.qty - 1 };
+      }
+      working = { ...working, ownedLures: nextLures };
+      const setMeta = stack.setId ? GEAR_SETS[stack.setId] : undefined;
+      snapshots.push({
+        kind: 'lure',
+        baseId: lure.id,
+        itemName: lure.name,
+        subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${lure.brand} · ${colorSpec.name}${offerQty > 1 ? ` · ×${offerQty}` : ''}`,
+        rarity: stack.rarity ?? 'basic',
+        ...(stack.setId ? { setId: stack.setId } : {}),
+        stats: [...(stack.stats ?? [])],
+        colorId: stack.colorId,
+        colorName: colorSpec.name,
+        qty: offerQty,
+        directSellFc: getSnapshotDirectSellFc({
+          kind: 'lure',
+          baseId: lure.id,
+          rarity: stack.rarity ?? 'basic',
+          qty: offerQty,
+        }),
+      });
+    }
+  }
+
+  const totalDirectSellFc = snapshots.reduce(
+    (sum, s) => sum + (s.directSellFc ?? getSnapshotDirectSellFc(s)),
+    0
+  );
+  const nextProfile: PlayerProfile = {
+    ...working,
+    coins: working.coins - cleanFc,
+    marketplaceRevision: (working.marketplaceRevision ?? 0) + 1,
+    updatedAt: Date.now(),
+  };
+  return { profile: nextProfile, snapshots, totalDirectSellFc };
+}
+
+/**
+ * Pure idempotent helper used inside Firestore transactions when delivering multiple
+ * trade offer items + optional Fish Coins to a player profile (with 80-item array cap guard).
+ */
+export function addMultipleMarketplaceItemsToProfile(
+  profile: PlayerProfile,
+  items: MarketplaceItemSnapshot[],
+  opts?: { deltaCoins?: number; deterministicPrefix?: string; trackEarnedCoins?: boolean }
+): { profile: PlayerProfile; error?: string } {
+  const deltaCoins = Math.max(0, Math.round(opts?.deltaCoins ?? 0));
+  const prefix = opts?.deterministicPrefix;
+
+  let addRods = 0;
+  let addReels = 0;
+  let addBraids = 0;
+  const existingRods = new Set((profile.rodInstances ?? []).map((i) => i.instanceId));
+  const existingReels = new Set((profile.reelInstances ?? []).map((i) => i.instanceId));
+  const existingBraids = new Set((profile.braidInstances ?? []).map((i) => i.instanceId));
+  items.forEach((it, idx) => {
+    const detId = prefix ? `${prefix}_${idx}` : undefined;
+    if (it.kind === 'rod' && (!detId || !existingRods.has(detId))) addRods++;
+    if (it.kind === 'reel' && (!detId || !existingReels.has(detId))) addReels++;
+    if (it.kind === 'braid' && (!detId || !existingBraids.has(detId))) addBraids++;
+  });
+  if (
+    (profile.rodInstances?.length ?? 0) + addRods > 80 ||
+    (profile.reelInstances?.length ?? 0) + addReels > 80 ||
+    (profile.braidInstances?.length ?? 0) + addBraids > 80
+  ) {
+    return {
+      profile,
+      error: 'Inventory full (max 80 rods/reels/braids). Sell or remove items first.',
+    };
+  }
+
+  let working: PlayerProfile = {
+    ...profile,
+    coins: Math.min(5_000_000, profile.coins + deltaCoins),
+    ...(opts?.trackEarnedCoins && deltaCoins > 0
+      ? { totalEarnedCoins: (profile.totalEarnedCoins ?? 0) + deltaCoins }
+      : {}),
+    marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
+    updatedAt: Date.now(),
+  };
+
+  items.forEach((item, idx) => {
+    working = addMarketplaceItemToProfile(working, item, {
+      deltaCoins: 0,
+      deterministicId: prefix ? `${prefix}_${idx}` : undefined,
+    });
+  });
+
+  return { profile: working };
 }
 
 export function consumeOneLureUnit(

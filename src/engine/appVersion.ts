@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.3.28';
+export const APP_VERSION = '1.3.29';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.3.29',
+    date: 'Dec 27, 2026',
+    title: 'Marketplace Trade Offers & Item Card Lettering Fix',
+    highlights: [
+      'Added Offer Trade to Marketplace listings: offer up to 8 items (rods, reels, braids, lures) and/or Fish Coins with a live 20% direct sell valuation comparison.',
+      'Added the Offers tab (Incoming & Sent) with Accept Trade (automatically removes all other offers on that listing), Decline, and Withdraw Offer — all atomic & crash-safe.',
+      'Fixed crushed vertical item lettering in 2-column inventory cards by stacking rarity/set/upgrade pills cleanly above full-width item titles across EN, RU & KA.',
+    ],
+  },
   {
     version: '1.3.28',
     date: 'Dec 27, 2026',

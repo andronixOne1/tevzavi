@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeftRight,
   Check,
   Coins,
   History,
+  Inbox,
   Loader2,
   PackageCheck,
   PlusCircle,
   RefreshCw,
   Search,
+  Send,
   ShoppingBag,
   Sparkles,
   Store,
@@ -36,19 +40,25 @@ import {
 import {
   getMarketplaceListingFeeFc,
   getOwnedLureStacks,
+  getSnapshotDirectSellFc,
+  type MarketplaceItemSnapshot,
   type PlayerProfile,
+  type TradeOfferItemPick,
 } from '../engine/economy';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
   MARKET_PAGE_SIZE,
   fetchActiveMarketplaceListingsPage,
   fetchPlayerMarketplaceHistory,
+  fetchPlayerTradeOffers,
   type MarketplaceListing,
+  type MarketplaceTradeOffer,
 } from '../services/marketplaceService';
+import { TradeOfferModal } from './TradeOfferModal';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 
-export type MarketplaceTab = 'market' | 'sell' | 'mine' | 'history';
+export type MarketplaceTab = 'market' | 'offers' | 'sell' | 'mine' | 'history';
 
 export interface MarketplaceListParams {
   kind: 'rod' | 'reel' | 'braid' | 'lure';
@@ -83,6 +93,15 @@ interface MarketplaceModalProps {
   onBuyListing: (listing: MarketplaceListing) => Promise<boolean>;
   onCancelListing: (listing: MarketplaceListing) => Promise<boolean>;
   onListOnMarketplace?: (params: MarketplaceListParams) => Promise<boolean>;
+  incomingOffersCount?: number;
+  onCreateTradeOffer?: (params: {
+    listing: MarketplaceListing;
+    items: TradeOfferItemPick[];
+    offeredFc: number;
+  }) => Promise<boolean>;
+  onAcceptTradeOffer?: (offer: MarketplaceTradeOffer) => Promise<boolean>;
+  onDeclineTradeOffer?: (offer: MarketplaceTradeOffer) => Promise<boolean>;
+  onCancelTradeOffer?: (offer: MarketplaceTradeOffer) => Promise<boolean>;
   onClaimSales: () => Promise<void>;
   onClose: () => void;
 }
@@ -106,11 +125,17 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   onBuyListing,
   onCancelListing,
   onListOnMarketplace,
+  incomingOffersCount = 0,
+  onCreateTradeOffer,
+  onAcceptTradeOffer,
+  onDeclineTradeOffer,
+  onCancelTradeOffer,
   onClaimSales,
   onClose,
 }) => {
   const { lang, t } = useI18n();
   const [tab, setTab] = useState<MarketplaceTab>(initialTab);
+  const [offersSubtab, setOffersSubtab] = useState<'incoming' | 'sent'>('incoming');
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -119,10 +144,14 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [hasMoreMarket, setHasMoreMarket] = useState(false);
   const [myActive, setMyActive] = useState<MarketplaceListing[]>([]);
   const [history, setHistory] = useState<MarketplaceListing[]>([]);
+  const [incomingOffers, setIncomingOffers] = useState<MarketplaceTradeOffer[]>([]);
+  const [sentOffers, setSentOffers] = useState<MarketplaceTradeOffer[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | 'rod' | 'reel' | 'braid' | 'lure'>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | 'set' | 'unique' | 'rare' | 'uncommon' | 'basic'>('all');
   const [confirmBuy, setConfirmBuy] = useState<MarketplaceListing | null>(null);
+  const [tradeDraftListing, setTradeDraftListing] = useState<MarketplaceListing | null>(null);
+  const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<MarketplaceTradeOffer | null>(null);
   const [listingDraft, setListingDraft] = useState<ListableInventoryItem | null>(null);
   const [listingPriceInput, setListingPriceInput] = useState<string>('');
   const [actingId, setActingId] = useState<string | null>(null);
@@ -131,15 +160,18 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     setLoading(true);
     setLoadError(null);
     try {
-      const [marketRes, mineRes] = await Promise.all([
+      const [marketRes, mineRes, offersRes] = await Promise.all([
         fetchActiveMarketplaceListingsPage({ pageSize: MARKET_PAGE_SIZE }),
         fetchPlayerMarketplaceHistory(profile.playerId),
+        fetchPlayerTradeOffers(profile.playerId),
       ]);
       setActiveListings(marketRes.items);
       setMarketCursor(marketRes.nextCursor);
       setHasMoreMarket(marketRes.hasMore);
       setMyActive(mineRes.myActive);
       setHistory(mineRes.history);
+      setIncomingOffers(offersRes.incoming);
+      setSentOffers(offersRes.sent);
       if (marketRes.error) {
         setLoadError(marketRes.error);
       }
@@ -443,19 +475,31 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           </span>
 
           {mode === 'market' && !isMine && (
-            <button
-              type="button"
-              className="btn-gold-pill market-buy-btn"
-              disabled={!canAfford || busy || actingId === listing.id}
-              onClick={() => setConfirmBuy(listing)}
-            >
-              {actingId === listing.id ? (
-                <Loader2 size={13} className="spin" />
-              ) : (
-                <ShoppingBag size={13} />
-              )}{' '}
-              {canAfford ? t('mkt.buy') : t('mkt.needFc')}
-            </button>
+            <div className="market-card-actions">
+              {onCreateTradeOffer && (
+                <button
+                  type="button"
+                  className="market-trade-btn"
+                  disabled={busy || actingId === listing.id}
+                  onClick={() => setTradeDraftListing(listing)}
+                >
+                  <ArrowLeftRight size={12} /> {t('mkt.offerTrade')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-gold-pill market-buy-btn"
+                disabled={!canAfford || busy || actingId === listing.id}
+                onClick={() => setConfirmBuy(listing)}
+              >
+                {actingId === listing.id ? (
+                  <Loader2 size={13} className="spin" />
+                ) : (
+                  <ShoppingBag size={13} />
+                )}{' '}
+                {canAfford ? t('mkt.buy') : t('mkt.needFc')}
+              </button>
+            </div>
           )}
 
           {mode === 'market' && isMine && (
@@ -553,38 +597,64 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           </div>
         )}
 
-        <div className="market-tabs" role="tablist">
-          <button
-            type="button"
-            className={`market-tab ${tab === 'market' ? 'active' : ''}`}
-            onClick={() => setTab('market')}
-          >
-            <Store size={13} /> {t('mkt.tabMarket')} ({activeListings.length})
-          </button>
-          {onListOnMarketplace && (
-            <button
-              type="button"
-              className={`market-tab ${tab === 'sell' ? 'active' : ''}`}
-              onClick={() => setTab('sell')}
-            >
-              <PlusCircle size={13} /> List Item ({listableInventory.length})
-            </button>
-          )}
-          <button
-            type="button"
-            className={`market-tab ${tab === 'mine' ? 'active' : ''}`}
-            onClick={() => setTab('mine')}
-          >
-            <ShoppingBag size={13} /> {t('mkt.tabMine')} ({myActive.length})
-          </button>
-          <button
-            type="button"
-            className={`market-tab ${tab === 'history' ? 'active' : ''}`}
-            onClick={() => setTab('history')}
-          >
-            <History size={13} /> {t('mkt.tabHistory')} ({history.length})
-          </button>
-        </div>
+        {(() => {
+          const pendingIncomingLive = Math.max(
+            incomingOffers.filter((o) => o.status === 'pending').length,
+            loading ? incomingOffersCount : 0
+          );
+          return (
+            <div className="market-tabs" role="tablist">
+              <button
+                type="button"
+                className={`market-tab ${tab === 'market' ? 'active' : ''}`}
+                onClick={() => setTab('market')}
+              >
+                <Store size={13} /> {t('mkt.tabMarket')}
+                <span className="market-tab-badge">{activeListings.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`market-tab ${tab === 'offers' ? 'active' : ''} ${
+                  pendingIncomingLive > 0 ? 'has-pending' : ''
+                }`}
+                onClick={() => setTab('offers')}
+              >
+                <ArrowLeftRight size={13} /> {t('mkt.tabOffers')}
+                {pendingIncomingLive > 0 ? (
+                  <span className="market-tab-badge pending">{pendingIncomingLive}</span>
+                ) : (
+                  <span className="market-tab-badge">
+                    {incomingOffers.length + sentOffers.length}
+                  </span>
+                )}
+              </button>
+              {onListOnMarketplace && (
+                <button
+                  type="button"
+                  className={`market-tab ${tab === 'sell' ? 'active' : ''}`}
+                  onClick={() => setTab('sell')}
+                >
+                  <PlusCircle size={13} /> {t('mkt.tabList')}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`market-tab ${tab === 'mine' ? 'active' : ''}`}
+                onClick={() => setTab('mine')}
+              >
+                <ShoppingBag size={13} /> {t('mkt.tabMine')}
+                <span className="market-tab-badge">{myActive.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`market-tab ${tab === 'history' ? 'active' : ''}`}
+                onClick={() => setTab('history')}
+              >
+                <History size={13} /> {t('mkt.tabHistory')}
+              </button>
+            </div>
+          );
+        })()}
 
         {(tab === 'market' || tab === 'sell') && (
           <div className="market-filters">
@@ -673,6 +743,276 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 )}
               </>
             )
+          ) : tab === 'offers' ? (
+            (() => {
+              const pendingIn = incomingOffers.filter((o) => o.status === 'pending').length;
+              const list = offersSubtab === 'incoming' ? incomingOffers : sentOffers;
+              const renderOfferStatus = (st: MarketplaceTradeOffer['status']) => {
+                const cls =
+                  st === 'pending'
+                    ? 'pending'
+                    : st === 'accepted'
+                    ? 'accepted'
+                    : st === 'declined'
+                    ? 'declined'
+                    : 'closed';
+                const lbl =
+                  st === 'pending'
+                    ? t('mkt.statusPending')
+                    : st === 'accepted'
+                    ? t('mkt.statusAccepted')
+                    : st === 'declined'
+                    ? t('mkt.statusDeclined')
+                    : t('mkt.statusClosed');
+                return <span className={`offer-status-pill ${cls}`}>{lbl}</span>;
+              };
+              const kindLbl = (k: MarketplaceItemSnapshot['kind']) =>
+                k === 'rod'
+                  ? t('mkt.kindRod')
+                  : k === 'reel'
+                  ? t('mkt.kindReel')
+                  : k === 'braid'
+                  ? t('mkt.kindBraid')
+                  : t('mkt.kindLure');
+              return (
+                <>
+                  <div className="offers-subtabs">
+                    <button
+                      type="button"
+                      className={`offers-subtab ${offersSubtab === 'incoming' ? 'active' : ''}`}
+                      onClick={() => setOffersSubtab('incoming')}
+                    >
+                      <Inbox size={13} /> {t('mkt.offersIncoming')} ({incomingOffers.length})
+                      {pendingIn > 0 && (
+                        <span className="market-tab-badge pending">{pendingIn}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={`offers-subtab ${offersSubtab === 'sent' ? 'active' : ''}`}
+                      onClick={() => setOffersSubtab('sent')}
+                    >
+                      <Send size={13} /> {t('mkt.offersSent')} ({sentOffers.length})
+                    </button>
+                  </div>
+                  {list.length === 0 ? (
+                    <div className="market-empty">
+                      <ArrowLeftRight size={24} />
+                      <span>
+                        {offersSubtab === 'incoming'
+                          ? t('mkt.emptyIncoming')
+                          : t('mkt.emptySent')}
+                      </span>
+                    </div>
+                  ) : (
+                    list.map((offer) => {
+                      const tSnap = offer.listingSnapshot;
+                      const tMeta = RARITY_META[tSnap.rarity ?? 'basic'] ?? RARITY_META.basic;
+                      const tSet = tSnap.setId ? GEAR_SETS[tSnap.setId] : undefined;
+                      const isIn = offersSubtab === 'incoming';
+                      const isPending = offer.status === 'pending';
+                      const isActing = actingId === offer.id;
+                      return (
+                        <div
+                          key={offer.id}
+                          className={`offer-card ${isIn && isPending ? 'pending-in' : ''}`}
+                        >
+                          <div className="offer-card-head">
+                            <div className="offer-who">
+                              <strong>
+                                {isIn
+                                  ? `${t('mkt.from')} ${offer.offererName}`
+                                  : `${t('mkt.to')} ${offer.sellerName}`}
+                              </strong>
+                              <span>
+                                {new Date(offer.createdAt).toLocaleString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            {renderOfferStatus(offer.status)}
+                          </div>
+
+                          <div
+                            className="offer-target-ref"
+                            style={{ '--target-color': tMeta.color } as React.CSSProperties}
+                          >
+                            <div className="offer-ref-top">
+                              <span>
+                                {isIn ? t('mkt.forYourListing') : t('mkt.forListing')}
+                              </span>
+                              <span>
+                                {t('mkt.askPrice')}: {offer.listingPriceFc.toLocaleString()} FC ·{' '}
+                                20%: {offer.listingDirectSellFc.toLocaleString()} FC
+                              </span>
+                            </div>
+                            <div className="offer-ref-main">
+                              <span className="market-kind-pill">{kindLbl(tSnap.kind)}</span>
+                              <span
+                                className="rarity-pill"
+                                style={{ color: tMeta.color, borderColor: tMeta.borderColor }}
+                              >
+                                {tSnap.setId
+                                  ? translateRarity('set', lang)
+                                  : translateRarity(tSnap.rarity, lang)}
+                              </span>
+                              {tSet && (
+                                <span className="set-name-pill" style={{ color: tSet.accentColor }}>
+                                  {tSet.shortName}
+                                </span>
+                              )}
+                              <span>{tSnap.itemName}</span>
+                            </div>
+                          </div>
+
+                          <div className="offer-bundle-box">
+                            <div className="offer-ref-top">
+                              <span>{isIn ? t('mkt.theyOffer') : t('mkt.youOffered')}</span>
+                              <span>
+                                {offer.offeredItems.length}{' '}
+                                {offer.offeredItems.length === 1 ? 'item' : 'items'}
+                              </span>
+                            </div>
+                            {offer.offeredItems.map((it, idx) => {
+                              const iMeta = RARITY_META[it.rarity ?? 'basic'] ?? RARITY_META.basic;
+                              const iSet = it.setId ? GEAR_SETS[it.setId] : undefined;
+                              const upgCount = Object.keys(it.upgrades ?? {}).length;
+                              const dsVal = it.directSellFc ?? getSnapshotDirectSellFc(it);
+                              return (
+                                <div key={`${offer.id}_it_${idx}`} className="offer-bundle-item">
+                                  <div className="offer-bundle-left">
+                                    <div className="market-card-badges">
+                                      <span className="market-kind-pill">{kindLbl(it.kind)}</span>
+                                      <span
+                                        className="rarity-pill"
+                                        style={{ color: iMeta.color, borderColor: iMeta.borderColor }}
+                                      >
+                                        {it.setId
+                                          ? translateRarity('set', lang)
+                                          : translateRarity(it.rarity, lang)}
+                                      </span>
+                                      {iSet && (
+                                        <span
+                                          className="set-name-pill"
+                                          style={{ color: iSet.accentColor }}
+                                        >
+                                          {iSet.shortName}
+                                        </span>
+                                      )}
+                                      {upgCount > 0 && (
+                                        <span className="market-qty-pill">+{upgCount}/5</span>
+                                      )}
+                                      {it.qty > 1 && (
+                                        <span className="market-qty-pill">×{it.qty}</span>
+                                      )}
+                                    </div>
+                                    <strong className="offer-bundle-name">{it.itemName}</strong>
+                                    {it.stats && it.stats.length > 0 && (
+                                      <div className="rpg-stat-chips">
+                                        {it.stats.map((st, sIdx) => (
+                                          <span
+                                            key={`${offer.id}_it_${idx}_s_${sIdx}`}
+                                            className="rpg-stat-chip"
+                                          >
+                                            {renderListingStatLabel(it.kind, st, lang)}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <span className="trade-direct-pill">
+                                    20%: {dsVal.toLocaleString()}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            {offer.offeredFc > 0 && (
+                              <div className="offer-fc-chip">
+                                <Coins size={13} strokeWidth={2.2} /> +
+                                {offer.offeredFc.toLocaleString()} Fish Coins
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="offer-total-bar">
+                            <span>{t('mkt.totalDirectValue')}</span>
+                            <strong>
+                              {offer.totalOfferedDirectSellFc.toLocaleString()} FC
+                              {offer.offeredFc > 0
+                                ? ` + ${offer.offeredFc.toLocaleString()} FC`
+                                : ''}
+                            </strong>
+                          </div>
+
+                          {isIn && isPending && onAcceptTradeOffer && onDeclineTradeOffer && (
+                            <div className="offer-card-actions">
+                              <button
+                                type="button"
+                                className="btn-ghost offer-decline-btn"
+                                disabled={isActing || busy}
+                                onClick={async () => {
+                                  setActingId(offer.id);
+                                  try {
+                                    await onDeclineTradeOffer(offer);
+                                    await loadAll();
+                                  } finally {
+                                    setActingId(null);
+                                  }
+                                }}
+                              >
+                                {t('mkt.decline')}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-gold-pill offer-accept-btn"
+                                disabled={isActing || busy}
+                                onClick={() => setConfirmAcceptOffer(offer)}
+                              >
+                                {isActing ? (
+                                  <Loader2 size={13} className="spin" />
+                                ) : (
+                                  <Check size={13} />
+                                )}{' '}
+                                {t('mkt.acceptTrade')}
+                              </button>
+                            </div>
+                          )}
+
+                          {!isIn && isPending && onCancelTradeOffer && (
+                            <div className="offer-card-actions single">
+                              <button
+                                type="button"
+                                className="btn-ghost offer-decline-btn"
+                                disabled={isActing || busy}
+                                onClick={async () => {
+                                  setActingId(offer.id);
+                                  try {
+                                    await onCancelTradeOffer(offer);
+                                    await loadAll();
+                                  } finally {
+                                    setActingId(null);
+                                  }
+                                }}
+                              >
+                                {isActing ? (
+                                  <Loader2 size={12} className="spin" />
+                                ) : (
+                                  <Trash2 size={12} />
+                                )}{' '}
+                                {t('mkt.withdrawOffer')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </>
+              );
+            })()
           ) : tab === 'sell' ? (
             filteredSellItems.length === 0 ? (
               <div className="market-empty">
@@ -870,6 +1210,116 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             </div>
           );
         })()}
+
+        {tradeDraftListing && onCreateTradeOffer && (
+          <TradeOfferModal
+            profile={profile}
+            listing={tradeDraftListing}
+            busy={busy}
+            onSubmitOffer={async (params) => {
+              const ok = await onCreateTradeOffer(params);
+              if (ok) {
+                setTradeDraftListing(null);
+                setTab('offers');
+                setOffersSubtab('sent');
+                await loadAll();
+              }
+              return ok;
+            }}
+            onClose={() => setTradeDraftListing(null)}
+          />
+        )}
+
+        {confirmAcceptOffer && onAcceptTradeOffer && (
+          <div
+            className="sell-confirm-backdrop"
+            onClick={() => !actingId && setConfirmAcceptOffer(null)}
+          >
+            <div className="sell-confirm-card" onClick={(e) => e.stopPropagation()}>
+              <div className="sell-confirm-head">
+                <strong>{t('mkt.acceptConfirmTitle')}</strong>
+                <button
+                  type="button"
+                  className="btn-icon-sm"
+                  disabled={Boolean(actingId)}
+                  onClick={() => setConfirmAcceptOffer(null)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="sell-confirm-body" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
+                <div>
+                  <span style={{ color: 'var(--text-muted)' }}>{t('mkt.acceptConfirmGive')}: </span>
+                  <strong>{confirmAcceptOffer.listingSnapshot.itemName}</strong>
+                </div>
+                <div>
+                  <span style={{ color: 'var(--text-muted)' }}>{t('mkt.acceptConfirmReceive')}: </span>
+                  <strong>
+                    {confirmAcceptOffer.offeredItems.length} items
+                    {confirmAcceptOffer.offeredFc > 0
+                      ? ` + ${confirmAcceptOffer.offeredFc.toLocaleString()} FC`
+                      : ''}
+                  </strong>
+                  <span style={{ color: '#67e8f9', marginLeft: 6, fontSize: '0.7rem' }}>
+                    (20%: {confirmAcceptOffer.totalOfferedDirectSellFc.toLocaleString()} FC)
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 6,
+                    padding: '7px 9px',
+                    borderRadius: 8,
+                    background: 'var(--amber-bg)',
+                    border: '1px solid rgba(245, 158, 11, 0.42)',
+                    color: '#fde68a',
+                    fontSize: '0.68rem',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{t('mkt.acceptConfirmWarn')}</span>
+                </div>
+              </div>
+              <div className="sell-confirm-actions">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={Boolean(actingId)}
+                  onClick={() => setConfirmAcceptOffer(null)}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-gold-pill"
+                  disabled={Boolean(actingId) || busy}
+                  onClick={async () => {
+                    const target = confirmAcceptOffer;
+                    setActingId(target.id);
+                    try {
+                      const ok = await onAcceptTradeOffer(target);
+                      if (ok) {
+                        setConfirmAcceptOffer(null);
+                        await loadAll();
+                      }
+                    } finally {
+                      setActingId(null);
+                    }
+                  }}
+                >
+                  {actingId === confirmAcceptOffer.id ? (
+                    <Loader2 size={14} className="spin" />
+                  ) : (
+                    <Check size={14} />
+                  )}{' '}
+                  {t('mkt.acceptTrade')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {confirmBuy && (
           <div className="sell-confirm-backdrop" onClick={() => !actingId && setConfirmBuy(null)}>

@@ -237,15 +237,25 @@ import {
   syncProfileToCloud,
   type LeaderboardSpeciesBucket,
 } from './services/firebaseDb';
+import type { TradeOfferItemPick } from './engine/economy';
 import { MarketplaceModal } from './components/MarketplaceModal';
 import {
+  acceptTradeOfferAtomic,
   buyMarketplaceListingAtomic,
   cancelMarketplaceListingAtomic,
+  cancelTradeOfferAtomic,
+  claimResolvedTradeOffersAtomic,
   claimUnclaimedSalesAtomic,
   createMarketplaceListingAtomic,
+  createTradeOfferAtomic,
+  declineTradeOfferAtomic,
   generateListingId,
+  generateTradeOfferId,
+  subscribeIncomingTradeOffersCount,
+  subscribeOffererPendingClaims,
   subscribeUnclaimedSalesCount,
   type MarketplaceListing,
+  type MarketplaceTradeOffer,
 } from './services/marketplaceService';
 import './App.css';
 
@@ -490,6 +500,7 @@ export default function App() {
   const [showMarketplace, setShowMarketplace] = useState(false);
   const [showPatchNotes, setShowPatchNotes] = useState(false);
   const [unclaimedSalesCount, setUnclaimedSalesCount] = useState(0);
+  const [incomingTradeOffersCount, setIncomingTradeOffersCount] = useState(0);
   const [marketplaceBusy, setMarketplaceBusy] = useState(false);
   const marketplaceBusyRef = useRef(false);
   const [claimedSalesNotice, setClaimedSalesNotice] = useState<{
@@ -4845,7 +4856,7 @@ export default function App() {
     setCaughtShowcase(null);
   }, [caughtShowcase, profile, showToast]);
 
-  // Marketplace live unclaimed-sales listener + crash/call resume recovery
+  // Marketplace live unclaimed-sales + trade offer listeners + crash/call resume recovery
   const handleClaimMarketplaceSales = useCallback(async () => {
     const pid = profile?.playerId;
     if (!pid) return;
@@ -4865,6 +4876,25 @@ export default function App() {
       );
       playCoinsSfx();
     }
+    const trdRes = await claimResolvedTradeOffersAtomic(pid);
+    if (trdRes.profile) {
+      setProfile(trdRes.profile);
+      saveLocalProfile(trdRes.profile);
+      if (trdRes.acceptedCount > 0) {
+        showToast(
+          `Trade accepted! Received ${trdRes.receivedNames.join(', ')}`,
+          'success',
+          4800
+        );
+        playCoinsSfx();
+      } else if (trdRes.refundedCount > 0) {
+        showToast(
+          `Trade offer closed — items${trdRes.refundedCoins > 0 ? ` + ${trdRes.refundedCoins.toLocaleString()} FC` : ''} returned.`,
+          'info',
+          4400
+        );
+      }
+    }
   }, [profile?.playerId, showToast]);
 
   useEffect(() => {
@@ -4872,6 +4902,12 @@ export default function App() {
     if (!pid) return;
     const unsub = subscribeUnclaimedSalesCount(pid, (count) => {
       setUnclaimedSalesCount(count);
+    });
+    const unsubOffers = subscribeIncomingTradeOffersCount(pid, (count) => {
+      setIncomingTradeOffersCount(count);
+    });
+    const unsubClaims = subscribeOffererPendingClaims(pid, (count) => {
+      if (count > 0) handleClaimMarketplaceSales().catch(() => {});
     });
     handleClaimMarketplaceSales().catch(() => {});
     const onVis = () => {
@@ -4882,6 +4918,8 @@ export default function App() {
     document.addEventListener('visibilitychange', onVis);
     return () => {
       unsub();
+      unsubOffers();
+      unsubClaims();
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [profile?.playerId, handleClaimMarketplaceSales]);
@@ -4995,6 +5033,131 @@ export default function App() {
       }
     },
     [profile, showToast, handleClaimMarketplaceSales]
+  );
+
+  const handleCreateTradeOffer = useCallback(
+    async (params: {
+      listing: MarketplaceListing;
+      items: TradeOfferItemPick[];
+      offeredFc: number;
+    }): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        await syncProfileToCloud(profile);
+        const offerId = generateTradeOfferId();
+        const res = await createTradeOfferAtomic({
+          offerId,
+          listingId: params.listing.id,
+          offererId: profile.playerId,
+          offererName: profile.name,
+          items: params.items,
+          offeredFc: params.offeredFc,
+        });
+        if (!res.ok || !res.profile) {
+          playErrorSfx();
+          showToast(res.error ?? 'Could not send trade offer.', 'warn', 4000);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        setLoadout((cur) => resolveOwnedLoadout(res.profile!, cur));
+        showToast(`Trade offer sent for ${params.listing.itemName}!`, 'success', 3800);
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
+  );
+
+  const handleAcceptTradeOffer = useCallback(
+    async (offer: MarketplaceTradeOffer): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        await syncProfileToCloud(profile);
+        const res = await acceptTradeOfferAtomic({
+          offerId: offer.id,
+          listingId: offer.listingId,
+          sellerId: profile.playerId,
+        });
+        if (!res.ok || !res.profile) {
+          playErrorSfx();
+          showToast(res.error ?? 'Could not accept trade.', 'warn', 4200);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        playCoinsSfx();
+        showToast(
+          `Trade accepted! Received ${offer.offeredItems.length} item(s)${offer.offeredFc > 0 ? ` + ${offer.offeredFc.toLocaleString()} FC` : ''}.`,
+          'success',
+          4600
+        );
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
+  );
+
+  const handleDeclineTradeOffer = useCallback(
+    async (offer: MarketplaceTradeOffer): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        const res = await declineTradeOfferAtomic({
+          offerId: offer.id,
+          sellerId: profile.playerId,
+        });
+        if (!res.ok) {
+          showToast(res.error ?? 'Could not decline offer.', 'warn', 3600);
+          return false;
+        }
+        showToast('Trade offer declined.', 'info', 2800);
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
+  );
+
+  const handleCancelTradeOffer = useCallback(
+    async (offer: MarketplaceTradeOffer): Promise<boolean> => {
+      if (!profile || marketplaceBusyRef.current) return false;
+      marketplaceBusyRef.current = true;
+      setMarketplaceBusy(true);
+      try {
+        await awaitPendingProfileSync(3500);
+        const res = await cancelTradeOfferAtomic({
+          offerId: offer.id,
+          offererId: profile.playerId,
+        });
+        if (!res.ok || !res.profile) {
+          showToast(res.error ?? 'Could not withdraw offer.', 'warn', 3800);
+          return false;
+        }
+        setProfile(res.profile);
+        saveLocalProfile(res.profile);
+        showToast('Trade offer withdrawn — items returned.', 'success', 3400);
+        return true;
+      } finally {
+        marketplaceBusyRef.current = false;
+        setMarketplaceBusy(false);
+      }
+    },
+    [profile, showToast]
   );
 
   // Auto-sell fish on screen lock / app background / tab close so nothing is lost
@@ -5472,7 +5635,7 @@ export default function App() {
           onRepairGear={handleRepairGear}
           onOpenShop={() => setShowShop(true)}
           onOpenMarketplace={() => setShowMarketplace(true)}
-          unclaimedSalesCount={unclaimedSalesCount}
+          unclaimedSalesCount={unclaimedSalesCount + incomingTradeOffersCount}
           onListOnMarketplace={handleListOnMarketplace}
           marketplaceBusy={marketplaceBusy}
           onOpenCustomize={(kind) => {
@@ -5546,6 +5709,11 @@ export default function App() {
             onBuyListing={handleBuyMarketplaceListing}
             onCancelListing={handleCancelMarketplaceListing}
             onListOnMarketplace={handleListOnMarketplace}
+            incomingOffersCount={incomingTradeOffersCount}
+            onCreateTradeOffer={handleCreateTradeOffer}
+            onAcceptTradeOffer={handleAcceptTradeOffer}
+            onDeclineTradeOffer={handleDeclineTradeOffer}
+            onCancelTradeOffer={handleCancelTradeOffer}
             onClaimSales={handleClaimMarketplaceSales}
             onClose={() => setShowMarketplace(false)}
           />
@@ -5667,7 +5835,7 @@ export default function App() {
         myPlayerId={profile.playerId}
         onOpenPartyModal={() => setShowPartyModal(true)}
         onOpenMarketplace={() => setShowMarketplace(true)}
-        unclaimedSalesCount={unclaimedSalesCount}
+        unclaimedSalesCount={unclaimedSalesCount + incomingTradeOffersCount}
         presets={profile.presets ?? []}
         activePresetId={activePreset?.id ?? null}
         onSelectPreset={handleApplyPreset}
@@ -5872,6 +6040,11 @@ export default function App() {
           onCancelListing={handleCancelMarketplaceListing}
           onClaimSales={handleClaimMarketplaceSales}
           onListOnMarketplace={handleListOnMarketplace}
+          incomingOffersCount={incomingTradeOffersCount}
+          onCreateTradeOffer={handleCreateTradeOffer}
+          onAcceptTradeOffer={handleAcceptTradeOffer}
+          onDeclineTradeOffer={handleDeclineTradeOffer}
+          onCancelTradeOffer={handleCancelTradeOffer}
           onClose={() => setShowMarketplace(false)}
         />
       )}
