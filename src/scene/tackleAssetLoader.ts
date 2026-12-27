@@ -92,7 +92,9 @@ function indexGltfChildren(
 ): void {
   root.traverse((obj) => {
     if (obj.name && obj.name.startsWith(prefix)) {
-      const id = obj.name.slice(prefix.length).replace(/\.\d+$/, '');
+      // Three.js GLTFLoader runs PropertyBinding.sanitizeNodeName(), which strips '.' from
+      // Blender's ".001" suffixes (e.g. "Reel_dw_airity_2500.001" -> "Reel_dw_airity_2500001").
+      const id = obj.name.slice(prefix.length).replace(/(?:\.\d+|00[1-9])$/, '');
       if (!targetMap.has(id)) {
         targetMap.set(id, obj);
       }
