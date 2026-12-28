@@ -155,7 +155,11 @@ import {
   type TimedEventDoc,
 } from './services/timedEventService';
 import {
+  clearNewItemKey,
+  clearNewItemKeys,
+  makeNewItemKey,
   toggleItemLock,
+  type NewItemKind,
 } from './engine/economy';
 const ShopModal = lazy(() => import('./components/ShopModal').then((m) => ({ default: m.ShopModal })));
 const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
@@ -5122,8 +5126,16 @@ export default function App() {
 
       const resolved = resolveOwnedLoadout(profile, nextLoadout, nextLureKey);
       setLoadout(resolved);
+      const seenKeys: string[] = [];
+      if (reward.kind === 'rod' && reward.instance) seenKeys.push(makeNewItemKey('rod', reward.instance.instanceId));
+      else if (reward.kind === 'reel' && reward.instance) seenKeys.push(makeNewItemKey('reel', reward.instance.instanceId));
+      else if (reward.kind === 'braid' && reward.braidInstance) seenKeys.push(makeNewItemKey('braid', reward.braidInstance.instanceId));
+      else if (reward.kind === 'lure' && reward.lureStackKey) seenKeys.push(makeNewItemKey('lure', reward.lureStackKey));
+      if (equipBonusLure && reward.bonusBraid) seenKeys.push(makeNewItemKey('braid', reward.bonusBraid.braidInstance.instanceId));
+      if (equipBonusLure && reward.bonusLure) seenKeys.push(makeNewItemKey('lure', reward.bonusLure.lureStackKey));
+      const clearedProfile = clearNewItemKeys(profile, seenKeys);
       updateProfile({
-        ...profile,
+        ...clearedProfile,
         lastLoadout: extractLoadoutIds(resolved, {
           rodInstanceId: nextRodInstId,
           reelInstanceId: nextReelInstId,
@@ -5320,6 +5332,15 @@ export default function App() {
       if (!profile) return;
       const next = toggleItemLock(profile, kind, idOrKey);
       updateProfile(next);
+    },
+    [profile, updateProfile]
+  );
+
+  const handleMarkItemSeen = useCallback(
+    (kind: NewItemKind, idOrKey: string) => {
+      if (!profile) return;
+      const next = clearNewItemKey(profile, kind, idOrKey);
+      if (next !== profile) updateProfile(next);
     },
     [profile, updateProfile]
   );
@@ -6004,6 +6025,7 @@ export default function App() {
                 if (rod) {
                   setRodInstanceId(instanceId);
                   setLoadout((cur) => ({ ...cur, rod }));
+                  handleMarkItemSeen('rod', instanceId);
                   showToast(`Equipped ${rod.name}!`, 'success', 2000);
                 }
               } else {
@@ -6012,10 +6034,12 @@ export default function App() {
                 if (reel) {
                   setReelInstanceId(instanceId);
                   setLoadout((cur) => ({ ...cur, reel }));
+                  handleMarkItemSeen('reel', instanceId);
                   showToast(`Equipped ${reel.name}!`, 'success', 2000);
                 }
               }
             }}
+            onMarkItemSeen={handleMarkItemSeen}
             onBack={() => setScreen('setup')}
           />
         </Suspense>
@@ -6174,8 +6198,17 @@ export default function App() {
             if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
+            const seenKeys: string[] = [];
+            if (nextRodInstId) seenKeys.push(makeNewItemKey('rod', nextRodInstId));
+            if (nextReelInstId) seenKeys.push(makeNewItemKey('reel', nextReelInstId));
+            if (nextBraidInstId) seenKeys.push(makeNewItemKey('braid', nextBraidInstId));
+            if (nextLureKey) seenKeys.push(makeNewItemKey('lure', nextLureKey));
+            if (next.leader.id !== loadout.leader.id) seenKeys.push(makeNewItemKey('leader', next.leader.id));
+            if (next.rig.id !== loadout.rig.id) seenKeys.push(makeNewItemKey('rig', next.rig.id));
+            if (next.weight.id !== loadout.weight.id) seenKeys.push(makeNewItemKey('weight', next.weight.id));
+            const clearedProfile = clearNewItemKeys(profile, seenKeys);
             updateProfile({
-              ...profile,
+              ...clearedProfile,
               lastLoadout: extractLoadoutIds(next, {
                 rodInstanceId: nextRodInstId,
                 reelInstanceId: nextReelInstId,
@@ -6242,6 +6275,7 @@ export default function App() {
             };
           })()}
           onToggleItemLock={handleToggleItemLock}
+          onMarkItemSeen={handleMarkItemSeen}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           activeParty={activeParty}
           onOpenPartyLobby={() => setShowPartyModal(true)}

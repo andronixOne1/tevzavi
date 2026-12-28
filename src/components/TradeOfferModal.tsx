@@ -35,6 +35,7 @@ import {
   getPresetUsedKeys,
   getSnapshotDirectSellFc,
   isItemLocked,
+  isItemNew,
   makeItemLockKey,
   type PlayerProfile,
   type TradeOfferItemPick,
@@ -61,6 +62,7 @@ interface TradeableInventoryRow {
   upgradeCount: number;
   locked: boolean;
   inPreset: boolean;
+  isNew: boolean;
   visualSpec: Item3DVisualSpec;
 }
 
@@ -121,6 +123,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
         locked: isItemLocked(profile, 'rod', inst.instanceId),
         inPreset: presetKeys.has(makeItemLockKey('rod', inst.instanceId)),
+        isNew: isItemNew(profile, 'rod', inst.instanceId),
         visualSpec: { kind: 'rod', spec, instance: inst },
       });
     }
@@ -142,6 +145,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         upgradeCount: Object.keys(inst.upgrades ?? {}).length,
         locked: isItemLocked(profile, 'reel', inst.instanceId),
         inPreset: presetKeys.has(makeItemLockKey('reel', inst.instanceId)),
+        isNew: isItemNew(profile, 'reel', inst.instanceId),
         visualSpec: { kind: 'reel', spec, instance: inst },
       });
     }
@@ -163,6 +167,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         upgradeCount: 0,
         locked: isItemLocked(profile, 'braid', inst.instanceId),
         inPreset: presetKeys.has(makeItemLockKey('braid', inst.instanceId)),
+        isNew: isItemNew(profile, 'braid', inst.instanceId),
         visualSpec: { kind: 'braid', spec },
       });
     }
@@ -193,6 +198,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         upgradeCount: 0,
         locked: isItemLocked(profile, 'lure', sKey),
         inPreset: presetKeys.has(makeItemLockKey('lure', sKey)),
+        isNew: isItemNew(profile, 'lure', sKey),
         visualSpec: { kind: 'lure', spec, colorId: st.colorId },
       });
     }
@@ -529,6 +535,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                           <span className="set-name-pill iridescent">
                             {setDef.shortName}
                           </span>
+                        )}
+                        {row.isNew && (
+                          <span className="new-item-badge inline">{t('common.new')}</span>
                         )}
                         {row.locked && (
                           <span className="v15-prot-pill locked">

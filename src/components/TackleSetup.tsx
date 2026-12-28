@@ -86,6 +86,7 @@ import { ANDROID_APK_DOWNLOAD_URL, getAppInstallPlatform } from '../engine/appIn
 import {
   STARTER_BUNDLES,
   computeBundleRemainingCost,
+  countNewItemsByKind,
   getBraidInstanceSellRefundFc,
   getFallbackMarketPriceFc,
   getGearInstanceSellRefundFc,
@@ -97,9 +98,11 @@ import {
   getWeightStockQty,
   hasPlayableLoadout,
   isItemLocked,
+  isItemNew,
   isLoadoutRiggedToFish,
   makeItemLockKey,
   makeLureStackKey,
+  type NewItemKind,
   type PlayerProfile,
   type SellableGearKind,
   type StarterBundleId,
@@ -224,6 +227,7 @@ interface TackleSetupProps {
     remainingLabel: string;
   } | null;
   onToggleItemLock?: (kind: 'rod' | 'reel' | 'braid' | 'lure', idOrKey: string) => void;
+  onMarkItemSeen?: (kind: NewItemKind, idOrKey: string) => void;
   onOpenLeaderboard: () => void;
   activeParty?: PartyDoc | null;
   onOpenPartyLobby?: () => void;
@@ -299,6 +303,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   onOpenTimedEvents,
   timedEventBanner = null,
   onToggleItemLock,
+  onMarkItemSeen,
   onOpenLeaderboard,
   activeParty,
   onOpenPartyLobby,
@@ -359,6 +364,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     preloadTackleModels();
   }, []);
 
+  const newCounts = useMemo(() => countNewItemsByKind(profile), [profile]);
+  const totalNewCount =
+    newCounts.rod +
+    newCounts.reel +
+    newCounts.braid +
+    newCounts.leader +
+    newCounts.lure +
+    newCounts.rig +
+    newCounts.weight;
+
   useEffect(() => {
     if (!showMarketHint) return;
     hasShownMarketplaceLoginHint = true;
@@ -416,6 +431,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           // ignore if unsupported
         }
         setInspectedItem(item);
+        const seenId =
+          item.kind === 'rod' || item.kind === 'reel' || item.kind === 'braid'
+            ? item.instance?.instanceId
+            : item.kind === 'lure'
+            ? item.stack?.stackKey
+            : item.spec.id;
+        if (seenId) onMarkItemSeen?.(item.kind, seenId);
       }, 1000);
     },
     onPointerMove: (e: React.PointerEvent) => {
@@ -1435,6 +1457,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   icon: Sliders,
                   label: `${t('setup.rods')} (${profile.rodInstances?.length || ownedRods.length})`,
                   sub: ownedRods.length ? loadout.rod.name : t('setup.navShop'),
+                  newCount: newCounts.rod,
                 },
                 {
                   id: 'reels',
@@ -1443,18 +1466,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   sub: ownedReels.length
                     ? `${loadout.reel.name} ${loadout.gearRatio.code}`
                     : t('setup.navShop'),
+                  newCount: newCounts.reel,
                 },
                 {
                   id: 'lines',
                   icon: Waves,
                   label: `${t('setup.lines')} (${profile.braidInstances?.length || ownedBraids.length})`,
                   sub: ownedBraids.length ? loadout.braid.label : t('setup.navShop'),
+                  newCount: newCounts.braid,
                 },
                 {
                   id: 'leaders',
                   icon: Shield,
                   label: `${t('setup.leaders')} (${ownedLeaders.length})`,
                   sub: loadout.leader.name,
+                  newCount: newCounts.leader,
                 },
                 {
                   id: 'lures',
@@ -1463,6 +1489,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   sub: ownedStacks.length
                     ? `${loadout.lure.name} (${activeColor.shortName})`
                     : t('setup.navShop'),
+                  newCount: newCounts.lure,
                 },
                 {
                   id: 'sinkers',
@@ -1471,12 +1498,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   sub: ownedWeights.length
                     ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
                     : t('setup.navShop'),
+                  newCount: newCounts.rig + newCounts.weight,
                 },
               ] as Array<{
                 id: InventoryFolder;
                 icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
                 label: string;
                 sub: string;
+                newCount: number;
               }>
             ).map((f) => {
               const Icon = f.icon;
@@ -1490,6 +1519,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 >
                   <span className="folder-tab-top">
                     <Icon size={13} strokeWidth={1.7} /> {f.label}
+                    {f.newCount > 0 && <span className="folder-new-pill">{f.newCount}</span>}
                   </span>
                   <span className="folder-tab-sub">{f.sub}</span>
                 </button>
@@ -1615,6 +1645,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     }
                                   )}
                                 >
+                                  {inst && isItemNew(profile, 'rod', inst.instanceId) && (
+                                    <span className="new-item-badge">{t('common.new')}</span>
+                                  )}
                                   <div className="gear-card-visual-row">
                                     <ItemThumbnail
                                       item={{ kind: 'rod', spec: r, instance: inst }}
@@ -1814,6 +1847,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     }
                                   )}
                                 >
+                                  {inst && isItemNew(profile, 'reel', inst.instanceId) && (
+                                    <span className="new-item-badge">{t('common.new')}</span>
+                                  )}
                                   <div className="gear-card-visual-row">
                                     <ItemThumbnail
                                       item={{ kind: 'reel', spec: rl, instance: inst }}
@@ -1993,6 +2029,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               )
                           )}
                         >
+                          {inst && isItemNew(profile, 'braid', inst.instanceId) && (
+                            <span className="new-item-badge">{t('common.new')}</span>
+                          )}
                           <div className="gear-card-visual-row">
                             <ItemThumbnail
                               item={{ kind: 'braid', spec: b }}
@@ -2095,6 +2134,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           () => onChangeLoadout({ ...loadout, leader: ld })
                         )}
                       >
+                        {isItemNew(profile, 'leader', ld.id) && (
+                          <span className="new-item-badge">{t('common.new')}</span>
+                        )}
                         <div className="gear-card-visual-row">
                           <ItemThumbnail
                             item={{ kind: 'leader', spec: ld }}
@@ -2205,6 +2247,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             }
                           )}
                         >
+                          {isItemNew(profile, 'lure', sKey) && (
+                            <span className="new-item-badge">{t('common.new')}</span>
+                          )}
                           <div className="gear-card-visual-row">
                             <ItemThumbnail
                               item={{ kind: 'lure', spec: lure, colorId: stack.colorId }}
@@ -2454,6 +2499,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               () => onChangeLoadout({ ...loadout, rig: rg })
                             )}
                           >
+                            {isItemNew(profile, 'rig', rg.id) && (
+                              <span className="new-item-badge">{t('common.new')}</span>
+                            )}
                             <div className="gear-card-visual-row">
                               <ItemThumbnail
                                 item={{ kind: 'rig', spec: rg }}
@@ -2509,6 +2557,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             () => onChangeLoadout({ ...loadout, weight: w })
                           )}
                         >
+                          {isItemNew(profile, 'weight', w.id) && (
+                            <span className="new-item-badge compact">{t('common.new')}</span>
+                          )}
                           <ItemThumbnail
                             item={{ kind: 'weight', spec: w }}
                             accentColor="#94a3b8"
@@ -2723,10 +2774,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         <nav className="obsidian-bottom-nav" aria-label="Primary Navigation">
           <button
             type="button"
-            className={`nav-slot ${activeFolder !== 'lake' && activeFolder !== 'presets' ? 'active' : ''}`}
+            className={`nav-slot has-badge ${activeFolder !== 'lake' && activeFolder !== 'presets' ? 'active' : ''}`}
             onClick={() => setActiveFolder('rods')}
           >
             <Sliders size={18} strokeWidth={1.6} />
+            {totalNewCount > 0 && activeFolder === 'presets' && (
+              <span className="nav-new-dot" aria-hidden="true" />
+            )}
             <span>{t('setup.navTackle')}</span>
           </button>
           <button type="button" className="nav-slot" onClick={onOpenShop}>

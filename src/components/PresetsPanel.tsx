@@ -47,6 +47,7 @@ import {
   getOwnedLureStacks,
   getWeightStockQty,
   inspectPresetMissingSlots,
+  isItemNew,
   makeLureStackKey,
   type PlayerProfile,
 } from '../engine/economy';
@@ -630,6 +631,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             )
                             .map(({ inst, sp }) => {
                             const act = editing.rodInstanceId === inst.instanceId;
+                            const isNew = isItemNew(profile, 'rod', inst.instanceId);
                             return (
                               <button
                                 key={inst.instanceId}
@@ -648,6 +650,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   <span className="chip-title inline-icon">
                                     {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.name}
                                   </span>
+                                  {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
                                   <span
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
@@ -720,6 +723,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             )
                             .map(({ inst, sp }) => {
                             const act = editing.reelInstanceId === inst.instanceId;
+                            const isNew = isItemNew(profile, 'reel', inst.instanceId);
                             return (
                               <button
                                 key={inst.instanceId}
@@ -738,6 +742,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   <span className="chip-title inline-icon">
                                     {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.name}
                                   </span>
+                                  {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
                                   <span
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
@@ -796,6 +801,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             )
                             .map(({ inst, sp }) => {
                             const act = editing.braidInstanceId === inst.instanceId;
+                            const isNew = isItemNew(profile, 'braid', inst.instanceId);
                             return (
                               <button
                                 key={inst.instanceId}
@@ -814,6 +820,7 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   <span className="chip-title inline-icon">
                                     {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.label}
                                   </span>
+                                  {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
                                   <span
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
@@ -852,7 +859,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                     {openSlot === 'leader' && (
                       <div className="preset-slot-drawer">
                         <div className="preset-slot-options">
-                          {ownedLeaders.map((ld) => (
+                          {ownedLeaders.map((ld) => {
+                            const isNew = isItemNew(profile, 'leader', ld.id);
+                            return (
                             <button
                               key={ld.id}
                               type="button"
@@ -862,12 +871,16 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                 setOpenSlot(null);
                               }}
                             >
-                              <div className="chip-title">{ld.name}</div>
+                              <div className="lure-chip-top">
+                                <span className="chip-title">{ld.name}</span>
+                                {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
+                              </div>
                               <div className="chip-sub">
                                 {ld.breakKg}kg · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
                               </div>
                             </button>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -948,6 +961,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     />
                                     {rarityDot(rar)} {sp.name}
                                   </span>
+                                  {isItemNew(profile, 'lure', sKey) && (
+                                    <span className="new-item-badge inline">{t('common.new')}</span>
+                                  )}
                                   <span className="chip-sub">×{st.qty}</span>
                                 </div>
                                 <div className="chip-sub">

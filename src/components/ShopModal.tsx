@@ -38,6 +38,7 @@ import {
   getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
+  markItemNew,
   purchaseLootboxKeys,
   refillBraidInstance,
   type PlayerProfile,
@@ -241,12 +242,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedLeaders: [...profile.ownedLeaders, id],
-      updatedAt: Date.now(),
-    });
+    onUpdateProfile(
+      markItemNew(
+        {
+          ...profile,
+          coins: profile.coins - priceFc,
+          ownedLeaders: [...profile.ownedLeaders, id],
+          updatedAt: Date.now(),
+        },
+        'leader',
+        id
+      )
+    );
     showNotice(`Bought ${name}!`);
   };
 
@@ -277,12 +284,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile({
-      ...profile,
-      coins: profile.coins - priceFc,
-      ownedRigs: [...profile.ownedRigs, id],
-      updatedAt: Date.now(),
-    });
+    onUpdateProfile(
+      markItemNew(
+        {
+          ...profile,
+          coins: profile.coins - priceFc,
+          ownedRigs: [...profile.ownedRigs, id],
+          updatedAt: Date.now(),
+        },
+        'rig',
+        id
+      )
+    );
     showNotice(`Unlocked ${name}!`);
   };
 

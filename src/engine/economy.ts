@@ -135,6 +135,8 @@ export interface PlayerProfile {
   marketplaceRevision?: number;
   /** Locked item keys protected against sell, list, and trade */
   lockedItemKeys?: string[];
+  /** Newly acquired item keys (kind:idOrStackKey) displaying a NEW badge until viewed/equipped */
+  newItemKeys?: string[];
   fishpedia?: FishpediaState;
   contracts?: ContractsState;
   rodInstances?: OwnedGearInstance[];
@@ -365,6 +367,7 @@ export function addGearInstance(
     instanceId?: string;
     upgrades?: Record<string, string>;
     investedUpgradeFc?: number;
+    markNew?: boolean;
   }
 ): { profile: PlayerProfile; instance: OwnedGearInstance } {
   const rarity: ItemRarity = opts?.rarity ?? 'basic';
@@ -381,13 +384,15 @@ export function addGearInstance(
     source: opts?.source ?? 'shop',
   };
 
+  const shouldMarkNew = opts?.markNew !== false && opts?.source !== 'migrated';
   if (kind === 'rod') {
     const rodInstances = [...(profile.rodInstances ?? []), instance];
     const ownedRods = profile.ownedRods.includes(baseId)
       ? profile.ownedRods
       : [...profile.ownedRods, baseId];
+    const nextProf: PlayerProfile = { ...profile, ownedRods, rodInstances, updatedAt: Date.now() };
     return {
-      profile: { ...profile, ownedRods, rodInstances, updatedAt: Date.now() },
+      profile: shouldMarkNew ? markItemNew(nextProf, 'rod', instance.instanceId) : nextProf,
       instance,
     };
   }
@@ -395,8 +400,9 @@ export function addGearInstance(
   const ownedReels = profile.ownedReels.includes(baseId)
     ? profile.ownedReels
     : [...profile.ownedReels, baseId];
+  const nextProf: PlayerProfile = { ...profile, ownedReels, reelInstances, updatedAt: Date.now() };
   return {
-    profile: { ...profile, ownedReels, reelInstances, updatedAt: Date.now() },
+    profile: shouldMarkNew ? markItemNew(nextProf, 'reel', instance.instanceId) : nextProf,
     instance,
   };
 }
@@ -409,6 +415,105 @@ export function makeItemLockKey(
   idOrStackKey: string
 ): string {
   return `${kind}:${idOrStackKey}`;
+}
+
+export type NewItemKind = 'rod' | 'reel' | 'braid' | 'lure' | 'leader' | 'rig' | 'weight';
+
+const MAX_NEW_ITEM_KEYS = 120;
+
+export function makeNewItemKey(kind: NewItemKind, idOrStackKey: string): string {
+  return `${kind}:${idOrStackKey}`;
+}
+
+export function markItemNew(
+  profile: PlayerProfile,
+  kind: NewItemKind,
+  idOrStackKey: string
+): PlayerProfile {
+  if (!idOrStackKey) return profile;
+  const key = makeNewItemKey(kind, idOrStackKey);
+  const prev = profile.newItemKeys ?? [];
+  const filtered = prev.filter((k) => k !== key);
+  const next = [...filtered, key];
+  const trimmed = next.length > MAX_NEW_ITEM_KEYS ? next.slice(next.length - MAX_NEW_ITEM_KEYS) : next;
+  return {
+    ...profile,
+    newItemKeys: trimmed,
+  };
+}
+
+export function isItemNew(
+  profile: PlayerProfile | null | undefined,
+  kind: NewItemKind,
+  idOrStackKey: string | undefined
+): boolean {
+  if (!profile || !idOrStackKey || !profile.newItemKeys?.length) return false;
+  return profile.newItemKeys.includes(makeNewItemKey(kind, idOrStackKey));
+}
+
+export function clearNewItemKeys(
+  profile: PlayerProfile,
+  keysToClear: string[]
+): PlayerProfile {
+  if (!profile.newItemKeys?.length || keysToClear.length === 0) return profile;
+  const removeSet = new Set(keysToClear);
+  const next = profile.newItemKeys.filter((k) => !removeSet.has(k));
+  if (next.length === profile.newItemKeys.length) return profile;
+  return {
+    ...profile,
+    newItemKeys: next,
+  };
+}
+
+export function clearNewItemKey(
+  profile: PlayerProfile,
+  kind: NewItemKind,
+  idOrStackKey: string
+): PlayerProfile {
+  if (!idOrStackKey) return profile;
+  return clearNewItemKeys(profile, [makeNewItemKey(kind, idOrStackKey)]);
+}
+
+export function countNewItemsByKind(
+  profile: PlayerProfile | null | undefined
+): Record<NewItemKind, number> {
+  const counts: Record<NewItemKind, number> = {
+    rod: 0,
+    reel: 0,
+    braid: 0,
+    lure: 0,
+    leader: 0,
+    rig: 0,
+    weight: 0,
+  };
+  if (!profile?.newItemKeys?.length) return counts;
+  const rodSet = new Set((profile.rodInstances ?? []).map((i) => i.instanceId));
+  const reelSet = new Set((profile.reelInstances ?? []).map((i) => i.instanceId));
+  const braidSet = new Set((profile.braidInstances ?? []).map((i) => i.instanceId));
+  const leaderSet = new Set(profile.ownedLeaders ?? []);
+  const rigSet = new Set(profile.ownedRigs ?? []);
+  const weightSet = new Set(profile.ownedWeights ?? []);
+  const seen = new Set<string>();
+  for (const rawKey of profile.newItemKeys) {
+    if (seen.has(rawKey)) continue;
+    seen.add(rawKey);
+    const sep = rawKey.indexOf(':');
+    if (sep <= 0) continue;
+    const kind = rawKey.slice(0, sep) as NewItemKind;
+    const id = rawKey.slice(sep + 1);
+    if (!id) continue;
+    if (kind === 'rod' && rodSet.has(id)) counts.rod++;
+    else if (kind === 'reel' && reelSet.has(id)) counts.reel++;
+    else if (kind === 'braid' && braidSet.has(id)) counts.braid++;
+    else if (kind === 'leader' && leaderSet.has(id)) counts.leader++;
+    else if (kind === 'rig' && rigSet.has(id)) counts.rig++;
+    else if (kind === 'weight' && weightSet.has(id) && getWeightStockQty(profile, id) > 0) counts.weight++;
+    else if (kind === 'lure') {
+      const stack = profile.ownedLures?.[id];
+      if (stack && stack.qty > 0) counts.lure++;
+    }
+  }
+  return counts;
 }
 
 export function isItemLocked(
@@ -512,6 +617,7 @@ export function addBraidInstance(
     instanceId?: string;
     maxLengthM?: number;
     remainingLengthM?: number;
+    markNew?: boolean;
   }
 ): { profile: PlayerProfile; instance: OwnedBraidInstance } {
   const spec = BRAIDS.find((b) => b.id === baseId);
@@ -534,8 +640,10 @@ export function addBraidInstance(
   const ownedBraids = profile.ownedBraids.includes(baseId)
     ? profile.ownedBraids
     : [...profile.ownedBraids, baseId];
+  const shouldMarkNew = opts?.markNew !== false && opts?.source !== 'migrated';
+  const nextProf: PlayerProfile = { ...profile, ownedBraids, braidInstances, updatedAt: Date.now() };
   return {
-    profile: { ...profile, ownedBraids, braidInstances, updatedAt: Date.now() },
+    profile: shouldMarkNew ? markItemNew(nextProf, 'braid', instance.instanceId) : nextProf,
     instance,
   };
 }
@@ -1772,7 +1880,8 @@ export function rollCatchLootDrops(
 export function addWeightToInventory(
   profile: PlayerProfile,
   weightId: string,
-  qtyToAdd: number = SINKER_PACK_SIZE
+  qtyToAdd: number = SINKER_PACK_SIZE,
+  markNew = true
 ): PlayerProfile {
   if (weightId === 'w_0') return profile;
   const baseStock: Record<string, number> = profile.weightStock
@@ -1784,13 +1893,14 @@ export function addWeightToInventory(
   const ownedWeights = profile.ownedWeights.includes(weightId)
     ? profile.ownedWeights
     : [...profile.ownedWeights, weightId];
-  return {
+  const nextProf: PlayerProfile = {
     ...profile,
     ownedWeights,
     weightStock: baseStock,
     sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
     updatedAt: Date.now(),
   };
+  return markNew && qtyToAdd > 0 ? markItemNew(nextProf, 'weight', weightId) : nextProf;
 }
 
 export function consumeOneWeightUnit(
@@ -2238,6 +2348,7 @@ export function createStarterProfile(name: string): PlayerProfile {
     sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
     ownedLures: {},
     lootboxKeys: 1,
+    newItemKeys: [],
     rodInstances: [],
     reelInstances: [],
     rpgProfileVersion: RPG_PROFILE_VERSION,
@@ -2386,7 +2497,8 @@ export function addLureToInventory(
   profile: PlayerProfile,
   lureId: string,
   colorId: string,
-  qtyToAdd: number
+  qtyToAdd: number,
+  markNew = true
 ): PlayerProfile {
   const key = makeLureStackKey(lureId, colorId);
   const existing = profile.ownedLures[key];
@@ -2406,7 +2518,7 @@ export function addLureToInventory(
         qty: qtyToAdd,
         durability: 100,
       };
-  return {
+  const nextProf: PlayerProfile = {
     ...profile,
     ownedLures: {
       ...profile.ownedLures,
@@ -2414,6 +2526,7 @@ export function addLureToInventory(
     },
     updatedAt: Date.now(),
   };
+  return markNew && qtyToAdd > 0 ? markItemNew(nextProf, 'lure', key) : nextProf;
 }
 
 export function addSpecialLureStack(
@@ -2424,12 +2537,13 @@ export function addSpecialLureStack(
   rarity: ItemRarity,
   stats: RolledLureStat[],
   setId?: GearSetId,
-  deterministicKey?: string
+  deterministicKey?: string,
+  markNew = true
 ): { profile: PlayerProfile; stackKey: string } {
   if (rarity === 'basic' && !setId && (!stats || stats.length === 0)) {
     const basicKey = makeLureStackKey(lureId, colorId);
     return {
-      profile: addLureToInventory(profile, lureId, colorId, qtyToAdd),
+      profile: addLureToInventory(profile, lureId, colorId, qtyToAdd, markNew),
       stackKey: basicKey,
     };
   }
@@ -2452,15 +2566,16 @@ export function addSpecialLureStack(
     qty: Math.max(1, qtyToAdd),
     durability: 100,
   };
-  return {
-    profile: {
-      ...profile,
-      ownedLures: {
-        ...profile.ownedLures,
-        [stackKey]: nextStack,
-      },
-      updatedAt: Date.now(),
+  const nextProf: PlayerProfile = {
+    ...profile,
+    ownedLures: {
+      ...profile.ownedLures,
+      [stackKey]: nextStack,
     },
+    updatedAt: Date.now(),
+  };
+  return {
+    profile: markNew ? markItemNew(nextProf, 'lure', stackKey) : nextProf,
     stackKey,
   };
 }
@@ -2717,10 +2832,11 @@ export function removeItemForMarketplaceListing(
 export function addMarketplaceItemToProfile(
   profile: PlayerProfile,
   listing: MarketplaceItemSnapshot,
-  opts?: { deltaCoins?: number; deterministicId?: string }
+  opts?: { deltaCoins?: number; deterministicId?: string; markNew?: boolean }
 ): PlayerProfile {
   const deltaCoins = opts?.deltaCoins ?? 0;
   const detId = opts?.deterministicId;
+  const markNew = opts?.markNew !== false;
   const nextRev = (profile.marketplaceRevision ?? 0) + 1;
   let working: PlayerProfile = {
     ...profile,
@@ -2743,6 +2859,7 @@ export function addMarketplaceItemToProfile(
       investedUpgradeFc: listing.investedUpgradeFc,
       instanceId: detId,
       source: 'marketplace',
+      markNew,
     }).profile;
   } else if (listing.kind === 'braid') {
     const existingList = working.braidInstances ?? [];
@@ -2757,6 +2874,7 @@ export function addMarketplaceItemToProfile(
       remainingLengthM: listing.remainingLengthM,
       instanceId: detId,
       source: 'marketplace',
+      markNew,
     }).profile;
   } else {
     const lure = LURES.find((l) => l.id === listing.baseId);
@@ -2766,7 +2884,7 @@ export function addMarketplaceItemToProfile(
       !listing.setId &&
       (!listing.stats || listing.stats.length === 0);
     if (isBasic) {
-      working = addLureToInventory(working, listing.baseId, colId, Math.max(1, listing.qty));
+      working = addLureToInventory(working, listing.baseId, colId, Math.max(1, listing.qty), markNew);
     } else {
       const detKey = detId
         ? `${makeLureStackKey(listing.baseId, colId)}::${detId}`
@@ -2782,7 +2900,8 @@ export function addMarketplaceItemToProfile(
         listing.rarity,
         listing.stats as RolledLureStat[],
         listing.setId,
-        detKey
+        detKey,
+        markNew
       ).profile;
     }
   }
@@ -3016,10 +3135,11 @@ export function removeItemsForTradeOffer(
 export function addMultipleMarketplaceItemsToProfile(
   profile: PlayerProfile,
   items: MarketplaceItemSnapshot[],
-  opts?: { deltaCoins?: number; deterministicPrefix?: string; trackEarnedCoins?: boolean }
+  opts?: { deltaCoins?: number; deterministicPrefix?: string; trackEarnedCoins?: boolean; markNew?: boolean }
 ): { profile: PlayerProfile; error?: string } {
   const deltaCoins = Math.max(0, Math.round(opts?.deltaCoins ?? 0));
   const prefix = opts?.deterministicPrefix;
+  const markNew = opts?.markNew !== false;
 
   let addRods = 0;
   let addReels = 0;
@@ -3058,6 +3178,7 @@ export function addMultipleMarketplaceItemsToProfile(
     working = addMarketplaceItemToProfile(working, item, {
       deltaCoins: 0,
       deterministicId: prefix ? `${prefix}_${idx}` : undefined,
+      markNew,
     });
   });
 

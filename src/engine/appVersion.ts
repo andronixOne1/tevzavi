@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.5';
+export const APP_VERSION = '1.6.6';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.6',
+    date: 'Dec 29, 2026',
+    title: 'High-Visibility Chosen Items & NEW Acquisition Badges',
+    highlights: [
+      'Upgraded chosen/selected/equipped item cards across Tackle Setup, Workshop, Presets, Trade Picker, and Shop with a crisp white + emerald outer focus halo, luminance lift, and a top-right solid emerald checkmark seal — preserving every rarity and animated iridescent set border untouched.',
+      'Added glowing NEW / НОВОЕ / ახალი badges on newly acquired items (Shop, Lootbox, catch drops, Marketplace purchases/trades, found lures), inline counter pills on inventory folder tabs, and an unseen dot on the Tackle dock button. Badges automatically clear when you equip or inspect an item.',
+      'Cancelled listings and refunded/declined trade returns do not falsely trigger NEW badges.',
+    ],
+  },
   {
     version: '1.6.5',
     date: 'Dec 28, 2026',

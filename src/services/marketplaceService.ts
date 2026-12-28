@@ -437,6 +437,7 @@ export async function cancelMarketplaceListingAtomic(params: {
       const nextProfile = addMarketplaceItemToProfile(curProfile, listingData, {
         deltaCoins: 0,
         deterministicId: `mktc_${params.listingId}`,
+        markNew: false,
       });
       const updatedListing: MarketplaceListing = {
         ...listingData,
@@ -817,6 +818,7 @@ export async function cancelTradeOfferAtomic(params: {
       const delivered = addMultipleMarketplaceItemsToProfile(curProfile, offerData.offeredItems, {
         deltaCoins: offerData.offeredFc,
         deterministicPrefix: `trdc_${params.offerId}`,
+        markNew: false,
       });
       if (delivered.error) {
         return { ok: false as const, error: delivered.error };
@@ -1091,6 +1093,7 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
             : addMultipleMarketplaceItemsToProfile(curProfile, offerData.offeredItems, {
                 deltaCoins: offerData.offeredFc,
                 deterministicPrefix: `trdr_${offerId}`,
+                markNew: false,
               });
           if (delivered.error) {
             console.warn('[Marketplace] Could not deliver resolved trade offer:', delivered.error);

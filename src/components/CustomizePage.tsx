@@ -23,7 +23,7 @@ import {
   type OwnedGearInstance,
   type RolledStat,
 } from '../data/rpgItems';
-import type { PlayerProfile } from '../engine/economy';
+import { isItemNew, type NewItemKind, type PlayerProfile } from '../engine/economy';
 import {
   playEquipSfx,
   playErrorSfx,
@@ -60,6 +60,7 @@ interface CustomizePageProps {
     error?: string;
   };
   onEquipInstance: (kind: 'rod' | 'reel', instanceId: string) => void;
+  onMarkItemSeen?: (kind: NewItemKind, idOrKey: string) => void;
   onBack: () => void;
 }
 
@@ -70,6 +71,7 @@ export function CustomizePage({
   equippedReelInstanceId,
   onUpgrade,
   onEquipInstance,
+  onMarkItemSeen,
   onBack,
 }: CustomizePageProps) {
   const { lang, t } = useI18n();
@@ -240,6 +242,7 @@ export function CustomizePage({
                 const eq =
                   (kind === 'rod' && inst.instanceId === equippedRodInstanceId) ||
                   (kind === 'reel' && inst.instanceId === equippedReelInstanceId);
+                const isNew = isItemNew(profile, kind, inst.instanceId);
                 return (
                   <button
                     key={inst.instanceId}
@@ -252,8 +255,10 @@ export function CustomizePage({
                     onClick={() => {
                       setSelectedId(inst.instanceId);
                       setFeedback(null);
+                      if (isNew) onMarkItemSeen?.(kind, inst.instanceId);
                     }}
                   >
+                    {isNew && <span className="new-item-badge">{t('common.new')}</span>}
                     <div className="rpg-inst-top">
                       <span
                         className={`rarity-pill rarity-${effRarity}`}
