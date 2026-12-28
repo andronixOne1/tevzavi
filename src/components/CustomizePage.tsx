@@ -10,6 +10,7 @@ import {
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 import {
+  GEAR_SETS,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
@@ -222,6 +223,11 @@ export function CustomizePage({
                       >
                         {translateRarity(effRarity, lang)}
                       </span>
+                      {inst.setId && GEAR_SETS[inst.setId] && (
+                        <span className="set-name-pill iridescent">
+                          {GEAR_SETS[inst.setId].shortName}
+                        </span>
+                      )}
                       {eq && <span className="rpg-eq-tag">{t('ws.eq')}</span>}
                     </div>
                     <div className="rpg-inst-name">{spec.name}</div>
@@ -252,6 +258,11 @@ export function CustomizePage({
                       >
                         {translateRarity(bpRarity, lang)}
                       </span>
+                      {activeInst.setId && GEAR_SETS[activeInst.setId] && (
+                        <span className="set-name-pill iridescent">
+                          {GEAR_SETS[activeInst.setId].name}
+                        </span>
+                      )}
                       <h3>{baseName}</h3>
                     </div>
                     <p className="rpg-bp-sub">{baseSub}</p>

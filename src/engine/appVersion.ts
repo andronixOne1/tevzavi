@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.22';
+export const APP_VERSION = '1.5.23';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.23',
+    date: 'Dec 28, 2026',
+    title: 'Show Set Name Pills on All Lootbox & Drop Reveals',
+    highlights: [
+      'Added setId to LootboxReward, LootboxBonusLure, and LootboxBonusBraid and rendered iridescent Set Name pills on all 3 lootbox reveal slots (primary rod/reel, bonus lure, and bonus braid).',
+      'Showed full Set Names on Goldfish jackpot drops, Catch Showcase bonus lure rows, and Workshop item chips/blueprints.',
+    ],
+  },
   {
     version: '1.5.22',
     date: 'Dec 28, 2026',

@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  GEAR_SETS,
   LOOTBOX_TIERS,
   RARITY_META,
   RARITY_ORDER,
@@ -303,6 +304,11 @@ export function LootboxPage({
             }
           >
             <div className="loot-reward-card">
+              {(() => {
+                const primarySetId =
+                  reward.setId ?? reward.instance?.setId ?? reward.braidInstance?.setId;
+                const primarySet = primarySetId ? GEAR_SETS[primarySetId] : undefined;
+                return (
               <div className="loot-reward-top">
                 <span
                   className={`rarity-pill rarity-${reward.rarity}`}
@@ -325,12 +331,17 @@ export function LootboxPage({
                     ? t('setup.lines')
                     : t('lb.kindLure')}
                 </span>
+                {primarySet && (
+                  <span className="set-name-pill iridescent">{primarySet.name}</span>
+                )}
                 {reward.qty > 1 && (
                   <span className="loot-qty-badge">
                     ×{reward.qty} {t('catch.pack')}
                   </span>
                 )}
               </div>
+                );
+              })()}
               <h3 className={reward.rarity === 'set' ? 'irid-text' : undefined}>{reward.name}</h3>
               <p className="loot-reward-sub">{reward.subtitle}</p>
 
@@ -389,7 +400,11 @@ export function LootboxPage({
                 <div className="rpg-muted">{t('lb.standardNote')}</div>
               )}
 
-              {reward.bonusLure && (
+              {reward.bonusLure && (() => {
+                const bonusLureSet = reward.bonusLure.setId
+                  ? GEAR_SETS[reward.bonusLure.setId]
+                  : undefined;
+                return (
                 <div
                   className={`loot-bonus-lure-box rarity-${reward.bonusLure.rarity}`}
                   style={
@@ -416,13 +431,24 @@ export function LootboxPage({
                     >
                       {translateRarity(reward.bonusLure.rarity, lang)}
                     </span>
+                    {bonusLureSet && (
+                      <span className="set-name-pill iridescent">{bonusLureSet.name}</span>
+                    )}
                     {reward.bonusLure.qty > 1 && (
                       <span className="loot-qty-badge">
                         ×{reward.bonusLure.qty} {t('catch.pack')}
                       </span>
                     )}
                   </div>
-                  <div className="loot-bonus-name">{reward.bonusLure.name}</div>
+                  <div
+                    className={
+                      reward.bonusLure.rarity === 'set'
+                        ? 'loot-bonus-name irid-text'
+                        : 'loot-bonus-name'
+                    }
+                  >
+                    {reward.bonusLure.name}
+                  </div>
                   <div className="loot-reward-sub">{reward.bonusLure.subtitle}</div>
                   {reward.bonusLure.lureStats.length > 0 && (
                     <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
@@ -441,9 +467,16 @@ export function LootboxPage({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
-              {reward.bonusBraid && (
+              {reward.bonusBraid && (() => {
+                const bonusBraidSetId =
+                  reward.bonusBraid.setId ?? reward.bonusBraid.braidInstance?.setId;
+                const bonusBraidSet = bonusBraidSetId
+                  ? GEAR_SETS[bonusBraidSetId]
+                  : undefined;
+                return (
                 <div
                   className={`loot-bonus-lure-box rarity-${reward.bonusBraid.rarity}`}
                   style={
@@ -470,8 +503,19 @@ export function LootboxPage({
                     >
                       {translateRarity(reward.bonusBraid.rarity, lang)}
                     </span>
+                    {bonusBraidSet && (
+                      <span className="set-name-pill iridescent">{bonusBraidSet.name}</span>
+                    )}
                   </div>
-                  <div className="loot-bonus-name">{reward.bonusBraid.name}</div>
+                  <div
+                    className={
+                      reward.bonusBraid.rarity === 'set'
+                        ? 'loot-bonus-name irid-text'
+                        : 'loot-bonus-name'
+                    }
+                  >
+                    {reward.bonusBraid.name}
+                  </div>
                   <div className="loot-reward-sub">{reward.bonusBraid.subtitle}</div>
                   {reward.bonusBraid.braidStats.length > 0 && (
                     <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
@@ -490,7 +534,8 @@ export function LootboxPage({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               <div className="loot-reward-actions">
                 <button

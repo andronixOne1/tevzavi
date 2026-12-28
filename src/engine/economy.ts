@@ -758,6 +758,7 @@ export function applyGearUpgrade(
 
 export interface LootboxBonusLure {
   rarity: ItemRarity;
+  setId?: GearSetId;
   baseId: string;
   name: string;
   subtitle: string;
@@ -769,6 +770,7 @@ export interface LootboxBonusLure {
 
 export interface LootboxBonusBraid {
   rarity: ItemRarity;
+  setId?: GearSetId;
   baseId: string;
   name: string;
   subtitle: string;
@@ -779,6 +781,7 @@ export interface LootboxBonusBraid {
 export interface LootboxReward {
   kind: 'rod' | 'reel' | 'braid' | 'lure';
   rarity: ItemRarity;
+  setId?: GearSetId;
   baseId: string;
   name: string;
   subtitle: string;
@@ -953,6 +956,7 @@ export function openLootbox(
     primaryReward = {
       kind: 'rod',
       rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
       baseId: rod.id,
       name: rod.name,
       subtitle: useSet
@@ -982,6 +986,7 @@ export function openLootbox(
     primaryReward = {
       kind: 'reel',
       rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
       baseId: reel.id,
       name: reel.name,
       subtitle: useSet
@@ -1049,6 +1054,7 @@ export function openLootbox(
       ...primaryReward,
       bonusLure: {
         rarity: lureRarity,
+        setId: useLureSet ? bonusSetForLure!.id : undefined,
         baseId: lure.id,
         name: lure.name,
         subtitle: `${useLureSet && bonusSetForLure ? `[SET: ${bonusSetForLure.name}] · ` : ''}${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
@@ -1059,6 +1065,7 @@ export function openLootbox(
       },
       bonusBraid: {
         rarity: braidRarity,
+        setId: useBraidSet ? bonusSetForBraid!.id : undefined,
         baseId: braid.id,
         name: `${braid.brand} ${braid.label}`,
         subtitle: `${useBraidSet && bonusSetForBraid ? `[SET: ${bonusSetForBraid.name}] · ` : ''}PE #${braid.pe} · ${braid.breakKg}kg · ${

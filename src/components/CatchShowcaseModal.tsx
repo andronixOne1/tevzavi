@@ -23,6 +23,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   getLureStatDef,
+  type GearSetId,
   type ItemRarity,
   type RolledLureStat,
 } from '../data/rpgItems';
@@ -71,6 +72,7 @@ export interface CaughtFishDetails {
       colorName: string;
       qty: number;
       rarity: ItemRarity;
+      setId?: GearSetId;
       stats: RolledLureStat[];
     };
     goldfishBundle?: GoldfishLootDropEntry[];
@@ -320,6 +322,11 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                   >
                     {translateRarity(bonus.bonusLure.rarity, lang)}
                   </span>
+                  {bonus.bonusLure.setId && GEAR_SETS[bonus.bonusLure.setId] && (
+                    <span className="set-name-pill iridescent">
+                      {GEAR_SETS[bonus.bonusLure.setId].name}
+                    </span>
+                  )}
                   <strong>{bonus.bonusLure.name}</strong>
                   <span className="catch-bonus-lure-meta">
                     {bonus.bonusLure.colorName}
@@ -409,7 +416,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                             </span>
                             {setDef && (
                               <span className="set-name-pill iridescent">
-                                {setDef.shortName}
+                                {setDef.name}
                               </span>
                             )}
                           </div>
