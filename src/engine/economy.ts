@@ -1051,7 +1051,7 @@ export function openLootbox(
         rarity: lureRarity,
         baseId: lure.id,
         name: lure.name,
-        subtitle: `${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
+        subtitle: `${useLureSet && bonusSetForLure ? `[SET: ${bonusSetForLure.name}] · ` : ''}${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
         qty,
         lureStackKey: addedLure.stackKey,
         lureColorId: chosenColor.id,
@@ -1061,7 +1061,7 @@ export function openLootbox(
         rarity: braidRarity,
         baseId: braid.id,
         name: `${braid.brand} ${braid.label}`,
-        subtitle: `PE #${braid.pe} · ${braid.breakKg}kg · ${
+        subtitle: `${useBraidSet && bonusSetForBraid ? `[SET: ${bonusSetForBraid.name}] · ` : ''}PE #${braid.pe} · ${braid.breakKg}kg · ${
           braidStats.some((s) => s.id === 'braid_infinite_spool')
             ? '∞ m spool'
             : `${addedBraid.instance.maxLengthM}m spool`
