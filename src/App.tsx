@@ -1383,10 +1383,14 @@ export default function App() {
         0.65,
         Math.max(s.rodBendLoad, ph.rodTipStaticSag + (0.08 + 0.14 * strength) / Math.max(0.35, tipResp))
       );
-      const energyScale = isMicroTwitch ? 0.58 : 0.95;
+      const sinkerG = ld.lure.supportsRig ? ld.weight.grams : 0;
+      const isMormyshGear =
+        ld.lure.category === 'softbait' && sinkerG <= 1.0 && ld.lure.lengthMm <= 39;
+      const energyScale = isMicroTwitch ? (isMormyshGear ? 0.65 : 0.58) : 0.95;
+      const minEnergyStrength = isMicroTwitch && isMormyshGear ? 0.32 : 0.28;
       s.recentJigEnergy = Math.min(
         1.85,
-        s.recentJigEnergy + energyScale * Math.max(0.28, strength) * ph.jigEfficiency
+        s.recentJigEnergy + energyScale * Math.max(minEnergyStrength, strength) * ph.jigEfficiency
       );
 
       // Physical upward hop in water column scaled by jig efficiency & sinker weight
@@ -1423,20 +1427,21 @@ export default function App() {
         if (techniqueCueTimerRef.current) window.clearTimeout(techniqueCueTimerRef.current);
         techniqueCueTimerRef.current = window.setTimeout(() => setTechniqueCue(null), 1800);
       } else {
-        const sinkerG = ld.lure.supportsRig ? ld.weight.grams : 0;
-        const isMormyshGear =
-          ld.lure.category === 'softbait' && sinkerG <= 1.0 && ld.lure.lengthMm <= 39;
         const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
         if (isMicroTwitch) {
-          // Delicate quiver: balances light sink rate in mid-water instead of rocketing to surface
-          const quiverLift =
-            (0.2 + 0.45 * strength + Math.max(0, ph.sinkRateMs) * 0.55) * ph.jigEfficiency;
-          s.lureVelY = Math.max(s.lureVelY, Math.min(0.95, quiverLift));
-          s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.06 * strength * ph.jigEfficiency);
+          // Delicate quiver: in-place suspension for mormyshing gear instead of climbing to surface
+          const quiverLift = isMormyshGear
+            ? (0.04 + 0.14 * strength + Math.max(0, ph.sinkRateMs) * 0.35) * ph.jigEfficiency
+            : (0.2 + 0.45 * strength + Math.max(0, ph.sinkRateMs) * 0.55) * ph.jigEfficiency;
+          s.lureVelY = Math.max(s.lureVelY, Math.min(isMormyshGear ? 0.28 : 0.95, quiverLift));
+          s.lureDistanceM = Math.max(
+            1.2,
+            s.lureDistanceM - (isMormyshGear ? 0.03 : 0.06) * strength * ph.jigEfficiency
+          );
         } else if (isMormyshGear && strength <= 0.95) {
           // Controlled gentle hop for ultra-light mormyshing gear
           const gentleHop =
-            (0.42 + 0.72 * strength + Math.max(0, ph.sinkRateMs) * 0.45) * ph.jigEfficiency;
+            (0.18 + 0.34 * strength + Math.max(0, ph.sinkRateMs) * 0.35) * ph.jigEfficiency;
           s.lureVelY = Math.max(s.lureVelY, gentleHop);
           s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.16 * strength * ph.jigEfficiency);
         } else {
@@ -2541,7 +2546,12 @@ export default function App() {
       const tipDecay = 7.5 * Math.max(0.32, Math.min(1.75, ph.rodTipResponsiveness));
       s.rodPitchImpulse *= Math.exp(-tipDecay * dt);
       s.rodRollImpulse *= Math.exp(-tipDecay * dt);
-      s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * 0.65);
+      const sinkerGNow = ld.lure.supportsRig ? ld.weight.grams : 0;
+      const isMormyshGearNow =
+        ld.lure.category === 'softbait' && sinkerGNow <= 1.0 && ld.lure.lengthMm <= 39;
+      const jigEnergyDecayRate =
+        isMormyshGearNow && s.phase === 'in_water' && !s.onBottom ? 0.24 : 0.65;
+      s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * jigEnergyDecayRate);
       s.splashPulse = Math.max(0, s.splashPulse - dt * 1.6);
 
       // Helper to compute world coordinates of lure
@@ -2637,7 +2647,8 @@ export default function App() {
         const isReeling = s.primaryHeld && s.phase === 'in_water';
         if (isReeling) {
           s.pauseDurationS = 0;
-          const speedMult = retSpd === 1 ? 0.62 : retSpd === 2 ? 1.12 : 1.72;
+          const speedMult =
+            retSpd === 1 ? (isMormyshGearNow ? 0.30 : 0.62) : retSpd === 2 ? 1.12 : 1.72;
           const retrieveMs = (ph.effectiveRetrieveCmPerTurn / 100) * 1.8 * speedMult;
           s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
 
@@ -2669,16 +2680,21 @@ export default function App() {
             const lineSin =
               (rodTipHeightM + s.lureDepthM) /
               Math.hypot(horizDist, rodTipHeightM + s.lureDepthM);
-            const hydroLift =
-              ld.lure.category === 'spoon'
-                ? 0.14
-                : ld.lure.category === 'hardbait'
-                ? 0.11
-                : 0.08;
-            const upwardVel = retrieveMs * (lineSin * 0.85 + hydroLift);
+            const isMormyshCreep = isMormyshGearNow && retSpd === 1;
+            const hydroLift = isMormyshCreep
+              ? 0.04
+              : ld.lure.category === 'spoon'
+              ? 0.14
+              : ld.lure.category === 'hardbait'
+              ? 0.11
+              : 0.08;
+            const upwardVel = retrieveMs * (lineSin * (isMormyshCreep ? 0.45 : 0.85) + hydroLift);
             const dynamicGravity =
               ph.sinkRateMs > 0 ? Math.pow(ph.sinkRateMs, 0.78) * 0.34 : ph.sinkRateMs;
-            const targetVelY = Math.max(-0.65, Math.min(0.75, upwardVel - dynamicGravity));
+            const effectiveGravity = isMormyshCreep
+              ? Math.max(dynamicGravity, ph.sinkRateMs * 0.55)
+              : dynamicGravity;
+            const targetVelY = Math.max(-0.65, Math.min(0.75, upwardVel - effectiveGravity));
             s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * 5.5);
             s.lureDepthM -= s.lureVelY * dt;
 

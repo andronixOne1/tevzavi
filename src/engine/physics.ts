@@ -495,6 +495,7 @@ const GENTLE_JIG_MAX_STRENGTH = 0.92;
 const AGGRESSIVE_JIG_MIN_STRENGTH = 1.08;
 const MORMYSH_DEPTH_MIN_FRAC = 0.16;
 const MORMYSH_DEPTH_MAX_FRAC = 0.84;
+const MORMYSH_MICRO_PAUSE_MAX_S = 2.6;
 
 /**
  * Classifies the player's live lure presentation technique using the exact same
@@ -525,13 +526,21 @@ export function detectFishingTechnique(
   const isSlowHardbaitWalk =
     lure.category === 'hardbait' &&
     ((isRetrieving && retrieveSpeed === 1) || (isLongFinessePause && recentJigEnergy > 0.04));
+  const isMormyshMicroPause =
+    !isRetrieving &&
+    distFromBottom > 0.08 &&
+    pauseDurationS > 0 &&
+    pauseDurationS <= MORMYSH_MICRO_PAUSE_MAX_S &&
+    recentJigEnergy > 0.02 &&
+    lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
   const isSlowMormish =
     lure.category === 'softbait' &&
     sinkerG <= 1.0 &&
     lure.lengthMm <= 39 &&
     isMidWater &&
     ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
-      (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
+      (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04) ||
+      isMormyshMicroPause);
   const isTopwaterWalk =
     isTopwaterHardbait &&
     ((isRetrieving && recentJigEnergy >= 0.14) ||
@@ -789,12 +798,21 @@ export function evaluateFishBite(
     // Species-specific sun-up & super-light tackle gates
     const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
     const isMidWater = depthFrac >= MORMYSH_DEPTH_MIN_FRAC && depthFrac <= MORMYSH_DEPTH_MAX_FRAC;
+    const isMormyshMicroPause =
+      !isRetrieving &&
+      distFromBottom > 0.08 &&
+      pauseDurationS > 0 &&
+      pauseDurationS <= MORMYSH_MICRO_PAUSE_MAX_S &&
+      recentJigEnergy > 0.02 &&
+      lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
     const isSlowMormish =
+      lure.category === 'softbait' &&
       sinkerG <= 1.0 &&
       lure.lengthMm <= 39 &&
       isMidWater &&
       ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
-        (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
+        (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04) ||
+        isMormyshMicroPause);
 
     const WHITEFISH_MAX_SOFTBAIT_MM = 90;
     let specialTackleMult = 1.0;

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.16';
+export const APP_VERSION = '1.5.17';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.17',
+    date: 'Dec 28, 2026',
+    title: 'Mormyshing Mid-Depth Micro-Pauses & Slow Retrieve Fix',
+    highlights: [
+      'Enabled mid-depth reel micro-pauses (up to 2.6s paused above bottom after a gentle flick/tremble) to keep Mormyshing active for both bite math and the depth meter badge.',
+      'Added ultra-slow 1× creep speed (0.30×) and gentler line lift for mormyshing gear (<= 1.0g, <= 39mm softbait) so the lure holds mid-depth instead of climbing quickly to the surface.',
+      'Calmed micro-twitch and gentle hop upward velocities on mormyshing gear and slowed mid-water rhythm energy decay (0.65 → 0.24/s).',
+    ],
+  },
   {
     version: '1.5.16',
     date: 'Dec 28, 2026',
