@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.15';
+export const APP_VERSION = '1.5.16';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.16',
+    date: 'Dec 28, 2026',
+    title: 'Hookset Flick Detection Fix',
+    highlights: [
+      'Split standard flick and micro-twitch cooldown timers so the initial ramp-up of a hookset swing never triggers a micro-twitch that blocks the peak hookset flick.',
+      'Slightly lowered the standard flick trigger threshold (68→60 deg/s, 4.2→3.8 m/s²) while suppressing trailing deceleration micro-twitches after a full flick.',
+    ],
+  },
   {
     version: '1.5.15',
     date: 'Dec 28, 2026',

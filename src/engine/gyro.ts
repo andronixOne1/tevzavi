@@ -23,7 +23,8 @@ export interface GyroCallbacks {
 
 export class GyroController {
   private active = false;
-  private lastJigMs = 0;
+  private lastStandardFlickMs = 0;
+  private lastMicroTwitchMs = 0;
   private callbacks: GyroCallbacks;
   private motionHandler: (e: DeviceMotionEvent) => void;
   private orientHandler: (e: DeviceOrientationEvent) => void;
@@ -72,23 +73,28 @@ export class GyroController {
       }
 
       // Standard rod flicks AND delicate micro-twitches (mormyshing trembles)
-      const isStandardFlick = gyroMag > 68 || accMag > 4.2;
+      // Use separate cooldown gates so a micro-twitch ramp-up NEVER blocks a full hookset flick.
+      const isStandardFlick = gyroMag > 60 || accMag > 3.8;
       const isMicroTwitch = !isStandardFlick && (microGyroMag > 26 || accMag > 1.7);
-      const minIntervalMs = isStandardFlick ? 180 : 125;
 
-      if ((isStandardFlick || isMicroTwitch) && now - this.lastJigMs > minIntervalMs) {
-        this.lastJigMs = now;
-        if (isStandardFlick) {
-          const strength = Math.min(1.5, Math.max(gyroMag / 225, accMag / 13.5, 0.38));
-          const isHardStrike = gyroMag > 195 || accMag > 11.2 || pitchRate > 175;
-          this.callbacks.onJigImpulse(strength, lateral, isHardStrike, false);
-        } else {
-          const strength = Math.max(
-            0.16,
-            Math.min(0.42, Math.max(microGyroMag / 145, accMag / 9.5))
-          );
-          this.callbacks.onJigImpulse(strength, lateral, false, true);
-        }
+      if (isStandardFlick && now - this.lastStandardFlickMs > 180) {
+        this.lastStandardFlickMs = now;
+        // Suppress trailing deceleration micro-twitch right after a full flick
+        this.lastMicroTwitchMs = now;
+        const strength = Math.min(1.5, Math.max(gyroMag / 225, accMag / 13.5, 0.38));
+        const isHardStrike = gyroMag > 195 || accMag > 11.2 || pitchRate > 175;
+        this.callbacks.onJigImpulse(strength, lateral, isHardStrike, false);
+      } else if (
+        isMicroTwitch &&
+        now - this.lastMicroTwitchMs > 125 &&
+        now - this.lastStandardFlickMs > 180
+      ) {
+        this.lastMicroTwitchMs = now;
+        const strength = Math.max(
+          0.16,
+          Math.min(0.42, Math.max(microGyroMag / 145, accMag / 9.5))
+        );
+        this.callbacks.onJigImpulse(strength, lateral, false, true);
       }
     };
 
