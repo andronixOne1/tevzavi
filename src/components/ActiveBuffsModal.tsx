@@ -109,6 +109,8 @@ function getNumericStatPresence(b: AggregatedRpgBonuses): {
   check(b.keyFinderPct, true);
   check(b.treasureMagnetPct, true);
   check(b.luckySalvagePct, true);
+  check(b.goldfishEncounterPct, true);
+  check(b.workshopPromotePct, true);
 
   return { statCount, hasRareStat };
 }
@@ -319,6 +321,8 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
     add(biteCells, 'key_finder', gShort('key_finder'), rpgBonuses.keyFinderPct, true);
     add(biteCells, 'treasure_mag', gShort('treasure_magnet'), rpgBonuses.treasureMagnetPct, true);
     add(biteCells, 'lucky_salvage', gShort('lucky_salvage'), rpgBonuses.luckySalvagePct, true);
+    add(biteCells, 'goldfish_enc', gShort('goldfish_sense'), rpgBonuses.goldfishEncounterPct, true);
+    add(biteCells, 'ws_promote', t('fp.lakePerkHint'), rpgBonuses.workshopPromotePct, true);
 
     return [
       { id: 'cast', kicker: t('buffs.secCast'), colorClass: 'cyan', accent: 'var(--cyan)', Icon: Wind, cells: castCells },

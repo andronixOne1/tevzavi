@@ -130,6 +130,7 @@ import {
 } from './engine/ambientAudio';
 import {
   claimFishpediaMilestone,
+  computeFishpediaMasteryBonuses,
   getFishpediaSummary,
   mergeLeaderboardCatchesIntoFishpedia,
   recordCatchInFishpedia,
@@ -658,17 +659,26 @@ export default function App() {
     ]
   );
 
-  const rpgBonuses = useMemo(
-    () =>
-      computeLoadoutRpgBonuses(
-        activeRodInstance,
-        activeReelInstance,
-        activeLureStackObj?.stats,
-        activeBraidInstance,
-        activeLureStackObj?.setId
-      ),
-    [activeRodInstance, activeReelInstance, activeLureStackObj, activeBraidInstance]
-  );
+  const rpgBonuses = useMemo(() => {
+    const base = computeLoadoutRpgBonuses(
+      activeRodInstance,
+      activeReelInstance,
+      activeLureStackObj?.stats,
+      activeBraidInstance,
+      activeLureStackObj?.setId
+    );
+    const mastery = computeFishpediaMasteryBonuses(profile?.fishpedia).bonuses;
+    const merged = { ...base };
+    for (const [k, v] of Object.entries(mastery)) {
+      if (typeof v === 'number') {
+        const key = k as keyof typeof merged;
+        if (typeof merged[key] === 'number') {
+          (merged[key] as number) = (merged[key] as number) + v;
+        }
+      }
+    }
+    return merged;
+  }, [activeRodInstance, activeReelInstance, activeLureStackObj, activeBraidInstance, profile?.fishpedia]);
 
   const physics = useMemo(
     () => evaluateSetup(loadout, activity, rpgBonuses, remainingLineM),
@@ -2925,12 +2935,21 @@ export default function App() {
               evLive.inWindow &&
               evLive.current.kind === 'bonus' &&
               evLive.current.lakeId === activeLakeId;
-            const eventModifiers = isEventBonusActive
-              ? {
-                  goldfishMult: evLive.current.bonusType === 'goldfish_2x' ? 2.0 : 1.0,
-                  activityMult: evLive.current.bonusType === 'activity_plus_30' ? 1.3 : 1.0,
-                }
-              : undefined;
+            const goldfishPerkMult =
+              1 + (latestPropsRef.current.rpgBonuses.goldfishEncounterPct ?? 0) / 100;
+            const eventModifiers =
+              isEventBonusActive || goldfishPerkMult > 1.001
+                ? {
+                    goldfishMult:
+                      (isEventBonusActive && evLive.current.bonusType === 'goldfish_2x'
+                        ? 2.0
+                        : 1.0) * goldfishPerkMult,
+                    activityMult:
+                      isEventBonusActive && evLive.current.bonusType === 'activity_plus_30'
+                        ? 1.3
+                        : 1.0,
+                  }
+                : undefined;
             const struck =
               s.biteCooldownS <= 0
                 ? evaluateFishBite(
@@ -4011,28 +4030,32 @@ export default function App() {
         const maxFishDepthM = Math.max(0.08, safeBottomM - fishClearanceM);
         fish.depthM = Math.max(0.08, Math.min(maxFishDepthM, fish.depthM));
 
-        // Iconic PIKE "CANDLE" JUMP: leaps vertically out of water violently wiggling its head to throw the lure!
-        if (spId === 'pike') {
+        // Iconic PIKE & BROWN TROUT "CANDLE" JUMP: leaps vertically out of water violently wiggling its head to throw the lure!
+        if (spId === 'pike' || spId === 'brown_trout') {
+          const isTrout = spId === 'brown_trout';
+          const candleDur = isTrout ? 1.45 : 1.83;
           if (fish.isCandling) {
             fish.candleTimer = Math.max(0, (fish.candleTimer ?? 0) - dt);
             fish.depthM = 0.04;
-            s.rodShakeAmplitude = Math.max(s.rodShakeAmplitude, 0.92);
-            if (now - s.lastPullHapticMs > 160) {
+            s.rodShakeAmplitude = Math.max(s.rodShakeAmplitude, isTrout ? 0.96 : 0.92);
+            if (now - s.lastPullHapticMs > (isTrout ? 135 : 160)) {
               s.lastPullHapticMs = now;
-              triggerFishHeadShakeHaptic('pike', fish.weightKg, 1.0);
+              triggerFishHeadShakeHaptic(spId, fish.weightKg, 1.0);
             }
             // Hook-throw risk if line goes slack during the airborne head-shakes!
             const hookHoldSafe = 1 - Math.min(0.65, (latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) / 100);
             if (
-              (fish.candleTimer ?? 0) > 0.35 &&
-              (fish.candleTimer ?? 0) < 1.35 &&
+              (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
+              (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
               s.tensionKg < 0.22 &&
-              Math.random() < 0.32 * hookHoldSafe * dt
+              Math.random() < (isTrout ? 0.38 : 0.32) * hookHoldSafe * dt
             ) {
               triggerSplashHaptic(0.95);
               resetToIdle();
               showToast(
-                'PIKE THREW THE LURE during its candle jump! Keep steady tension when a pike leaps!',
+                isTrout
+                  ? 'BROWN TROUT THREW THE LURE during its acrobatic leap! Keep steady tension!'
+                  : 'PIKE THREW THE LURE during its candle jump! Keep steady tension when a pike leaps!',
                 'warn',
                 4200
               );
@@ -4040,31 +4063,38 @@ export default function App() {
             }
             if ((fish.candleTimer ?? 0) <= 0) {
               fish.isCandling = false;
-              fish.candleCooldownS = 7.5 + Math.random() * 5.0;
+              fish.candleCooldownS = isTrout
+                ? 2.8 + Math.random() * 2.4
+                : 7.5 + Math.random() * 5.0;
               s.splashPulse = 1.0;
               triggerSplashHaptic(0.92);
             }
           } else {
-            fish.candleCooldownS = Math.max(0, (fish.candleCooldownS ?? 3.5) - dt);
+            fish.candleCooldownS = Math.max(
+              0,
+              (fish.candleCooldownS ?? (isTrout ? 1.3 : 3.5)) - dt
+            );
             if (
               (fish.candleCooldownS ?? 0) <= 0 &&
-              fish.fightElapsedS >= 2.2 &&
-              fish.stamina > 0.18 &&
-              fish.distanceM >= 4.0 &&
-              fish.distanceM <= 36.0 &&
-              (fish.isBursting || fish.depthM < 1.6) &&
-              Math.random() < 0.24 * dt
+              fish.fightElapsedS >= (isTrout ? 1.0 : 2.2) &&
+              fish.stamina > (isTrout ? 0.14 : 0.18) &&
+              fish.distanceM >= (isTrout ? 2.5 : 4.0) &&
+              fish.distanceM <= (isTrout ? 42.0 : 36.0) &&
+              (fish.isBursting || fish.depthM < (isTrout ? 2.6 : 1.6)) &&
+              Math.random() < (isTrout ? 0.55 : 0.24) * dt
             ) {
               fish.isCandling = true;
-              fish.candleTimer = 1.83;
+              fish.candleTimer = candleDur;
               fish.depthM = 0.04;
               s.splashPulse = 1.0;
               triggerSplashHaptic(1.0);
-              triggerFishHeadShakeHaptic('pike', fish.weightKg, 1.0);
+              triggerFishHeadShakeHaptic(spId, fish.weightKg, 1.0);
               showToast(
-                '⚡ PIKE CANDLE! Keep steady tension while it shakes its head in mid-air!',
+                isTrout
+                  ? '⚡ BROWN TROUT CANDLE LEAP! Keep steady tension through the jump!'
+                  : '⚡ PIKE CANDLE! Keep steady tension while it shakes its head in mid-air!',
                 'warn',
-                3400
+                3200
               );
             }
           }
@@ -4072,10 +4102,14 @@ export default function App() {
 
         s.lureDistanceM = fish.distanceM;
         s.lureDepthM = fish.depthM;
+        const activeCandleDur = spId === 'brown_trout' ? 1.45 : 1.83;
         const candleProg = fish.isCandling
-          ? Math.max(0, Math.min(1, 1 - (fish.candleTimer ?? 0) / 1.83))
+          ? Math.max(0, Math.min(1, 1 - (fish.candleTimer ?? 0) / activeCandleDur))
           : 0;
-        const candlePeakH = 1.05 + Math.min(0.75, fish.lengthCm / 120);
+        const candlePeakH =
+          spId === 'brown_trout'
+            ? 0.95 + Math.min(0.65, fish.lengthCm / 95)
+            : 1.05 + Math.min(0.75, fish.lengthCm / 120);
         lureWorldY = fish.isCandling
           ? Math.sin(candleProg * Math.PI) * candlePeakH
           : -fish.depthM;
@@ -4470,7 +4504,8 @@ export default function App() {
               doubled ||
               dropRes.drops.bonusLure ||
               (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) ||
-              (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0)
+              (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0) ||
+              (dropRes.drops.specimenDrops && dropRes.drops.specimenDrops.length > 0)
             ) {
               caughtBonusDrops = {
                 keysFound: dropRes.drops.keysFound,
@@ -4486,6 +4521,7 @@ export default function App() {
                   : undefined,
                 goldfishBundle: dropRes.drops.goldfishBundle,
                 giantDrops: dropRes.drops.giantDrops,
+                specimenDrops: dropRes.drops.specimenDrops,
               };
             }
             const fpRes = recordCatchInFishpedia(dropRes.profile.fishpedia, {
@@ -4502,6 +4538,10 @@ export default function App() {
             };
             const isTopwaterCatch =
               ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
+            const isMormyshCatch =
+              ld.lure.category === 'softbait' &&
+              (ld.lure.supportsRig ? ld.weight.grams : 0) <= 1.0 &&
+              ld.lure.lengthMm <= 39;
             const localHr = new Date().getHours();
             const isNightCatch = localHr >= 21 || localHr < 6;
             const evNow = getTimedEventState(Date.now());
@@ -4521,6 +4561,8 @@ export default function App() {
               sizeCategory,
               isTopwater: isTopwaterCatch,
               isNight: isNightCatch,
+              isMormyshing: isMormyshCatch,
+              rodMaxTestG: ld.rod.maxTestG,
               earnedFc: challengePotMode ? 0 : finalSellFc,
             });
             v15Prof = ctRes.profile;
@@ -4601,6 +4643,11 @@ export default function App() {
             if (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0) {
               bonusNotes.push(
                 `🏆 +${dropRes.drops.giantDrops.length} Giant Catch Drop${dropRes.drops.giantDrops.length > 1 ? 's' : ''}!`
+              );
+            }
+            if (dropRes.drops.specimenDrops && dropRes.drops.specimenDrops.length > 0) {
+              bonusNotes.push(
+                `💎 +${dropRes.drops.specimenDrops.length} Specimen Finesse Drop${dropRes.drops.specimenDrops.length > 1 ? 's' : ''}!`
               );
             }
             if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
@@ -4831,7 +4878,15 @@ export default function App() {
                 isFatigued: s.hookedFish.isFatigued,
                 isCandling: Boolean(s.hookedFish.isCandling),
                 candleProgress: s.hookedFish.isCandling
-                  ? Math.max(0, Math.min(1, 1 - (s.hookedFish.candleTimer ?? 0) / 1.83))
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        1 -
+                          (s.hookedFish.candleTimer ?? 0) /
+                            (s.hookedFish.species.baseSpecies === 'brown_trout' ? 1.45 : 1.83)
+                      )
+                    )
                   : 0,
                 lateralVelRad: s.hookedFish.lateralVelRad,
               }
@@ -4942,7 +4997,8 @@ export default function App() {
   const handleUpgradeGear = useCallback(
     (kind: 'rod' | 'reel', instanceId: string, slotId: string, optionId: string) => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
-      const res = applyGearUpgrade(profile, kind, instanceId, slotId, optionId);
+      const promoteBonus = computeFishpediaMasteryBonuses(profile.fishpedia).workshopPromotePct;
+      const res = applyGearUpgrade(profile, kind, instanceId, slotId, optionId, promoteBonus);
       if (res.error) {
         return { ok: false, error: res.error };
       }
@@ -5288,7 +5344,7 @@ export default function App() {
   );
 
   const handleClaimContract = useCallback(
-    (targetId: string | 'daily_bonus') => {
+    (targetId: string | 'daily_bonus' | 'grand_slam') => {
       if (!profile) return;
       const res = claimContractReward(profile, targetId);
       if (res.error) {

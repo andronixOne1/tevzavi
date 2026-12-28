@@ -77,6 +77,7 @@ export interface CaughtFishDetails {
     };
     goldfishBundle?: GoldfishLootDropEntry[];
     giantDrops?: CatchLootDropEntry[];
+    specimenDrops?: CatchLootDropEntry[];
   };
 }
 
@@ -96,6 +97,9 @@ const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   european_chub: 'Squalius cephalus',
   common_roach: 'Rutilus rutilus',
   wels_catfish: 'Silurus glanis',
+  tench: 'Tinca tinca',
+  brown_trout: 'Salmo trutta',
+  asp: 'Leuciscus aspius',
   goldfish: 'Carassius auratus',
 };
 
@@ -145,10 +149,13 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   const prey = fish.ambushPrey;
   const isGoldfishJackpot = Boolean(bonus?.goldfishBundle && bonus.goldfishBundle.length > 0);
   const isGiantBonus = Boolean(bonus?.giantDrops && bonus.giantDrops.length > 0);
+  const isSpecimenBonus = Boolean(bonus?.specimenDrops && bonus.specimenDrops.length > 0);
   const dropBundle = isGoldfishJackpot
     ? bonus!.goldfishBundle!
     : isGiantBonus
     ? bonus!.giantDrops!
+    : isSpecimenBonus
+    ? bonus!.specimenDrops!
     : null;
   const hasDropBundle = Boolean(dropBundle && dropBundle.length > 0);
   const hasBonus = Boolean(
@@ -160,7 +167,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   );
   const bonusColor = isGoldfishJackpot
     ? '#f59e0b'
-    : isGiantBonus && dropBundle
+    : (isGiantBonus || isSpecimenBonus) && dropBundle
     ? dropBundle[0].setId
       ? '#22d3ee'
       : RARITY_META[dropBundle[0].rarity].color
@@ -287,6 +294,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                   ? t('catch.goldfishJackpot')
                   : isGiantBonus
                   ? t('catch.giantDrops')
+                  : isSpecimenBonus
+                  ? t('catch.specimenDrops')
                   : t('catch.bonusLoot')}
               </span>
               {hasDropBundle && dropBundle && (

@@ -468,17 +468,18 @@ export function triggerFishHeadShakeHaptic(
   const sharpScale = 0.5 + sens * 0.5;
   const massFactor = Math.min(1, Math.cbrt(Math.max(0.05, weightKg)) / 2.2);
 
-  if (speciesId === 'perch' || speciesId === 'european_chub' || speciesId === 'common_roach') {
+  if (speciesId === 'perch' || speciesId === 'european_chub' || speciesId === 'common_roach' || speciesId === 'tench') {
     const isChub = speciesId === 'european_chub';
     const isRoach = speciesId === 'common_roach';
+    const isTench = speciesId === 'tench';
     if (isNative()) {
-      const i1 = ((isChub ? 0.34 : isRoach ? 0.22 : 0.28) + massFactor * 0.46) * sens;
-      const i2 = ((isChub ? 0.26 : isRoach ? 0.18 : 0.22) + massFactor * 0.36) * sens;
+      const i1 = ((isTench ? 0.38 : isChub ? 0.34 : isRoach ? 0.22 : 0.28) + massFactor * 0.46) * sens;
+      const i2 = ((isTench ? 0.29 : isChub ? 0.26 : isRoach ? 0.18 : 0.22) + massFactor * 0.36) * sens;
       corePattern(
         [
-          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isChub ? 0.78 : 0.86) * sharpScale },
-          { type: 'transient', timeMs: 42, intensity: i2, sharpness: (isChub ? 0.82 : 0.9) * sharpScale },
-          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: (isChub ? 0.76 : 0.82) * sharpScale },
+          { type: 'transient', timeMs: 0, intensity: i1, sharpness: (isTench ? 0.65 : isChub ? 0.78 : 0.86) * sharpScale },
+          { type: 'transient', timeMs: 42, intensity: i2, sharpness: (isTench ? 0.68 : isChub ? 0.82 : 0.9) * sharpScale },
+          { type: 'transient', timeMs: 88, intensity: i1 * 0.95, sharpness: (isTench ? 0.62 : isChub ? 0.76 : 0.82) * sharpScale },
         ],
         () => {
           const style = weightKg >= 0.9 ? ImpactStyle.Medium : ImpactStyle.Light;
@@ -490,7 +491,27 @@ export function triggerFishHeadShakeHaptic(
     } else {
       vibrate([18, 28, 16, 26, 22]);
     }
-    playTone((isChub ? 215 : isRoach ? 290 : 260) - massFactor * 60, 40, 'triangle', 0.045);
+    playTone((isTench ? 185 : isChub ? 215 : isRoach ? 290 : 260) - massFactor * 60, 40, 'triangle', 0.045);
+  } else if (speciesId === 'brown_trout' || speciesId === 'asp') {
+    const isTrout = speciesId === 'brown_trout';
+    if (isNative()) {
+      const i1 = (isTrout ? 0.46 : 0.44) * sens + massFactor * 0.42 * sens;
+      corePattern(
+        [
+          { type: 'transient', timeMs: 0, intensity: Math.min(1, i1), sharpness: (isTrout ? 0.92 : 0.88) * sharpScale },
+          { type: 'transient', timeMs: 34, intensity: Math.min(1, i1 * 0.88), sharpness: 0.9 * sharpScale },
+          { type: 'transient', timeMs: 74, intensity: Math.min(1, i1 * 0.94), sharpness: 0.86 * sharpScale },
+        ],
+        () => {
+          nativeImpact(ImpactStyle.Medium);
+          setTimeout(() => nativeImpact(ImpactStyle.Light), 38);
+          setTimeout(() => nativeImpact(ImpactStyle.Medium), 82);
+        }
+      );
+    } else {
+      vibrate([24, 24, 22, 24, 26]);
+    }
+    playTone((isTrout ? 245 : 225) - massFactor * 45, 48, 'triangle', 0.055);
   } else if (speciesId === 'zander') {
     if (isNative()) {
       const i1 = (0.58 + massFactor * 0.38) * sens;

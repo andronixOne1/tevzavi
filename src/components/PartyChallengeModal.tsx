@@ -40,6 +40,9 @@ const SPECIES_LABEL_MAP: Record<BaseSpeciesId, string> = {
   european_chub: 'European Chub',
   common_roach: 'Common Roach',
   wels_catfish: 'Wels Catfish',
+  tench: 'Tench',
+  brown_trout: 'Brown Trout',
+  asp: 'Asp',
   goldfish: 'Goldfish',
 };
 

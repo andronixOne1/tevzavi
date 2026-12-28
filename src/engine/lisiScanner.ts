@@ -335,6 +335,9 @@ function buildScannerDerivedCloudFields(
   const europeanChub = new Float32Array(n);
   const commonRoach = new Float32Array(n);
   const welsCatfish = new Float32Array(n);
+  const tench = new Float32Array(n);
+  const brownTrout = new Float32Array(n);
+  const asp = new Float32Array(n);
 
   for (let i = 0; i < n; i++) {
     if (!inside[i]) continue;
@@ -391,6 +394,27 @@ function buildScannerDerivedCloudFields(
     const catDepth = deepFrac >= 0.42 ? Math.min(1, 0.35 + (deepFrac - 0.42) * 1.4) : 0.15;
     const catEco = catDepth * (0.35 + Math.min(0.45, sl * 2.2) + inf * 0.35);
     welsCatfish[i] = catEco * 0.5 + zanC * 0.5;
+
+    // Tench: sheltered shallow reed/weed coves over soft bottom
+    tench[i] =
+      gauss(d, 1.8, 1.3) *
+      (0.24 + rd * 0.54 + wd * 0.48 + we * 0.24) *
+      softBottom *
+      shelter;
+
+    // Brown Trout: cool rocky drop-offs, inflows & clear mid-to-deep water
+    const coolBias = limno.estSurfTemp <= 15 ? 1.18 : limno.estSurfTemp >= 22 ? 0.72 : 1.0;
+    brownTrout[i] =
+      gauss(d, Math.min(maxDepth * 0.48, 4.2), 2.8) *
+      (0.28 + hb * 0.46 + inf * 0.52 + Math.min(0.35, sl * 1.8)) *
+      coolBias;
+
+    // Asp: open upper-water zones, windward points & baitfish corridors
+    const openCorridor = sd >= 12 ? 1.0 : 0.55;
+    asp[i] =
+      openCorridor *
+      (0.28 + wave * 0.36 + hb * 0.28 + spC * 0.48 + inf * 0.26) *
+      Math.max(0.3, gauss(d, Math.min(maxDepth * 0.35, 3.0), 2.5));
   }
 
   return {
@@ -400,6 +424,9 @@ function buildScannerDerivedCloudFields(
     european_chub: normalizeInsideField(europeanChub, inside),
     common_roach: normalizeInsideField(commonRoach, inside),
     wels_catfish: normalizeInsideField(welsCatfish, inside),
+    tench: normalizeInsideField(tench, inside),
+    brown_trout: normalizeInsideField(brownTrout, inside),
+    asp: normalizeInsideField(asp, inside),
   };
 }
 
@@ -462,7 +489,16 @@ function computeAdditionalSpeciesActivity(params: {
   solunarScore?: number;
 }): Pick<
   Record<FishSpeciesId, number>,
-  'common_carp' | 'crucian_carp' | 'grass_carp' | 'european_chub' | 'common_roach' | 'wels_catfish' | 'goldfish'
+  | 'common_carp'
+  | 'crucian_carp'
+  | 'grass_carp'
+  | 'european_chub'
+  | 'common_roach'
+  | 'wels_catfish'
+  | 'tench'
+  | 'brown_trout'
+  | 'asp'
+  | 'goldfish'
 > {
   const {
     waterTempC,
@@ -540,6 +576,36 @@ function computeAdditionalSpeciesActivity(params: {
     Math.round(volAdj * 0.4) +
     solunarAdj;
 
+  // Tench: dawn/dusk & warm calm reed specialist
+  const tenchBase =
+    50 +
+    warmCarpAdj +
+    crucianWindAdj +
+    pressureAdj +
+    volAdj +
+    solunarAdj +
+    (isTwilight ? 18 : isNight ? -18 : lightPhase === 'overcast' ? 8 : 4);
+
+  // Brown Trout: cool-water dawn/dusk & bright/overcast acrobatic feeder
+  const coolTroutAdj = waterTempC <= 15 ? 14 : waterTempC >= 22 ? -14 : 4;
+  const troutBase =
+    56 +
+    coolTroutAdj +
+    pressureAdj +
+    volAdj +
+    solunarAdj +
+    (isTwilight ? 18 : isNight ? -22 : lightPhase === 'overcast' ? 10 : 6);
+
+  // Asp: bright daytime & twilight surface speed hunter
+  const aspWindAdj = windSpeedKmh >= 4 && windSpeedKmh <= 22 ? 8 : -8;
+  const aspBase =
+    58 +
+    aspWindAdj +
+    pressureAdj +
+    volAdj +
+    solunarAdj +
+    (isNight ? -28 : isTwilight ? 16 : lightPhase === 'bright' ? 12 : 6);
+
   return {
     common_carp: !solar.isSunUp ? 0 : Math.round(Math.max(12, Math.min(94, commonBase))),
     grass_carp: !solar.isSunUp ? 0 : Math.round(Math.max(12, Math.min(94, grassBase))),
@@ -547,6 +613,9 @@ function computeAdditionalSpeciesActivity(params: {
     european_chub: Math.round(Math.max(12, Math.min(94, chubBase))),
     common_roach: Math.round(Math.max(12, Math.min(94, roachBase))),
     wels_catfish: catfishScore,
+    tench: Math.round(Math.max(12, Math.min(94, tenchBase))),
+    brown_trout: Math.round(Math.max(12, Math.min(94, troutBase))),
+    asp: Math.round(Math.max(12, Math.min(94, aspBase))),
     goldfish: 50,
   };
 }

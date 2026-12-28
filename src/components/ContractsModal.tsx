@@ -2,6 +2,9 @@ import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Coins, Crown, Gift, KeyRound, RefreshCw, ScrollText, X } from 'lucide-react';
 import {
+  GRAND_SLAM_GOAL,
+  GRAND_SLAM_REWARD_FC,
+  GRAND_SLAM_REWARD_KEYS,
   ensureFreshContracts,
   getDailyResetMs,
   getWeeklyResetMs,
@@ -14,7 +17,7 @@ import { translateLakeName, translateSpeciesName } from '../i18n/translations';
 
 interface ContractsModalProps {
   contracts?: ContractsState;
-  onClaim: (targetId: string | 'daily_bonus') => void;
+  onClaim: (targetId: string | 'daily_bonus' | 'grand_slam') => void;
   onReroll: (contractId: string) => void;
   onClose: () => void;
 }
@@ -52,6 +55,10 @@ export const ContractsModal: React.FC<ContractsModalProps> = ({
         return t('ct.objTopwater', { n: c.goal });
       case 'catch_night':
         return t('ct.objNight', { n: c.goal });
+      case 'catch_mormysh':
+        return t('ct.objMormysh', { n: c.goal });
+      case 'catch_ul_big_plus':
+        return t('ct.objUlBigPlus', { n: c.goal });
       case 'earn_fc':
         return t('ct.objEarnFc', { n: c.goal.toLocaleString() });
     }
@@ -150,6 +157,41 @@ export const ContractsModal: React.FC<ContractsModalProps> = ({
               </button>
             )}
           </div>
+
+          {/* Daily Lake Grand Slam (4 Unique Species Today) */}
+          {(() => {
+            const slamCount = state.dailySpeciesCaught?.length ?? 0;
+            const slamReady = slamCount >= GRAND_SLAM_GOAL && !state.grandSlamClaimed;
+            return (
+              <div className="ct-bonus-chest ct-grand-slam">
+                <div className="ct-chest-left">
+                  <div className="ct-chest-icon slam">
+                    <Crown size={15} />
+                  </div>
+                  <div className="ct-chest-text">
+                    <strong>{t('ct.grandSlam')}</strong>
+                    <span>
+                      {Math.min(slamCount, GRAND_SLAM_GOAL)}/{GRAND_SLAM_GOAL} · {t('ct.grandSlamDesc')}
+                    </span>
+                  </div>
+                </div>
+                {state.grandSlamClaimed ? (
+                  <span className="v15-prot-pill equipped">
+                    <Check size={10} /> {t('fp.claimed')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-gold-pill ct-claim-btn"
+                    disabled={!slamReady}
+                    onClick={() => onClaim('grand_slam')}
+                  >
+                    <Coins size={10} /> +{GRAND_SLAM_REWARD_FC} <KeyRound size={10} /> +{GRAND_SLAM_REWARD_KEYS}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 3 Daily Contracts */}
           <div className="ct-eyebrow-row" style={{ marginTop: 2 }}>

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.25';
+export const APP_VERSION = '1.6.0';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,18 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.0',
+    date: 'Dec 28, 2026',
+    title: 'Finesse & Collector Update: 3 New Species, Mastery Perks & Specimen Drops',
+    highlights: [
+      'Added 3 sculpted Blender 3D collector species with 2K PBR maps & animations: Tench (Lisi, Bazaleti, Tbilisi Sea, Algeti), Brown Trout (Tbilisi Sea, Algeti — frequent acrobatic Candle leaps!), and Asp (Turtle Lake, Tbilisi Sea).',
+      'Added Species-Percentile Specimen Drops (top 12% of any species drop 1–2 items, heavily biased toward UL/Nano/Finesse sets & gear on small species) while Giant fish (>150cm / >20kg) now bias toward Medium/Heavy/Leviathan gear.',
+      'Added permanent one-time Fishpedia Mastery Perks for all 13 species (e.g. +5% Goldfish Rate for Crucian, +5% Softbait Save for Roach, +5% Finesse for Tench, +5% Hook Hold for Brown Trout) plus +2% Workshop Promote Luck per 100%-completed lake.',
+      'Added UL/Mormyshing Contracts, Daily Lake Grand Slam (4 species/day for +400 FC & +1 Key), Goldfish Sense / Goldfish Caller chase traits, and Daytime Whitefish & Finesse Timed Events.',
+      'Small-display (320px–390px) UI/UX audit & permanent mandatory UI/UX review rule (.agents/rules/ui-ux-figma-review.md) covering all new cards, badges, 4-pill sort bars, and long EN/RU/KA labels.',
+    ],
+  },
   {
     version: '1.5.25',
     date: 'Dec 28, 2026',

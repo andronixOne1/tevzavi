@@ -1097,3 +1097,278 @@
   .ct-foot,
   .ev-next-card { flex-wrap: wrap; }
 }
+
+
+/* ==================== v1.6.0 POLISH & SMALL-DISPLAY SAFEGUARDS (320px–390px) ==================== */
+
+/* 1. Fishpedia Mastery Perks & Milestone Wrapping */
+.fp-name {
+  overflow-wrap: anywhere;
+}
+.fp-stats {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.fp-milestone-card {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.fp-milestone-info span {
+  line-height: 1.38;
+  overflow-wrap: break-word;
+}
+.fp-perk-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-hair);
+  background: rgba(11, 13, 20, 0.56);
+  color: var(--text-muted);
+  font-size: clamp(0.54rem, 2.3vw, 0.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.fp-perk-badge span {
+  min-width: 0;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fp-perk-badge.unlocked {
+  border-color: rgba(245, 158, 11, 0.52);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(245, 158, 11, 0.08));
+  color: #fde68a;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.14);
+}
+
+/* 2. Contracts Grand Slam Styling & Multi-Reward Claim Wrapping */
+.ct-bonus-chest {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.ct-chest-left {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.ct-chest-text strong,
+.ct-chest-text span {
+  overflow-wrap: break-word;
+  line-height: 1.26;
+}
+.ct-bonus-chest .ct-claim-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  gap: 4px;
+}
+.ct-bonus-chest.ct-grand-slam {
+  border-color: rgba(245, 158, 11, 0.52);
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.16) 0%,
+    rgba(124, 92, 252, 0.12) 55%,
+    rgba(16, 19, 30, 0.95) 100%
+  );
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.12);
+}
+.ct-chest-icon.slam {
+  background: var(--amber-bg);
+  color: var(--amber-bright);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+
+/* 3. Timed Events Eyebrow Wrap & Leaderboard Ellipsis */
+.ct-eyebrow-row {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.ct-eyebrow-row .meta-pill {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.ct-diff {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.ev-lb-row {
+  min-width: 0;
+}
+.ev-lb-row strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ev-next-card {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.ev-next-card > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* 4. Catch Showcase Drop Tray (320px–390px) */
+.catch-bonus-head-bar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.catch-bonus-head {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.jackpot-drop-top {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.jackpot-drop-name-col {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.jackpot-drop-pills {
+  flex-shrink: 1;
+  max-width: 100%;
+}
+.jackpot-drop-pills .set-name-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 5. Active Buffs Stat Cells (Goldfish+ & Workshop Luck) */
+.buff-stat-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: clamp(0.58rem, 2.5vw, 0.63rem);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+.buff-stat-val {
+  font-size: clamp(0.74rem, 3.1vw, 0.82rem);
+}
+
+/* 6. 4-Pill Sort Bar Horizontal Touch-Scroll Safeguard */
+.lure-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.lure-sort-bar.compact {
+  margin-bottom: 4px;
+}
+.lure-sort-label {
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.lure-sort-pills {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+.lure-sort-pills::-webkit-scrollbar {
+  display: none;
+}
+.lure-sort-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-hair);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lure-sort-pill.active {
+  background: var(--accent-surface);
+  border-color: var(--accent-border);
+  color: #fff;
+}
+.lure-sort-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--cyan);
+}
+
+/* 7. Inventory Gear Cards & Shop Cards (320px–390px) */
+.gear-card-badge-col {
+  overflow: hidden;
+}
+.chip-title {
+  font-size: clamp(0.68rem, 3vw, 0.74rem);
+}
+.rarity-mini-tag {
+  font-size: clamp(0.5rem, 2.2vw, 0.55rem);
+}
+.variant-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 28px;
+}
+
+@media (max-width: 390px) {
+  .jackpot-drop-pills {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 365px) {
+  .ct-grand-slam .ct-claim-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .shop-item-top {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .fp-stats {
+    font-size: 0.58rem;
+  }
+}
+
+@media (max-width: 350px) {
+  .lure-sort-label {
+    display: none;
+  }
+  .lure-sort-pill {
+    padding: 4px 8px;
+    font-size: 0.61rem;
+  }
+  .buff-stat-grid {
+    gap: 5px;
+  }
+  .buff-stat-cell {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+}

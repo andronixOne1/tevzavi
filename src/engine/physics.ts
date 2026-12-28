@@ -682,7 +682,9 @@ export function evaluateFishBite(
     spId === 'small_perch' ||
     spId === 'big_perch' ||
     spId === 'european_chub' ||
-    spId === 'grass_carp';
+    spId === 'grass_carp' ||
+    spId === 'brown_trout' ||
+    spId === 'asp';
 
   // Finesse detection for lazy/inactive fish:
   // Small gentle jig hops (<= GENTLE_JIG_MAX_STRENGTH) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
@@ -793,7 +795,10 @@ export function evaluateFishBite(
     const isCrucian = id === 'crucian_carp';
     const isChub = id === 'european_chub';
     const isRoach = id === 'common_roach';
-    const isCyprinid = isCarpBig || isCrucian || isChub || isRoach;
+    const isTench = id === 'tench';
+    const isBrownTrout = id === 'brown_trout';
+    const isAsp = id === 'asp';
+    const isCyprinid = isCarpBig || isCrucian || isChub || isRoach || isTench;
 
     // Species-specific sun-up & super-light tackle gates
     const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
@@ -916,6 +921,39 @@ export function evaluateFishBite(
             : 1.05 + Math.min(1, (lure.lengthMm - 120) / 60) * 0.5;
         specialTackleMult *= catfishSoftSizeMult;
       }
+    } else if (isTench) {
+      // Tench: dawn reed mormyshing & light bottom softbait specialist
+      if (lure.category !== 'softbait' || lure.lengthMm > 75 || sinkerG > 3.5) continue;
+      specialTackleMult = sinkerG <= 1.0 ? 1.05 : sinkerG <= 2.0 ? 0.82 : 0.56;
+      if (isSlowMormish) specialTackleMult *= 3.6;
+      if (distFromBottom <= 1.1) specialTackleMult *= 1.28;
+      specialTackleMult *= isDawnOrDusk ? 1.45 : isNocturnalActive ? 0.25 : 0.95;
+    } else if (isBrownTrout) {
+      // Brown Trout: leader-shy micro-spoon, small hardbait & light softbait fighter
+      const okSpoon = lure.category === 'spoon' && lure.weightG <= 10;
+      const okHard = lure.category === 'hardbait' && lure.lengthMm <= 85 && lure.weightG <= 10;
+      const okSoft = lure.category === 'softbait' && lure.lengthMm <= 75 && sinkerG <= 5.0;
+      if (!okSpoon && !okHard && !okSoft) continue;
+      specialTackleMult = okSpoon ? 1.55 : okHard ? 1.35 : 1.05;
+      if (loadout.braid.pe <= 0.6) specialTackleMult *= 1.18;
+      specialTackleMult *= isDawnOrDusk ? 1.45 : isNocturnalActive ? 0.2 : 1.05;
+    } else if (isAsp) {
+      // Asp: skittish fast-retrieve upper-water predator
+      const okSpoon = lure.category === 'spoon' && lure.weightG <= 22;
+      const okHard = lure.category === 'hardbait' && lure.lengthMm <= 115;
+      const okSoft = lure.category === 'softbait' && lure.lengthMm <= 105 && sinkerG <= 10;
+      if (!okSpoon && !okHard && !okSoft) continue;
+      specialTackleMult = okSpoon ? 1.48 : okHard ? 1.42 : 0.82;
+      const speedMult =
+        isRetrieving && retrieveSpeed === 3
+          ? 1.72
+          : isRetrieving && retrieveSpeed === 2
+          ? 1.38
+          : isRetrieving && retrieveSpeed === 1
+          ? 0.55
+          : 0.72;
+      specialTackleMult *= speedMult;
+      specialTackleMult *= isNocturnalActive ? 0.15 : isDawnOrDusk ? 1.35 : 1.12;
     }
 
     const [minD, maxD] = sp.preferredDepthM;
@@ -937,6 +975,10 @@ export function evaluateFishBite(
       else if (depthFrac >= 0.42) depthFit = 0.72;
       else depthFit = 0.15;
       if (distFromBottom <= 1.8) depthFit *= 1.25;
+    } else if (isAsp) {
+      if (depthFrac <= 0.45) depthFit = 1.42;
+      else if (depthFrac <= 0.75) depthFit = 0.75;
+      else depthFit = 0.28;
     } else {
       if (lureDepthM < minD) {
         depthFit = Math.max(0.12, 1 - (minD - lureDepthM) * 0.34);
@@ -1006,7 +1048,14 @@ export function evaluateFishBite(
     const rawSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
     const liveSpScore = Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
     const isSmallFish =
-      id === 'small_perch' || id === 'small_pike' || isCrucian || isChub || isRoach;
+      id === 'small_perch' ||
+      id === 'small_pike' ||
+      isCrucian ||
+      isChub ||
+      isRoach ||
+      isTench ||
+      isBrownTrout ||
+      isAsp;
     const isBigPredator =
       id === 'big_perch' ||
       id === 'large_pike' ||

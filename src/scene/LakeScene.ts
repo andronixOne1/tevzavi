@@ -93,8 +93,11 @@ const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
   pike: 3.1,
   grass_carp: 3.0,
   zander: 2.95,
+  asp: 2.85,
   common_carp: 2.8,
+  brown_trout: 2.75,
   european_chub: 2.65,
+  tench: 2.55,
   perch: 2.5,
   crucian_carp: 2.45,
   common_roach: 2.35,
@@ -2042,6 +2045,9 @@ export class LakeScene {
           zander: { body: '#6c7557', fin: '#8b836a' },
           common_roach: { body: '#9ca3af', fin: '#c2410c' },
           wels_catfish: { body: '#3f3b33', fin: '#2c2924' },
+          tench: { body: '#4d6b2a', fin: '#36441e' },
+          brown_trout: { body: '#92622a', fin: '#b45309' },
+          asp: { body: '#7a8ea3', fin: '#52606d' },
           goldfish: { body: '#f59e0b', fin: '#fef08a' },
         };
         const fc = fallbackColors[speciesId] ?? fallbackColors.perch;
@@ -4155,6 +4161,9 @@ if (uwWeedWp.y > -0.06) {
       european_chub: { body: '#6e7e7a', fin: '#c2573d' },
       common_roach: { body: '#9aa4ad', fin: '#d95e3d' },
       wels_catfish: { body: '#3b403c', fin: '#525852' },
+      tench: { body: '#4d6b2a', fin: '#36441e' },
+      brown_trout: { body: '#92622a', fin: '#b45309' },
+      asp: { body: '#7a8ea3', fin: '#52606d' },
       goldfish: { body: '#f59e0b', fin: '#fef08a' },
     };
     const pal = palette[species] ?? palette.pike;

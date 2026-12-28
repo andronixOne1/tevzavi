@@ -58,6 +58,14 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
       ? t('ev.bonusFc')
       : t('ev.bonusActivity');
 
+  const eventCatLabel = (def: TimedEventDef) => {
+    if (def.kind !== 'competition' || !def.eventCategory) return null;
+    if (def.eventCategory === 'whitefish_finesse') return t('ev.catWhitefish');
+    if (def.eventCategory === 'twilight') return t('ev.catTwilight');
+    if (def.eventCategory === 'nocturnal') return t('ev.catNocturnal');
+    return t('ev.catPredator');
+  };
+
   return createPortal(
     <div className="modal-backdrop v15-modal-backdrop" onClick={onClose}>
       <div className="modal-card v15-modal" onClick={(e) => e.stopPropagation()}>
@@ -79,7 +87,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
             <div className={`ev-hero-card ${activated ? 'is-live' : ''}`}>
               <div className="ct-eyebrow-row">
                 <span className="ct-diff medium">
-                  {current.kind === 'competition' ? t('ev.competition') : t('ev.bonusWindow')}
+                  {eventCatLabel(current) ?? (current.kind === 'competition' ? t('ev.competition') : t('ev.bonusWindow'))}
                 </span>
                 <span className="meta-pill">
                   <Timer size={11} /> {formatCountdownMs(remainingMs)}
@@ -143,7 +151,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
           ) : (
             <div className="ev-hero-card">
               <div className="ct-eyebrow-row">
-                <span className="ct-diff easy">{t('ev.cooldown')}</span>
+                <span className="ct-diff easy">{eventCatLabel(next) ?? t('ev.cooldown')}</span>
                 <span className="meta-pill">
                   <Timer size={11} /> {formatCountdownMs(remainingMs)}
                 </span>

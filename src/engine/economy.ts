@@ -679,7 +679,8 @@ export function applyGearUpgrade(
   kind: 'rod' | 'reel',
   instanceId: string,
   slotId: string,
-  optionId: string
+  optionId: string,
+  promoteBonusPct = 0
 ): GearUpgradeResult {
   const list = kind === 'rod' ? [...(profile.rodInstances ?? [])] : [...(profile.reelInstances ?? [])];
   const idx = list.findIndex((i) => i.instanceId === instanceId);
@@ -719,9 +720,10 @@ export function applyGearUpgrade(
   let promoted = false;
   let newStat: RolledStat | undefined;
 
+  const promoteChance = Math.min(0.65, UPGRADE_RARITY_PROMOTE_CHANCE + Math.max(0, promoteBonusPct) / 100);
   if (
     (nextRarity === 'basic' || nextRarity === 'uncommon') &&
-    Math.random() < UPGRADE_RARITY_PROMOTE_CHANCE
+    Math.random() < promoteChance
   ) {
     const rolled = rollAdditionalStandardStat(nextStats);
     if (rolled) {
@@ -1108,6 +1110,7 @@ export interface CatchDropOutcome {
   };
   goldfishBundle?: GoldfishLootDropEntry[];
   giantDrops?: CatchLootDropEntry[];
+  specimenDrops?: CatchLootDropEntry[];
 }
 
 function rollGoldfishJackpotDrops(
@@ -1274,6 +1277,35 @@ export const GIANT_DROP_MIN_LENGTH_CM = 150;
 export const GIANT_DROP_MIN_WEIGHT_KG = 20;
 export const GIANT_DROP_MAX_COUNT = 10;
 
+const FINESSE_SPECIES = new Set<FishSpeciesId>([
+  'small_perch',
+  'big_perch',
+  'crucian_carp',
+  'common_roach',
+  'european_chub',
+  'tench',
+  'brown_trout',
+  'asp',
+]);
+
+const FINESSE_SET_IDS = new Set<GearSetId>([
+  'set_nano_grandmaster',
+  'set_perch_monarch',
+  'set_mormish_whisperer',
+  'set_lisi_perch',
+  'set_evergreen_sovereign',
+  'set_treasure_diver',
+]);
+
+const HEAVY_SET_IDS = new Set<GearSetId>([
+  'set_apex_leviathan',
+  'set_surface_predator',
+  'set_zephyr_overlord',
+  'set_abyssal_zander',
+  'set_topwater_phantom',
+  'set_apex_surface',
+]);
+
 export function computeGiantFishDropCount(lengthCm: number, weightKg: number): number {
   if (lengthCm <= GIANT_DROP_MIN_LENGTH_CM && weightKg <= GIANT_DROP_MIN_WEIGHT_KG) {
     return 0;
@@ -1291,23 +1323,34 @@ export function computeGiantFishDropCount(lengthCm: number, weightKg: number): n
   );
 }
 
-function rollGiantFishAdditionalDrops(
-  profile: PlayerProfile,
-  lengthCm: number,
-  weightKg: number
-): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
-  const count = computeGiantFishDropCount(lengthCm, weightKg);
-  if (count <= 0) {
-    return { profile, drops: [] };
+function pickBiasedSet(tierId: LootboxTierId, preferSetIds: Set<GearSetId>, biasChance: number): GearSetDef | null {
+  if (Math.random() < biasChance) {
+    const setTier: 'budget' | 'mid' | 'flagship' =
+      tierId === 'unique' ? 'flagship' : tierId === 'rare' ? 'mid' : 'budget';
+    const preferred = getSetsForTier(setTier).filter((s) => preferSetIds.has(s.id));
+    const fallback = preferred.length > 0
+      ? preferred
+      : Array.from(preferSetIds).map((id) => GEAR_SETS[id]).filter(Boolean);
+    if (fallback.length > 0) {
+      return fallback[Math.floor(Math.random() * fallback.length)];
+    }
   }
+  return pickSetForLootbox(tierId);
+}
 
-  const giantScore = (count - 1) / (GIANT_DROP_MAX_COUNT - 1);
-  const tierId: LootboxTierId =
-    giantScore >= 0.65 ? 'unique' : giantScore >= 0.25 ? 'rare' : 'uncommon';
-  const setChance = 0.08 + giantScore * 0.14;
-  const uniqueChance = 0.14 + giantScore * 0.38;
-  const rareChance = 0.42 + giantScore * 0.06;
-
+function rollWeightedBundleDrops(
+  profile: PlayerProfile,
+  count: number,
+  opts: {
+    tierId: LootboxTierId;
+    setChance: number;
+    uniqueChance: number;
+    rareChance: number;
+    mode: 'heavy' | 'finesse' | 'balanced';
+    preferTopHalfLures: boolean;
+  }
+): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
+  const { tierId, setChance, uniqueChance, rareChance, mode, preferTopHalfLures } = opts;
   const rollDropRarity = (): ItemRarity => {
     const r = Math.random();
     return r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
@@ -1315,6 +1358,7 @@ function rollGiantFishAdditionalDrops(
 
   let working = profile;
   const drops: CatchLootDropEntry[] = [];
+  const biasChance = mode === 'finesse' ? 0.85 : mode === 'heavy' ? 0.78 : 0;
 
   for (let i = 0; i < count; i++) {
     const catRoll = Math.random();
@@ -1331,16 +1375,29 @@ function rollGiantFishAdditionalDrops(
         ? 'hardbait'
         : 'spoon';
 
-    const pickedSet = Math.random() < setChance ? pickSetForLootbox(tierId) : null;
+    const pickedSet =
+      Math.random() < setChance
+        ? mode === 'finesse'
+          ? pickBiasedSet(tierId, FINESSE_SET_IDS, biasChance)
+          : mode === 'heavy'
+          ? pickBiasedSet(tierId, HEAVY_SET_IDS, biasChance)
+          : pickSetForLootbox(tierId)
+        : null;
 
     if (kind === 'rod') {
       const rodPool = pickedSet
         ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
         : [];
+      const biasedRods =
+        mode === 'finesse' && Math.random() < biasChance
+          ? RODS.filter((r) => r.maxTestG <= 12)
+          : mode === 'heavy' && Math.random() < biasChance
+          ? RODS.filter((r) => r.maxTestG >= 20)
+          : RODS;
       const rod =
         rodPool.length > 0
           ? rodPool[Math.floor(Math.random() * rodPool.length)]
-          : pickWeightedGear(RODS, tierId);
+          : pickWeightedGear(biasedRods.length > 0 ? biasedRods : RODS, tierId);
       const useSet = Boolean(pickedSet && rodPool.length > 0);
       const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
       const setId = useSet ? pickedSet!.id : undefined;
@@ -1364,10 +1421,16 @@ function rollGiantFishAdditionalDrops(
       const reelPool = pickedSet
         ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
         : [];
+      const biasedReels =
+        mode === 'finesse' && Math.random() < biasChance
+          ? REELS.filter((r) => r.size <= 2500)
+          : mode === 'heavy' && Math.random() < biasChance
+          ? REELS.filter((r) => r.size >= 3000)
+          : REELS;
       const reel =
         reelPool.length > 0
           ? reelPool[Math.floor(Math.random() * reelPool.length)]
-          : pickWeightedGear(REELS, tierId);
+          : pickWeightedGear(biasedReels.length > 0 ? biasedReels : REELS, tierId);
       const useSet = Boolean(pickedSet && reelPool.length > 0);
       const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
       const setId = useSet ? pickedSet!.id : undefined;
@@ -1391,10 +1454,16 @@ function rollGiantFishAdditionalDrops(
       const braidPool = pickedSet
         ? BRAIDS.filter((b) => pickedSet.braidIds.includes(b.id))
         : [];
+      const biasedBraids =
+        mode === 'finesse' && Math.random() < biasChance
+          ? BRAIDS.filter((b) => b.pe <= 0.6)
+          : mode === 'heavy' && Math.random() < biasChance
+          ? BRAIDS.filter((b) => b.pe >= 1.0)
+          : BRAIDS;
       const braid =
         braidPool.length > 0
           ? braidPool[Math.floor(Math.random() * braidPool.length)]
-          : pickWeightedGear(BRAIDS, tierId);
+          : pickWeightedGear(biasedBraids.length > 0 ? biasedBraids : BRAIDS, tierId);
       const useSet = Boolean(pickedSet && braidPool.length > 0);
       const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
       const setId = useSet ? pickedSet!.id : undefined;
@@ -1415,19 +1484,26 @@ function rollGiantFishAdditionalDrops(
         braidStats: stats,
       });
     } else {
-      const catLures = LURES.filter((l) => l.category === kind);
+      const rawCatLures = LURES.filter((l) => l.category === kind);
+      const catLures =
+        mode === 'finesse' && Math.random() < biasChance
+          ? rawCatLures.filter((l) => l.lengthMm <= 85)
+          : mode === 'heavy' && Math.random() < biasChance
+          ? rawCatLures.filter((l) => l.lengthMm >= 75 || l.weightG >= 10)
+          : rawCatLures;
+      const effCatLures = catLures.length > 0 ? catLures : rawCatLures;
       const lSetPool = pickedSet
-        ? catLures.filter((l) => pickedSet.lureGroups.includes(l.modelGroup))
+        ? rawCatLures.filter((l) => pickedSet.lureGroups.includes(l.modelGroup))
         : [];
       let lure: LureSpec;
       if (lSetPool.length > 0) {
         lure = lSetPool[Math.floor(Math.random() * lSetPool.length)];
-      } else if (giantScore >= 0.3 && Math.random() < 0.65 && catLures.length > 1) {
-        const sorted = [...catLures].sort((a, b) => b.priceFc - a.priceFc);
+      } else if (preferTopHalfLures && Math.random() < 0.65 && effCatLures.length > 1) {
+        const sorted = [...effCatLures].sort((a, b) => b.priceFc - a.priceFc);
         const topHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
         lure = topHalf[Math.floor(Math.random() * topHalf.length)];
       } else {
-        lure = catLures[Math.floor(Math.random() * catLures.length)] ?? LURES[0];
+        lure = effCatLures[Math.floor(Math.random() * effCatLures.length)] ?? LURES[0];
       }
       const colors = getColorsForCategory(lure.category);
       const chosenColor =
@@ -1474,6 +1550,52 @@ function rollGiantFishAdditionalDrops(
   return { profile: working, drops };
 }
 
+function rollGiantFishAdditionalDrops(
+  profile: PlayerProfile,
+  lengthCm: number,
+  weightKg: number
+): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
+  const count = computeGiantFishDropCount(lengthCm, weightKg);
+  if (count <= 0) {
+    return { profile, drops: [] };
+  }
+
+  const giantScore = (count - 1) / (GIANT_DROP_MAX_COUNT - 1);
+  return rollWeightedBundleDrops(profile, count, {
+    tierId: giantScore >= 0.65 ? 'unique' : giantScore >= 0.25 ? 'rare' : 'uncommon',
+    setChance: 0.08 + giantScore * 0.14,
+    uniqueChance: 0.14 + giantScore * 0.38,
+    rareChance: 0.42 + giantScore * 0.06,
+    mode: 'heavy',
+    preferTopHalfLures: giantScore >= 0.3,
+  });
+}
+
+function rollSpecimenTrophyDrops(
+  profile: PlayerProfile,
+  speciesId: FishSpeciesId,
+  lengthCm: number
+): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
+  const sp = FISH_SPECIES[speciesId];
+  const sizeFrac = Math.max(
+    0,
+    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
+  );
+  if (sizeFrac < 0.88) {
+    return { profile, drops: [] };
+  }
+  const count = sizeFrac >= 0.95 ? 2 : 1;
+  const isFinesse = FINESSE_SPECIES.has(speciesId);
+  return rollWeightedBundleDrops(profile, count, {
+    tierId: sizeFrac >= 0.95 ? 'unique' : 'rare',
+    setChance: sizeFrac >= 0.95 ? 0.24 : 0.16,
+    uniqueChance: sizeFrac >= 0.95 ? 0.45 : 0.28,
+    rareChance: 0.44,
+    mode: isFinesse ? 'finesse' : 'balanced',
+    preferTopHalfLures: true,
+  });
+}
+
 /**
  * Primary loot source: catching fish! Drop chances AND lure rarity scale directly
  * with both species tier AND specimen size within its species bracket.
@@ -1506,8 +1628,10 @@ export function rollCatchLootDrops(
       ? 0.72 + sizeFrac * 0.23
       : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.50 + sizeFrac * 0.35
-      : speciesId === 'crucian_carp'
+      : speciesId === 'crucian_carp' || speciesId === 'tench'
       ? 0.36 + sizeFrac * 0.34
+      : speciesId === 'brown_trout' || speciesId === 'asp'
+      ? 0.30 + sizeFrac * 0.32
       : speciesId === 'large_pike'
       ? 0.32 + sizeFrac * 0.36
       : speciesId === 'zander'
@@ -1525,8 +1649,10 @@ export function rollCatchLootDrops(
       ? 0.38 + sizeFrac * 0.25
       : speciesId === 'common_carp' || speciesId === 'grass_carp'
       ? 0.24 + sizeFrac * 0.22
-      : speciesId === 'crucian_carp'
+      : speciesId === 'crucian_carp' || speciesId === 'tench'
       ? 0.16 + sizeFrac * 0.18
+      : speciesId === 'brown_trout' || speciesId === 'asp'
+      ? 0.14 + sizeFrac * 0.18
       : speciesId === 'large_pike'
       ? 0.12 + sizeFrac * 0.18
       : speciesId === 'zander'
@@ -1623,6 +1749,11 @@ export function rollCatchLootDrops(
 
   const giantRes = rollGiantFishAdditionalDrops(working, lengthCm, weightKg);
   working = giantRes.profile;
+  const specimenRes =
+    giantRes.drops.length === 0
+      ? rollSpecimenTrophyDrops(working, speciesId, lengthCm)
+      : { profile: working, drops: [] };
+  working = specimenRes.profile;
 
   return {
     profile: working,
@@ -1631,6 +1762,7 @@ export function rollCatchLootDrops(
       keysFound,
       bonusLure,
       giantDrops: giantRes.drops.length > 0 ? giantRes.drops : undefined,
+      specimenDrops: specimenRes.drops.length > 0 ? specimenRes.drops : undefined,
     },
   };
 }
@@ -2217,6 +2349,17 @@ export function calculateFishSellPrice(
     base = Math.max(45, Math.round(40 + Math.pow(weightKg, 0.85) * 125 + Math.max(0, lengthCm - 28) * 1.2));
   } else if (speciesId === 'common_roach') {
     base = Math.max(12, Math.round(10 + weightKg * 65 + Math.max(0, lengthCm - 10) * 0.35));
+  } else if (speciesId === 'tench') {
+    // Rare dawn reed finesse carp-family collector -> 2x payout
+    base =
+      Math.max(48, Math.round(42 + Math.pow(weightKg, 0.88) * 128 + Math.max(0, lengthCm - 18) * 1.3)) *
+      2;
+  } else if (speciesId === 'brown_trout') {
+    // Rare acrobatic predator/collector
+    base = Math.max(65, Math.round(58 + Math.pow(weightKg, 0.85) * 155 + Math.max(0, lengthCm - 20) * 1.7));
+  } else if (speciesId === 'asp') {
+    // Rare fast topwater predator
+    base = Math.max(70, Math.round(62 + Math.pow(weightKg, 0.84) * 138 + Math.max(0, lengthCm - 28) * 1.6));
   } else if (speciesId === 'wels_catfish') {
     // Titanic rarest apex jackpot -> huge reward!
     base = Math.max(600, Math.round(420 + Math.pow(weightKg, 0.86) * 195 + Math.max(0, lengthCm - 65) * 4.5));

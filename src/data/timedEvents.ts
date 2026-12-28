@@ -9,6 +9,7 @@ export const HOUR_MS = 60 * 60 * 1000;
 
 export type TimedEventKind = 'competition' | 'bonus';
 export type TimedEventBonusType = 'goldfish_2x' | 'fc_plus_40' | 'activity_plus_30';
+export type TimedEventCategory = 'whitefish_finesse' | 'twilight' | 'nocturnal' | 'predator';
 
 export interface TimedEventDef {
   eventId: string;
@@ -17,6 +18,7 @@ export interface TimedEventDef {
   lakeId: LakeId;
   targetSpecies?: BaseSpeciesId;
   bonusType?: TimedEventBonusType;
+  eventCategory?: TimedEventCategory;
   startAt: number;
   endAt: number;
   nextStartAt: number;
@@ -30,6 +32,16 @@ export const EVENT_COMP_PRIZES: Array<{ fc: number; keys: number }> = [
 
 const NOCTURNAL_LAKES: LakeId[] = ['bazaleti_lake', 'tbilisi_sea', 'algeti_reservoir'];
 const NOCTURNAL_SPECIES = new Set<BaseSpeciesId>(['zander', 'wels_catfish']);
+const DAYTIME_WHITEFISH_FINESSE = new Set<BaseSpeciesId>([
+  'common_carp',
+  'grass_carp',
+  'crucian_carp',
+  'common_roach',
+  'tench',
+  'european_chub',
+  'asp',
+  'brown_trout',
+]);
 
 export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
   const startAt = hourSlot * HOUR_MS;
@@ -48,25 +60,53 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
       (sp) => sp !== 'goldfish'
     );
     let candidates: BaseSpeciesId[];
+    let eventCategory: TimedEventCategory = 'predator';
     if (!solar.isSunUp) {
       // Night competitions strictly target active nocturnal predators (Zander & Wels Catfish)
       const nightWeighted: BaseSpeciesId[] = ['zander', 'zander', 'wels_catfish'];
       candidates = nightWeighted.filter((sp) => allLakeSpecies.includes(sp));
+      eventCategory = 'nocturnal';
     } else if (solar.isTwilightWindow) {
-      // Dawn & dusk allow all active species on the lake
-      candidates = allLakeSpecies;
+      // Dawn & dusk highlight collector & finesse species alongside classics
+      const twWeighted: BaseSpeciesId[] = [
+        'brown_trout',
+        'tench',
+        'common_roach',
+        'asp',
+        'european_chub',
+        'crucian_carp',
+        'zander',
+        'perch',
+        'pike',
+      ];
+      candidates = twWeighted.filter((sp) => allLakeSpecies.includes(sp));
+      eventCategory = 'twilight';
     } else {
-      // Bright daytime excludes nocturnal predators so midday competitions feature daytime fish
-      candidates = allLakeSpecies.filter((sp) => !NOCTURNAL_SPECIES.has(sp));
+      // Bright daytime prioritizes Whitefish & Finesse species so daytime anglers get real variety!
+      const daytimeWf = allLakeSpecies.filter((sp) => DAYTIME_WHITEFISH_FINESSE.has(sp));
+      const daytimeOther = allLakeSpecies.filter(
+        (sp) => !NOCTURNAL_SPECIES.has(sp) && !DAYTIME_WHITEFISH_FINESSE.has(sp)
+      );
+      candidates =
+        daytimeWf.length > 0 && Math.abs(hourSlot / 2) % 3 !== 2
+          ? daytimeWf
+          : [...daytimeWf, ...daytimeOther];
+      eventCategory = daytimeWf.length > 0 ? 'whitefish_finesse' : 'predator';
     }
     if (candidates.length === 0) candidates = allLakeSpecies;
     const targetSpecies = candidates[Math.abs(hourSlot * 5) % candidates.length] ?? 'perch';
+    if (solar.isSunUp && !solar.isTwilightWindow) {
+      eventCategory = DAYTIME_WHITEFISH_FINESSE.has(targetSpecies)
+        ? 'whitefish_finesse'
+        : 'predator';
+    }
     return {
       eventId: `ev_${hourSlot}`,
       hourSlot,
       kind: 'competition',
       lakeId,
       targetSpecies,
+      eventCategory,
       startAt,
       endAt,
       nextStartAt,

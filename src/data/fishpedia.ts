@@ -7,6 +7,84 @@ import {
 import { ALL_LAKE_IDS, getLakeConfig, type LakeId } from './lakesRegistry';
 import { addLootboxKeys, type PlayerProfile } from '../engine/economy';
 import type { LeaderboardEntry } from '../services/firebaseDb';
+import type { AggregatedRpgBonuses } from './rpgItems';
+
+export interface FishpediaMasteryPerkDef {
+  baseSpecies: BaseSpeciesId;
+  bonusKey:
+    | 'keyFinderPct'
+    | 'razorGuardPct'
+    | 'hooksetPct'
+    | 'fatiguePct'
+    | 'allWeatherEdgePct'
+    | 'goldfishEncounterPct'
+    | 'softbaitSavePct'
+    | 'castDistPct'
+    | 'trophyPayoutPct'
+    | 'finessePct'
+    | 'hookHoldPct'
+    | 'lureAttractPct'
+    | 'treasureMagnetPct';
+  value: number;
+  labelKey: string;
+}
+
+export const FISHPEDIA_LAKE_PROMOTE_BONUS_PCT = 2;
+
+export const FISHPEDIA_SPECIES_PERKS: Record<BaseSpeciesId, FishpediaMasteryPerkDef> = {
+  perch: { baseSpecies: 'perch', bonusKey: 'keyFinderPct', value: 3, labelKey: 'fp.perkPerch' },
+  pike: { baseSpecies: 'pike', bonusKey: 'razorGuardPct', value: 4, labelKey: 'fp.perkPike' },
+  zander: { baseSpecies: 'zander', bonusKey: 'hooksetPct', value: 4, labelKey: 'fp.perkZander' },
+  common_carp: { baseSpecies: 'common_carp', bonusKey: 'fatiguePct', value: 4, labelKey: 'fp.perkCommonCarp' },
+  grass_carp: { baseSpecies: 'grass_carp', bonusKey: 'allWeatherEdgePct', value: 3, labelKey: 'fp.perkGrassCarp' },
+  crucian_carp: { baseSpecies: 'crucian_carp', bonusKey: 'goldfishEncounterPct', value: 5, labelKey: 'fp.perkCrucian' },
+  common_roach: { baseSpecies: 'common_roach', bonusKey: 'softbaitSavePct', value: 5, labelKey: 'fp.perkRoach' },
+  european_chub: { baseSpecies: 'european_chub', bonusKey: 'castDistPct', value: 3, labelKey: 'fp.perkChub' },
+  wels_catfish: { baseSpecies: 'wels_catfish', bonusKey: 'trophyPayoutPct', value: 4, labelKey: 'fp.perkCatfish' },
+  tench: { baseSpecies: 'tench', bonusKey: 'finessePct', value: 5, labelKey: 'fp.perkTench' },
+  brown_trout: { baseSpecies: 'brown_trout', bonusKey: 'hookHoldPct', value: 5, labelKey: 'fp.perkBrownTrout' },
+  asp: { baseSpecies: 'asp', bonusKey: 'lureAttractPct', value: 4, labelKey: 'fp.perkAsp' },
+  goldfish: { baseSpecies: 'goldfish', bonusKey: 'treasureMagnetPct', value: 5, labelKey: 'fp.perkGoldfish' },
+};
+
+export function computeFishpediaMasteryBonuses(state?: FishpediaState): {
+  bonuses: Partial<AggregatedRpgBonuses>;
+  unlockedSpecies: BaseSpeciesId[];
+  completedLakes: LakeId[];
+  workshopPromotePct: number;
+} {
+  const bonuses: Partial<AggregatedRpgBonuses> = {};
+  const unlockedSpecies: BaseSpeciesId[] = [];
+  const completedLakes: LakeId[] = [];
+  if (!state) {
+    return { bonuses, unlockedSpecies, completedLakes, workshopPromotePct: 0 };
+  }
+
+  for (const sp of getAllFishpediaSpecies()) {
+    const e = getMergedSpeciesEntry(state, sp, 'all');
+    if (e?.stamps.regular && e?.stamps.big && e?.stamps.trophy) {
+      unlockedSpecies.push(sp);
+      const perk = FISHPEDIA_SPECIES_PERKS[sp];
+      if (perk) {
+        bonuses[perk.bonusKey] = (bonuses[perk.bonusKey] ?? 0) + perk.value;
+      }
+    }
+  }
+
+  for (const lid of ALL_LAKE_IDS) {
+    const sps = getLakeBaseSpecies(lid).filter((s) => s !== 'goldfish');
+    if (sps.length > 0 && sps.every((sp) => Boolean(state.byLake[lid]?.[sp]))) {
+      completedLakes.push(lid);
+    }
+  }
+
+  const workshopPromotePct = completedLakes.length * FISHPEDIA_LAKE_PROMOTE_BONUS_PCT;
+  if (workshopPromotePct > 0) {
+    bonuses.workshopPromotePct = workshopPromotePct;
+  }
+
+  return { bonuses, unlockedSpecies, completedLakes, workshopPromotePct };
+}
 
 export interface FishpediaEntry {
   bestCm: number;
@@ -52,6 +130,9 @@ export function getLakeBaseSpecies(lakeId: LakeId): BaseSpeciesId[] {
     else if (sp === 'european_chub') seen.add('european_chub');
     else if (sp === 'common_roach') seen.add('common_roach');
     else if (sp === 'wels_catfish') seen.add('wels_catfish');
+    else if (sp === 'tench') seen.add('tench');
+    else if (sp === 'brown_trout') seen.add('brown_trout');
+    else if (sp === 'asp') seen.add('asp');
     else if (sp === 'goldfish') seen.add('goldfish');
   }
   return Array.from(seen);
@@ -316,6 +397,15 @@ export function resolveLeaderboardEntryForFishpedia(row: LeaderboardEntry): {
   } else if (label.includes('roach')) {
     baseSpecies = 'common_roach';
     speciesId = 'common_roach';
+  } else if (label.includes('tench')) {
+    baseSpecies = 'tench';
+    speciesId = 'tench';
+  } else if (label.includes('trout')) {
+    baseSpecies = 'brown_trout';
+    speciesId = 'brown_trout';
+  } else if (label.includes('asp')) {
+    baseSpecies = 'asp';
+    speciesId = 'asp';
   } else if (label.includes('perch')) {
     baseSpecies = 'perch';
     speciesId = lengthCm >= 26 ? 'big_perch' : 'small_perch';

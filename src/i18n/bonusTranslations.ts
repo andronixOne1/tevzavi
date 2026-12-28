@@ -493,6 +493,23 @@ export const GEAR_STAT_I18N: Record<GearStatId, Record<AppLang, LocalizedStatEnt
       desc: 'გაძლევთ შანსს აცილებული ამოკვრა მაინც გადაიზარდოს გამოკვრაში.',
     },
   },
+  goldfish_sense: {
+    en: {
+      label: 'Goldfish Sense',
+      short: 'Goldfish+',
+      desc: 'Boosts Mythic Goldfish encounter rate while fishing.',
+    },
+    ru: {
+      label: 'Чутьё на золотую рыбку',
+      short: 'Зол. рыбка+',
+      desc: 'Повышает шанс встречи с мифической золотой рыбкой.',
+    },
+    ka: {
+      label: 'ოქროს თევზის ალღო',
+      short: 'ოქრ. თევზი+',
+      desc: 'ზრდის მითიური ოქროს თევზის შეხვედრის შანსს.',
+    },
+  },
 };
 
 export const LURE_STAT_I18N: Record<LureStatId, Record<AppLang, LocalizedStatEntry>> = {
@@ -732,6 +749,23 @@ export const LURE_STAT_I18N: Record<LureStatId, Record<AppLang, LocalizedStatEnt
       label: '2× დიდი ლოქო (+100%)',
       short: '+100% დ. ლოქო',
       desc: 'აორმაგებს (2×) ლოქოსა და დიდი/ტროფეული ზომის ლოქოს დაჭერის შანსს.',
+    },
+  },
+  lure_goldfish_caller: {
+    en: {
+      label: 'Goldfish Caller (+25%)',
+      short: '+25% Goldfish',
+      desc: 'Finesse collector aura that boosts Mythic Goldfish encounter rate by +25%.',
+    },
+    ru: {
+      label: 'Приманка для золотой рыбки (+25%)',
+      short: '+25% Зол. рыбка',
+      desc: 'Аура коллекционера, повышающая шанс встречи с мифической золотой рыбкой на 25%.',
+    },
+    ka: {
+      label: 'ოქროს თევზის მიმზიდველი (+25%)',
+      short: '+25% ოქრ. თევზი',
+      desc: 'კოლექციონერის აურა, რომელიც მითიური ოქროს თევზის შანსს +25%-ით ზრდის.',
     },
   },
 };

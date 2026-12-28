@@ -154,6 +154,9 @@ export type BaseSpeciesId =
   | 'european_chub'
   | 'common_roach'
   | 'wels_catfish'
+  | 'tench'
+  | 'brown_trout'
+  | 'asp'
   | 'goldfish';
 export type FishSpeciesId =
   | 'small_perch'
@@ -167,6 +170,9 @@ export type FishSpeciesId =
   | 'european_chub'
   | 'common_roach'
   | 'wels_catfish'
+  | 'tench'
+  | 'brown_trout'
+  | 'asp'
   | 'goldfish';
 
 export interface LureSpec {
@@ -5383,6 +5389,21 @@ export const FISH_SIZE_TIERS: Record<FishSpeciesId, Partial<Record<FishSizeCateg
     big: { minLengthCm: 121, maxLengthCm: 185, baseShare: 0.27, rarityExponent: 2.0 },
     trophy: { minLengthCm: 186, maxLengthCm: 285, baseShare: 0.05, rarityExponent: 2.45 },
   },
+  tench: {
+    small: { minLengthCm: 18, maxLengthCm: 32, baseShare: 0.72, rarityExponent: 1.65 },
+    big: { minLengthCm: 33, maxLengthCm: 47, baseShare: 0.235, rarityExponent: 1.9 },
+    trophy: { minLengthCm: 48, maxLengthCm: 62, baseShare: 0.045, rarityExponent: 2.35 },
+  },
+  brown_trout: {
+    small: { minLengthCm: 20, maxLengthCm: 38, baseShare: 0.7, rarityExponent: 1.65 },
+    big: { minLengthCm: 39, maxLengthCm: 57, baseShare: 0.25, rarityExponent: 1.95 },
+    trophy: { minLengthCm: 58, maxLengthCm: 78, baseShare: 0.05, rarityExponent: 2.4 },
+  },
+  asp: {
+    small: { minLengthCm: 28, maxLengthCm: 47, baseShare: 0.72, rarityExponent: 1.65 },
+    big: { minLengthCm: 48, maxLengthCm: 67, baseShare: 0.235, rarityExponent: 1.9 },
+    trophy: { minLengthCm: 68, maxLengthCm: 88, baseShare: 0.045, rarityExponent: 2.35 },
+  },
   common_carp: {
     small: { minLengthCm: 35, maxLengthCm: 60, baseShare: 0.72, rarityExponent: 1.65 },
     big: { minLengthCm: 61, maxLengthCm: 87, baseShare: 0.235, rarityExponent: 1.95 },
@@ -5632,6 +5653,63 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     fightPower: 1.46,
     biteStyle: 'strike',
     colorHex: '#3f4a3c',
+  },
+  tench: {
+    id: 'tench',
+    baseSpecies: 'tench',
+    name: 'Tench',
+    minLengthCm: 18,
+    maxLengthCm: 62,
+    minWeightKg: 0.15,
+    maxWeightKg: 4.8,
+    abundanceWeight: 0.032,
+    rarityExponent: 2.35,
+    schoolingLabel: 'Dawn Reed Mormyshing Specialist (Rare)',
+    preferredDepthM: [0.6, 3.8],
+    preferredLureMm: [18, 72],
+    hasRazorTeeth: false,
+    leaderShyness: 0.94,
+    fightPower: 1.54,
+    biteStyle: 'thump',
+    colorHex: '#4d6b2a',
+  },
+  brown_trout: {
+    id: 'brown_trout',
+    baseSpecies: 'brown_trout',
+    name: 'Brown Trout',
+    minLengthCm: 20,
+    maxLengthCm: 78,
+    minWeightKg: 0.12,
+    maxWeightKg: 6.8,
+    abundanceWeight: 0.042,
+    rarityExponent: 2.4,
+    schoolingLabel: 'Leader-Shy Acrobatic Fighter (Rare)',
+    preferredDepthM: [0.3, 6.5],
+    preferredLureMm: [20, 88],
+    hasRazorTeeth: false,
+    leaderShyness: 0.96,
+    fightPower: 1.62,
+    biteStyle: 'strike',
+    colorHex: '#92622a',
+  },
+  asp: {
+    id: 'asp',
+    baseSpecies: 'asp',
+    name: 'Asp',
+    minLengthCm: 28,
+    maxLengthCm: 88,
+    minWeightKg: 0.3,
+    maxWeightKg: 8.5,
+    abundanceWeight: 0.048,
+    rarityExponent: 2.35,
+    schoolingLabel: 'Skittish Topwater Speed Hunter (Rare)',
+    preferredDepthM: [0.05, 3.2],
+    preferredLureMm: [35, 115],
+    hasRazorTeeth: false,
+    leaderShyness: 0.91,
+    fightPower: 1.56,
+    biteStyle: 'strike',
+    colorHex: '#64748b',
   },
   goldfish: {
     id: 'goldfish',

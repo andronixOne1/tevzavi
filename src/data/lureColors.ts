@@ -260,6 +260,15 @@ export function evaluateLureColorMultiplier(
   if (species === 'perch' && (color.id === 'motor_oil' || color.id === 'violet_lox' || color.id === 'watermelon_gp' || color.id === 'bubblegum_pink')) {
     mult += 0.08;
   }
+  if (species === 'brown_trout' && (color.tone === 'natural' || color.id === 'gold_black' || color.id === 'copper_brass' || color.id === 'ayu_natural')) {
+    mult += 0.12;
+  }
+  if (species === 'asp' && (color.id === 'pearl_white' || color.id === 'ayu_natural' || color.tone === 'natural')) {
+    mult += 0.12;
+  }
+  if (species === 'tench' && (color.id === 'motor_oil' || color.id === 'watermelon_gp' || color.tone === 'dark')) {
+    mult += 0.1;
+  }
   if (
     (species === 'common_carp' || species === 'crucian_carp' || species === 'grass_carp') &&
     (color.id === 'watermelon_gp' ||

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { BookOpen, Check, Coins, Fish, KeyRound, Trophy, X } from 'lucide-react';
 import { ALL_LAKE_IDS, type LakeId } from '../data/lakesRegistry';
 import {
+  FISHPEDIA_LAKE_PROMOTE_BONUS_PCT,
+  FISHPEDIA_SPECIES_PERKS,
   getAllFishpediaSpecies,
   getFishpediaMilestones,
   getFishpediaSummary,
@@ -101,7 +103,7 @@ export const FishpediaModal: React.FC<FishpediaModalProps> = ({
                   {translateLakeName(lakeMilestone.lakeId!, lang, true)} · {lakeMilestone.progress}/{lakeMilestone.goal}
                 </strong>
                 <span>
-                  {t('fp.lakeBonusHint')} (+{lakeMilestone.rewardFc.toLocaleString()} FC · +{lakeMilestone.rewardKeys} {t('fp.key')})
+                  {t('fp.lakeBonusHint')} (+{lakeMilestone.rewardFc.toLocaleString()} FC · +{lakeMilestone.rewardKeys} {t('fp.key')} · +{FISHPEDIA_LAKE_PROMOTE_BONUS_PCT}% {t('fp.lakePerkHint')})
                 </span>
               </div>
               {lakeMilestone.claimed ? (
@@ -161,6 +163,15 @@ export const FishpediaModal: React.FC<FishpediaModalProps> = ({
                       <span>{t('fp.notCaughtYet')}</span>
                     </div>
                   )}
+                  {(() => {
+                    const perk = FISHPEDIA_SPECIES_PERKS[sp];
+                    if (!perk) return null;
+                    return (
+                      <div className={`fp-perk-badge ${mastered ? 'unlocked' : ''}`}>
+                        <span>+{perk.value}% {t(perk.labelKey)}</span>
+                      </div>
+                    );
+                  })()}
                   {lakeFilter === 'all' && spMs && spMs.ready && (
                     <button
                       type="button"

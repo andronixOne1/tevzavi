@@ -10,6 +10,8 @@ export type ContractMetric =
   | 'catch_trophy'
   | 'catch_topwater'
   | 'catch_night'
+  | 'catch_mormysh'
+  | 'catch_ul_big_plus'
   | 'earn_fc';
 
 export interface ContractSpec {
@@ -26,6 +28,10 @@ export interface ContractSpec {
   claimed: boolean;
 }
 
+export const GRAND_SLAM_GOAL = 4;
+export const GRAND_SLAM_REWARD_FC = 400;
+export const GRAND_SLAM_REWARD_KEYS = 1;
+
 export interface ContractsState {
   dayKey: string;
   weekKey: string;
@@ -33,6 +39,8 @@ export interface ContractsState {
   weekly: ContractSpec;
   freeRerollUsed: boolean;
   dailyBonusClaimed: boolean;
+  dailySpeciesCaught?: BaseSpeciesId[];
+  grandSlamClaimed?: boolean;
 }
 
 function getDayKey(nowMs: number): string {
@@ -65,7 +73,11 @@ const DAILY_SPECIES: BaseSpeciesId[] = [
   'zander',
   'common_carp',
   'crucian_carp',
+  'common_roach',
   'european_chub',
+  'tench',
+  'brown_trout',
+  'asp',
 ];
 
 function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suffix: string): ContractSpec {
@@ -99,7 +111,7 @@ function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suf
     };
   }
   if (difficulty === 'medium') {
-    const mode = seed % 3;
+    const mode = seed % 4;
     if (mode === 0) {
       return {
         id: `d_med_${suffix}`,
@@ -128,6 +140,19 @@ function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suf
         claimed: false,
       };
     }
+    if (mode === 2) {
+      return {
+        id: `d_med_${suffix}`,
+        scope: 'daily',
+        difficulty: 'medium',
+        metric: 'catch_mormysh',
+        goal: 3,
+        progress: 0,
+        rewardFc: 650,
+        rewardKeys: 1,
+        claimed: false,
+      };
+    }
     return {
       id: `d_med_${suffix}`,
       scope: 'daily',
@@ -140,7 +165,7 @@ function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suf
       claimed: false,
     };
   }
-  const mode = seed % 3;
+  const mode = seed % 4;
   if (mode === 0) {
     return {
       id: `d_hard_${suffix}`,
@@ -167,6 +192,19 @@ function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suf
       claimed: false,
     };
   }
+  if (mode === 2) {
+    return {
+      id: `d_hard_${suffix}`,
+      scope: 'daily',
+      difficulty: 'hard',
+      metric: 'catch_ul_big_plus',
+      goal: 2,
+      progress: 0,
+      rewardFc: 1100,
+      rewardKeys: 1,
+      claimed: false,
+    };
+  }
   return {
     id: `d_hard_${suffix}`,
     scope: 'daily',
@@ -182,7 +220,7 @@ function makeDailyPool(difficulty: 'easy' | 'medium' | 'hard', seed: number, suf
 
 function makeWeeklyContract(weekKey: string): ContractSpec {
   const seed = hashSeed(`wk_${weekKey}`);
-  const mode = seed % 2;
+  const mode = seed % 3;
   if (mode === 0) {
     return {
       id: `w_${weekKey}`,
@@ -192,6 +230,19 @@ function makeWeeklyContract(weekKey: string): ContractSpec {
       goal: 3,
       progress: 0,
       rewardFc: 3500,
+      rewardKeys: 4,
+      claimed: false,
+    };
+  }
+  if (mode === 1) {
+    return {
+      id: `w_${weekKey}`,
+      scope: 'weekly',
+      difficulty: 'weekly',
+      metric: 'catch_ul_big_plus',
+      goal: 6,
+      progress: 0,
+      rewardFc: 3300,
       rewardKeys: 4,
       claimed: false,
     };
@@ -238,6 +289,8 @@ export function ensureFreshContracts(
     weekly,
     freeRerollUsed: prev && prev.dayKey === dayKey ? Boolean(prev.freeRerollUsed) : false,
     dailyBonusClaimed: prev && prev.dayKey === dayKey ? Boolean(prev.dailyBonusClaimed) : false,
+    dailySpeciesCaught: prev && prev.dayKey === dayKey ? [...(prev.dailySpeciesCaught ?? [])] : [],
+    grandSlamClaimed: prev && prev.dayKey === dayKey ? Boolean(prev.grandSlamClaimed) : false,
   };
 }
 
@@ -249,12 +302,15 @@ export function advanceContractsOnCatch(
     sizeCategory: FishSizeCategory;
     isTopwater: boolean;
     isNight: boolean;
+    isMormyshing?: boolean;
+    rodMaxTestG?: number;
     earnedFc: number;
   }
 ): { profile: PlayerProfile; newlyCompletedCount: number } {
   const cur = ensureFreshContracts(profile.contracts);
   let newlyCompletedCount = 0;
 
+  const isUlGear = typeof ctx.rodMaxTestG === 'number' && ctx.rodMaxTestG <= 7.0;
   const bump = (c: ContractSpec): ContractSpec => {
     if (c.claimed || c.progress >= c.goal) return c;
     let add = 0;
@@ -280,6 +336,12 @@ export function advanceContractsOnCatch(
       case 'catch_night':
         if (ctx.isNight) add = 1;
         break;
+      case 'catch_mormysh':
+        if (ctx.isMormyshing) add = 1;
+        break;
+      case 'catch_ul_big_plus':
+        if (isUlGear && (ctx.sizeCategory === 'big' || ctx.sizeCategory === 'trophy')) add = 1;
+        break;
       case 'earn_fc':
         add = Math.max(0, Math.round(ctx.earnedFc));
         break;
@@ -290,10 +352,24 @@ export function advanceContractsOnCatch(
     return { ...c, progress: nextProg };
   };
 
+  const prevSpecies = cur.dailySpeciesCaught ?? [];
+  const nextSpecies =
+    ctx.baseSpecies !== 'goldfish' && !prevSpecies.includes(ctx.baseSpecies)
+      ? [...prevSpecies, ctx.baseSpecies]
+      : prevSpecies;
+  if (
+    !cur.grandSlamClaimed &&
+    prevSpecies.length < GRAND_SLAM_GOAL &&
+    nextSpecies.length >= GRAND_SLAM_GOAL
+  ) {
+    newlyCompletedCount++;
+  }
+
   const nextState: ContractsState = {
     ...cur,
     daily: cur.daily.map(bump),
     weekly: bump(cur.weekly),
+    dailySpeciesCaught: nextSpecies,
   };
 
   return {
@@ -332,9 +408,28 @@ export function rerollDailyContract(
 
 export function claimContractReward(
   profile: PlayerProfile,
-  targetId: string | 'daily_bonus'
+  targetId: string | 'daily_bonus' | 'grand_slam'
 ): { profile: PlayerProfile; coins: number; keys: number; error?: string } {
   const cur = ensureFreshContracts(profile.contracts);
+
+  if (targetId === 'grand_slam') {
+    const caught = cur.dailySpeciesCaught?.length ?? 0;
+    if (caught < GRAND_SLAM_GOAL) {
+      return { profile, coins: 0, keys: 0, error: `Catch ${GRAND_SLAM_GOAL} different species today first.` };
+    }
+    if (cur.grandSlamClaimed) {
+      return { profile, coins: 0, keys: 0, error: 'Already claimed today.' };
+    }
+    let working: PlayerProfile = {
+      ...profile,
+      contracts: { ...cur, grandSlamClaimed: true },
+      coins: profile.coins + GRAND_SLAM_REWARD_FC,
+      totalEarnedCoins: (profile.totalEarnedCoins ?? 0) + GRAND_SLAM_REWARD_FC,
+      updatedAt: Date.now(),
+    };
+    working = addLootboxKeys(working, GRAND_SLAM_REWARD_KEYS);
+    return { profile: working, coins: GRAND_SLAM_REWARD_FC, keys: GRAND_SLAM_REWARD_KEYS };
+  }
 
   if (targetId === 'daily_bonus') {
     const allDone = cur.daily.every((c) => c.progress >= c.goal);
@@ -403,6 +498,7 @@ export function countClaimableContracts(state: ContractsState | undefined): numb
   }
   if (!cur.weekly.claimed && cur.weekly.progress >= cur.weekly.goal) count++;
   if (!cur.dailyBonusClaimed && cur.daily.every((c) => c.progress >= c.goal)) count++;
+  if (!cur.grandSlamClaimed && (cur.dailySpeciesCaught?.length ?? 0) >= GRAND_SLAM_GOAL) count++;
   return count;
 }
 

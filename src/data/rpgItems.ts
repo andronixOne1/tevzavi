@@ -403,7 +403,8 @@ export type ExtraRareStatId =
   | 'lucky_salvage'
   | 'all_weather_edge'
   | 'trophy_payout'
-  | 'second_chance_strike';
+  | 'second_chance_strike'
+  | 'goldfish_sense';
 
 export type GearStatId = StandardStatId | ExtraRareStatId;
 
@@ -421,7 +422,8 @@ export type LureStatId =
   | 'lure_big_zander_2x'
   | 'lure_big_pike_2x'
   | 'lure_big_perch_2x'
-  | 'lure_big_catfish_2x';
+  | 'lure_big_catfish_2x'
+  | 'lure_goldfish_caller';
 
 export interface GearStatDef {
   id: GearStatId;
@@ -705,6 +707,15 @@ export const EXTRA_RARE_GEAR_STATS: GearStatDef[] = [
     tier: 'extra_rare',
     description: 'Chance to turn a missed short-strike back into a hookup.',
   },
+  {
+    id: 'goldfish_sense',
+    label: 'Goldfish Sense',
+    shortLabel: 'Goldfish+',
+    minPct: 10,
+    maxPct: 18,
+    tier: 'extra_rare',
+    description: 'Boosts Mythic Goldfish encounter odds while fishing.',
+  },
 ];
 
 export const ALL_GEAR_STATS: GearStatDef[] = [...STANDARD_GEAR_STATS, ...EXTRA_RARE_GEAR_STATS];
@@ -850,6 +861,18 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     minPct: 1,
     maxPct: 1,
     description: '100% more chance to catch bigger Wels Catfish (2× Catfish catch & Big/Trophy size multiplier stacking with all gear stats).',
+  },
+  {
+    id: 'lure_goldfish_caller',
+    label: 'Goldfish Caller (+25%)',
+    shortLabel: '+25% Goldfish',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'light',
+    minPct: 1,
+    maxPct: 1,
+    description: 'Finesse collector aura that boosts Mythic Goldfish encounter rate by +25%.',
   },
 ];
 
@@ -1111,6 +1134,9 @@ export interface AggregatedRpgBonuses {
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
   setFishCoinPct: number;
+  // Mastery & Collector bonuses
+  goldfishEncounterPct: number;
+  workshopPromotePct: number;
   activeSets: Array<{ setId: GearSetId; count: number }>;
 }
 
@@ -1174,6 +1200,8 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
   setFishCoinPct: 0,
+  goldfishEncounterPct: 0,
+  workshopPromotePct: 0,
   activeSets: [],
 };
 
@@ -1604,6 +1632,7 @@ function applyGearStatToBonuses(target: AggregatedRpgBonuses, stat: RolledStat):
     case 'all_weather_edge': target.allWeatherEdgePct += stat.value; break;
     case 'trophy_payout': target.trophyPayoutPct += stat.value; break;
     case 'second_chance_strike': target.secondChanceStrikePct += stat.value; break;
+    case 'goldfish_sense': target.goldfishEncounterPct += stat.value; break;
   }
 }
 
@@ -1790,6 +1819,7 @@ export function computeLoadoutRpgBonuses(
       case 'lure_big_pike_2x': b.lureBigPike2x = true; break;
       case 'lure_big_perch_2x': b.lureBigPerch2x = true; break;
       case 'lure_big_catfish_2x': b.lureBigCatfish2x = true; break;
+      case 'lure_goldfish_caller': b.goldfishEncounterPct += 25; break;
     }
   }
 
