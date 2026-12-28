@@ -6129,21 +6129,26 @@ export default function App() {
           })()}
           contractsClaimable={countClaimableContracts(profile.contracts)}
           onOpenTimedEvents={() => setShowTimedEvents(true)}
-          timedEventBanner={{
-            title:
-              timedEventState.current.kind === 'competition'
-                ? `${t('ev.biggest')} ${translateSpeciesName(timedEventState.current.targetSpecies ?? 'perch', lang)}`
-                : timedEventState.current.bonusType === 'goldfish_2x'
-                ? t('ev.bonusGoldfish')
-                : timedEventState.current.bonusType === 'fc_plus_40'
-                ? t('ev.bonusFc')
-                : t('ev.bonusActivity'),
-            lakeName: translateLakeName(timedEventState.current.lakeId, lang, true),
-            inWindow: timedEventState.inWindow,
-            activated: timedEventState.inWindow,
-            participantCount: Object.keys(activeEventDoc?.participants ?? {}).length,
-            remainingLabel: formatCountdownMs(timedEventState.remainingMs),
-          }}
+          timedEventBanner={(() => {
+            const displayEv = timedEventState.inWindow
+              ? timedEventState.current
+              : timedEventState.next;
+            return {
+              title:
+                displayEv.kind === 'competition'
+                  ? `${t('ev.biggest')} ${translateSpeciesName(displayEv.targetSpecies ?? 'perch', lang)}`
+                  : displayEv.bonusType === 'goldfish_2x'
+                  ? t('ev.bonusGoldfish')
+                  : displayEv.bonusType === 'fc_plus_40'
+                  ? t('ev.bonusFc')
+                  : t('ev.bonusActivity'),
+              lakeName: translateLakeName(displayEv.lakeId, lang, true),
+              inWindow: timedEventState.inWindow,
+              activated: timedEventState.inWindow,
+              participantCount: Object.keys(activeEventDoc?.participants ?? {}).length,
+              remainingLabel: formatCountdownMs(timedEventState.remainingMs),
+            };
+          })()}
           onToggleItemLock={handleToggleItemLock}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           activeParty={activeParty}
