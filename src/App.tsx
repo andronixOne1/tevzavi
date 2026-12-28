@@ -3998,7 +3998,17 @@ export default function App() {
             ? Math.min(fish.targetDepthM, Math.max(0.18, fish.distanceM * 0.16))
             : fish.targetDepthM;
         fish.depthM += (effectiveTargetDepth - fish.depthM) * Math.min(1, dt * 2.2);
-        fish.depthM = Math.max(0.15, Math.min(s.bottomDepthM - 0.15, fish.depthM));
+        const fightMeshFloor = sceneRef.current?.getUnderwaterFloorDepth(
+          sp.x + lfx * fish.distanceM,
+          sp.z + lfz * fish.distanceM
+        );
+        const safeBottomM =
+          fightMeshFloor !== null && fightMeshFloor !== undefined
+            ? Math.min(s.bottomDepthM, fightMeshFloor)
+            : s.bottomDepthM;
+        const fishClearanceM = Math.max(0.18, (fish.lengthCm / 100) * 0.22);
+        const maxFishDepthM = Math.max(0.08, safeBottomM - fishClearanceM);
+        fish.depthM = Math.max(0.08, Math.min(maxFishDepthM, fish.depthM));
 
         // Iconic PIKE "CANDLE" JUMP: leaps vertically out of water violently wiggling its head to throw the lure!
         if (spId === 'pike') {

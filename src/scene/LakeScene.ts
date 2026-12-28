@@ -2391,10 +2391,21 @@ export class LakeScene {
     return tHit?.y ?? pierY ?? null;
   }
 
-  /** Returns positive underwater depth (m) directly to the sculpted lakebed mesh. */
+  /** Returns the rendered underwater lakebed Y (m, negative below surface), accounting for GPU bed undulation. */
+  private getVisualFloorY(x: number, z: number): number | null {
+    if (this.terrainGrid.isEmpty) return null;
+    const hit = this.terrainGrid.raycastDown(x, z);
+    if (!hit) return null;
+    // Account for applyRealisticTerrainMaterial GPU bed undulation (+0.087m max peak below y = -0.12)
+    const dispPad = hit.y < -0.12 ? 0.095 : 0.02;
+    return hit.y + dispPad;
+  }
+
+  /** Returns positive underwater depth (m) directly to the rendered lakebed mesh. */
   public getUnderwaterFloorDepth(x: number, z: number): number | null {
-    const hit = this.terrainGrid.raycastDown(x, z, -200, -0.001);
-    return hit ? Math.max(0.15, -hit.y) : null;
+    const floorY = this.getVisualFloorY(x, z);
+    if (floorY === null) return null;
+    return Math.max(0.12, -floorY);
   }
 
   private bakeWaterGeometryDepthFade(): void {
@@ -3283,21 +3294,38 @@ if (uwWeedWp.y > -0.06) {
       const baseDir = rand() < 0.5 ? 1 : -1;
       const baseSpeed = baseDir * (0.28 + rand() * 0.28);
       const baseAngle = rand() * Math.PI * 2;
-      const maxDepthY = -0.16;
-      const minDepthY = Math.min(maxDepthY - 0.04, minBedY + 0.14);
 
       for (let m = 0; m < schoolSize && fishPlaced < fishTarget; m++) {
         const cx = pt.x + (m === 0 ? 0 : (rand() - 0.5) * 0.9);
         const cz = pt.z + (m === 0 ? 0 : (rand() - 0.5) * 0.9);
-        const depthY = minDepthY + (maxDepthY - minDepthY) * (0.35 + rand() * 0.55);
         const rx = Math.max(0.75, baseRx + (m === 0 ? 0 : (rand() - 0.5) * 0.55));
         const rz = Math.max(0.60, baseRz + (m === 0 ? 0 : (rand() - 0.5) * 0.45));
         const spd = baseSpeed * (0.90 + rand() * 0.22);
         const startAng = baseAngle + m * 0.45 + (rand() - 0.5) * 0.25;
         const fScale = 0.24 + rand() * 0.28;
 
+        // Validate full 12-point figure-8 orbit + center against rendered lakebed (with GPU undulation)
+        let maxOrbFloorY = this.getVisualFloorY(cx, cz);
+        if (maxOrbFloorY === null || maxOrbFloorY > -0.36) continue;
+        let orbitClear = true;
+        for (let k = 0; k < 12; k++) {
+          const ang = (k * Math.PI * 2) / 12;
+          const ox = cx + Math.cos(ang) * rx;
+          const oz = cz + Math.sin(ang) * rz + Math.sin(ang * 2) * rz * 0.16;
+          const fy = this.getVisualFloorY(ox, oz);
+          if (fy === null || fy > -0.36) {
+            orbitClear = false;
+            break;
+          }
+          if (fy > maxOrbFloorY) maxOrbFloorY = fy;
+        }
+        if (!orbitClear) continue;
+        const safeMinY = maxOrbFloorY + 0.24;
+        if (safeMinY > -0.14) continue;
+        const depthY = safeMinY + (-0.14 - safeMinY) * (0.25 + rand() * 0.65);
+
         orbitArr[fishPlaced * 4] = cx;
-        orbitArr[fishPlaced * 4 + 1] = Math.min(-0.16, depthY);
+        orbitArr[fishPlaced * 4 + 1] = Math.min(-0.14, depthY);
         orbitArr[fishPlaced * 4 + 2] = cz;
         orbitArr[fishPlaced * 4 + 3] = rx;
 
@@ -4821,8 +4849,37 @@ if (uwWeedWp.y > -0.06) {
         this.smoothFishAnimSpeed +=
           (targetAnimSpeed - this.smoothFishAnimSpeed) * (1 - Math.exp(-5.5 * stepDt));
 
+        let fishY = st.lureWorldPos.y;
+        if (!st.fishVisual.isCandling && !this.terrainGrid.isEmpty) {
+          const fishLenM = Math.max(0.15, Math.min(2.9, (st.fishVisual.lengthCm ?? 40) / 100));
+          const halfLen = fishLenM * 0.52;
+          const flankOff = Math.max(0.14, fishLenM * 0.16);
+          const fwdX = Math.sin(this.smoothFishYaw);
+          const fwdZ = Math.cos(this.smoothFishYaw);
+          const rightX = fwdZ;
+          const rightZ = -fwdX;
+          const fx = st.lureWorldPos.x;
+          const fz = st.lureWorldPos.z;
+          const samplePts: Array<[number, number]> = [
+            [fx, fz],
+            [fx + fwdX * halfLen, fz + fwdZ * halfLen],
+            [fx - fwdX * halfLen, fz - fwdZ * halfLen],
+            [fx + rightX * flankOff, fz + rightZ * flankOff],
+            [fx - rightX * flankOff, fz - rightZ * flankOff],
+          ];
+          let maxFloorY = -Infinity;
+          for (let i = 0; i < samplePts.length; i++) {
+            const fy = this.getVisualFloorY(samplePts[i][0], samplePts[i][1]);
+            if (fy !== null && fy > maxFloorY) maxFloorY = fy;
+          }
+          if (maxFloorY > -Infinity) {
+            const bellyClear = Math.max(0.16, fishLenM * 0.22);
+            const minAllowedY = Math.min(0.02, maxFloorY + bellyClear);
+            if (fishY < minAllowedY) fishY = minAllowedY;
+          }
+        }
         this.fishGroup.visible = true;
-        this.fishGroup.position.set(st.lureWorldPos.x, st.lureWorldPos.y, st.lureWorldPos.z);
+        this.fishGroup.position.set(st.lureWorldPos.x, fishY, st.lureWorldPos.z);
 
         // During a Pike Candle jump, pitch the fish vertically nose-up at launch/apex and dive nose-first on re-entry,
         // with rapid airborne head-thrash yaw/roll so it's unmistakably visible even from 25m away!

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.18';
+export const APP_VERSION = '1.5.19';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.19',
+    date: 'Dec 28, 2026',
+    title: 'Underwater Fish Bottom-Clipping Fix',
+    highlights: [
+      'Added getVisualFloorY() accounting for the GPU underwater lakebed undulation peak (+0.095m) and removed the shore cutoff in getUnderwaterFloorDepth().',
+      'Clamped hooked 3D fish against a 5-point rendered lakebed footprint (center, nose, tail, both flanks) with length-scaled belly clearance, plus physics clamping against the live floor mesh.',
+      'Validated every ambient 2D underwater fish against its full 12-point figure-8 patrol path so swimming fish never clip through slopes or bottom bumps.',
+    ],
+  },
   {
     version: '1.5.18',
     date: 'Dec 28, 2026',
