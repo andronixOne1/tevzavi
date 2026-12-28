@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.1';
+export const APP_VERSION = '1.6.2';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.2',
+    date: 'Dec 28, 2026',
+    title: 'Authentic Wild Brown Trout 3D Redesign',
+    highlights: [
+      'Redesigned Brown Trout (Salmo trutta) geometry with realistic plump rounded fusiform proportions (1.54× wider than Asp), blunt snout with subtle jaw kype, deep muscular caudal peduncle, broad square tail, rounded-rectangular dorsal fin, and fleshy coral-tipped adipose fin.',
+      'Rebuilt Brown Trout 2048×2048 PBR atlas with delicate velvety salmonid scales, warm coppery cheek blush, spaced sepia spots on back/gill plate/upper tail, crimson haloed flank ocelli, and creamy-white dark-rimmed leading edges on pelvic and anal fins.',
+      'Set BrownTrout_Idle as the default straight pose and bumped FISH_ASSET_VERSION to v6.',
+    ],
+  },
   {
     version: '1.6.1',
     date: 'Dec 28, 2026',
