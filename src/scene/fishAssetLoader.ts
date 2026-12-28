@@ -24,7 +24,7 @@ interface CachedFishAsset {
 
 const assetCache: Partial<Record<BaseSpeciesId, Promise<CachedFishAsset>>> = {};
 const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
-const FISH_ASSET_VERSION = 'v6';
+const FISH_ASSET_VERSION = 'v7';
 
 const SPECIES_FALLBACK_COLOR: Record<BaseSpeciesId, string> = {
   perch: '#6b8e23',

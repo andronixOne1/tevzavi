@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.2';
+export const APP_VERSION = '1.6.3';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.3',
+    date: 'Dec 28, 2026',
+    title: 'Realistic Dark Brown & Bronze Tench Texture Update',
+    highlights: [
+      'Recolored Tench (Tinca tinca) 2048×2048 PBR atlas to authentic dark mossy espresso-brown & tarnished coppery-bronze with warm dusky ochre belly, dark smoky chocolate leathery fins, ultra-fine velvety micro-scales, glossy wet roughness, and fiery orange-red eyes.',
+      'Bumped FISH_ASSET_VERSION to v7 so the updated Tench atlas loads fresh everywhere.',
+    ],
+  },
   {
     version: '1.6.2',
     date: 'Dec 28, 2026',
