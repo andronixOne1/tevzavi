@@ -30,6 +30,17 @@ import {
   playWorkshopInstallSfx,
   playWorkshopPromoteSfx,
 } from '../engine/soundEffects';
+import {
+  compareReels,
+  compareRods,
+  loadReelSortState,
+  loadRodSortState,
+  saveReelSortState,
+  saveRodSortState,
+  type ReelSortState,
+  type RodSortState,
+} from '../data/lureSort';
+import { ReelSortBar, RodSortBar } from './LureSortBar';
 
 interface CustomizePageProps {
   profile: PlayerProfile;
@@ -63,10 +74,32 @@ export function CustomizePage({
 }: CustomizePageProps) {
   const { lang, t } = useI18n();
   const [kind, setKind] = useState<'rod' | 'reel'>(initialKind);
-  const instances = useMemo<OwnedGearInstance[]>(
-    () => (kind === 'rod' ? profile.rodInstances ?? [] : profile.reelInstances ?? []),
-    [kind, profile.rodInstances, profile.reelInstances]
-  );
+  const [rodSort, setRodSort] = useState<RodSortState>(() => loadRodSortState());
+  const handleRodSortChange = (next: RodSortState) => {
+    setRodSort(next);
+    saveRodSortState(next);
+  };
+  const [reelSort, setReelSort] = useState<ReelSortState>(() => loadReelSortState());
+  const handleReelSortChange = (next: ReelSortState) => {
+    setReelSort(next);
+    saveReelSortState(next);
+  };
+  const instances = useMemo<OwnedGearInstance[]>(() => {
+    if (kind === 'rod') {
+      return [...(profile.rodInstances ?? [])].sort((a, b) => {
+        const ra = RODS.find((r) => r.id === a.baseId);
+        const rb = RODS.find((r) => r.id === b.baseId);
+        if (!ra || !rb) return 0;
+        return compareRods(ra, rb, rodSort, a.instanceId, b.instanceId, a, b);
+      });
+    }
+    return [...(profile.reelInstances ?? [])].sort((a, b) => {
+      const ra = REELS.find((r) => r.id === a.baseId);
+      const rb = REELS.find((r) => r.id === b.baseId);
+      if (!ra || !rb) return 0;
+      return compareReels(ra, rb, reelSort, a.instanceId, b.instanceId, a, b);
+    });
+  }, [kind, profile.rodInstances, profile.reelInstances, rodSort, reelSort]);
 
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (kind === 'rod' && equippedRodInstanceId) return equippedRodInstanceId;
@@ -188,6 +221,11 @@ export function CustomizePage({
           </div>
         ) : (
           <>
+            {kind === 'rod' ? (
+              <RodSortBar value={rodSort} onChange={handleRodSortChange} compact />
+            ) : (
+              <ReelSortBar value={reelSort} onChange={handleReelSortChange} compact />
+            )}
             {/* Horizontal instance selector */}
             <div className="rpg-instance-strip">
               {instances.map((inst) => {

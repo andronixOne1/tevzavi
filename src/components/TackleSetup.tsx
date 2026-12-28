@@ -75,7 +75,6 @@ import type {
   BaseSpeciesId,
   FishActivityLevel,
   FishingSpot,
-  GearTier,
   LureCategory,
   TackleLoadout,
 } from '../data/tackle';
@@ -149,14 +148,22 @@ import {
 import {
   compareBraids,
   compareLures,
+  compareReels,
+  compareRods,
   loadBraidSortState,
   loadLureSortState,
+  loadReelSortState,
+  loadRodSortState,
   saveBraidSortState,
   saveLureSortState,
+  saveReelSortState,
+  saveRodSortState,
   type BraidSortState,
   type LureSortState,
+  type ReelSortState,
+  type RodSortState,
 } from '../data/lureSort';
-import { BraidSortBar, LureSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar, ReelSortBar, RodSortBar } from './LureSortBar';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
@@ -255,12 +262,6 @@ const BUOYANCY_BADGE: Record<string, { short: string; cls: string }> = {
   fast_sinking: { short: 'FS', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
 };
 
-const TIER_META: Record<GearTier, { label: string; badge: string }> = {
-  budget: { label: 'Budget (Entry)', badge: 'tier-budget' },
-  mid: { label: 'Mid-Range (Performance)', badge: 'tier-mid' },
-  flagship: { label: 'Flagship (Max Haptics)', badge: 'tier-flagship' },
-};
-
 let hasShownMarketplaceLoginHint = false;
 
 export const TackleSetup: React.FC<TackleSetupProps> = ({
@@ -337,6 +338,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const handleBraidSortChange = (next: BraidSortState) => {
     setBraidSort(next);
     saveBraidSortState(next);
+  };
+  const [reelSort, setReelSort] = useState<ReelSortState>(() => loadReelSortState());
+  const handleReelSortChange = (next: ReelSortState) => {
+    setReelSort(next);
+    saveReelSortState(next);
+  };
+  const [rodSort, setRodSort] = useState<RodSortState>(() => loadRodSortState());
+  const handleRodSortChange = (next: RodSortState) => {
+    setRodSort(next);
+    saveRodSortState(next);
   };
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
@@ -537,7 +548,17 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           (x): x is { stack: (typeof ownedStacks)[number]; lure: (typeof LURES)[number] } =>
             Boolean(x.lure && x.lure.category === lureTab)
         )
-        .sort((a, b) => compareLures(a.lure, b.lure, lureSort, a.stack.colorId, b.stack.colorId)),
+        .sort((a, b) =>
+          compareLures(
+            a.lure,
+            b.lure,
+            lureSort,
+            a.stack.colorId,
+            b.stack.colorId,
+            a.stack,
+            b.stack
+          )
+        ),
     [ownedStacks, lureTab, lureSort]
   );
 
@@ -665,8 +686,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     const snapped = snapToLakeShore(lakeId, lakeProj.fromX(sx), lakeProj.fromZ(sy));
     if (snapped) onChangeSpot(snapped);
   };
-
-  const tiers: GearTier[] = ['budget', 'mid', 'flagship'];
 
   return (
     <>
@@ -1529,30 +1548,29 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               ) : (
                 <>
-                  {tiers.map((tier) => {
-                    const items = ownedRods.filter((r) => r.tier === tier);
-                    if (items.length === 0) return null;
-                    return (
-                      <div key={tier} className="tier-group">
-                        <div className="sub-label">
-                          <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                            {tier === 'budget'
-                              ? t('setup.tierBudget')
-                              : tier === 'mid'
-                              ? t('setup.tierMid')
-                              : t('setup.tierFlagship')}
-                          </span>
-                        </div>
-                        <div className="chip-grid-2">
-                          {(profile.rodInstances && profile.rodInstances.length > 0
-                            ? profile.rodInstances
-                                .map((inst) => ({
-                                  inst,
-                                  r: RODS.find((x) => x.id === inst.baseId),
-                                }))
-                                .filter((x) => x.r && x.r.tier === tier)
-                            : items.map((r) => ({ inst: undefined, r }))
-                          ).map(({ inst, r }) => {
+                  <RodSortBar value={rodSort} onChange={handleRodSortChange} />
+                  <div className="chip-grid-2">
+                    {(profile.rodInstances && profile.rodInstances.length > 0
+                      ? profile.rodInstances
+                          .map((inst) => ({
+                            inst,
+                            r: RODS.find((x) => x.id === inst.baseId),
+                          }))
+                          .filter((x) => Boolean(x.r))
+                      : ownedRods.map((r) => ({ inst: undefined, r }))
+                    )
+                      .sort((a, b) =>
+                        compareRods(
+                          a.r!,
+                          b.r!,
+                          rodSort,
+                          a.inst?.instanceId ?? a.r!.id,
+                          b.inst?.instanceId ?? b.r!.id,
+                          a.inst,
+                          b.inst
+                        )
+                      )
+                      .map(({ inst, r }) => {
                             if (!r) return null;
                             const active = inst && rodInstanceId
                               ? inst.instanceId === rodInstanceId
@@ -1674,10 +1692,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               </div>
                             );
                           })}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  </div>
                   <p className="card-desc">{loadout.rod.description}</p>
                 </>
               )}
@@ -1730,30 +1745,29 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     })}
                   </div>
 
-                  {tiers.map((tier) => {
-                    const items = ownedReels.filter((rl) => rl.tier === tier);
-                    if (items.length === 0) return null;
-                    return (
-                      <div key={tier} className="tier-group">
-                        <div className="sub-label">
-                          <span className={`tier-pill ${TIER_META[tier].badge}`}>
-                            {tier === 'budget'
-                              ? t('setup.tierBudget')
-                              : tier === 'mid'
-                              ? t('setup.tierMid')
-                              : t('setup.tierFlagship')}
-                          </span>
-                        </div>
-                        <div className="chip-grid-2">
-                          {(profile.reelInstances && profile.reelInstances.length > 0
-                            ? profile.reelInstances
-                                .map((inst) => ({
-                                  inst,
-                                  rl: REELS.find((x) => x.id === inst.baseId),
-                                }))
-                                .filter((x) => x.rl && x.rl.tier === tier)
-                            : items.map((rl) => ({ inst: undefined, rl }))
-                          ).map(({ inst, rl }) => {
+                  <ReelSortBar value={reelSort} onChange={handleReelSortChange} />
+                  <div className="chip-grid-2">
+                    {(profile.reelInstances && profile.reelInstances.length > 0
+                      ? profile.reelInstances
+                          .map((inst) => ({
+                            inst,
+                            rl: REELS.find((x) => x.id === inst.baseId),
+                          }))
+                          .filter((x) => Boolean(x.rl))
+                      : ownedReels.map((rl) => ({ inst: undefined, rl }))
+                    )
+                      .sort((a, b) =>
+                        compareReels(
+                          a.rl!,
+                          b.rl!,
+                          reelSort,
+                          a.inst?.instanceId ?? a.rl!.id,
+                          b.inst?.instanceId ?? b.rl!.id,
+                          a.inst,
+                          b.inst
+                        )
+                      )
+                      .map(({ inst, rl }) => {
                             if (!rl) return null;
                             const active = inst && reelInstanceId
                               ? inst.instanceId === reelInstanceId
@@ -1877,10 +1891,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               </div>
                             );
                           })}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  </div>
                   <p className="card-desc">{loadout.reel.description}</p>
                 </>
               )}
@@ -1926,7 +1937,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         b.b!,
                         braidSort,
                         a.inst?.instanceId ?? a.b!.id,
-                        b.inst?.instanceId ?? b.b!.id
+                        b.inst?.instanceId ?? b.b!.id,
+                        a.inst,
+                        b.inst
                       )
                     )
                     .map(({ inst, b }) => {

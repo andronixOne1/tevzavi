@@ -47,14 +47,22 @@ import { useI18n } from '../i18n/I18nContext';
 import { playErrorSfx, playPurchaseSfx } from '../engine/soundEffects';
 import {
   compareBraids,
+  compareReels,
+  compareRods,
   loadBraidSortState,
   loadLureSortState,
+  loadReelSortState,
+  loadRodSortState,
   saveBraidSortState,
   saveLureSortState,
+  saveReelSortState,
+  saveRodSortState,
   type BraidSortState,
   type LureSortState,
+  type ReelSortState,
+  type RodSortState,
 } from '../data/lureSort';
-import { BraidSortBar, LureSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar, ReelSortBar, RodSortBar } from './LureSortBar';
 import { ItemThumbnail } from './ItemThumbnail';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
@@ -84,6 +92,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     setBraidSort(next);
     saveBraidSortState(next);
   };
+  const [rodSort, setRodSort] = useState<RodSortState>(() => loadRodSortState());
+  const handleRodSortChange = (next: RodSortState) => {
+    setRodSort(next);
+    saveRodSortState(next);
+  };
+  const [reelSort, setReelSort] = useState<ReelSortState>(() => loadReelSortState());
+  const handleReelSortChange = (next: ReelSortState) => {
+    setReelSort(next);
+    saveReelSortState(next);
+  };
+  const shopRodSort: RodSortState = rodSort.by === 'rarity' ? { by: 'price', dir: 'asc' } : rodSort;
+  const shopReelSort: ReelSortState = reelSort.by === 'rarity' ? { by: 'size', dir: 'asc' } : reelSort;
+  const shopBraidSort: BraidSortState = braidSort.by === 'rarity' ? { by: 'pe', dir: 'asc' } : braidSort;
+  const shopLureSort: LureSortState = lureSort.by === 'rarity' ? { by: 'weight', dir: 'asc' } : lureSort;
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
   const [selectedLureByGroup, setSelectedLureByGroup] = useState<Record<string, string>>({});
   const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
@@ -103,12 +125,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
-        variants: [...variants].sort(
-          (a, b) => a.priceFc - b.priceFc || a.maxTestG - b.maxTestG || a.lengthM - b.lengthM
+        variants: [...variants].sort((a, b) =>
+          shopRodSort.by === 'test'
+            ? a.maxTestG - b.maxTestG || a.minTestG - b.minTestG || a.priceFc - b.priceFc
+            : a.priceFc - b.priceFc || a.maxTestG - b.maxTestG || a.lengthM - b.lengthM
         ),
       }))
-      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
-  }, []);
+      .sort((a, b) =>
+        compareRods(a.variants[0], b.variants[0], shopRodSort, a.modelGroup, b.modelGroup)
+      );
+  }, [shopRodSort]);
 
   const reelGroups = React.useMemo(() => {
     const map = new Map<string, typeof REELS>();
@@ -120,10 +146,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     return Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
-        variants: [...variants].sort((a, b) => a.priceFc - b.priceFc || a.size - b.size),
+        variants: [...variants].sort((a, b) =>
+          shopReelSort.by === 'size'
+            ? a.size - b.size || a.priceFc - b.priceFc
+            : a.priceFc - b.priceFc || a.size - b.size
+        ),
       }))
-      .sort((a, b) => a.variants[0].priceFc - b.variants[0].priceFc);
-  }, []);
+      .sort((a, b) =>
+        compareReels(a.variants[0], b.variants[0], shopReelSort, a.modelGroup, b.modelGroup)
+      );
+  }, [shopReelSort]);
 
   const showNotice = (msg: string) => {
     if (/^Need |^Not enough|^Could not|^Already/i.test(msg)) {
@@ -288,14 +320,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       list.push(l);
       map.set(l.modelGroup, list);
     }
-    const dirMul = lureSort.dir === 'asc' ? 1 : -1;
+    const dirMul = shopLureSort.dir === 'asc' ? 1 : -1;
     const groups = Array.from(map.entries())
       .map(([modelGroup, variants]) => ({
         modelGroup,
         variants: [...variants].sort((a, b) =>
-          lureSort.by === 'size'
+          shopLureSort.by === 'size'
             ? a.lengthMm - b.lengthMm || a.weightG - b.weightG || a.priceFc - b.priceFc
-            : lureSort.by === 'weight'
+            : shopLureSort.by === 'weight'
             ? a.weightG - b.weightG || a.lengthMm - b.lengthMm || a.priceFc - b.priceFc
             : a.lengthMm - b.lengthMm || a.weightG - b.weightG || a.priceFc - b.priceFc
         ),
@@ -303,14 +335,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       .sort((a, b) => {
         const cmpGroup = () =>
           a.modelGroup.localeCompare(b.modelGroup, undefined, { numeric: true, sensitivity: 'base' });
-        if (lureSort.by === 'name') {
+        if (shopLureSort.by === 'name') {
           return cmpGroup() * dirMul;
         }
         const metricOf = (vs: LureSpec[], key: 'lengthMm' | 'weightG') =>
-          lureSort.dir === 'asc'
+          shopLureSort.dir === 'asc'
             ? Math.min(...vs.map((v) => v[key]))
             : Math.max(...vs.map((v) => v[key]));
-        if (lureSort.by === 'size') {
+        if (shopLureSort.by === 'size') {
           const d = metricOf(a.variants, 'lengthMm') - metricOf(b.variants, 'lengthMm');
           if (d !== 0) return d * dirMul;
           return metricOf(a.variants, 'weightG') - metricOf(b.variants, 'weightG') || cmpGroup();
@@ -322,7 +354,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const colors = getColorsForCategory(category);
     return (
       <>
-      <LureSortBar value={lureSort} onChange={handleLureSortChange} />
+      <LureSortBar value={shopLureSort} onChange={handleLureSortChange} showRarity={false} />
       <div className="shop-items-grid">
         {groups.map(({ modelGroup, variants }) => {
           const chosenId = selectedLureByGroup[modelGroup] ?? variants[0].id;
@@ -511,6 +543,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
         <div className="shop-scroll-body">
           {tab === 'rods' && (
+            <>
+            <RodSortBar value={shopRodSort} onChange={handleRodSortChange} showRarity={false} />
             <div className="shop-items-grid">
               {rodGroups.map(({ modelGroup, variants }) => {
                 const chosenId = selectedRodByGroup[modelGroup] ?? variants[0].id;
@@ -577,9 +611,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 );
               })}
             </div>
+            </>
           )}
 
           {tab === 'reels' && (
+            <>
+            <ReelSortBar value={shopReelSort} onChange={handleReelSortChange} showRarity={false} />
             <div className="shop-items-grid">
               {reelGroups.map(({ modelGroup, variants }) => {
                 const chosenId = selectedReelByGroup[modelGroup] ?? variants[0].id;
@@ -645,14 +682,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 );
               })}
             </div>
+            </>
           )}
 
           {tab === 'braids' && (
             <>
-            <BraidSortBar value={braidSort} onChange={handleBraidSortChange} />
+            <BraidSortBar value={shopBraidSort} onChange={handleBraidSortChange} showRarity={false} />
             <div className="shop-items-grid">
               {[...BRAIDS]
-                .sort((a, b) => compareBraids(a, b, braidSort, a.id, b.id))
+                .sort((a, b) => compareBraids(a, b, shopBraidSort, a.id, b.id))
                 .map((b) => {
                 const inst =
                   (profile.braidInstances ?? []).find(

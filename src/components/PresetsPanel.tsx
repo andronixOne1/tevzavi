@@ -54,12 +54,24 @@ import { useI18n } from '../i18n/I18nContext';
 import { translatePowerClass, translateRarity } from '../i18n/translations';
 import { PresetIconGlyph } from './PresetIconGlyph';
 import {
+  compareBraids,
   compareLures,
+  compareReels,
+  compareRods,
+  loadBraidSortState,
   loadLureSortState,
+  loadReelSortState,
+  loadRodSortState,
+  saveBraidSortState,
   saveLureSortState,
+  saveReelSortState,
+  saveRodSortState,
+  type BraidSortState,
   type LureSortState,
+  type ReelSortState,
+  type RodSortState,
 } from '../data/lureSort';
-import { LureSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar, ReelSortBar, RodSortBar } from './LureSortBar';
 
 interface PresetsPanelProps {
   profile: PlayerProfile;
@@ -100,6 +112,21 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
     setLureSort(next);
     saveLureSortState(next);
   };
+  const [rodSort, setRodSort] = useState<RodSortState>(() => loadRodSortState());
+  const handleRodSortChange = (next: RodSortState) => {
+    setRodSort(next);
+    saveRodSortState(next);
+  };
+  const [reelSort, setReelSort] = useState<ReelSortState>(() => loadReelSortState());
+  const handleReelSortChange = (next: ReelSortState) => {
+    setReelSort(next);
+    saveReelSortState(next);
+  };
+  const [braidSort, setBraidSort] = useState<BraidSortState>(() => loadBraidSortState());
+  const handleBraidSortChange = (next: BraidSortState) => {
+    setBraidSort(next);
+    saveBraidSortState(next);
+  };
 
   const ownedStacks = useMemo(() => getOwnedLureStacks(profile), [profile]);
   const sortedOwnedLureStacks = useMemo(
@@ -109,7 +136,17 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
         .filter((x): x is { stack: (typeof ownedStacks)[number]; spec: (typeof LURES)[number] } =>
           Boolean(x.spec)
         )
-        .sort((a, b) => compareLures(a.spec, b.spec, lureSort, a.stack.colorId, b.stack.colorId)),
+        .sort((a, b) =>
+          compareLures(
+            a.spec,
+            b.spec,
+            lureSort,
+            a.stack.colorId,
+            b.stack.colorId,
+            a.stack,
+            b.stack
+          )
+        ),
     [ownedStacks, lureSort]
   );
   const ownedLeaders = useMemo(
@@ -575,10 +612,23 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                     </button>
                     {openSlot === 'rod' && (
                       <div className="preset-slot-drawer">
+                        <RodSortBar value={rodSort} onChange={handleRodSortChange} compact />
                         <div className="preset-slot-options">
-                          {(profile.rodInstances ?? []).map((inst) => {
-                            const sp = RODS.find((x) => x.id === inst.baseId);
-                            if (!sp) return null;
+                          {(profile.rodInstances ?? [])
+                            .map((inst) => ({ inst, sp: RODS.find((x) => x.id === inst.baseId) }))
+                            .filter((x): x is { inst: NonNullable<typeof profile.rodInstances>[number]; sp: (typeof RODS)[number] } => Boolean(x.sp))
+                            .sort((a, b) =>
+                              compareRods(
+                                a.sp,
+                                b.sp,
+                                rodSort,
+                                a.inst.instanceId,
+                                b.inst.instanceId,
+                                a.inst,
+                                b.inst
+                              )
+                            )
+                            .map(({ inst, sp }) => {
                             const act = editing.rodInstanceId === inst.instanceId;
                             return (
                               <button
@@ -652,10 +702,23 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             </button>
                           ))}
                         </div>
+                        <ReelSortBar value={reelSort} onChange={handleReelSortChange} compact />
                         <div className="preset-slot-options">
-                          {(profile.reelInstances ?? []).map((inst) => {
-                            const sp = REELS.find((x) => x.id === inst.baseId);
-                            if (!sp) return null;
+                          {(profile.reelInstances ?? [])
+                            .map((inst) => ({ inst, sp: REELS.find((x) => x.id === inst.baseId) }))
+                            .filter((x): x is { inst: NonNullable<typeof profile.reelInstances>[number]; sp: (typeof REELS)[number] } => Boolean(x.sp))
+                            .sort((a, b) =>
+                              compareReels(
+                                a.sp,
+                                b.sp,
+                                reelSort,
+                                a.inst.instanceId,
+                                b.inst.instanceId,
+                                a.inst,
+                                b.inst
+                              )
+                            )
+                            .map(({ inst, sp }) => {
                             const act = editing.reelInstanceId === inst.instanceId;
                             return (
                               <button
@@ -715,10 +778,23 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                     </button>
                     {openSlot === 'braid' && (
                       <div className="preset-slot-drawer">
+                        <BraidSortBar value={braidSort} onChange={handleBraidSortChange} compact />
                         <div className="preset-slot-options">
-                          {(profile.braidInstances ?? []).map((inst) => {
-                            const sp = BRAIDS.find((x) => x.id === inst.baseId);
-                            if (!sp) return null;
+                          {(profile.braidInstances ?? [])
+                            .map((inst) => ({ inst, sp: BRAIDS.find((x) => x.id === inst.baseId) }))
+                            .filter((x): x is { inst: NonNullable<typeof profile.braidInstances>[number]; sp: (typeof BRAIDS)[number] } => Boolean(x.sp))
+                            .sort((a, b) =>
+                              compareBraids(
+                                a.sp,
+                                b.sp,
+                                braidSort,
+                                a.inst.instanceId,
+                                b.inst.instanceId,
+                                a.inst,
+                                b.inst
+                              )
+                            )
+                            .map(({ inst, sp }) => {
                             const act = editing.braidInstanceId === inst.instanceId;
                             return (
                               <button

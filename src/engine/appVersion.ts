@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.23';
+export const APP_VERSION = '1.5.24';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.24',
+    date: 'Dec 28, 2026',
+    title: 'Reel Size Sorting & Rarity Sorting Across Gear',
+    highlights: [
+      'Added Reel sorting by Size (1000–8000), Rarity, Name, and Price across Inventory, Presets, Workshop, and Shop (Shop hides Rarity since shop items are Basic).',
+      'Added Rod sorting by Rarity, Test weight, Name, and Price across Inventory, Presets, Workshop, and Shop, removing the old tier split in Inventory so sorting works across all owned rods and reels.',
+      'Added Rarity sorting (Set → Unique → Rare → Uncommon → Basic) to Braided Lines and Lures in Inventory and Presets with persistent sort preferences and EN/RU/KA labels.',
+    ],
+  },
   {
     version: '1.5.23',
     date: 'Dec 28, 2026',
