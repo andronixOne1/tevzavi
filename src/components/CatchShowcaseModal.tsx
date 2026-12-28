@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { BaseSpeciesId, FishSizeCategory, FishSpeciesId } from '../data/tackle';
 import type { LakeScene } from '../scene/LakeScene';
-import type { GoldfishLootDropEntry } from '../engine/economy';
+import type { CatchLootDropEntry, GoldfishLootDropEntry } from '../engine/economy';
 import {
   GEAR_SETS,
   RARITY_META,
@@ -76,6 +76,7 @@ export interface CaughtFishDetails {
       stats: RolledLureStat[];
     };
     goldfishBundle?: GoldfishLootDropEntry[];
+    giantDrops?: CatchLootDropEntry[];
   };
 }
 
@@ -143,15 +144,26 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
   const bonus = fish.bonusDrops;
   const prey = fish.ambushPrey;
   const isGoldfishJackpot = Boolean(bonus?.goldfishBundle && bonus.goldfishBundle.length > 0);
+  const isGiantBonus = Boolean(bonus?.giantDrops && bonus.giantDrops.length > 0);
+  const dropBundle = isGoldfishJackpot
+    ? bonus!.goldfishBundle!
+    : isGiantBonus
+    ? bonus!.giantDrops!
+    : null;
+  const hasDropBundle = Boolean(dropBundle && dropBundle.length > 0);
   const hasBonus = Boolean(
     bonus &&
       (bonus.keysFound > 0 ||
         bonus.doubledPayout ||
         bonus.bonusLure ||
-        isGoldfishJackpot)
+        hasDropBundle)
   );
   const bonusColor = isGoldfishJackpot
     ? '#f59e0b'
+    : isGiantBonus && dropBundle
+    ? dropBundle[0].setId
+      ? '#22d3ee'
+      : RARITY_META[dropBundle[0].rarity].color
     : bonus?.bonusLure
     ? RARITY_META[bonus.bonusLure.rarity].color
     : prey
@@ -160,7 +172,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
   useEffect(() => {
     const el = jackpotScrollRef.current;
-    if (!isGoldfishJackpot || !el) {
+    if (!hasDropBundle || !el) {
       setJackpotAtBottom(true);
       return;
     }
@@ -168,7 +180,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
       setJackpotAtBottom(el.scrollHeight <= el.clientHeight + 8);
     });
     return () => cancelAnimationFrame(raf);
-  }, [isGoldfishJackpot, bonus?.goldfishBundle?.length]);
+  }, [hasDropBundle, dropBundle?.length]);
 
   return (
     <div className="catch-modal-backdrop" onClick={onSell}>
@@ -232,7 +244,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {/* High-Quality Auto-Rotating 3D Fish Viewer (rendered via shared single WebGL context) */}
         <div
-          className={`catch-3d-stage ${isGoldfishJackpot ? 'compact-jackpot' : ''}`}
+          className={`catch-3d-stage ${hasDropBundle ? 'compact-jackpot' : ''}`}
           onPointerDown={(e) => {
             pointerDownRef.current = e.pointerId;
             lastXRef.current = e.clientX;
@@ -267,15 +279,19 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {/* Animated Bonus Loot Drops Received With Catch */}
         {hasBonus && bonus && (
-          <div className={`catch-bonus-card ${isGoldfishJackpot ? 'is-jackpot' : ''}`}>
+          <div className={`catch-bonus-card ${hasDropBundle ? 'is-jackpot' : ''}`}>
             <div className="catch-bonus-head-bar">
               <span className="catch-bonus-head">
                 <Sparkles size={11} strokeWidth={2} />{' '}
-                {isGoldfishJackpot ? t('catch.goldfishJackpot') : t('catch.bonusLoot')}
+                {isGoldfishJackpot
+                  ? t('catch.goldfishJackpot')
+                  : isGiantBonus
+                  ? t('catch.giantDrops')
+                  : t('catch.bonusLoot')}
               </span>
-              {isGoldfishJackpot && (
+              {hasDropBundle && dropBundle && (
                 <span className="jackpot-count-pill">
-                  {t('catch.dropsCount', { n: bonus.goldfishBundle!.length })}
+                  {t('catch.dropsCount', { n: dropBundle.length })}
                 </span>
               )}
             </div>
@@ -351,7 +367,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                 )}
               </div>
             )}
-            {isGoldfishJackpot && bonus.goldfishBundle && (
+            {hasDropBundle && dropBundle && (
               <div className="jackpot-tray-wrap">
                 <div
                   ref={jackpotScrollRef}
@@ -361,7 +377,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                     setJackpotAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 8);
                   }}
                 >
-                  {bonus.goldfishBundle.map((entry, idx) => {
+                  {dropBundle.map((entry, idx) => {
                     const effRarity = entry.setId ? 'set' : entry.rarity ?? 'unique';
                     const rMeta = RARITY_META[effRarity] ?? RARITY_META.unique;
                     const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
@@ -449,11 +465,11 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                     );
                   })}
                 </div>
-                {bonus.goldfishBundle.length > 2 && !jackpotAtBottom && (
+                {dropBundle.length > 2 && !jackpotAtBottom && (
                   <div className="jackpot-scroll-fade" aria-hidden="true">
                     <span className="jackpot-scroll-hint">
                       <ChevronsDown size={11} strokeWidth={2.4} />{' '}
-                      {t('catch.swipeAllDrops', { n: bonus.goldfishBundle.length })}
+                      {t('catch.swipeAllDrops', { n: dropBundle.length })}
                     </span>
                   </div>
                 )}

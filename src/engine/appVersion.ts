@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.24';
+export const APP_VERSION = '1.5.25';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.25',
+    date: 'Dec 28, 2026',
+    title: 'Giant Fish Bonus Drops (1–10 Random Drops)',
+    highlights: [
+      'Fish over 150 cm and/or over 20 kg now grant 1 to 10 additional random drops (rods, reels, braids, softbaits, hardbaits, spoons) scaling up smoothly with length and weight.',
+      'Higher giant-catch drop counts roll stronger tiers with boosted Unique and Set chances, sorted rarest-first inside the scrollable Catch Showcase drop tray.',
+      'Added localized EN/RU/KA Giant Catch Bonus Drops headers and catch toast notifications.',
+    ],
+  },
   {
     version: '1.5.24',
     date: 'Dec 28, 2026',

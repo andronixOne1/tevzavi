@@ -1092,6 +1092,8 @@ export interface GoldfishLootDropEntry {
   lureStats?: RolledLureStat[];
 }
 
+export type CatchLootDropEntry = GoldfishLootDropEntry;
+
 export interface CatchDropOutcome {
   foundKey: boolean;
   keysFound: number;
@@ -1105,6 +1107,7 @@ export interface CatchDropOutcome {
     stackKey: string;
   };
   goldfishBundle?: GoldfishLootDropEntry[];
+  giantDrops?: CatchLootDropEntry[];
 }
 
 function rollGoldfishJackpotDrops(
@@ -1267,6 +1270,210 @@ function rollGoldfishJackpotDrops(
   };
 }
 
+export const GIANT_DROP_MIN_LENGTH_CM = 150;
+export const GIANT_DROP_MIN_WEIGHT_KG = 20;
+export const GIANT_DROP_MAX_COUNT = 10;
+
+export function computeGiantFishDropCount(lengthCm: number, weightKg: number): number {
+  if (lengthCm <= GIANT_DROP_MIN_LENGTH_CM && weightKg <= GIANT_DROP_MIN_WEIGHT_KG) {
+    return 0;
+  }
+  const lenExcess = Math.max(0, Math.min(1, (lengthCm - GIANT_DROP_MIN_LENGTH_CM) / 135));
+  const wtExcess = Math.max(0, Math.min(1, (weightKg - GIANT_DROP_MIN_WEIGHT_KG) / 115));
+  const combined = Math.min(
+    1,
+    0.55 * Math.max(lenExcess, wtExcess) + 0.45 * ((lenExcess + wtExcess) * 0.5)
+  );
+  const curved = Math.pow(combined, 0.72);
+  return Math.max(
+    1,
+    Math.min(GIANT_DROP_MAX_COUNT, Math.round(1 + curved * (GIANT_DROP_MAX_COUNT - 1)))
+  );
+}
+
+function rollGiantFishAdditionalDrops(
+  profile: PlayerProfile,
+  lengthCm: number,
+  weightKg: number
+): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
+  const count = computeGiantFishDropCount(lengthCm, weightKg);
+  if (count <= 0) {
+    return { profile, drops: [] };
+  }
+
+  const giantScore = (count - 1) / (GIANT_DROP_MAX_COUNT - 1);
+  const tierId: LootboxTierId =
+    giantScore >= 0.65 ? 'unique' : giantScore >= 0.25 ? 'rare' : 'uncommon';
+  const setChance = 0.08 + giantScore * 0.14;
+  const uniqueChance = 0.14 + giantScore * 0.38;
+  const rareChance = 0.42 + giantScore * 0.06;
+
+  const rollDropRarity = (): ItemRarity => {
+    const r = Math.random();
+    return r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
+  };
+
+  let working = profile;
+  const drops: CatchLootDropEntry[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const catRoll = Math.random();
+    const kind: CatchLootDropEntry['kind'] =
+      catRoll < 0.14
+        ? 'rod'
+        : catRoll < 0.28
+        ? 'reel'
+        : catRoll < 0.44
+        ? 'braid'
+        : catRoll < 0.66
+        ? 'softbait'
+        : catRoll < 0.86
+        ? 'hardbait'
+        : 'spoon';
+
+    const pickedSet = Math.random() < setChance ? pickSetForLootbox(tierId) : null;
+
+    if (kind === 'rod') {
+      const rodPool = pickedSet
+        ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
+        : [];
+      const rod =
+        rodPool.length > 0
+          ? rodPool[Math.floor(Math.random() * rodPool.length)]
+          : pickWeightedGear(RODS, tierId);
+      const useSet = Boolean(pickedSet && rodPool.length > 0);
+      const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
+      const setId = useSet ? pickedSet!.id : undefined;
+      const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
+      working = addGearInstance(working, 'rod', rod.id, {
+        rarity,
+        setId,
+        stats,
+        source: 'lootbox',
+      }).profile;
+      drops.push({
+        kind: 'rod',
+        name: rod.name,
+        subtitle: `${rod.brand} · ${rod.variantLabel}`,
+        rarity,
+        setId,
+        qty: 1,
+        gearStats: stats,
+      });
+    } else if (kind === 'reel') {
+      const reelPool = pickedSet
+        ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
+        : [];
+      const reel =
+        reelPool.length > 0
+          ? reelPool[Math.floor(Math.random() * reelPool.length)]
+          : pickWeightedGear(REELS, tierId);
+      const useSet = Boolean(pickedSet && reelPool.length > 0);
+      const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
+      const setId = useSet ? pickedSet!.id : undefined;
+      const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
+      working = addGearInstance(working, 'reel', reel.id, {
+        rarity,
+        setId,
+        stats,
+        source: 'lootbox',
+      }).profile;
+      drops.push({
+        kind: 'reel',
+        name: reel.name,
+        subtitle: `${reel.brand} · Size ${reel.size}`,
+        rarity,
+        setId,
+        qty: 1,
+        gearStats: stats,
+      });
+    } else if (kind === 'braid') {
+      const braidPool = pickedSet
+        ? BRAIDS.filter((b) => pickedSet.braidIds.includes(b.id))
+        : [];
+      const braid =
+        braidPool.length > 0
+          ? braidPool[Math.floor(Math.random() * braidPool.length)]
+          : pickWeightedGear(BRAIDS, tierId);
+      const useSet = Boolean(pickedSet && braidPool.length > 0);
+      const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
+      const setId = useSet ? pickedSet!.id : undefined;
+      const stats = useSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(rarity);
+      working = addBraidInstance(working, braid.id, {
+        rarity,
+        setId,
+        stats,
+        source: 'lootbox',
+      }).profile;
+      drops.push({
+        kind: 'braid',
+        name: `${braid.brand} ${braid.label}`,
+        subtitle: `PE #${braid.pe} · ${braid.breakKg}kg`,
+        rarity,
+        setId,
+        qty: 1,
+        braidStats: stats,
+      });
+    } else {
+      const catLures = LURES.filter((l) => l.category === kind);
+      const lSetPool = pickedSet
+        ? catLures.filter((l) => pickedSet.lureGroups.includes(l.modelGroup))
+        : [];
+      let lure: LureSpec;
+      if (lSetPool.length > 0) {
+        lure = lSetPool[Math.floor(Math.random() * lSetPool.length)];
+      } else if (giantScore >= 0.3 && Math.random() < 0.65 && catLures.length > 1) {
+        const sorted = [...catLures].sort((a, b) => b.priceFc - a.priceFc);
+        const topHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
+        lure = topHalf[Math.floor(Math.random() * topHalf.length)];
+      } else {
+        lure = catLures[Math.floor(Math.random() * catLures.length)] ?? LURES[0];
+      }
+      const colors = getColorsForCategory(lure.category);
+      const chosenColor =
+        colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+      const useSet = Boolean(pickedSet && lSetPool.length > 0);
+      const rarity: ItemRarity = useSet ? 'set' : rollDropRarity();
+      const setId = useSet ? pickedSet!.id : undefined;
+      const stats = useSet ? rollSetItemStatsForLure() : rollLureStatsForRarity(rarity, lure);
+      const qty = lure.category === 'softbait' ? lure.packSize : 1;
+      working = addSpecialLureStack(
+        working,
+        lure.id,
+        chosenColor.id,
+        qty,
+        rarity,
+        stats,
+        setId
+      ).profile;
+      drops.push({
+        kind,
+        name: lure.name,
+        subtitle: `${chosenColor.name}${qty > 1 ? ` · ×${qty}` : ''}`,
+        rarity,
+        setId,
+        qty,
+        lureStats: stats,
+      });
+    }
+  }
+
+  const rarityRank: Record<ItemRarity, number> = {
+    set: 4,
+    unique: 3,
+    rare: 2,
+    uncommon: 1,
+    basic: 0,
+  };
+  drops.sort(
+    (a, b) =>
+      (rarityRank[b.setId ? 'set' : b.rarity] ?? 0) -
+      (rarityRank[a.setId ? 'set' : a.rarity] ?? 0)
+  );
+
+  return { profile: working, drops };
+}
+
 /**
  * Primary loot source: catching fish! Drop chances AND lure rarity scale directly
  * with both species tier AND specimen size within its species bracket.
@@ -1277,7 +1484,8 @@ export function rollCatchLootDrops(
   speciesId: FishSpeciesId,
   lengthCm: number,
   rpgBonuses?: AggregatedRpgBonuses,
-  sizeCategory?: FishSizeCategory
+  sizeCategory?: FishSizeCategory,
+  weightKg = 0
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
   if (speciesId === 'goldfish') {
     return rollGoldfishJackpotDrops(profile, lengthCm);
@@ -1413,7 +1621,18 @@ export function rollCatchLootDrops(
     };
   }
 
-  return { profile: working, drops: { foundKey: keysFound > 0, keysFound, bonusLure } };
+  const giantRes = rollGiantFishAdditionalDrops(working, lengthCm, weightKg);
+  working = giantRes.profile;
+
+  return {
+    profile: working,
+    drops: {
+      foundKey: keysFound > 0,
+      keysFound,
+      bonusLure,
+      giantDrops: giantRes.drops.length > 0 ? giantRes.drops : undefined,
+    },
+  };
 }
 
 export function addWeightToInventory(

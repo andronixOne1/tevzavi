@@ -4462,13 +4462,15 @@ export default function App() {
               fish.species.id,
               fish.lengthCm,
               rpgEnd,
-              sizeCategory
+              sizeCategory,
+              fish.weightKg
             );
             if (
               dropRes.drops.keysFound > 0 ||
               doubled ||
               dropRes.drops.bonusLure ||
-              (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0)
+              (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) ||
+              (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0)
             ) {
               caughtBonusDrops = {
                 keysFound: dropRes.drops.keysFound,
@@ -4483,6 +4485,7 @@ export default function App() {
                     }
                   : undefined,
                 goldfishBundle: dropRes.drops.goldfishBundle,
+                giantDrops: dropRes.drops.giantDrops,
               };
             }
             const fpRes = recordCatchInFishpedia(dropRes.profile.fishpedia, {
@@ -4593,6 +4596,11 @@ export default function App() {
               const statTxt = bl.stats.map((x) => formatLureStatLabel(x)).join(', ');
               bonusNotes.push(
                 `🎁 [${bl.rarity.toUpperCase()}] ${bl.lure.name} ×${bl.qty}${statTxt ? ` (${statTxt})` : ''}`
+              );
+            }
+            if (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0) {
+              bonusNotes.push(
+                `🏆 +${dropRes.drops.giantDrops.length} Giant Catch Drop${dropRes.drops.giantDrops.length > 1 ? 's' : ''}!`
               );
             }
             if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
