@@ -1337,14 +1337,16 @@ export default function App() {
   }, [resetToIdle, showToast, updateProfile]);
 
   const applyJigImpulse = useCallback(
-    (strength = 0.85, lateral = 0, isHardStrike = false) => {
+    (strength = 0.85, lateral = 0, isHardStrike = false, isMicroTwitch = false) => {
       const s = simRef.current;
       const { physics: ph, loadout: ld } = latestPropsRef.current;
       if (s.phase === 'bite') {
+        if (isMicroTwitch) return;
         hookFishFromBite();
         return;
       }
       if (s.phase === 'snagged') {
+        if (isMicroTwitch) return;
         // Active snag struggle: gyro rod pops build freeing progress!
         const weedlessBonus = ld.rig.id === 'texas' ? 0.08 : 0;
         const strengthBonus = Math.min(0.08, ld.braid.breakKg * 0.008);
@@ -1359,23 +1361,47 @@ export default function App() {
       if (s.phase !== 'in_water') return;
 
       const distFactor = computeDistanceHapticFactor(s.lureDistanceM);
-      triggerJigFlickHaptic(strength, ph.tackleSensitivity * distFactor);
+      triggerJigFlickHaptic(
+        isMicroTwitch ? strength * 0.55 : strength,
+        ph.tackleSensitivity * distFactor
+      );
       s.lastJigStrength = strength;
       // Under-test = sharper impulse; over-test = heavier damped impulse + tip bend
       const tipResp = ph.rodTipResponsiveness;
       const impulseGain = Math.max(0.45, Math.min(1.45, tipResp));
-      s.rodPitchImpulse = Math.min(1.25, (isHardStrike ? 0.8 : 0.55) * strength * impulseGain);
-      s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9 * impulseGain));
+      if (isMicroTwitch) {
+        s.rodPitchImpulse = Math.max(
+          s.rodPitchImpulse,
+          Math.min(0.55, (0.16 + 0.35 * strength) * impulseGain)
+        );
+        s.rodRollImpulse = Math.max(-0.55, Math.min(0.55, lateral * 0.55 * impulseGain));
+      } else {
+        s.rodPitchImpulse = Math.min(1.25, (isHardStrike ? 0.8 : 0.55) * strength * impulseGain);
+        s.rodRollImpulse = Math.max(-1, Math.min(1, lateral * 0.9 * impulseGain));
+      }
       s.rodBendLoad = Math.min(
         0.65,
         Math.max(s.rodBendLoad, ph.rodTipStaticSag + (0.08 + 0.14 * strength) / Math.max(0.35, tipResp))
       );
-      s.recentJigEnergy = Math.min(1.85, s.recentJigEnergy + 0.95 * strength * ph.jigEfficiency);
+      const energyScale = isMicroTwitch ? 0.58 : 0.95;
+      s.recentJigEnergy = Math.min(
+        1.85,
+        s.recentJigEnergy + energyScale * Math.max(0.28, strength) * ph.jigEfficiency
+      );
 
       // Physical upward hop in water column scaled by jig efficiency & sinker weight
       const isTopwaterHardbait =
         ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
       if (isTopwaterHardbait) {
+        if (isMicroTwitch) {
+          s.lureDepthM = Math.min(0.14, Math.max(0.03, s.lureDepthM));
+          s.lureVelY = Math.max(s.lureVelY, 0.16);
+          s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.08 * strength);
+          s.onBottom = false;
+          s.wasOnBottom = false;
+          s.splashPulse = Math.max(s.splashPulse, 0.35);
+          return;
+        }
         // Walk-the-dog surface flick: snappy surface walk & splash without diving deep
         s.lureDepthM = Math.min(0.14, Math.max(0.03, s.lureDepthM));
         s.lureVelY = Math.max(s.lureVelY, 0.32 + 0.2 * strength);
@@ -1397,10 +1423,27 @@ export default function App() {
         if (techniqueCueTimerRef.current) window.clearTimeout(techniqueCueTimerRef.current);
         techniqueCueTimerRef.current = window.setTimeout(() => setTechniqueCue(null), 1800);
       } else {
+        const sinkerG = ld.lure.supportsRig ? ld.weight.grams : 0;
+        const isMormyshGear =
+          ld.lure.category === 'softbait' && sinkerG <= 1.0 && ld.lure.lengthMm <= 39;
         const sinkComp = Math.max(0, ph.sinkRateMs) * 0.42;
-        const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
-        s.lureVelY = Math.max(s.lureVelY, hopVel);
-        s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
+        if (isMicroTwitch) {
+          // Delicate quiver: balances light sink rate in mid-water instead of rocketing to surface
+          const quiverLift =
+            (0.2 + 0.45 * strength + Math.max(0, ph.sinkRateMs) * 0.55) * ph.jigEfficiency;
+          s.lureVelY = Math.max(s.lureVelY, Math.min(0.95, quiverLift));
+          s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.06 * strength * ph.jigEfficiency);
+        } else if (isMormyshGear && strength <= 0.95) {
+          // Controlled gentle hop for ultra-light mormyshing gear
+          const gentleHop =
+            (0.42 + 0.72 * strength + Math.max(0, ph.sinkRateMs) * 0.45) * ph.jigEfficiency;
+          s.lureVelY = Math.max(s.lureVelY, gentleHop);
+          s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.16 * strength * ph.jigEfficiency);
+        } else {
+          const hopVel = (1.65 + 0.85 * strength + sinkComp) * ph.jigEfficiency;
+          s.lureVelY = Math.max(s.lureVelY, hopVel);
+          s.lureDistanceM = Math.max(1.2, s.lureDistanceM - 0.35 * strength * ph.jigEfficiency);
+        }
         s.onBottom = false;
         s.wasOnBottom = false;
         if (s.lureDepthM < 0.35) {
@@ -1507,8 +1550,8 @@ export default function App() {
 
     if (!gyroRef.current) {
       gyroRef.current = new GyroController({
-        onJigImpulse: (strength, lateral, isHardStrike) =>
-          applyJigImpulse(strength, lateral, isHardStrike),
+        onJigImpulse: (strength, lateral, isHardStrike, isMicroTwitch) =>
+          applyJigImpulse(strength, lateral, isHardStrike, isMicroTwitch),
         onTiltUpdate: (pitch, roll, yaw, pitchRateDegS) => {
           simRef.current.gyroPitch = pitch;
           simRef.current.gyroRoll = roll;

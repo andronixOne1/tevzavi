@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.11';
+export const APP_VERSION = '1.5.12';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.12',
+    date: 'Dec 28, 2026',
+    title: 'Mormyshing Micro-Twitch Sensitivity Fix',
+    highlights: [
+      'Added dedicated pitch/roll micro-twitch detection (125 ms cooldown) so delicate wrist trembles register effortlessly for mormyshing without triggering false yaw-turn impulses or misfiring hooksets/snags.',
+      'Rebalanced standard flick strength scaling and slightly lightened rod pitch/roll smoothing while keeping horizon yaw dampening steady.',
+      'Scaled vertical hop velocity for micro-twitches and ultra-light mormyshing gear (<= 1.0 g, <= 39 mm) so the lure quivers in mid-water instead of rocketing to the surface.',
+      'Widened gentle-jig threshold (0.75 -> 0.92) and mid-water mormysh zone (24–76% -> 16–84%) using shared constants between bite math and the depth meter technique badge.',
+    ],
+  },
   {
     version: '1.5.11',
     date: 'Dec 28, 2026',

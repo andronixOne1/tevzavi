@@ -12,7 +12,12 @@ const D2R = Math.PI / 180;
 const GLITCH_DOT_THRESHOLD = Math.cos(35 * D2R); // >70° jump in one frame = OS Euler-flip glitch
 
 export interface GyroCallbacks {
-  onJigImpulse: (strength: number, lateralDir: number, isHardStrike: boolean) => void;
+  onJigImpulse: (
+    strength: number,
+    lateralDir: number,
+    isHardStrike: boolean,
+    isMicroTwitch?: boolean
+  ) => void;
   onTiltUpdate?: (pitchRad: number, rollRad: number, yawRad: number, pitchRateDegS: number) => void;
 }
 
@@ -46,6 +51,7 @@ export class GyroController {
       const acc = e.acceleration;
 
       let gyroMag = 0;
+      let microGyroMag = 0;
       let lateral = 0;
       let pitchRate = 0;
       if (rot && (rot.alpha !== null || rot.beta !== null || rot.gamma !== null)) {
@@ -55,6 +61,8 @@ export class GyroController {
         const yawRate = rot.alpha ?? 0;
         const rollRate = rot.gamma ?? 0;
         gyroMag = Math.hypot(pitchRate, Math.abs(yawRate) * 0.85, Math.abs(rollRate) * 0.55);
+        // Pitch/roll-weighted magnitude so delicate wrist trembles register without false yaw-turn triggers
+        microGyroMag = Math.hypot(pitchRate, Math.abs(rollRate) * 0.8, Math.abs(yawRate) * 0.45);
         lateral = Math.max(-1, Math.min(1, (yawRate + rollRate * 0.5) / 160));
       }
 
@@ -63,18 +71,24 @@ export class GyroController {
         accMag = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
       }
 
-      // Sensitive threshold so micro-twitches (nano/drop-shot) AND hard jigs/hooksets both register crisply
-      const triggeredByGyro = gyroMag > 72;
-      const triggeredByAcc = accMag > 4.6;
+      // Standard rod flicks AND delicate micro-twitches (mormyshing trembles)
+      const isStandardFlick = gyroMag > 68 || accMag > 4.2;
+      const isMicroTwitch = !isStandardFlick && (microGyroMag > 26 || accMag > 1.7);
+      const minIntervalMs = isStandardFlick ? 180 : 125;
 
-      if ((triggeredByGyro || triggeredByAcc) && now - this.lastJigMs > 200) {
+      if ((isStandardFlick || isMicroTwitch) && now - this.lastJigMs > minIntervalMs) {
         this.lastJigMs = now;
-        const strength = Math.min(
-          1.5,
-          Math.max(gyroMag / 190, accMag / 12, 0.35)
-        );
-        const isHardStrike = gyroMag > 185 || accMag > 10.5 || pitchRate > 165;
-        this.callbacks.onJigImpulse(strength, lateral, isHardStrike);
+        if (isStandardFlick) {
+          const strength = Math.min(1.5, Math.max(gyroMag / 225, accMag / 13.5, 0.38));
+          const isHardStrike = gyroMag > 195 || accMag > 11.2 || pitchRate > 175;
+          this.callbacks.onJigImpulse(strength, lateral, isHardStrike, false);
+        } else {
+          const strength = Math.max(
+            0.16,
+            Math.min(0.42, Math.max(microGyroMag / 145, accMag / 9.5))
+          );
+          this.callbacks.onJigImpulse(strength, lateral, false, true);
+        }
       }
     };
 
@@ -135,11 +149,11 @@ export class GyroController {
       else if (this.smoothYawRad < -Math.PI) this.smoothYawRad += Math.PI * 2;
 
       const pitchDelta = targetPitchRad - this.smoothPitchRad;
-      const pitchAlpha = Math.abs(pitchDelta) < 0.026 ? 0.04 : 0.16;
+      const pitchAlpha = Math.abs(pitchDelta) < 0.026 ? 0.06 : 0.2;
       this.smoothPitchRad += pitchDelta * pitchAlpha;
 
       const rollDelta = targetRollRad - this.smoothRollRad;
-      const rollAlpha = Math.abs(rollDelta) < 0.026 ? 0.04 : 0.16;
+      const rollAlpha = Math.abs(rollDelta) < 0.026 ? 0.06 : 0.2;
       this.smoothRollRad += rollDelta * rollAlpha;
 
       this.callbacks.onTiltUpdate(

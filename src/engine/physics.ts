@@ -491,6 +491,11 @@ export interface FishingTechniqueInfo {
   tone: FishingTechniqueTone;
 }
 
+const GENTLE_JIG_MAX_STRENGTH = 0.92;
+const AGGRESSIVE_JIG_MIN_STRENGTH = 1.08;
+const MORMYSH_DEPTH_MIN_FRAC = 0.16;
+const MORMYSH_DEPTH_MAX_FRAC = 0.84;
+
 /**
  * Classifies the player's live lure presentation technique using the exact same
  * predicates as `evaluateFishBite` so the HUD depth-meter indicator matches gameplay math.
@@ -511,11 +516,11 @@ export function detectFishingTechnique(
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
   const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
   const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
-  const isMidWater = depthFrac >= 0.24 && depthFrac <= 0.76;
+  const isMidWater = depthFrac >= MORMYSH_DEPTH_MIN_FRAC && depthFrac <= MORMYSH_DEPTH_MAX_FRAC;
   const isTopwaterHardbait =
     lure.category === 'hardbait' && (lure.targetRunDepthM ?? 1) <= 0.2;
-  const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= 0.75;
-  const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > 1.05;
+  const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
+  const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > AGGRESSIVE_JIG_MIN_STRENGTH;
   const isLongFinessePause = !isRetrieving && pauseDurationS >= 1.8 && pauseDurationS <= 7.0;
   const isSlowHardbaitWalk =
     lure.category === 'hardbait' &&
@@ -671,9 +676,9 @@ export function evaluateFishBite(
     spId === 'grass_carp';
 
   // Finesse detection for lazy/inactive fish:
-  // Small gentle jig hops (<= 0.72) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
-  const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= 0.75;
-  const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > 1.05;
+  // Small gentle jig hops (<= GENTLE_JIG_MAX_STRENGTH) + long pauses (1.8–6.8s) OR slow 1x hardbait walking!
+  const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
+  const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > AGGRESSIVE_JIG_MIN_STRENGTH;
   const isLongFinessePause = !isRetrieving && pauseDurationS >= 1.8 && pauseDurationS <= 7.0;
   const isSlowHardbaitWalk =
     lure.category === 'hardbait' &&
@@ -783,7 +788,7 @@ export function evaluateFishBite(
 
     // Species-specific sun-up & super-light tackle gates
     const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
-    const isMidWater = depthFrac >= 0.24 && depthFrac <= 0.76;
+    const isMidWater = depthFrac >= MORMYSH_DEPTH_MIN_FRAC && depthFrac <= MORMYSH_DEPTH_MAX_FRAC;
     const isSlowMormish =
       sinkerG <= 1.0 &&
       lure.lengthMm <= 39 &&
