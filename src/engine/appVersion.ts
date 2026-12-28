@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.10';
+export const APP_VERSION = '1.5.11';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.11',
+    date: 'Dec 28, 2026',
+    title: 'Live Fishing Technique Indicator on Depth Meter',
+    highlights: [
+      'Added a live color-coded technique badge on the right side of the depth meter footer alongside the sink speed / On Bottom / Flick to Jig readout.',
+      'Detects Mormyshing (emerald glow), Walk-the-Dog, Surface Pause, Drop Shot, Twitching, Suspend Hold, Hard Jig, Micro Jig, Jigging, Finesse Pause, Slow Fall, Free Fall, Slow Walk, steady retrieve speeds (1×/2×/3×), and Resting — matching the exact bite-evaluation predicates.',
+      'Localized technique labels and sonar footer statuses in English, Russian, and Georgian.',
+    ],
+  },
   {
     version: '1.5.10',
     date: 'Dec 28, 2026',

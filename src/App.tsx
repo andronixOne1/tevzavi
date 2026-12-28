@@ -25,12 +25,14 @@ import {
   computeLineFishFightFactors,
   computeRodBendLoad,
   createHookedFish,
+  detectFishingTechnique,
   evaluateFishBite,
   evaluateHooksetSuccess,
   evaluateSetup,
   getLakeDepth,
   isInsideLake,
   rollPredatorAmbush,
+  type FishingTechniqueInfo,
 } from './engine/physics';
 import {
   ALL_LAKE_IDS,
@@ -582,6 +584,7 @@ export default function App() {
     castYawRad: number;
     snagProgress: number;
     snagOverloadPct: number;
+    activeTechnique: FishingTechniqueInfo | null;
   }>({
     phase: 'idle',
     crosshairDistanceM: 8,
@@ -597,6 +600,7 @@ export default function App() {
     castYawRad: getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0].facingYaw,
     snagProgress: 0,
     snagOverloadPct: 0,
+    activeTechnique: null,
   });
 
   const activeRodInstance = useMemo(() => {
@@ -4773,6 +4777,21 @@ export default function App() {
           lastHudPhase = s.phase;
           lastHudYaw = totalYaw;
           lastHudBottomDepth = s.bottomDepthM;
+          const activeTechnique: FishingTechniqueInfo | null =
+            s.phase === 'in_water' || s.phase === 'bite'
+              ? detectFishingTechnique(
+                  ld,
+                  ph,
+                  s.primaryHeld && s.phase === 'in_water',
+                  retSpd,
+                  s.pauseDurationS,
+                  s.lastJigStrength,
+                  s.recentJigEnergy,
+                  s.lureDepthM,
+                  s.bottomDepthM,
+                  s.onBottom
+                )
+              : null;
           setHudState({
             phase: s.phase,
             crosshairDistanceM: s.crosshairDistanceM,
@@ -4787,6 +4806,7 @@ export default function App() {
             castYawRad: totalYaw,
             snagProgress: s.snagProgress,
             snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
+            activeTechnique,
             biteSpeciesHint: s.biteSpecies
               ? s.biteSpecies.biteStyle === 'nibble'
                 ? 'Light Nibble'
@@ -6351,6 +6371,7 @@ export default function App() {
         }
         onOpenTimedEvents={() => setShowTimedEvents(true)}
         techniqueCue={techniqueCue}
+        activeTechnique={hudState.activeTechnique}
         sceneRef={sceneRef}
       />
       {showPartyModal && (

@@ -48,7 +48,7 @@ import { PresetIconGlyph } from './PresetIconGlyph';
 import { getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { computeLineFishFightFactors, getLakeDepth } from '../engine/physics';
-import type { HookedFish, SetupPhysicsReport } from '../engine/physics';
+import type { FishingTechniqueInfo, HookedFish, SetupPhysicsReport } from '../engine/physics';
 import type { GraphicsQuality, LakeScene } from '../scene/LakeScene';
 import { useI18n } from '../i18n/I18nContext';
 import { LANG_OPTIONS, translateSpeciesName } from '../i18n/translations';
@@ -139,6 +139,7 @@ export interface FishingHudProps {
   eventBannerInfo?: { title: string; activated: boolean; count: number; remainingLabel: string } | null;
   onOpenTimedEvents?: () => void;
   techniqueCue?: { id: number; label: string } | null;
+  activeTechnique?: FishingTechniqueInfo | null;
   sceneRef?: React.RefObject<LakeScene | null>;
 }
 
@@ -311,6 +312,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   eventBannerInfo = null,
   onOpenTimedEvents,
   techniqueCue = null,
+  activeTechnique = null,
   sceneRef,
 }) => {
   const { lang, setLang, t } = useI18n();
@@ -1222,19 +1224,28 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               )}
             </svg>
               <div className="sonar-foot">
-                <span>
+                <span className="sonar-foot-status">
                   {phase === 'fight' && hookedFish
                     ? `Fish On · ${hookedFish.distanceM.toFixed(1)}m`
                     : onBottom
-                    ? '● On Bottom'
+                    ? `● ${t('hud.onBottom')}`
                     : phase === 'in_water'
                     ? physics.sinkRateMs > 0.01
                       ? `↓ ${physics.sinkRateMs}m/s`
                       : physics.sinkRateMs < -0.01
                       ? `↑ ${Math.abs(physics.sinkRateMs)}m/s`
-                      : '— Suspending'
-                    : 'Flick to Jig'}
+                      : `— ${t('hud.suspending')}`
+                    : t('hud.flickToJig')}
                 </span>
+                {activeTechnique && (
+                  <span
+                    className={`sonar-tech-badge tone-${activeTechnique.tone}`}
+                    title={t(`tech.${activeTechnique.id}`)}
+                  >
+                    {activeTechnique.id === 'mormyshing' ? '✦ ' : ''}
+                    {t(`tech.${activeTechnique.id}`)}
+                  </span>
+                )}
               </div>
             </>
           )}

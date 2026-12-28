@@ -458,6 +458,119 @@ export function evaluateSetup(
   };
 }
 
+export type FishingTechniqueId =
+  | 'mormyshing'
+  | 'walk_the_dog'
+  | 'surface_pause'
+  | 'dropshot'
+  | 'twitching'
+  | 'suspending'
+  | 'aggressive_jig'
+  | 'finesse_jig'
+  | 'jigging'
+  | 'finesse_pause'
+  | 'slow_fall'
+  | 'free_fall'
+  | 'slow_walk'
+  | 'steady_slow'
+  | 'steady_med'
+  | 'steady_fast'
+  | 'resting';
+
+export type FishingTechniqueTone =
+  | 'mormysh'
+  | 'topwater'
+  | 'finesse'
+  | 'active'
+  | 'aggressive'
+  | 'neutral'
+  | 'muted';
+
+export interface FishingTechniqueInfo {
+  id: FishingTechniqueId;
+  tone: FishingTechniqueTone;
+}
+
+/**
+ * Classifies the player's live lure presentation technique using the exact same
+ * predicates as `evaluateFishBite` so the HUD depth-meter indicator matches gameplay math.
+ */
+export function detectFishingTechnique(
+  loadout: TackleLoadout,
+  physics: SetupPhysicsReport,
+  isRetrieving: boolean,
+  retrieveSpeed: 1 | 2 | 3,
+  pauseDurationS: number,
+  lastJigStrength: number,
+  recentJigEnergy: number,
+  lureDepthM: number,
+  bottomDepthM: number,
+  onBottom: boolean
+): FishingTechniqueInfo {
+  const { lure, rig } = loadout;
+  const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
+  const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
+  const depthFrac = lureDepthM / Math.max(0.6, bottomDepthM);
+  const isMidWater = depthFrac >= 0.24 && depthFrac <= 0.76;
+  const isTopwaterHardbait =
+    lure.category === 'hardbait' && (lure.targetRunDepthM ?? 1) <= 0.2;
+  const isSmallGentleJig = recentJigEnergy > 0.05 && lastJigStrength <= 0.75;
+  const isBigAggressiveJig = recentJigEnergy > 0.25 && lastJigStrength > 1.05;
+  const isLongFinessePause = !isRetrieving && pauseDurationS >= 1.8 && pauseDurationS <= 7.0;
+  const isSlowHardbaitWalk =
+    lure.category === 'hardbait' &&
+    ((isRetrieving && retrieveSpeed === 1) || (isLongFinessePause && recentJigEnergy > 0.04));
+  const isSlowMormish =
+    lure.category === 'softbait' &&
+    sinkerG <= 1.0 &&
+    lure.lengthMm <= 39 &&
+    isMidWater &&
+    ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
+      (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04));
+  const isTopwaterWalk =
+    isTopwaterHardbait &&
+    ((isRetrieving && recentJigEnergy >= 0.14) ||
+      (!isRetrieving && pauseDurationS >= 0.25 && pauseDurationS <= 2.6 && recentJigEnergy >= 0.04));
+  const isTopwaterSurfacePause =
+    !isRetrieving &&
+    lureDepthM <= 0.2 &&
+    (isTopwaterHardbait ||
+      lure.buoyancy === 'floating' ||
+      lure.buoyancy === 'slow_floating') &&
+    (recentJigEnergy > 0.03 || pauseDurationS <= 5.5);
+  const isDropShotHover =
+    rig.id === 'dropshot' &&
+    distFromBottom < 0.9 &&
+    (recentJigEnergy > 0.04 || isLongFinessePause);
+  const isSuspendingPause =
+    !isRetrieving && lure.buoyancy === 'suspending' && recentJigEnergy > 0.05;
+  const isFalling =
+    !isRetrieving && !onBottom && Math.abs(physics.sinkRateMs) > 0.05 && distFromBottom > 0.08;
+  const isSlowFall = isFalling && Math.abs(physics.sinkRateMs) <= 0.48;
+
+  if (isSlowMormish) return { id: 'mormyshing', tone: 'mormysh' };
+  if (isTopwaterWalk) return { id: 'walk_the_dog', tone: 'topwater' };
+  if (isTopwaterSurfacePause) return { id: 'surface_pause', tone: 'topwater' };
+  if (isDropShotHover) return { id: 'dropshot', tone: 'finesse' };
+  if (lure.category === 'hardbait' && recentJigEnergy > 0.08) {
+    return { id: 'twitching', tone: 'active' };
+  }
+  if (isSuspendingPause) return { id: 'suspending', tone: 'finesse' };
+  if (isBigAggressiveJig) return { id: 'aggressive_jig', tone: 'aggressive' };
+  if (isSmallGentleJig) return { id: 'finesse_jig', tone: 'finesse' };
+  if (recentJigEnergy > 0.08) return { id: 'jigging', tone: 'active' };
+  if (isLongFinessePause) return { id: 'finesse_pause', tone: 'finesse' };
+  if (isSlowFall) return { id: 'slow_fall', tone: 'finesse' };
+  if (isFalling) return { id: 'free_fall', tone: 'neutral' };
+  if (isSlowHardbaitWalk) return { id: 'slow_walk', tone: 'finesse' };
+  if (isRetrieving) {
+    if (retrieveSpeed === 1) return { id: 'steady_slow', tone: 'neutral' };
+    if (retrieveSpeed === 2) return { id: 'steady_med', tone: 'active' };
+    return { id: 'steady_fast', tone: 'aggressive' };
+  }
+  return { id: 'resting', tone: 'muted' };
+}
+
 /**
  * Evaluates fish bites across all 5 balanced Lisi Lake species groups
  * (Small Perch, Big Perch, Small Pike, Big Pike, Zander), integrating live scanner activity,
