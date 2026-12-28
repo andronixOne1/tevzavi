@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.4';
+export const APP_VERSION = '1.6.5';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,14 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.5',
+    date: 'Dec 28, 2026',
+    title: 'European Record Max Sizes for Tench, Brown Trout & Asp',
+    highlights: [
+      'Adjusted max lengths, weights, and Small/Big/Trophy tier thresholds for Tench (18–70 cm, up to 6.8 kg), Brown Trout (20–95 cm, up to 12.5 kg), and Asp (28–104 cm, up to 12.5 kg) to match realistic European rod-and-reel records.',
+    ],
+  },
   {
     version: '1.6.4',
     date: 'Dec 28, 2026',
