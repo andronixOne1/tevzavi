@@ -147,12 +147,16 @@ import {
   type TacklePreset,
 } from '../data/presets';
 import {
+  compareBraids,
   compareLures,
+  loadBraidSortState,
   loadLureSortState,
+  saveBraidSortState,
   saveLureSortState,
+  type BraidSortState,
   type LureSortState,
 } from '../data/lureSort';
-import { LureSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar } from './LureSortBar';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
@@ -328,6 +332,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const handleLureSortChange = (next: LureSortState) => {
     setLureSort(next);
     saveLureSortState(next);
+  };
+  const [braidSort, setBraidSort] = useState<BraidSortState>(() => loadBraidSortState());
+  const handleBraidSortChange = (next: BraidSortState) => {
+    setBraidSort(next);
+    saveBraidSortState(next);
   };
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
@@ -1899,6 +1908,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   </button>
                 </div>
               ) : (
+                <>
+                <BraidSortBar value={braidSort} onChange={handleBraidSortChange} />
                 <div className="chip-grid-2">
                   {(profile.braidInstances && profile.braidInstances.length > 0
                     ? profile.braidInstances
@@ -1908,7 +1919,17 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         }))
                         .filter((x) => Boolean(x.b))
                     : ownedBraids.map((b) => ({ inst: undefined, b }))
-                  ).map(({ inst, b }) => {
+                  )
+                    .sort((a, b) =>
+                      compareBraids(
+                        a.b!,
+                        b.b!,
+                        braidSort,
+                        a.inst?.instanceId ?? a.b!.id,
+                        b.inst?.instanceId ?? b.b!.id
+                      )
+                    )
+                    .map(({ inst, b }) => {
                     if (!b) return null;
                     const active = inst && braidInstanceId
                       ? inst.instanceId === braidInstanceId
@@ -2020,6 +2041,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     );
                   })}
                 </div>
+                </>
               )}
             </section>
           )}

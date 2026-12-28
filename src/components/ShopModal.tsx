@@ -46,11 +46,15 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { playErrorSfx, playPurchaseSfx } from '../engine/soundEffects';
 import {
+  compareBraids,
+  loadBraidSortState,
   loadLureSortState,
+  saveBraidSortState,
   saveLureSortState,
+  type BraidSortState,
   type LureSortState,
 } from '../data/lureSort';
-import { LureSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar } from './LureSortBar';
 import { ItemThumbnail } from './ItemThumbnail';
 
 type ShopTab = 'rods' | 'reels' | 'braids' | 'leaders' | 'softbaits' | 'hardbaits' | 'spoons' | 'terminal' | 'keys';
@@ -74,6 +78,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const handleLureSortChange = (next: LureSortState) => {
     setLureSort(next);
     saveLureSortState(next);
+  };
+  const [braidSort, setBraidSort] = useState<BraidSortState>(() => loadBraidSortState());
+  const handleBraidSortChange = (next: BraidSortState) => {
+    setBraidSort(next);
+    saveBraidSortState(next);
   };
   const [selectedColorByLure, setSelectedColorByLure] = useState<Record<string, string>>({});
   const [selectedLureByGroup, setSelectedLureByGroup] = useState<Record<string, string>>({});
@@ -639,9 +648,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           )}
 
           {tab === 'braids' && (
+            <>
+            <BraidSortBar value={braidSort} onChange={handleBraidSortChange} />
             <div className="shop-items-grid">
               {[...BRAIDS]
-                .sort((a, b) => a.priceFc - b.priceFc)
+                .sort((a, b) => compareBraids(a, b, braidSort, a.id, b.id))
                 .map((b) => {
                 const inst =
                   (profile.braidInstances ?? []).find(
@@ -710,6 +721,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 );
               })}
             </div>
+            </>
           )}
 
           {tab === 'leaders' && (
