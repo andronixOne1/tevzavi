@@ -18,6 +18,7 @@ interface TimedEventsModalProps {
   myPlayerId: string;
   currentLakeId: LakeId;
   onJoinAndGo: (def: TimedEventDef) => void;
+  onClaimPrizes?: () => void;
   onClose: () => void;
 }
 
@@ -26,6 +27,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
   myPlayerId,
   currentLakeId,
   onJoinAndGo,
+  onClaimPrizes,
   onClose,
 }) => {
   const { lang, t } = useI18n();
@@ -153,11 +155,35 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
             </div>
           )}
 
-          {inWindow && current.kind === 'competition' && (
+          {((inWindow && current.kind === 'competition') ||
+            (!inWindow && current.kind === 'competition' && sortedEntries.length > 0)) && (() => {
+            const myRankIdx = sortedEntries.findIndex((e) => e.playerId === myPlayerId);
+            const myPlacedTop3 = !inWindow && myRankIdx >= 0 && myRankIdx < 3;
+            const myClaimed = Boolean(eventDoc?.claimedBy?.[myPlayerId]);
+            return (
             <>
-              <span className="buffs-section-kicker gold">
-                <Trophy size={11} /> {t('ev.top3')}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span className="buffs-section-kicker gold">
+                  <Trophy size={11} />{' '}
+                  {inWindow
+                    ? t('ev.top3')
+                    : `${t('ev.top3')} · ${eventTitle(current)}`}
+                </span>
+                {myPlacedTop3 &&
+                  (myClaimed ? (
+                    <span className="v15-prot-pill equipped">
+                      <Check size={10} /> {t('fp.claimed')}
+                    </span>
+                  ) : onClaimPrizes ? (
+                    <button
+                      type="button"
+                      className="btn-gold-pill ct-claim-btn"
+                      onClick={onClaimPrizes}
+                    >
+                      {t('fp.claim')}
+                    </button>
+                  ) : null)}
+              </div>
               {sortedEntries.length === 0 ? (
                 <div className="ev-next-card">{t('ev.noCatchesYet')}</div>
               ) : (
@@ -192,7 +218,8 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
                 })
               )}
             </>
-          )}
+            );
+          })()}
 
           <div className="ev-next-card">
             <span>

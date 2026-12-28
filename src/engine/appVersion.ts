@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.9';
+export const APP_VERSION = '1.5.10';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.10',
+    date: 'Dec 28, 2026',
+    title: 'Timed Event Rewards Fix & Results Claim UI',
+    highlights: [
+      'Fixed Timed Event competition rewards missing finished events at :30–:59, never re-checking when an event ended while playing, or skipping competitions older than 1 hour (now scans the last 48h safely).',
+      'Added cloud-sync ordering & revision safety so event payouts cannot be overwritten.',
+      'Timed Events modal now displays just-finished competition results with a Claim Reward / Claimed badge.',
+      'Fixed Catch Showcase FC display during +40% FishCoins bonus events and added ambush prey submission for competitions.',
+    ],
+  },
   {
     version: '1.5.9',
     date: 'Dec 28, 2026',

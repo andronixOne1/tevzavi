@@ -1,13 +1,15 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   runTransaction,
 } from 'firebase/firestore';
-import { db, saveLocalProfile } from './firebaseDb';
+import { awaitPendingProfileSync, db, saveLocalProfile } from './firebaseDb';
 import { addLootboxKeys, type PlayerProfile } from '../engine/economy';
 import {
   EVENT_COMP_PRIZES,
   MIN_EVENT_ANGLERS,
+  getCompletedCompetitionSlots,
   getTimedEventForHourSlot,
   type TimedEventDef,
   type TimedEventKind,
@@ -187,16 +189,70 @@ export async function submitTimedEventCatchAtomic(
   }
 }
 
+const CHECKED_EVENTS_STORAGE_KEY = 'tevzavi_checked_ev_v1';
+
+function loadCheckedEventKeys(): Set<string> {
+  try {
+    const raw = localStorage.getItem(CHECKED_EVENTS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveCheckedEventKeys(keys: Set<string>): void {
+  try {
+    const arr = Array.from(keys).slice(-60);
+    localStorage.setItem(CHECKED_EVENTS_STORAGE_KEY, JSON.stringify(arr));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ClaimedTimedEventPrize {
+  eventId: string;
+  lakeId: string;
+  targetSpecies?: string;
+  rank: number;
+  coins: number;
+  keys: number;
+}
+
 export async function claimCompletedTimedEventPrizeAtomic(
   playerId: string,
   hourSlot: number
-): Promise<{ profile?: PlayerProfile; rank?: number; coins: number; keys: number }> {
+): Promise<{
+  profile?: PlayerProfile;
+  rank?: number;
+  coins: number;
+  keys: number;
+  checked: boolean;
+  eventId?: string;
+  lakeId?: string;
+  targetSpecies?: string;
+}> {
   const def = getTimedEventForHourSlot(hourSlot);
-  if (def.kind !== 'competition') return { coins: 0, keys: 0 };
+  if (def.kind !== 'competition') return { coins: 0, keys: 0, checked: true };
+  if (Date.now() < def.endAt) return { coins: 0, keys: 0, checked: false };
+
   const evRef = doc(db, EVENTS_COLL, def.eventId);
   const playerRef = doc(db, PLAYERS_COLL, playerId);
 
   try {
+    // Cheap pre-read avoids opening write transactions for events with no prize for this player
+    const preSnap = await getDoc(evRef);
+    if (!preSnap.exists()) return { coins: 0, keys: 0, checked: true };
+    const preEv = preSnap.data() as TimedEventDoc;
+    if (MIN_EVENT_ANGLERS > 0 && !preEv.activated) return { coins: 0, keys: 0, checked: true };
+    if (preEv.claimedBy?.[playerId]) return { coins: 0, keys: 0, checked: true };
+    const preSorted = Object.values(preEv.entries ?? {}).sort((a, b) => b.lengthCm - a.lengthCm);
+    const preRankIdx = preSorted.findIndex((e) => e.playerId === playerId);
+    if (preRankIdx < 0 || preRankIdx >= 3) return { coins: 0, keys: 0, checked: true };
+
+    await awaitPendingProfileSync(2500);
+
     const res = await runTransaction(db, async (tx) => {
       const [evSnap, pSnap] = await Promise.all([tx.get(evRef), tx.get(playerRef)]);
       if (!evSnap.exists() || !pSnap.exists()) return null;
@@ -214,20 +270,69 @@ export async function claimCompletedTimedEventPrizeAtomic(
         ...curP,
         coins: curP.coins + prize.fc,
         totalEarnedCoins: (curP.totalEarnedCoins ?? 0) + prize.fc,
+        marketplaceRevision: (curP.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       };
       if (prize.keys > 0) nextP = addLootboxKeys(nextP, prize.keys);
       const claimedBy = { ...(ev.claimedBy ?? {}), [playerId]: true };
       tx.set(playerRef, sanitize(nextP));
       tx.set(evRef, sanitize({ ...ev, claimedBy, updatedAt: Date.now() }));
-      return { profile: nextP, rank: rankIdx + 1, coins: prize.fc, keys: prize.keys };
+      return {
+        profile: nextP,
+        rank: rankIdx + 1,
+        coins: prize.fc,
+        keys: prize.keys,
+        checked: true,
+        eventId: def.eventId,
+        lakeId: def.lakeId,
+        targetSpecies: def.targetSpecies,
+      };
     });
     if (res?.profile) {
       saveLocalProfile(res.profile);
       return res;
     }
+    return { coins: 0, keys: 0, checked: true };
   } catch (err) {
     console.warn('[TimedEvents] Prize claim failed:', err);
+    return { coins: 0, keys: 0, checked: false };
   }
-  return { coins: 0, keys: 0 };
+}
+
+export async function claimAllPendingTimedEventPrizesAtomic(
+  playerId: string,
+  opts?: { forceRecheck?: boolean }
+): Promise<{ profile?: PlayerProfile; claimed: ClaimedTimedEventPrize[] }> {
+  if (!playerId) return { claimed: [] };
+  const slots = getCompletedCompetitionSlots(Date.now(), 48);
+  const checkedKeys = loadCheckedEventKeys();
+  const claimed: ClaimedTimedEventPrize[] = [];
+  let latestProfile: PlayerProfile | undefined;
+  let dirtyKeys = false;
+
+  for (const slot of slots) {
+    const key = `${playerId}:ev_${slot}`;
+    if (!opts?.forceRecheck && checkedKeys.has(key)) continue;
+    const res = await claimCompletedTimedEventPrizeAtomic(playerId, slot);
+    if (res.profile && res.rank && res.eventId && res.lakeId) {
+      latestProfile = res.profile;
+      claimed.push({
+        eventId: res.eventId,
+        lakeId: res.lakeId,
+        targetSpecies: res.targetSpecies,
+        rank: res.rank,
+        coins: res.coins,
+        keys: res.keys,
+      });
+    }
+    if (res.checked) {
+      checkedKeys.add(key);
+      dirtyKeys = true;
+    }
+  }
+
+  if (dirtyKeys) {
+    saveCheckedEventKeys(checkedKeys);
+  }
+  return { profile: latestProfile, claimed };
 }

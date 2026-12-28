@@ -116,3 +116,23 @@ export function formatCountdownMs(ms: number): string {
   if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+
+export function getCompletedCompetitionSlots(
+  nowMs = Date.now(),
+  lookbackHours = 48
+): number[] {
+  const curSlot = Math.floor(nowMs / HOUR_MS);
+  const slots: number[] = [];
+  if (
+    nowMs >= curSlot * HOUR_MS + EVENT_WINDOW_MS &&
+    getTimedEventForHourSlot(curSlot).kind === 'competition'
+  ) {
+    slots.push(curSlot);
+  }
+  for (let s = curSlot - 1; s >= curSlot - lookbackHours; s--) {
+    if (getTimedEventForHourSlot(s).kind === 'competition') {
+      slots.push(s);
+    }
+  }
+  return slots;
+}

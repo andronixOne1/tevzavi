@@ -145,7 +145,7 @@ import {
   type TimedEventDef,
 } from './data/timedEvents';
 import {
-  claimCompletedTimedEventPrizeAtomic,
+  claimAllPendingTimedEventPrizesAtomic,
   joinTimedEventAtomic,
   submitTimedEventCatchAtomic,
   subscribeTimedEvent,
@@ -4364,6 +4364,7 @@ export default function App() {
               caughtAtLanding <= (activeChForPot.endsAt ?? Infinity)
           );
           let caughtBonusDrops: CaughtFishDetails['bonusDrops'];
+          let displaySellFc = totalSellPriceFc;
           if (curProf) {
             const wearEvent =
               fish.species.baseSpecies === 'pike' ? 'catch_pike' : 'catch_perch';
@@ -4435,6 +4436,7 @@ export default function App() {
               evBonusFc && !challengePotMode
                 ? Math.round(totalSellPriceFc * 1.4)
                 : totalSellPriceFc;
+            displaySellFc = finalSellFc;
             const ctRes = advanceContractsOnCatch(v15Prof, {
               lakeId: activeLakeId,
               baseSpecies: fish.species.baseSpecies,
@@ -4448,16 +4450,26 @@ export default function App() {
             if (
               evNow.inWindow &&
               evNow.current.kind === 'competition' &&
-              evNow.current.lakeId === activeLakeId &&
-              evNow.current.targetSpecies === fish.species.baseSpecies
+              evNow.current.lakeId === activeLakeId
             ) {
-              submitTimedEventCatchAtomic(
-                evNow.current,
-                v15Prof.playerId,
-                v15Prof.name,
-                fish.lengthCm,
-                fish.weightKg
-              ).catch(() => {});
+              if (evNow.current.targetSpecies === fish.species.baseSpecies) {
+                submitTimedEventCatchAtomic(
+                  evNow.current,
+                  v15Prof.playerId,
+                  v15Prof.name,
+                  fish.lengthCm,
+                  fish.weightKg
+                ).catch(() => {});
+              }
+              if (ambushPrey && evNow.current.targetSpecies === ambushPrey.species.baseSpecies) {
+                submitTimedEventCatchAtomic(
+                  evNow.current,
+                  v15Prof.playerId,
+                  v15Prof.name,
+                  ambushPrey.lengthCm,
+                  ambushPrey.weightKg
+                ).catch(() => {});
+              }
             }
 
             const updatedProf: PlayerProfile = {
@@ -4636,7 +4648,7 @@ export default function App() {
             baseSpecies: fish.species.baseSpecies,
             lengthCm: fish.lengthCm,
             weightKg: fish.weightKg,
-            sellPriceFc: totalSellPriceFc,
+            sellPriceFc: displaySellFc,
             predatorSellPriceFc: ambushPrey ? sellPriceFc : undefined,
             ambushPrey: ambushPrey
               ? {
@@ -5069,23 +5081,69 @@ export default function App() {
     return () => unsub();
   }, [timedEventState.current.eventId]);
 
-  useEffect(() => {
-    const pid = profile?.playerId;
-    if (!pid) return;
-    const prevSlot = Math.floor(Date.now() / 3_600_000) - 1;
-    claimCompletedTimedEventPrizeAtomic(pid, prevSlot).then((res) => {
-      if (res.profile && res.rank) {
-        setProfile(res.profile);
-        saveLocalProfile(res.profile);
-        playCoinsSfx();
-        showToast(
-          `Timed Event #${res.rank}! +${res.coins.toLocaleString()} FC${res.keys > 0 ? ` + ${res.keys} Key(s)` : ''}`,
-          'success',
-          5200
-        );
+  const timedEventClaimBusyRef = useRef(false);
+  const checkAndClaimTimedEventPrizes = useCallback(
+    async (forceRecheck = false) => {
+      const pid = profile?.playerId;
+      if (!pid || timedEventClaimBusyRef.current) return;
+      timedEventClaimBusyRef.current = true;
+      try {
+        const res = await claimAllPendingTimedEventPrizesAtomic(pid, { forceRecheck });
+        if (res.claimed.length > 0 && res.profile) {
+          setProfile(res.profile);
+          saveLocalProfile(res.profile);
+          playCoinsSfx();
+          const totalCoins = res.claimed.reduce((s, c) => s + c.coins, 0);
+          const totalKeys = res.claimed.reduce((s, c) => s + c.keys, 0);
+          if (res.claimed.length === 1) {
+            const c = res.claimed[0];
+            showToast(
+              `🏆 Timed Event #${c.rank}! +${c.coins.toLocaleString()} FC${c.keys > 0 ? ` + ${c.keys} Key(s)` : ''}`,
+              'success',
+              5600
+            );
+          } else {
+            showToast(
+              `🏆 ${res.claimed.length} Timed Event Prizes! +${totalCoins.toLocaleString()} FC${totalKeys > 0 ? ` + ${totalKeys} Key(s)` : ''}`,
+              'success',
+              5600
+            );
+          }
+        }
+      } finally {
+        timedEventClaimBusyRef.current = false;
       }
-    });
-  }, [profile?.playerId, showToast]);
+    },
+    [profile?.playerId, showToast]
+  );
+
+  useEffect(() => {
+    if (!cloudProfileSettled || !profile?.playerId) return;
+    checkAndClaimTimedEventPrizes(false);
+  }, [
+    cloudProfileSettled,
+    profile?.playerId,
+    timedEventState.inWindow,
+    timedEventState.current.eventId,
+    checkAndClaimTimedEventPrizes,
+  ]);
+
+  useEffect(() => {
+    if (!cloudProfileSettled || !profile?.playerId) return;
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        checkAndClaimTimedEventPrizes(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [cloudProfileSettled, profile?.playerId, checkAndClaimTimedEventPrizes]);
+
+  useEffect(() => {
+    if (showTimedEvents && cloudProfileSettled && profile?.playerId) {
+      checkAndClaimTimedEventPrizes(true);
+    }
+  }, [showTimedEvents, cloudProfileSettled, profile?.playerId, checkAndClaimTimedEventPrizes]);
 
   // v1.5 Dynamic ambient lake soundscape tied to fishing screen, weather & night
   useEffect(() => {
@@ -6131,6 +6189,7 @@ export default function App() {
               myPlayerId={profile.playerId}
               currentLakeId={lakeId}
               onJoinAndGo={handleJoinTimedEvent}
+              onClaimPrizes={() => checkAndClaimTimedEventPrizes(true)}
               onClose={() => setShowTimedEvents(false)}
             />
           </Suspense>
@@ -6502,6 +6561,7 @@ export default function App() {
             myPlayerId={profile.playerId}
             currentLakeId={lakeId}
             onJoinAndGo={handleJoinTimedEvent}
+            onClaimPrizes={() => checkAndClaimTimedEventPrizes(true)}
             onClose={() => setShowTimedEvents(false)}
           />
         </Suspense>
