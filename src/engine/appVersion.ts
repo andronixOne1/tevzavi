@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.1';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.1',
+    date: 'Dec 28, 2026',
+    title: 'Upgraded Tench, Brown Trout & Asp 3D Eyes & 2K PBR Atlases',
+    highlights: [
+      'Rebuilt Tench, Brown Trout, and Asp in Blender 5.3 with sculpted 3D convex eyeball domes, radial fibrous iris eyes (amber-red Tench, golden Brown Trout, silver-gold Asp), and full 2048×2048 PBR atlases matching existing fish models.',
+      'Added high-definition overlapping scale normals, painted gill seams and mouth slits, curved tube barbels on Tench, and dedicated fin UV tiles across all 3 species.',
+      'Bumped FISH_ASSET_VERSION to v5 so updated models and textures load fresh everywhere.',
+    ],
+  },
   {
     version: '1.6.0',
     date: 'Dec 28, 2026',
