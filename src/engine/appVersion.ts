@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.3';
+export const APP_VERSION = '1.6.4';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.4',
+    date: 'Dec 28, 2026',
+    title: 'New Species Gear Sets, Lure Bonuses & Descriptions Sync',
+    highlights: [
+      'Added 2 new Gear Sets tailored to the new species: Alpine Trout Hunter (mid-tier, Daiwa Presso/Favorite Balance + Smith Pure/D-Contact/Jackall Tricoroll) and Silver Torpedo (flagship, Favorite Black Swan/Gekkabijin/BlueCurrent + Towadi/Bonnie/Pure/Grace Area), both included in finesse lootbox bias.',
+      'Added unique lure trait 2× Trout & Asp (+100%) with full EN/RU/KA translations, Active Buffs panel readout, and physics wiring for Brown Trout & Asp.',
+      'Updated existing bonus descriptions across EN/RU/KA (Predator Strike now notes Brown Trout & Asp; 2× Whitefish now notes Tench; Trophy Payout clarifies Big & Trophy of any species) and added Brown Trout/Asp/Tench to Tackle Setup color-fit previews.',
+      'Updated species affinities and descriptions on micro/finesse softbaits, area & casting spoons, trout/asp hardbaits, and all 7 rigs for Tench, Brown Trout, and Asp.',
+    ],
+  },
   {
     version: '1.6.3',
     date: 'Dec 28, 2026',

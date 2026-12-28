@@ -2496,6 +2496,7 @@ const STAT_SHORT_LABELS: Record<string, Record<AppLang, string>> = {
   lure_big_pike_2x: { en: '+100% Big Pike', ru: '+100% Крупн. щука', ka: '+100% დიდი ქარიყლ.' },
   lure_big_perch_2x: { en: '+100% Big Perch', ru: '+100% Крупн. окунь', ka: '+100% დიდი ქორჭ.' },
   lure_big_catfish_2x: { en: '+100% Big Catfish', ru: '+100% Крупн. сом', ka: '+100% დიდი ლოქო' },
+  lure_trout_asp_2x: { en: '+100% Trout & Asp', ru: '+100% Форель и жерех', ka: '+100% კალმახი და ჭერეხი' },
 };
 
 export function translateStatShort(statId: string, lang: AppLang): string {

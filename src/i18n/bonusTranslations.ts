@@ -602,17 +602,17 @@ export const LURE_STAT_I18N: Record<LureStatId, Record<AppLang, LocalizedStatEnt
     en: {
       label: 'Predator Trigger',
       short: 'Pred+',
-      desc: 'Boosts attraction and strike commitment from Pike, Zander, and Catfish.',
+      desc: 'Boosts attraction and strike commitment from Pike, Zander, Catfish, Brown Trout, and Asp.',
     },
     ru: {
       label: 'Провокатор хищника',
       short: 'Хищник+',
-      desc: 'Усиливает реакцию и агрессию щуки, судака и сома.',
+      desc: 'Усиливает реакцию и агрессию щуки, судака, сома, форели и жереха.',
     },
     ka: {
       label: 'მტაცებლის ტრიგერი',
       short: 'მტაცებ.+',
-      desc: 'აძლიერებს ქარიყლაპიას, ფარგისა და ლოქოს ჩაკვრის სურვილს.',
+      desc: 'აძლიერებს ქარიყლაპიას, ფარგის, ლოქოს, კალმახისა და ჭერეხის ჩაკვრის სურვილს.',
     },
   },
   lure_chameleon: {
@@ -670,17 +670,17 @@ export const LURE_STAT_I18N: Record<LureStatId, Record<AppLang, LocalizedStatEnt
     en: {
       label: '2× Whitefish (+100%)',
       short: '+100% Whitefish',
-      desc: 'Doubles (2×) catch chance for Carp, Crucian, Grass Carp, Chub, and Roach.',
+      desc: 'Doubles (2×) catch chance for Carp, Crucian, Grass Carp, Chub, Roach, and Tench.',
     },
     ru: {
       label: '2× Белая рыба (+100%)',
       short: '+100% Белая',
-      desc: 'Удваивает (2×) шанс поймать карпа, карася, амура, голавля и плотву.',
+      desc: 'Удваивает (2×) шанс поймать карпа, карася, амура, голавля, плотву и линя.',
     },
     ka: {
       label: '2× თეთრი თევზი (+100%)',
       short: '+100% თეთრი',
-      desc: 'აორმაგებს (2×) კობრის, კარჩხანას, ამურის, ქაშაპისა და ნაფოტას დაჭერის შანსს.',
+      desc: 'აორმაგებს (2×) კობრის, კარჩხანას, ამურის, ქაშაპის, ნაფოტასა და გუწუს დაჭერის შანსს.',
     },
   },
   lure_big_zander_2x: {
@@ -766,6 +766,23 @@ export const LURE_STAT_I18N: Record<LureStatId, Record<AppLang, LocalizedStatEnt
       label: 'ოქროს თევზის მიმზიდველი (+25%)',
       short: '+25% ოქრ. თევზი',
       desc: 'კოლექციონერის აურა, რომელიც მითიური ოქროს თევზის შანსს +25%-ით ზრდის.',
+    },
+  },
+  lure_trout_asp_2x: {
+    en: {
+      label: '2× Trout & Asp (+100%)',
+      short: '+100% Trout/Asp',
+      desc: 'Doubles (2×) catch chance for Brown Trout and Asp plus higher Big/Trophy odds.',
+    },
+    ru: {
+      label: '2× Форель и жерех (+100%)',
+      short: '+100% Форель/Жер.',
+      desc: 'Удваивает (2×) шанс поймать форель и жереха и вероятность крупного размера.',
+    },
+    ka: {
+      label: '2× კალმახი და ჭერეხი (+100%)',
+      short: '+100% კალმ./ჭერ.',
+      desc: 'აორმაგებს (2×) კალმახისა და ჭერეხის დაჭერისა და დიდი ზომის შანსს.',
     },
   },
 };
@@ -1328,6 +1345,40 @@ export const GEAR_SET_BONUS_I18N: Record<
       two: '+55% გასაღებები და +55% ნადავლის მაგნიტი',
       three: 'ანკესის ლიმიტის გარეშე',
       four: '+35% 2× ფასი + ჰიდრო-გლაიდი და +25% აქტიურობა',
+    },
+  },
+  set_stream_trout: {
+    en: {
+      two: '+100% Brown Trout & Asp (2×) & +20% Hook Hold',
+      three: 'Ghost Stealth',
+      four: 'Chameleon Coat + +35% Trophy FC & +15% Goldfish Sense',
+    },
+    ru: {
+      two: '+100% Форель и жерех (2×) и +20% Удержание',
+      three: 'Призрачная скрытность',
+      four: 'Хамелеон + +35% Трофей FC и +15% Зол. рыбка',
+    },
+    ka: {
+      two: '+100% კალმახი და ჭერეხი (2×) და +20% დაჭერა',
+      three: 'უხილავი სტელსი',
+      four: 'ქამელეონი + +35% ტროფეი FC და +15% ოქრ. თევზი',
+    },
+  },
+  set_silver_torpedo: {
+    en: {
+      two: '+100% Brown Trout & Asp (2×) & +20% Cast Distance',
+      three: 'Hydro-Glide (+20% Finesse, +20% Jig Crisp) & +25% Hook Hold',
+      four: 'All-Weather Topwater Edge + +35% 2nd Strike & +25% Goldfish Rate',
+    },
+    ru: {
+      two: '+100% Форель и жерех (2×) и +20% Дальность',
+      three: 'Гидро-глайд (+20% Деликат., +20% Джиг) и +25% Удержание',
+      four: 'Погода на поверхности + +35% 2-й шанс и +25% Зол. рыбка',
+    },
+    ka: {
+      two: '+100% კალმახი და ჭერეხი (2×) და +20% მანძილი',
+      three: 'ჰიდრო-გლაიდი (+20% ფინესი, +20% ჯიგი) და +25% დაჭერა',
+      four: 'ამინდის უპირატ. + +35% მე-2 შანსი და +25% ოქრ. თევზი',
     },
   },
 };

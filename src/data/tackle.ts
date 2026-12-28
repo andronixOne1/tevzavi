@@ -3077,8 +3077,10 @@ const BASE_LURES: LureSpec[] = [
       grass_carp: 1.25,
       common_roach: 1.5,
       european_chub: 1.3,
+      tench: 1.5,
+      brown_trout: 1.24,
     },
-    description: '10-pack micro-jig insect larva (7 GEL). Top finesse pick for perch, roach, crucian & carp on 0.3–1g jigs.',
+    description: '10-pack micro-jig insect larva (7 GEL). Top finesse pick for perch, roach, crucian, tench & carp on 0.3–1g jigs.',
   },
   {
     id: 'sb_cf_angry_spin',
@@ -3106,8 +3108,10 @@ const BASE_LURES: LureSpec[] = [
       crucian_carp: 1.25,
       common_roach: 1.32,
       european_chub: 1.35,
+      tench: 1.36,
+      brown_trout: 1.26,
     },
-    description: '10-pack fluttering curly-tail grub (8 GEL). Triggers passive perch, chub, roach & mormish carp.',
+    description: '10-pack fluttering curly-tail grub (8 GEL). Triggers passive perch, chub, roach, tench & trout.',
   },
   {
     id: 'sb_cf_polaris',
@@ -3128,8 +3132,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: true,
     defaultColorId: 'violet_lox',
     colorHex: '#6d28d9',
-    speciesAffinity: { perch: 1.52, pike: 0.16, european_chub: 1.22 },
-    description: '10-pack segmented finesse slug (11 GEL). Deadly on micro-jig & dropshot for perch and mid-water chub.',
+    speciesAffinity: { perch: 1.52, pike: 0.16, european_chub: 1.22, tench: 1.32, brown_trout: 1.22 },
+    description: '10-pack segmented finesse slug (11 GEL). Deadly on micro-jig & dropshot for perch, chub, tench & trout.',
   },
   {
     id: 'sb_fishup_ajiscale',
@@ -3150,8 +3154,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: true,
     defaultColorId: 'chartreuse_acid',
     colorHex: '#bef264',
-    speciesAffinity: { perch: 1.46, pike: 0.15, european_chub: 1.2 },
-    description: '10-pack ribbed finesse shad (12 GEL). Subtle micro-vibration wakes up picky perch & chub across all lakes.',
+    speciesAffinity: { perch: 1.46, pike: 0.15, european_chub: 1.2, tench: 1.28, brown_trout: 1.28 },
+    description: '10-pack ribbed finesse shad (12 GEL). Subtle micro-vibration wakes up picky perch, chub, tench & trout.',
   },
   {
     id: 'sb_cf_vibrofat',
@@ -3202,8 +3206,10 @@ const BASE_LURES: LureSpec[] = [
       grass_carp: 1.2,
       common_roach: 1.48,
       european_chub: 1.28,
+      tench: 1.48,
+      brown_trout: 1.22,
     },
-    description: '10-pack scent-infused JDM nano worm. Excels on 0.3–1g mormish rigs for perch, roach, crucian & carp.',
+    description: '10-pack scent-infused JDM nano worm. Excels on 0.3–1g mormish rigs for perch, roach, crucian, tench & carp.',
   },
   {
     id: 'sb_finesse_shad',
@@ -3224,8 +3230,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: true,
     defaultColorId: 'watermelon_gp',
     colorHex: '#3f6212',
-    speciesAffinity: { perch: 1.38, pike: 0.48, zander: 1.48, wels_catfish: 0.75 },
-    description: '10-pack ribbed Keitech swimbait. Versatile deep-jig staple for big perch, zander & cruising catfish.',
+    speciesAffinity: { perch: 1.38, pike: 0.48, zander: 1.48, wels_catfish: 0.75, tench: 1.18, brown_trout: 1.28 },
+    description: '10-pack ribbed Keitech swimbait. Versatile jig staple for big perch, zander, trout, tench & cruising catfish.',
   },
   {
     id: 'sb_craw',
@@ -3246,8 +3252,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: true,
     defaultColorId: 'cola_pepper',
     colorHex: '#78350f',
-    speciesAffinity: { perch: 1.32, pike: 0.32, zander: 1.45, wels_catfish: 0.88 },
-    description: '10-pack flapping creature craw (12 GEL). Deadly on bottom-paused Texas/Carolina/Cheburashka for perch, zander & catfish.',
+    speciesAffinity: { perch: 1.32, pike: 0.32, zander: 1.45, wels_catfish: 0.88, tench: 1.32, brown_trout: 1.18 },
+    description: '10-pack flapping creature craw (12 GEL). Deadly on bottom-paused rigs for perch, zander, tench & catfish.',
   },
   {
     id: 'sb_keitech_easyshiner_3',
@@ -3468,8 +3474,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'copper_brass',
     colorHex: '#b45309',
-    speciesAffinity: { perch: 1.32, pike: 0.35, european_chub: 1.25 },
-    description: 'Light area wobble spoon (2.5g, 9 GEL). Smooth flash for schooling perch, upper-column chub & small pike.',
+    speciesAffinity: { perch: 1.32, pike: 0.35, european_chub: 1.25, brown_trout: 1.66, asp: 1.38 },
+    description: 'Light area wobble spoon (2.5g, 9 GEL). Smooth flash for brown trout, perch, chub & surface asp.',
   },
   {
     id: 'spoon_micro',
@@ -3490,8 +3496,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'gold_black',
     colorHex: '#eab308',
-    speciesAffinity: { perch: 1.35, pike: 0.25, european_chub: 1.32 },
-    description: 'Ultra-light brass spoon (1.5g, 14 GEL). Delicate flutter crafted for Nano/Micro rods, perch & chub.',
+    speciesAffinity: { perch: 1.35, pike: 0.25, european_chub: 1.32, brown_trout: 1.68, asp: 1.4 },
+    description: 'Ultra-light brass spoon (1.5g, 14 GEL). Delicate flutter crafted for trout, perch & chub on Nano/UL rods.',
   },
   {
     id: 'spoon_smith_pure',
@@ -3512,8 +3518,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'ayu_natural',
     colorHex: '#cbd5e1',
-    speciesAffinity: { perch: 1.18, pike: 0.95, zander: 0.9 },
-    description: 'All-round Japanese casting spoon (5g, 21 GEL). Long casts bridging perch, pike & twilight zander.',
+    speciesAffinity: { perch: 1.18, pike: 0.95, zander: 0.9, brown_trout: 1.72, asp: 1.56 },
+    description: 'All-round Japanese casting spoon (5g, 21 GEL). Long casts for brown trout, asp, perch, pike & zander.',
   },
   {
     id: 'spoon_pike_18',
@@ -3534,8 +3540,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'firetiger',
     colorHex: '#f59e0b',
-    speciesAffinity: { perch: 0.28, pike: 1.62, zander: 1.05 },
-    description: 'Wide-thumping pike spoon (18g, 24 GEL). Draws ambush pike & deep predators off reed edges and drop-offs.',
+    speciesAffinity: { perch: 0.28, pike: 1.62, zander: 1.05, asp: 1.52 },
+    description: 'Wide-thumping pike spoon (18g, 24 GEL). Draws ambush pike, heavy asp & deep predators off drop-offs.',
   },
   {
     id: 'spoon_heavy_36',
@@ -3556,8 +3562,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'red_head',
     colorHex: '#ef4444',
-    speciesAffinity: { perch: 0.1, pike: 1.55, zander: 1.15 },
-    description: 'Heavy deep-sinking spoon (36g). Cuts wind and reaches distant canyon basins for trophy pike & zander.',
+    speciesAffinity: { perch: 0.1, pike: 1.55, zander: 1.15, asp: 1.56 },
+    description: 'Heavy deep-sinking spoon (36g). Cuts wind for distant asp schools, trophy pike & deep canyon zander.',
   },
 
   // HARDBAITS (1 PC EACH — TOP PIKE, ZANDER & CATFISH PRODUCERS!)
@@ -3581,8 +3587,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'ayu_natural',
     colorHex: '#cbd5e1',
-    speciesAffinity: { perch: 1.32, pike: 0.35, grass_carp: 1.35, european_chub: 1.45 },
-    description: 'Floating micro topwater pencil (1.8g, 43 mm). Subtle surface walk for chub, perch & daytime grass carp.',
+    speciesAffinity: { perch: 1.32, pike: 0.35, grass_carp: 1.35, european_chub: 1.45, asp: 1.72, brown_trout: 1.28 },
+    description: 'Floating micro topwater pencil (1.8g, 43 mm). Deadly surface walk for asp, chub, trout, perch & grass carp.',
   },
   {
     id: 'hb_chubby_popper_42f',
@@ -3604,8 +3610,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'wakasagi',
     colorHex: '#93c5fd',
-    speciesAffinity: { perch: 1.36, pike: 0.55, grass_carp: 1.35, european_chub: 1.4 },
-    description: 'Compact floating micro-popper (3.3g, 41 GEL). Explosive topwater action for chub, perch & grass carp.',
+    speciesAffinity: { perch: 1.36, pike: 0.55, grass_carp: 1.35, european_chub: 1.4, asp: 1.56, brown_trout: 1.22 },
+    description: 'Compact floating micro-popper (3.3g, 41 GEL). Explosive topwater action for asp, chub, perch & grass carp.',
   },
   {
     id: 'hb_chubby_38f',
@@ -3627,8 +3633,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'ayu_natural',
     colorHex: '#cbd5e1',
-    speciesAffinity: { perch: 1.38, pike: 0.72, european_chub: 1.28 },
-    description: 'Floating UL crankbait (4g, 40 GEL). Rises smoothly on pause — crushes perch, chub & shallow pike.',
+    speciesAffinity: { perch: 1.38, pike: 0.72, european_chub: 1.28, brown_trout: 1.48, asp: 1.36 },
+    description: 'Floating UL crankbait (4g, 40 GEL). Rises smoothly on pause — crushes trout, asp, perch, chub & pike.',
   },
   {
     id: 'hb_tricoroll_45s',
@@ -3650,8 +3656,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'wakasagi',
     colorHex: '#93c5fd',
-    speciesAffinity: { perch: 1.32, pike: 0.85, european_chub: 1.3, zander: 0.95 },
-    description: 'Sinking JDM finesse minnow (3.4g, 42 GEL). Tight darting flash for perch, chub & shallow-edge pike.',
+    speciesAffinity: { perch: 1.32, pike: 0.85, european_chub: 1.3, zander: 0.95, brown_trout: 1.72, asp: 1.52 },
+    description: 'Sinking JDM stream minnow (3.4g, 42 GEL). Tight darting flash built for brown trout, asp, perch & chub.',
   },
   {
     id: 'hb_dcontact_50s',
@@ -3673,8 +3679,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'gold_black',
     colorHex: '#eab308',
-    speciesAffinity: { perch: 1.25, pike: 1.05, zander: 1.15, wels_catfish: 0.65 },
-    description: 'Heavy-sinking tungsten minnow (4.5g, 49 GEL). Long casts & crisp darting for perch, pike & zander.',
+    speciesAffinity: { perch: 1.25, pike: 1.05, zander: 1.15, wels_catfish: 0.65, brown_trout: 1.78, asp: 1.58 },
+    description: 'Heavy-sinking tungsten trout minnow (4.5g, 49 GEL). Crisp darting built for brown trout, asp, perch & zander.',
   },
   {
     id: 'hb_popper_f',
@@ -3696,8 +3702,8 @@ const BASE_LURES: LureSpec[] = [
     supportsRig: false,
     defaultColorId: 'red_head',
     colorHex: '#ef4444',
-    speciesAffinity: { perch: 1.12, pike: 1.42 },
-    description: 'Floating mid-size popper (9g, 64 mm). Loud surface chug for aggressive pike & schooling perch.',
+    speciesAffinity: { perch: 1.12, pike: 1.42, asp: 1.46 },
+    description: 'Floating mid-size popper (9g, 64 mm). Loud surface chug for aggressive pike, chasing asp & perch.',
   },
   {
     id: 'hb_tn60',
@@ -3990,12 +3996,12 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.08,
       aeroFactor: 0.8,
-      speciesAffinity: { perch: 1.5, pike: 0.14, common_carp: 1.25, crucian_carp: 1.32, common_roach: 1.38, european_chub: 1.32 },
-      description: '10-pack micro-jig insect larva. Upsized profiles reach deeper schools of perch, roach, carp & chub.',
+      speciesAffinity: { perch: 1.5, pike: 0.14, common_carp: 1.25, crucian_carp: 1.32, common_roach: 1.38, european_chub: 1.32, tench: 1.42, brown_trout: 1.22 },
+      description: '10-pack micro-jig insect larva. Upsized profiles reach deeper schools of perch, roach, tench, carp & chub.',
     },
     [
       { id: 'sb_mt_larva_16', label: '1.6" · 0.6g', name: 'Nano Larva 1.6"', weightG: 0.6, lengthMm: 40, priceFc: gelToFc(8) },
-      { id: 'sb_mt_larva_20', label: '2.0" · 1.0g', name: 'Nano Larva 2.0"', weightG: 1.0, lengthMm: 51, priceFc: gelToFc(9), baseSinkRateMs: 0.09, speciesAffinity: { perch: 1.46, pike: 0.2, european_chub: 1.28, zander: 0.85 } },
+      { id: 'sb_mt_larva_20', label: '2.0" · 1.0g', name: 'Nano Larva 2.0"', weightG: 1.0, lengthMm: 51, priceFc: gelToFc(9), baseSinkRateMs: 0.09, speciesAffinity: { perch: 1.46, pike: 0.2, european_chub: 1.28, zander: 0.85, tench: 1.34, brown_trout: 1.24 } },
     ]
   ),
   ...makeLureVariants(
@@ -4013,8 +4019,8 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.1,
       aeroFactor: 0.82,
-      speciesAffinity: { perch: 1.45, pike: 0.3, european_chub: 1.28, zander: 0.9 },
-      description: '10-pack fluttering curly-tail grub. Larger sizes add extra tail vibration for big perch, zander & pike.',
+      speciesAffinity: { perch: 1.45, pike: 0.3, european_chub: 1.28, zander: 0.9, tench: 1.3, brown_trout: 1.24 },
+      description: '10-pack fluttering curly-tail grub. Extra tail vibration for big perch, trout, tench, zander & pike.',
     },
     [
       { id: 'sb_cf_angry_spin_20', label: '2.0" · 1.1g', name: 'Angry Spin 2.0"', weightG: 1.1, lengthMm: 50, priceFc: gelToFc(9) },
@@ -4036,11 +4042,11 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.1,
       aeroFactor: 0.82,
-      speciesAffinity: { perch: 1.5, pike: 0.22, european_chub: 1.24, zander: 0.95 },
-      description: '10-pack segmented finesse slug. Finesse 1.2" shines for mormish; 3.0" draws deep perch & zander.',
+      speciesAffinity: { perch: 1.5, pike: 0.22, european_chub: 1.24, zander: 0.95, tench: 1.28, brown_trout: 1.2 },
+      description: '10-pack segmented finesse slug. Finesse 1.2" shines for mormish & tench; 3.0" draws deep perch & zander.',
     },
     [
-      { id: 'sb_cf_polaris_12', label: '1.2" · 0.35g', name: 'Polaris 1.2"', weightG: 0.35, lengthMm: 30, priceFc: gelToFc(10), baseSinkRateMs: 0.07, speciesAffinity: { perch: 1.52, pike: 0.08, common_carp: 1.28, crucian_carp: 1.35, common_roach: 1.42, european_chub: 1.28 } },
+      { id: 'sb_cf_polaris_12', label: '1.2" · 0.35g', name: 'Polaris 1.2"', weightG: 0.35, lengthMm: 30, priceFc: gelToFc(10), baseSinkRateMs: 0.07, speciesAffinity: { perch: 1.52, pike: 0.08, common_carp: 1.28, crucian_carp: 1.35, common_roach: 1.42, european_chub: 1.28, tench: 1.4, brown_trout: 1.18 } },
       { id: 'sb_cf_polaris_30', label: '3.0" · 2.4g', name: 'Polaris 3.0"', weightG: 2.4, lengthMm: 76, priceFc: gelToFc(13), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.34, pike: 0.45, zander: 1.38 } },
     ]
   ),
@@ -4059,8 +4065,8 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.1,
       aeroFactor: 0.82,
-      speciesAffinity: { perch: 1.44, pike: 0.26, european_chub: 1.18, zander: 1.05 },
-      description: '10-pack ribbed finesse shad. Upsized ribs push subtle pulses for pressured perch & twilight zander.',
+      speciesAffinity: { perch: 1.44, pike: 0.26, european_chub: 1.18, zander: 1.05, tench: 1.22, brown_trout: 1.26 },
+      description: '10-pack ribbed finesse shad. Upsized ribs push subtle pulses for perch, trout, tench & twilight zander.',
     },
     [
       { id: 'sb_fishup_ajiscale_22', label: '2.2" · 1.3g', name: 'Aji Scale 2.2"', weightG: 1.3, lengthMm: 56, priceFc: gelToFc(13) },
@@ -4105,12 +4111,12 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.09,
       aeroFactor: 0.8,
-      speciesAffinity: { perch: 1.48, pike: 0.12, common_carp: 1.24, crucian_carp: 1.32, common_roach: 1.35, european_chub: 1.26 },
-      description: '10-pack scent-infused JDM ringed worm. Long-body sizes tempt cautious perch, chub & mormish species.',
+      speciesAffinity: { perch: 1.48, pike: 0.12, common_carp: 1.24, crucian_carp: 1.32, common_roach: 1.35, european_chub: 1.26, tench: 1.42, brown_trout: 1.2 },
+      description: '10-pack scent-infused JDM ringed worm. Long-body sizes tempt cautious perch, tench, chub & mormish species.',
     },
     [
       { id: 'sb_nano_worm_16', label: '1.6" · 0.55g', name: 'Aji Ringer Worm 1.6"', weightG: 0.55, lengthMm: 40, priceFc: jpyToFc(820) },
-      { id: 'sb_nano_worm_22', label: '2.2" · 1.1g', name: 'Aji Ringer Worm 2.2"', weightG: 1.1, lengthMm: 55, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.44, pike: 0.2, european_chub: 1.2, zander: 0.9 } },
+      { id: 'sb_nano_worm_22', label: '2.2" · 1.1g', name: 'Aji Ringer Worm 2.2"', weightG: 1.1, lengthMm: 55, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.44, pike: 0.2, european_chub: 1.2, zander: 0.9, tench: 1.32, brown_trout: 1.2 } },
     ]
   ),
   ...makeLureVariants(
@@ -4132,7 +4138,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack ribbed Keitech swimbait spanning micro perch finesse up to 4.5" zander & pike rigs.',
     },
     [
-      { id: 'sb_swing_impact_20', label: '2.0" · 0.9g', name: 'Swing Impact 2.0"', weightG: 0.9, lengthMm: 51, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, aeroFactor: 0.82, speciesAffinity: { perch: 1.45, pike: 0.25, european_chub: 1.22, zander: 1.0 } },
+      { id: 'sb_swing_impact_20', label: '2.0" · 0.9g', name: 'Swing Impact 2.0"', weightG: 0.9, lengthMm: 51, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, aeroFactor: 0.82, speciesAffinity: { perch: 1.45, pike: 0.25, european_chub: 1.22, zander: 1.0, tench: 1.26, brown_trout: 1.32 } },
       { id: 'sb_swing_impact_35', label: '3.5" · 3.6g', name: 'Swing Impact 3.5"', weightG: 3.6, lengthMm: 89, priceFc: jpyToFc(1020), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.12, pike: 0.85, zander: 1.56, wels_catfish: 1.05 } },
       { id: 'sb_swing_impact_45', label: '4.5" · 10.5g', name: 'Swing Impact 4.5"', weightG: 10.5, lengthMm: 114, priceFc: jpyToFc(1180), baseSinkRateMs: 0.18, speciesAffinity: { perch: 0.48, pike: 1.2, zander: 1.62, wels_catfish: 1.38 } },
     ]
@@ -4156,7 +4162,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack flapping creature craw. Big-claw sizes trigger aggressive bottom strikes from zander & catfish.',
     },
     [
-      { id: 'sb_craw_16', label: '1.6" · 1.1g', name: 'Nimble Craw 1.6"', weightG: 1.1, lengthMm: 40, priceFc: gelToFc(11), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.42, pike: 0.18, european_chub: 1.18, zander: 0.9 } },
+      { id: 'sb_craw_16', label: '1.6" · 1.1g', name: 'Nimble Craw 1.6"', weightG: 1.1, lengthMm: 40, priceFc: gelToFc(11), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.42, pike: 0.18, european_chub: 1.18, zander: 0.9, tench: 1.38, brown_trout: 1.18 } },
       { id: 'sb_craw_32', label: '3.2" · 6.2g', name: 'Nimble Craw 3.2"', weightG: 6.2, lengthMm: 80, priceFc: gelToFc(14), baseSinkRateMs: 0.16, speciesAffinity: { perch: 1.05, pike: 0.55, zander: 1.54, wels_catfish: 1.18 } },
       { id: 'sb_craw_40', label: '4.0" · 11.5g', name: 'Nimble Craw 4.0"', weightG: 11.5, lengthMm: 102, priceFc: gelToFc(17), baseSinkRateMs: 0.19, speciesAffinity: { perch: 0.55, pike: 0.82, zander: 1.6, wels_catfish: 1.42 } },
     ]
@@ -4512,12 +4518,12 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.36,
       aeroFactor: 1.14,
-      speciesAffinity: { perch: 1.32, pike: 0.36, european_chub: 1.24 },
-      description: 'Light area wobble spoon in multiple weights for shallow flats to breezy mid-water.',
+      speciesAffinity: { perch: 1.32, pike: 0.36, european_chub: 1.24, brown_trout: 1.66, asp: 1.38 },
+      description: 'Light area wobble spoon in multiple weights for brown trout, asp, perch & chub.',
     },
     [
       { id: 'spoon_veduta_18', label: '1.8g', name: 'Grace Area Spoon 1.8g', weightG: 1.8, lengthMm: 24, priceFc: gelToFc(9), baseSinkRateMs: 0.3 },
-      { id: 'spoon_veduta_38', label: '3.8g', name: 'Grace Area Spoon 3.8g', weightG: 3.8, lengthMm: 34, priceFc: gelToFc(11), baseSinkRateMs: 0.45, aeroFactor: 1.16, speciesAffinity: { perch: 1.26, pike: 0.52, european_chub: 1.18 } },
+      { id: 'spoon_veduta_38', label: '3.8g', name: 'Grace Area Spoon 3.8g', weightG: 3.8, lengthMm: 34, priceFc: gelToFc(11), baseSinkRateMs: 0.45, aeroFactor: 1.16, speciesAffinity: { perch: 1.26, pike: 0.52, european_chub: 1.18, brown_trout: 1.68, asp: 1.44 } },
     ]
   ),
   ...makeLureVariants(
@@ -4535,8 +4541,8 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'slow_sinking',
       baseSinkRateMs: 0.38,
       aeroFactor: 1.14,
-      speciesAffinity: { perch: 1.34, pike: 0.32, european_chub: 1.28 },
-      description: 'Micro brass flutter spoon across 1.5g–3.5g for Nano/Micro rods, perch & cruising chub.',
+      speciesAffinity: { perch: 1.34, pike: 0.32, european_chub: 1.28, brown_trout: 1.68, asp: 1.42 },
+      description: 'Micro brass flutter spoon across 1.5g–3.5g for brown trout, asp, perch & chub.',
     },
     [
       { id: 'spoon_micro_25', label: '2.5g', name: 'Dexter Micro Spoon 2.5g', weightG: 2.5, lengthMm: 29, priceFc: gelToFc(15) },
@@ -4558,14 +4564,14 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'sinking',
       baseSinkRateMs: 0.65,
       aeroFactor: 1.2,
-      speciesAffinity: { perch: 0.88, pike: 1.25, zander: 1.05 },
-      description: 'Classic Japanese casting spoon spanning 3.5g finesse to 18g long-range pike & zander search.',
+      speciesAffinity: { perch: 0.88, pike: 1.25, zander: 1.05, brown_trout: 1.7, asp: 1.58 },
+      description: 'Classic Japanese casting spoon spanning 3.5g trout finesse to 18g long-range asp, pike & zander search.',
     },
     [
-      { id: 'spoon_smith_pure_35', label: '3.5g', name: 'Pure Spoon 3.5g', weightG: 3.5, lengthMm: 35, priceFc: gelToFc(19), baseSinkRateMs: 0.46, speciesAffinity: { perch: 1.3, pike: 0.62, european_chub: 1.2 } },
+      { id: 'spoon_smith_pure_35', label: '3.5g', name: 'Pure Spoon 3.5g', weightG: 3.5, lengthMm: 35, priceFc: gelToFc(19), baseSinkRateMs: 0.46, speciesAffinity: { perch: 1.3, pike: 0.62, european_chub: 1.2, brown_trout: 1.72, asp: 1.48 } },
       { id: 'spoon_smith_pure_95', label: '9.5g', name: 'Pure Spoon 9.5g', weightG: 9.5, lengthMm: 52, priceFc: gelToFc(24) },
-      { id: 'spoon_smith_pure_13', label: '13g', name: 'Pure Spoon 13g', weightG: 13.0, lengthMm: 58, priceFc: gelToFc(26), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.12 } },
-      { id: 'spoon_smith_pure_18', label: '18g', name: 'Pure Spoon 18g', weightG: 18.0, lengthMm: 66, priceFc: gelToFc(29), baseSinkRateMs: 0.92, aeroFactor: 1.22, speciesAffinity: { perch: 0.3, pike: 1.56, zander: 1.18 } },
+      { id: 'spoon_smith_pure_13', label: '13g', name: 'Pure Spoon 13g', weightG: 13.0, lengthMm: 58, priceFc: gelToFc(26), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.12, brown_trout: 1.42, asp: 1.56 } },
+      { id: 'spoon_smith_pure_18', label: '18g', name: 'Pure Spoon 18g', weightG: 18.0, lengthMm: 66, priceFc: gelToFc(29), baseSinkRateMs: 0.92, aeroFactor: 1.22, speciesAffinity: { perch: 0.3, pike: 1.56, zander: 1.18, asp: 1.54 } },
     ]
   ),
   ...makeLureVariants(
@@ -4583,12 +4589,12 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'sinking',
       baseSinkRateMs: 0.85,
       aeroFactor: 1.18,
-      speciesAffinity: { perch: 0.28, pike: 1.64, zander: 1.1 },
-      description: 'Wide-thumping pike spoon in 12g–26g for weed edges, open flats & deep drop-offs.',
+      speciesAffinity: { perch: 0.28, pike: 1.64, zander: 1.1, asp: 1.52 },
+      description: 'Wide-thumping pike & asp spoon in 12g–26g for weed edges, open flats & deep drop-offs.',
     },
     [
-      { id: 'spoon_pike_12', label: '12g', name: 'Pike Wobbler Spoon 12g', weightG: 12.0, lengthMm: 64, priceFc: gelToFc(21), baseSinkRateMs: 0.72, speciesAffinity: { perch: 0.45, pike: 1.52, zander: 1.0 } },
-      { id: 'spoon_pike_26', label: '26g', name: 'Pike Wobbler Spoon 26g', weightG: 26.0, lengthMm: 88, priceFc: gelToFc(28), baseSinkRateMs: 1.05, aeroFactor: 1.22, speciesAffinity: { perch: 0.14, pike: 1.7, zander: 1.18 } },
+      { id: 'spoon_pike_12', label: '12g', name: 'Pike Wobbler Spoon 12g', weightG: 12.0, lengthMm: 64, priceFc: gelToFc(21), baseSinkRateMs: 0.72, speciesAffinity: { perch: 0.45, pike: 1.52, zander: 1.0, asp: 1.5 } },
+      { id: 'spoon_pike_26', label: '26g', name: 'Pike Wobbler Spoon 26g', weightG: 26.0, lengthMm: 88, priceFc: gelToFc(28), baseSinkRateMs: 1.05, aeroFactor: 1.22, speciesAffinity: { perch: 0.14, pike: 1.7, zander: 1.18, asp: 1.54 } },
     ]
   ),
   ...makeLureVariants(
@@ -4606,11 +4612,11 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'fast_sinking',
       baseSinkRateMs: 1.0,
       aeroFactor: 1.24,
-      speciesAffinity: { perch: 0.24, pike: 1.52, zander: 1.18 },
-      description: 'Wind-cutting deep-sinking spoon across 10g–36g for long shore casts & steep canyon drops.',
+      speciesAffinity: { perch: 0.24, pike: 1.52, zander: 1.18, asp: 1.56 },
+      description: 'Wind-cutting deep-sinking spoon across 10g–36g for long-range asp, pike & steep canyon zander.',
     },
     [
-      { id: 'spoon_chinook_10', label: '10g', name: 'Chinook Deep Spoon 10g', weightG: 10.0, lengthMm: 56, priceFc: jpyToFc(1250), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.56, pike: 1.38, zander: 1.08 } },
+      { id: 'spoon_chinook_10', label: '10g', name: 'Chinook Deep Spoon 10g', weightG: 10.0, lengthMm: 56, priceFc: jpyToFc(1250), baseSinkRateMs: 0.78, speciesAffinity: { perch: 0.56, pike: 1.38, zander: 1.08, brown_trout: 1.48, asp: 1.54 } },
       { id: 'spoon_chinook_17', label: '17g', name: 'Chinook Deep Spoon 17g', weightG: 17.0, lengthMm: 68, priceFc: jpyToFc(1480), baseSinkRateMs: 0.94 },
       { id: 'spoon_chinook_25', label: '25g', name: 'Chinook Deep Spoon 25g', weightG: 25.0, lengthMm: 82, priceFc: jpyToFc(1650), baseSinkRateMs: 1.12, aeroFactor: 1.26 },
     ]
@@ -4633,8 +4639,8 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.78,
       targetRunDepthM: 0.05,
       aeroFactor: 0.94,
-      speciesAffinity: { perch: 1.25, pike: 0.85, grass_carp: 1.25, european_chub: 1.32 },
-      description: 'Floating topwater walk-the-dog pencil. Larger 65F reaches distant surface feeders & shallow pike.',
+      speciesAffinity: { perch: 1.25, pike: 0.85, grass_carp: 1.25, european_chub: 1.32, asp: 1.76, brown_trout: 1.26 },
+      description: 'Floating topwater walk-the-dog pencil. Larger 65F reaches distant boiling asp, chub & shallow pike.',
     },
     [
       { id: 'hb_smith_towadi_65f', label: '65F · 5.5g', name: 'Towadi 65F', weightG: 5.5, lengthMm: 65, priceFc: jpyToFc(1950) },
@@ -4656,8 +4662,8 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.84,
       targetRunDepthM: 0.05,
       aeroFactor: 0.94,
-      speciesAffinity: { perch: 1.24, pike: 1.05, grass_carp: 1.15, european_chub: 1.26 },
-      description: 'Floating topwater popper. Upsized 60F throws louder surface spits for pike, perch & chub.',
+      speciesAffinity: { perch: 1.24, pike: 1.05, grass_carp: 1.15, european_chub: 1.26, asp: 1.58, brown_trout: 1.18 },
+      description: 'Floating topwater popper. Upsized 60F throws louder surface spits for asp, pike, perch & chub.',
     },
     [
       { id: 'hb_chubby_popper_60f', label: '60F · 7.5g', name: 'Chubby Popper 60F', weightG: 7.5, lengthMm: 60, priceFc: gelToFc(45) },
@@ -4679,12 +4685,12 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.4,
       targetRunDepthM: 1.2,
       aeroFactor: 0.9,
-      speciesAffinity: { perch: 1.32, pike: 0.95, european_chub: 1.22, zander: 0.92 },
-      description: 'Floating crankbait in shallow SR and deep-diving 10.5g DD models for perch, chub & pike.',
+      speciesAffinity: { perch: 1.32, pike: 0.95, european_chub: 1.22, zander: 0.92, brown_trout: 1.46, asp: 1.34 },
+      description: 'Floating crankbait in shallow SR and deep-diving 10.5g DD models for trout, asp, perch, chub & pike.',
     },
     [
       { id: 'hb_chubby_41sr', label: '41SR · 5.7g', name: 'Chubby 41SR', weightG: 5.7, lengthMm: 41, priceFc: gelToFc(43), targetRunDepthM: 1.2 },
-      { id: 'hb_chubby_48dd', label: '48DD · 10.5g', name: 'Chubby 48DD', weightG: 10.5, lengthMm: 48, priceFc: gelToFc(48), targetRunDepthM: 2.2, aeroFactor: 0.95, speciesAffinity: { perch: 1.18, pike: 1.22, zander: 1.15 } },
+      { id: 'hb_chubby_48dd', label: '48DD · 10.5g', name: 'Chubby 48DD', weightG: 10.5, lengthMm: 48, priceFc: gelToFc(48), targetRunDepthM: 2.2, aeroFactor: 0.95, speciesAffinity: { perch: 1.18, pike: 1.22, zander: 1.15, brown_trout: 1.36, asp: 1.28 } },
     ]
   ),
   ...makeLureVariants(
@@ -4703,13 +4709,13 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.5,
       targetRunDepthM: 1.6,
       aeroFactor: 0.95,
-      speciesAffinity: { perch: 1.18, pike: 1.12, european_chub: 1.1, zander: 1.18 },
-      description: 'Sinking JDM minnow across 45S–88S covering finesse perch, chub & 14g pike/zander edges.',
+      speciesAffinity: { perch: 1.18, pike: 1.12, european_chub: 1.1, zander: 1.18, brown_trout: 1.72, asp: 1.56 },
+      description: 'Sinking JDM stream minnow across 45S–88S built for brown trout, asp, perch & pike/zander edges.',
     },
     [
       { id: 'hb_tricoroll_55s', label: '55S · 4.7g', name: 'Tricoroll Mai 55S', weightG: 4.7, lengthMm: 55, priceFc: gelToFc(44), targetRunDepthM: 1.5 },
       { id: 'hb_tricoroll_72s', label: '72S · 9.2g', name: 'Tricoroll Mai 72S', weightG: 9.2, lengthMm: 72, priceFc: gelToFc(49), baseSinkRateMs: 0.58, targetRunDepthM: 1.8, aeroFactor: 0.98 },
-      { id: 'hb_tricoroll_88s', label: '88S · 14.2g', name: 'Tricoroll Mai 88S', weightG: 14.2, lengthMm: 88, priceFc: gelToFc(55), baseSinkRateMs: 0.66, targetRunDepthM: 2.0, aeroFactor: 1.02, speciesAffinity: { perch: 0.72, pike: 1.48, zander: 1.32 } },
+      { id: 'hb_tricoroll_88s', label: '88S · 14.2g', name: 'Tricoroll Mai 88S', weightG: 14.2, lengthMm: 88, priceFc: gelToFc(55), baseSinkRateMs: 0.66, targetRunDepthM: 2.0, aeroFactor: 1.02, speciesAffinity: { perch: 0.72, pike: 1.48, zander: 1.32, brown_trout: 1.54, asp: 1.6 } },
     ]
   ),
   ...makeLureVariants(
@@ -4728,13 +4734,13 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.72,
       targetRunDepthM: 2.0,
       aeroFactor: 1.02,
-      speciesAffinity: { perch: 1.05, pike: 1.28, zander: 1.3, wels_catfish: 0.85 },
-      description: 'Heavy-sinking tungsten minnow scaling up to 85S (14.5g) for long casts & crisp deep darting.',
+      speciesAffinity: { perch: 1.05, pike: 1.28, zander: 1.3, wels_catfish: 0.85, brown_trout: 1.78, asp: 1.62 },
+      description: 'Heavy-sinking tungsten trout minnow up to 85S (14.5g) for brown trout, asp & crisp deep darting.',
     },
     [
       { id: 'hb_dcontact_63s', label: '63S · 7.0g', name: 'D-Contact 63S', weightG: 7.0, lengthMm: 63, priceFc: gelToFc(53), targetRunDepthM: 2.0 },
       { id: 'hb_dcontact_72s', label: '72S · 9.5g', name: 'D-Contact 72S', weightG: 9.5, lengthMm: 72, priceFc: gelToFc(57), baseSinkRateMs: 0.8, targetRunDepthM: 2.3 },
-      { id: 'hb_dcontact_85s', label: '85S · 14.5g', name: 'D-Contact 85S', weightG: 14.5, lengthMm: 85, priceFc: gelToFc(64), baseSinkRateMs: 0.9, targetRunDepthM: 2.6, aeroFactor: 1.06, speciesAffinity: { perch: 0.62, pike: 1.54, zander: 1.46, wels_catfish: 1.05 } },
+      { id: 'hb_dcontact_85s', label: '85S · 14.5g', name: 'D-Contact 85S', weightG: 14.5, lengthMm: 85, priceFc: gelToFc(64), baseSinkRateMs: 0.9, targetRunDepthM: 2.6, aeroFactor: 1.06, speciesAffinity: { perch: 0.62, pike: 1.54, zander: 1.46, wels_catfish: 1.05, brown_trout: 1.58, asp: 1.64 } },
     ]
   ),
   ...makeLureVariants(
@@ -4753,12 +4759,12 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.92,
       targetRunDepthM: 0.05,
       aeroFactor: 0.98,
-      speciesAffinity: { perch: 0.68, pike: 1.62 },
-      description: 'Floating surface popper across 64F–105F. Larger cupped mouths push violent wakes for big pike.',
+      speciesAffinity: { perch: 0.68, pike: 1.62, asp: 1.54 },
+      description: 'Floating surface popper across 64F–105F. Loud cupped mouths push wakes for big pike & boiling asp.',
     },
     [
       { id: 'hb_popper_90f', label: '90F · 14.5g', name: 'Realis Popper 90F', weightG: 14.5, lengthMm: 90, priceFc: jpyToFc(2350) },
-      { id: 'hb_popper_105f', label: '105F · 22g', name: 'Realis Popper 105F', weightG: 22.0, lengthMm: 105, priceFc: jpyToFc(2650), speciesAffinity: { perch: 0.32, pike: 1.78, wels_catfish: 0.9 } },
+      { id: 'hb_popper_105f', label: '105F · 22g', name: 'Realis Popper 105F', weightG: 22.0, lengthMm: 105, priceFc: jpyToFc(2650), speciesAffinity: { perch: 0.32, pike: 1.78, wels_catfish: 0.9, asp: 1.46 } },
     ]
   ),
   ...makeLureVariants(
@@ -5028,7 +5034,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: 'Mag-Drive long-casting suspending minnow. Effortless distance and tight horizontal darting.',
     },
     [
-      { id: 'hb_zb_orbit_80sp', label: '80SP · 8.5g', name: 'Orbit 80SP', weightG: 8.5, lengthMm: 80, priceFc: gelToFc(54), targetRunDepthM: 1.2, speciesAffinity: { perch: 1.12, pike: 1.48, zander: 1.16 } },
+      { id: 'hb_zb_orbit_80sp', label: '80SP · 8.5g', name: 'Orbit 80SP', weightG: 8.5, lengthMm: 80, priceFc: gelToFc(54), targetRunDepthM: 1.2, speciesAffinity: { perch: 1.12, pike: 1.48, zander: 1.16, brown_trout: 1.46, asp: 1.48 } },
       { id: 'hb_zb_orbit_110sp', label: '110SP · 16.5g', name: 'Orbit 110SP', weightG: 16.5, lengthMm: 110, priceFc: gelToFc(64) },
       { id: 'hb_zb_orbit_130sp', label: '130SP · 24.7g', name: 'Orbit 130SP', weightG: 24.7, lengthMm: 130, priceFc: gelToFc(74), targetRunDepthM: 1.8, speciesAffinity: { perch: 0.16, pike: 1.94, zander: 1.38 } },
     ]
@@ -5125,8 +5131,8 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.92,
       targetRunDepthM: 0.05,
       aeroFactor: 1.02,
-      speciesAffinity: { perch: 0.35, pike: 1.82, wels_catfish: 0.95 },
-      description: 'Premium walk-the-dog topwater stickbait. Wide gliding turns draw explosive surface pike strikes.',
+      speciesAffinity: { perch: 0.35, pike: 1.82, wels_catfish: 0.95, asp: 1.62 },
+      description: 'Premium walk-the-dog topwater stickbait. Wide gliding turns draw explosive surface pike & asp strikes.',
     },
     [
       { id: 'hb_mb_giantdogx_98f', label: '98F · 14g', name: 'Giant Dog-X 98F', weightG: 14.0, lengthMm: 98, priceFc: jpyToFc(2200) },
@@ -5150,14 +5156,14 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: -0.95,
       targetRunDepthM: 0.05,
       aeroFactor: 1.08,
-      speciesAffinity: { perch: 1.05, pike: 1.68, zander: 0.35 },
-      description: 'Iconic Jackall walk-the-dog pencil bait with tungsten knockers for explosive topwater pike & perch strikes.',
+      speciesAffinity: { perch: 1.05, pike: 1.68, zander: 0.35, asp: 1.72 },
+      description: 'Iconic Jackall walk-the-dog pencil bait with tungsten knockers for explosive topwater asp, pike & perch strikes.',
     },
     [
-      { id: 'hb_jackall_bonnie_85', label: '85 · 8.7g', name: 'Bonnie 85', weightG: 8.7, lengthMm: 85, priceFc: jpyToFc(1850), speciesAffinity: { perch: 1.24, pike: 1.45, grass_carp: 0.45 } },
-      { id: 'hb_jackall_bonnie_95', label: '95 · 12.8g', name: 'Bonnie 95', weightG: 12.8, lengthMm: 95, priceFc: jpyToFc(1980), speciesAffinity: { perch: 1.05, pike: 1.68, zander: 0.35 } },
-      { id: 'hb_jackall_bonnie_107', label: '107 · 18.2g', name: 'Bonnie 107', weightG: 18.2, lengthMm: 107, priceFc: jpyToFc(2180), speciesAffinity: { perch: 0.72, pike: 1.88, wels_catfish: 0.55 } },
-      { id: 'hb_jackall_bonnie_128', label: '128 · 25g', name: 'Bonnie 128', weightG: 25.0, lengthMm: 128, priceFc: jpyToFc(2450), speciesAffinity: { perch: 0.35, pike: 2.05, wels_catfish: 0.85 } },
+      { id: 'hb_jackall_bonnie_85', label: '85 · 8.7g', name: 'Bonnie 85', weightG: 8.7, lengthMm: 85, priceFc: jpyToFc(1850), speciesAffinity: { perch: 1.24, pike: 1.45, grass_carp: 0.45, asp: 1.74, brown_trout: 1.22 } },
+      { id: 'hb_jackall_bonnie_95', label: '95 · 12.8g', name: 'Bonnie 95', weightG: 12.8, lengthMm: 95, priceFc: jpyToFc(1980), speciesAffinity: { perch: 1.05, pike: 1.68, zander: 0.35, asp: 1.7 } },
+      { id: 'hb_jackall_bonnie_107', label: '107 · 18.2g', name: 'Bonnie 107', weightG: 18.2, lengthMm: 107, priceFc: jpyToFc(2180), speciesAffinity: { perch: 0.72, pike: 1.88, wels_catfish: 0.55, asp: 1.56 } },
+      { id: 'hb_jackall_bonnie_128', label: '128 · 25g', name: 'Bonnie 128', weightG: 25.0, lengthMm: 128, priceFc: jpyToFc(2450), speciesAffinity: { perch: 0.35, pike: 2.05, wels_catfish: 0.85, asp: 1.42 } },
     ]
   ),
   ...makeLureVariants(
@@ -5200,14 +5206,14 @@ const EXTRA_LURES: LureSpec[] = [
       buoyancy: 'sinking',
       baseSinkRateMs: 0.96,
       aeroFactor: 1.24,
-      speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.68, wels_catfish: 1.62 },
-      description: 'Knife-edge silent JDM lipless vibe. Cuts deep basins cleanly for pressured zander, pike & catfish.',
+      speciesAffinity: { perch: 0.52, pike: 1.44, zander: 1.68, wels_catfish: 1.62, asp: 1.48 },
+      description: 'Knife-edge silent JDM lipless vibe. Cuts deep basins cleanly for pressured zander, asp, pike & catfish.',
     },
     [
       { id: 'hb_ima_koume_70', label: '70 · 13g', name: 'Koume 70', weightG: 13.0, lengthMm: 70, priceFc: jpyToFc(1850), baseSinkRateMs: 0.85 },
       { id: 'hb_ima_koume_80', label: '80 · 15g', name: 'Koume 80', weightG: 15.0, lengthMm: 80, priceFc: jpyToFc(1980), baseSinkRateMs: 0.92 },
       { id: 'hb_ima_koume_90h', label: '90 Heavy · 24g', name: 'Koume 90 Heavy', weightG: 24.0, lengthMm: 90, priceFc: jpyToFc(2200), buoyancy: 'fast_sinking', baseSinkRateMs: 1.15 },
-      { id: 'hb_ima_koume_100', label: '100 · 32g', name: 'Koume 100', weightG: 32.0, lengthMm: 100, priceFc: jpyToFc(2400), buoyancy: 'fast_sinking', baseSinkRateMs: 1.28, speciesAffinity: { perch: 0.22, pike: 1.56, zander: 1.72, wels_catfish: 1.76 } },
+      { id: 'hb_ima_koume_100', label: '100 · 32g', name: 'Koume 100', weightG: 32.0, lengthMm: 100, priceFc: jpyToFc(2400), buoyancy: 'fast_sinking', baseSinkRateMs: 1.28, speciesAffinity: { perch: 0.22, pike: 1.56, zander: 1.72, wels_catfish: 1.76, asp: 1.44 } },
     ]
   ),
   ...makeLureVariants(
@@ -5250,8 +5256,8 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.05,
     requiresSoftbait: false,
     requiresWeight: false,
-    speciesBonus: { perch: 1.0, pike: 1.0 },
-    description: 'Direct snap clip for spoons and hardbaits.',
+    speciesBonus: { perch: 1.0, pike: 1.0, brown_trout: 1.15, asp: 1.15 },
+    description: 'Direct snap clip for spoons, trout minnows & asp topwaters.',
   },
   {
     id: 'jighead',
@@ -5263,7 +5269,7 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.06,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.15, pike: 0.85 },
+    speciesBonus: { perch: 1.15, pike: 0.85, tench: 1.15, brown_trout: 1.12 },
     description: 'Fixed hook + lead head for crisp bottom hops and perch jigging.',
   },
   {
@@ -5276,7 +5282,7 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.08,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.28, pike: 0.92 },
+    speciesBonus: { perch: 1.28, pike: 0.92, tench: 1.25, brown_trout: 1.15 },
     description: 'Articulated hinge weight gives livelier tail action & extra casting distance.',
   },
   {
@@ -5289,8 +5295,8 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.45,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.44, pike: 0.35 },
-    description: 'Suspends softbait 45cm off bottom while weight rests — deadly on lazy passive perch.',
+    speciesBonus: { perch: 1.44, pike: 0.35, tench: 1.32, brown_trout: 1.18 },
+    description: 'Suspends softbait 45cm off bottom while weight rests — deadly on passive perch, tench & trout.',
   },
   {
     id: 'texas',
@@ -5302,7 +5308,7 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.08,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.18, pike: 0.95 },
+    speciesBonus: { perch: 1.18, pike: 0.95, tench: 1.28, brown_trout: 1.05 },
     description: 'Weedless bullet weight + offset hook — cuts snag risk in half near Lisi reeds!',
   },
   {
@@ -5315,8 +5321,8 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.2,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.32, pike: 0.72 },
-    description: 'Trailing softbait glides slowly behind sinker for ultra-slow finesse pauses.',
+    speciesBonus: { perch: 1.32, pike: 0.72, tench: 1.35, brown_trout: 1.12 },
+    description: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
   },
   {
     id: 'jig_rig',
@@ -5328,7 +5334,7 @@ export const RIGS: RigSpec[] = [
     bottomHoverM: 0.12,
     requiresSoftbait: true,
     requiresWeight: true,
-    speciesBonus: { perch: 1.22, pike: 0.78 },
+    speciesBonus: { perch: 1.22, pike: 0.78, tench: 1.18, brown_trout: 1.08 },
     description: 'Pendulum teardrop sinker for long-cast bottom contact.',
   },
 ];

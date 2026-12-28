@@ -567,13 +567,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     [loadout.lureColorId, loadout.lure.category]
   );
   const { colorFitPredator, colorFitWhitefish } = useMemo(() => {
-    const PREDATORS: BaseSpeciesId[] = ['perch', 'pike', 'zander', 'wels_catfish'];
+    const PREDATORS: BaseSpeciesId[] = [
+      'perch',
+      'pike',
+      'zander',
+      'wels_catfish',
+      'brown_trout',
+      'asp',
+    ];
     const WHITEFISH: BaseSpeciesId[] = [
       'common_carp',
       'crucian_carp',
       'grass_carp',
       'european_chub',
       'common_roach',
+      'tench',
     ];
     const lakeBaseSet = new Set<BaseSpeciesId>(
       getLakeConfig(lakeId).allowedSpecies.map((id) => FISH_SPECIES[id].baseSpecies)

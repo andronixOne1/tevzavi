@@ -1295,6 +1295,8 @@ const FINESSE_SET_IDS = new Set<GearSetId>([
   'set_lisi_perch',
   'set_evergreen_sovereign',
   'set_treasure_diver',
+  'set_stream_trout',
+  'set_silver_torpedo',
 ]);
 
 const HEAVY_SET_IDS = new Set<GearSetId>([

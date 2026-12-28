@@ -132,6 +132,7 @@ function countActiveTraits(b: AggregatedRpgBonuses): number {
   if (b.lureBigPike2x) n++;
   if (b.lureBigPerch2x) n++;
   if (b.lureBigCatfish2x) n++;
+  if (b.lureTroutAsp2x) n++;
   if (b.setAllWeatherTopwater) n++;
   if (b.setDeepNocturnalEdge) n++;
   return n;
@@ -242,6 +243,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
     pushLure(rpgBonuses.lureBigPike2x, 'lure_big_pike_2x');
     pushLure(rpgBonuses.lureBigPerch2x, 'lure_big_perch_2x');
     pushLure(rpgBonuses.lureBigCatfish2x, 'lure_big_catfish_2x');
+    pushLure(rpgBonuses.lureTroutAsp2x, 'lure_trout_asp_2x');
 
     if (rpgBonuses.setAllWeatherTopwater) {
       out.push({

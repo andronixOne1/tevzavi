@@ -23,7 +23,9 @@ export type GearSetId =
   | 'set_nano_grandmaster'
   | 'set_abyssal_zander'
   | 'set_apex_surface'
-  | 'set_gilded_fortune';
+  | 'set_gilded_fortune'
+  | 'set_stream_trout'
+  | 'set_silver_torpedo';
 
 export interface GearSetDef {
   id: GearSetId;
@@ -286,6 +288,38 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
       four: '+35% 2× Payout + Hydro-Glide & +25% Activity',
     },
   },
+  set_stream_trout: {
+    id: 'set_stream_trout',
+    tier: 'mid',
+    name: 'Alpine Trout Hunter',
+    shortName: 'Trout Hunt.',
+    accentColor: '#fb923c',
+    rodGroups: ['Daiwa Presso Trout Spin', 'Favorite Balance NEW'],
+    reelGroups: ['Daiwa Caldia LT', 'Shimano Vanford'],
+    braidIds: ['ygk_upgrade_06'],
+    lureGroups: ['Smith Pure Spoon', 'Smith D-Contact', 'Jackall Tricoroll'],
+    bonusLabels: {
+      two: '+100% Brown Trout & Asp (2×) & +20% Hook Hold',
+      three: 'Ghost Stealth',
+      four: 'Chameleon Coat + +35% Trophy FC & +15% Goldfish Sense',
+    },
+  },
+  set_silver_torpedo: {
+    id: 'set_silver_torpedo',
+    tier: 'flagship',
+    name: 'Silver Torpedo',
+    shortName: 'Torpedo',
+    accentColor: '#38bdf8',
+    rodGroups: ['Favorite Black Swan', 'Daiwa Gekkabijin MX', 'Yamaga BlueCurrent III'],
+    reelGroups: ['Daiwa Airity LT', 'Shimano Vanquish FC'],
+    braidIds: ['ygk_bornrush_05'],
+    lureGroups: ['Smith Towadi', 'Jackall Bonnie', 'Smith Pure Spoon', 'Veduta Grace Area'],
+    bonusLabels: {
+      two: '+100% Brown Trout & Asp (2×) & +20% Cast Distance',
+      three: 'Hydro-Glide (+20% Finesse, +20% Jig Crisp) & +25% Hook Hold',
+      four: 'All-Weather Topwater Edge + +35% 2nd Strike & +25% Goldfish Rate',
+    },
+  },
 };
 
 export const ALL_GEAR_SET_IDS: GearSetId[] = Object.keys(GEAR_SETS) as GearSetId[];
@@ -423,6 +457,7 @@ export type LureStatId =
   | 'lure_big_pike_2x'
   | 'lure_big_perch_2x'
   | 'lure_big_catfish_2x'
+  | 'lure_trout_asp_2x'
   | 'lure_goldfish_caller';
 
 export interface GearStatDef {
@@ -696,7 +731,7 @@ export const EXTRA_RARE_GEAR_STATS: GearStatDef[] = [
     minPct: 6,
     maxPct: 18,
     tier: 'extra_rare',
-    description: 'Extra FC when selling Big Perch or Large Pike.',
+    description: 'Extra FC when selling Big and Trophy specimens of any species.',
   },
   {
     id: 'second_chance_strike',
@@ -768,7 +803,7 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     shortLabel: 'Pred+',
     minPct: 8,
     maxPct: 18,
-    description: 'Boosts attraction & strike commitment from Pike, Zander & Catfish.',
+    description: 'Boosts attraction & strike commitment from Pike, Zander, Catfish, Brown Trout & Asp.',
   },
   {
     id: 'lure_chameleon',
@@ -812,7 +847,7 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     lurePool: 'light',
     minPct: 1,
     maxPct: 1,
-    description: '100% more chance to catch Whitefish — Carp, Crucian, Grass Carp, Chub & Roach (2× multiplier stacking with all gear catch stats).',
+    description: '100% more chance to catch Whitefish — Carp, Crucian, Grass Carp, Chub, Roach & Tench (2× multiplier stacking with all gear catch stats).',
   },
   {
     id: 'lure_big_zander_2x',
@@ -873,6 +908,18 @@ export const LURE_SPECIAL_STATS: LureStatDef[] = [
     minPct: 1,
     maxPct: 1,
     description: 'Finesse collector aura that boosts Mythic Goldfish encounter rate by +25%.',
+  },
+  {
+    id: 'lure_trout_asp_2x',
+    label: '2× Trout & Asp (+100%)',
+    shortLabel: '+100% Trout/Asp',
+    isBoolean: true,
+    isChase: true,
+    uniqueOnly: true,
+    lurePool: 'light',
+    minPct: 1,
+    maxPct: 1,
+    description: '100% more chance to catch Brown Trout & Asp plus higher Big/Trophy odds.',
   },
 ];
 
@@ -1115,6 +1162,7 @@ export interface AggregatedRpgBonuses {
   lureBigPike2x: boolean;
   lureBigPerch2x: boolean;
   lureBigCatfish2x: boolean;
+  lureTroutAsp2x: boolean;
   // Braid specials & rarity bonuses
   braidUnbreakable: boolean;
   braidInfiniteSpool: boolean;
@@ -1183,6 +1231,7 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   lureBigPike2x: false,
   lureBigPerch2x: false,
   lureBigCatfish2x: false,
+  lureTroutAsp2x: false,
   braidUnbreakable: false,
   braidInfiniteSpool: false,
   braidCastDistMult: 1.0,
@@ -1819,6 +1868,7 @@ export function computeLoadoutRpgBonuses(
       case 'lure_big_pike_2x': b.lureBigPike2x = true; break;
       case 'lure_big_perch_2x': b.lureBigPerch2x = true; break;
       case 'lure_big_catfish_2x': b.lureBigCatfish2x = true; break;
+      case 'lure_trout_asp_2x': b.lureTroutAsp2x = true; break;
       case 'lure_goldfish_caller': b.goldfishEncounterPct += 25; break;
     }
   }
@@ -2075,6 +2125,33 @@ export function computeLoadoutRpgBonuses(
           b.doubleFishPricePct += 35;
           b.braidHydroGlide = true;
           b.fishActivityPct += 25;
+        }
+        break;
+      case 'set_stream_trout':
+        b.lureTroutAsp2x = true;
+        b.hookHoldPct += 20;
+        if (count >= 3) {
+          b.braidStealthFinesse = true;
+        }
+        if (count >= 4) {
+          b.lureChameleon = true;
+          b.trophyPayoutPct += 35;
+          b.goldfishEncounterPct += 15;
+        }
+        break;
+      case 'set_silver_torpedo':
+        b.lureTroutAsp2x = true;
+        b.castDistPct += 20;
+        if (count >= 3) {
+          b.braidHydroGlide = true;
+          b.finessePct += 20;
+          b.jigCrispPct += 20;
+          b.hookHoldPct += 25;
+        }
+        if (count >= 4) {
+          b.setAllWeatherTopwater = true;
+          b.secondChanceStrikePct += 35;
+          b.goldfishEncounterPct += 25;
         }
         break;
     }

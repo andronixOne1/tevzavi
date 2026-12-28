@@ -1168,14 +1168,19 @@ export function evaluateFishBite(
     const isApexPredator =
       sp.baseSpecies === 'pike' ||
       sp.baseSpecies === 'zander' ||
-      sp.baseSpecies === 'wels_catfish';
+      sp.baseSpecies === 'wels_catfish' ||
+      sp.baseSpecies === 'brown_trout' ||
+      sp.baseSpecies === 'asp';
     const rawUniqueLureSpeciesMult =
       (sp.baseSpecies === 'perch' && rpg?.lurePerch2x ? 2.0 : 1.0) *
       (isCyprinid && rpg?.lureWhitefish2x ? 2.0 : 1.0) *
       (id === 'zander' && rpg?.lureBigZander2x ? 2.0 : 1.0) *
       (id === 'large_pike' && rpg?.lureBigPike2x ? 2.0 : 1.0) *
       (id === 'big_perch' && rpg?.lureBigPerch2x ? 2.0 : 1.0) *
-      (id === 'wels_catfish' && rpg?.lureBigCatfish2x ? 2.0 : 1.0);
+      (id === 'wels_catfish' && rpg?.lureBigCatfish2x ? 2.0 : 1.0) *
+      ((sp.baseSpecies === 'brown_trout' || sp.baseSpecies === 'asp') && rpg?.lureTroutAsp2x
+        ? 2.0
+        : 1.0);
     // Cap so mixed 2x2 set combos (e.g. +100% Perch + +100% Big Perch) never overflow 2.5x
     const uniqueLureSpeciesMult = Math.min(2.5, rawUniqueLureSpeciesMult);
     const nocturnalSetBoost =
@@ -1471,7 +1476,8 @@ export function createHookedFish(
     (species.id === 'zander' && rpg?.lureBigZander2x) ||
       (species.id === 'large_pike' && rpg?.lureBigPike2x) ||
       (species.id === 'big_perch' && rpg?.lureBigPerch2x) ||
-      (species.id === 'wels_catfish' && rpg?.lureBigCatfish2x)
+      (species.id === 'wels_catfish' && rpg?.lureBigCatfish2x) ||
+      ((species.id === 'brown_trout' || species.id === 'asp') && rpg?.lureTroutAsp2x)
   );
 
   const weightedTiers: Array<{ cat: FishSizeCategory; min: number; max: number; exp: number; w: number }> = [];
