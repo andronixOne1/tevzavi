@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.21';
+export const APP_VERSION = '1.5.22';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.22',
+    date: 'Dec 28, 2026',
+    title: 'Small-Screen Responsive UI Overhaul (320px–390px)',
+    highlights: [
+      'Fixed bottom navigation dock overflow and floating safe-area gap with an edge-to-edge obsidian skirt, minmax(0, 1fr) columns, fluid label sizing, and single-line ellipsis so all 5 slots (including Presets) fit cleanly on narrow Georgian/Russian screens.',
+      'Fixed clipped activity ring label (აქტიური), 3-column bento stat labels, and 2-column Workshop/Lootbox/Fishpedia/Contracts cards using minmax(0, 1fr), fluid clamp() typography, and hiding decorative chevrons below 390px.',
+      'Added <=390px, <=385px, and <=365px responsive refinements across Setup header, hero lake card, in-game HUD top bar & pills, Shop grid, Fishpedia stamps, and v1.5 modal footers.',
+    ],
+  },
   {
     version: '1.5.21',
     date: 'Dec 28, 2026',

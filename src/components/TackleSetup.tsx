@@ -2698,49 +2698,51 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       </div>
 
       {/* FIXED OBSIDIAN & GOLD BOTTOM NAVIGATION DOCK */}
-      <nav className="obsidian-bottom-nav" aria-label="Primary Navigation">
-        <button
-          type="button"
-          className={`nav-slot ${activeFolder !== 'lake' && activeFolder !== 'presets' ? 'active' : ''}`}
-          onClick={() => setActiveFolder('rods')}
-        >
-          <Sliders size={18} strokeWidth={1.6} />
-          <span>{t('setup.navTackle')}</span>
-        </button>
-        <button type="button" className="nav-slot" onClick={onOpenShop}>
-          <ShoppingBag size={18} strokeWidth={1.6} />
-          <span>{t('setup.navShop')}</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-center-orb ${canStartFishing ? '' : 'disabled'}`}
-          disabled={!canStartFishing}
-          onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
-          title={
-            canStartFishing
-              ? `${translateLakeName(lakeId, lang, true)} (${report.maxCastDistanceM}m)`
-              : !rigCheck.ok
-              ? t('setup.sinkerRequired')
-              : t('setup.openShop')
-          }
-        >
-          <Play size={14} strokeWidth={2.2} fill="currentColor" />
-          <span>{t('setup.navFish')}</span>
-        </button>
-        <button type="button" className="nav-slot" onClick={onOpenLeaderboard}>
-          <Trophy size={18} strokeWidth={1.6} />
-          <span>{t('setup.navRecords')}</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-slot has-badge ${activeFolder === 'presets' ? 'active' : ''}`}
-          onClick={() => setActiveFolder('presets')}
-        >
-          <Layers size={18} strokeWidth={1.6} />
-          <span className="nav-slot-badge">{profile.presets?.length ?? 0}/5</span>
-          <span>{t('preset.navLabel')}</span>
-        </button>
-      </nav>
+      <div className="obsidian-bottom-dock-wrap">
+        <nav className="obsidian-bottom-nav" aria-label="Primary Navigation">
+          <button
+            type="button"
+            className={`nav-slot ${activeFolder !== 'lake' && activeFolder !== 'presets' ? 'active' : ''}`}
+            onClick={() => setActiveFolder('rods')}
+          >
+            <Sliders size={18} strokeWidth={1.6} />
+            <span>{t('setup.navTackle')}</span>
+          </button>
+          <button type="button" className="nav-slot" onClick={onOpenShop}>
+            <ShoppingBag size={18} strokeWidth={1.6} />
+            <span>{t('setup.navShop')}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-center-orb ${canStartFishing ? '' : 'disabled'}`}
+            disabled={!canStartFishing}
+            onClick={playable.ready && rigCheck.ok ? onStartFishing : onOpenShop}
+            title={
+              canStartFishing
+                ? `${translateLakeName(lakeId, lang, true)} (${report.maxCastDistanceM}m)`
+                : !rigCheck.ok
+                ? t('setup.sinkerRequired')
+                : t('setup.openShop')
+            }
+          >
+            <Play size={14} strokeWidth={2.2} fill="currentColor" />
+            <span>{t('setup.navFish')}</span>
+          </button>
+          <button type="button" className="nav-slot" onClick={onOpenLeaderboard}>
+            <Trophy size={18} strokeWidth={1.6} />
+            <span>{t('setup.navRecords')}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-slot has-badge ${activeFolder === 'presets' ? 'active' : ''}`}
+            onClick={() => setActiveFolder('presets')}
+          >
+            <Layers size={18} strokeWidth={1.6} />
+            <span className="nav-slot-badge">{profile.presets?.length ?? 0}/5</span>
+            <span>{t('preset.navLabel')}</span>
+          </button>
+        </nav>
+      </div>
 
       {inspectedItem && (() => {
         const lockKind =

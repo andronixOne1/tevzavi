@@ -901,3 +901,199 @@
   z-index: 220;
   pointer-events: none;
 }
+
+/* ==================== SMALL-SCREEN RESPONSIVENESS (320px–390px) ==================== */
+.setup-screen {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+}
+
+.obsidian-bottom-dock-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  pointer-events: none;
+  padding:
+    12px
+    max(8px, env(safe-area-inset-left, 0px))
+    calc(8px + env(safe-area-inset-bottom, 0px))
+    max(8px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(
+    180deg,
+    rgba(11, 13, 20, 0) 0%,
+    rgba(11, 13, 20, 0.9) 28%,
+    #0b0d14 62%
+  );
+}
+
+.obsidian-bottom-nav {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: rgba(14, 17, 28, 0.97);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+}
+
+.nav-slot {
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: clamp(0.49rem, 2.3vw, 0.58rem);
+  font-weight: 700;
+  padding: 6px 2px;
+}
+.nav-slot > span:not(.nav-slot-badge) {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+.nav-slot-badge {
+  top: 2px;
+  right: 2px;
+  min-width: 20px;
+  height: 13px;
+  padding: 0 3px;
+  font-size: 0.48rem;
+  line-height: 12px;
+}
+
+.nav-center-orb {
+  flex-shrink: 0;
+  height: 42px;
+  padding: 0 clamp(10px, 3vw, 15px);
+  gap: 4px;
+  font-size: clamp(0.62rem, 2.8vw, 0.72rem);
+  white-space: nowrap;
+}
+
+.hero-status-group { flex: 1; min-width: 0; }
+.hero-live-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hero-ring-chip { width: 62px; height: 62px; }
+.hero-ring-val { max-width: 74%; overflow: hidden; text-align: center; }
+.hero-ring-val strong { font-size: clamp(0.78rem, 3.5vw, 0.9rem); }
+.hero-ring-val span {
+  margin-top: 2px;
+  font-size: 0.39rem;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bento-stat-card { min-width: 0; }
+.bento-val { font-size: clamp(0.72rem, 3.2vw, 0.86rem); }
+.bento-label {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(0.52rem, 2.4vw, 0.62rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.intel-toggle-row { text-align: left; font-size: clamp(0.64rem, 2.8vw, 0.7rem); }
+.intel-toggle-left { min-width: 0; flex: 1; text-align: left; line-height: 1.28; }
+
+.quick-hub-strip,
+.v15-hub-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.quick-hub-card { min-width: 0; width: 100%; overflow: hidden; }
+.quick-hub-left { flex: 1 1 0; min-width: 0; }
+.quick-hub-text { flex: 1 1 0; min-width: 0; }
+.quick-hub-text strong { font-size: clamp(0.68rem, 3.1vw, 0.8rem); }
+.quick-hub-text span { font-size: clamp(0.56rem, 2.4vw, 0.64rem); }
+
+.player-greeting span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resume-game-left { flex-shrink: 0; }
+.resume-game-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-items-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); }
+.marketplace-modal { max-height: 100%; }
+.ev-hud-pill,
+.hud-technique-pill { overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 390px) {
+  .player-avatar-badge { width: 34px; height: 34px; border-radius: 11px; font-size: 0.86rem; }
+  .fc-balance-pill { padding: 5px 8px; font-size: 0.7rem; }
+  .hero-lake-card { padding: 12px; min-height: 168px; gap: 10px; }
+  .hero-cta-row { gap: 6px; }
+  .hero-cta-row .btn-white-pill,
+  .hero-cta-row .btn-glass-pill { padding: 8px 13px; font-size: 0.72rem; }
+
+  .bento-stats-row { gap: 6px; }
+  .bento-stat-card { padding: 8px 7px 7px; gap: 4px; }
+  .bento-icon { width: 24px; height: 24px; }
+
+  .quick-hub-card { padding: 9px 9px; gap: 6px; }
+  .quick-hub-left { gap: 7px; }
+  .quick-hub-icon { width: 28px; height: 28px; border-radius: 9px; }
+  .quick-hub-strip .quick-hub-right > svg,
+  .v15-hub-strip .quick-hub-right > svg { display: none; }
+
+  .item-thumb-frame { width: 38px; height: 38px; border-radius: 9px; }
+  .hud-mid-pills-row { max-width: calc(100vw - 104px); }
+  .hud-mid-pills-row .preset-hud-wrap { max-width: min(42vw, 138px); }
+  .fp-card { padding: 8px; }
+  .fp-fish-badge { width: 28px; height: 28px; }
+  .fp-stamp { width: 17px; height: 17px; font-size: 0.48rem; }
+}
+
+@media (max-width: 385px) {
+  .hud-btn-label { display: none; }
+  .hud-top-left .hud-btn:not(.party-pill) { width: 32px; height: 32px; padding: 0; }
+}
+
+@media (max-width: 365px) {
+  .obsidian-bottom-nav { padding: 4px 5px; gap: 2px; border-radius: 19px; }
+  .nav-slot { padding: 5px 1px; font-size: 0.47rem; }
+  .nav-slot svg { width: 16px; height: 16px; }
+  .nav-center-orb { height: 38px; padding: 0 9px; gap: 3px; font-size: 0.6rem; }
+  .hero-ring-chip { width: 56px; height: 56px; }
+  .fp-milestone-card,
+  .ct-bonus-chest,
+  .ct-foot,
+  .ev-next-card { flex-wrap: wrap; }
+}
