@@ -1194,6 +1194,108 @@ export const GEAR_SET_BONUS_I18N: Record<
       four: 'ტროფეი (+25% ზომა და +25% მე-2 შანსი) + +25% 2× ფასი და +35% მანძილი',
     },
   },
+  set_perch_monarch: {
+    en: {
+      two: '+100% Perch (2×) & +15% Bite Sensitivity',
+      three: 'Hydro-Glide (+18% Finesse, +20% Jig Crisp)',
+      four: 'Chameleon Coat + +45% FishCoins & +35% Key Finder',
+    },
+    ru: {
+      two: '+100% Окунь (2×) и +15% Чуйка',
+      three: 'Гидро-глайд (+18% тонкость, +20% джиг)',
+      four: 'Хамелеон + +45% FishCoins и +35% Ключи',
+    },
+    ka: {
+      two: '+100% ქორჭილა (2×) და +15% მგრძნობ.',
+      three: 'ჰიდრო-გლაიდი (+18% ფინესი, +20% ჯიგი)',
+      four: 'ქამელეონი + +45% FishCoins და +35% გას.',
+    },
+  },
+  set_topwater_phantom: {
+    en: {
+      two: '+65% Pike Bite & +55% Razor Guard',
+      three: 'Indestructible Lure',
+      four: '+35% 2nd Strike + All-Weather Topwater Edge & +20% Trophy FC',
+    },
+    ru: {
+      two: '+65% Щука и +55% Защита от среза',
+      three: 'Нетеряемая приманка',
+      four: '+35% 2-й шанс + Всепогодный топвотер и +20% Трофей FC',
+    },
+    ka: {
+      two: '+65% ქარიყლაპია და +55% კბილ. დაცვა',
+      three: 'უკარგავი სატყუარა',
+      four: '+35% მე-2 შანსი + ყველა ამინდის ტოპვოტერი და +20% ტროფეი FC',
+    },
+  },
+  set_nano_grandmaster: {
+    en: {
+      two: '+100% Whitefish (2×) & +20% Retrieve Finesse',
+      three: 'Ghost Stealth',
+      four: 'Unbreakable Line + +45% Fatigue & +25% 2× Payout',
+    },
+    ru: {
+      two: '+100% Белая рыба (2×) и +20% Тонкость',
+      three: 'Невидимость',
+      four: 'Неразрывный шнур + +45% Усталость и +25% 2× цена',
+    },
+    ka: {
+      two: '+100% თეთრი თევზი (2×) და +20% ფინესი',
+      three: 'უხილავი ძუა',
+      four: 'უწყვეტი ძუა + +45% დაღლა და +25% 2× ფასი',
+    },
+  },
+  set_abyssal_zander: {
+    en: {
+      two: '+100% Big Zander (2×)',
+      three: 'Deep Nocturnal Edge (+30% Night & Sink)',
+      four: 'Chameleon Coat + Drag Overdrive (+30% Fatigue) & +35% Trophy FC',
+    },
+    ru: {
+      two: '+100% Крупный судак (2×)',
+      three: 'Ночная глубина (+30% ночь и погруж.)',
+      four: 'Хамелеон + Форсаж (+30% уст.) и +35% Трофей FC',
+    },
+    ka: {
+      two: '+100% დიდი ფარგა (2×)',
+      three: 'ღამის სიღრმე (+30% ღამე და ჩაძირვა)',
+      four: 'ქამელეონი + ოვერდრაივი (+30% დაღლა) და +35% ტროფეი FC',
+    },
+  },
+  set_apex_surface: {
+    en: {
+      two: '+100% Big Pike (2×)',
+      three: 'Indestructible Lure',
+      four: 'Apex Trophy (+25% Size) + +40% Cast & +30% 2nd Strike',
+    },
+    ru: {
+      two: '+100% Крупная щука (2×)',
+      three: 'Нетеряемая приманка',
+      four: 'Трофей (+25% размер) + +40% Дальность и +30% 2-й шанс',
+    },
+    ka: {
+      two: '+100% დიდი ქარიყლაპია (2×)',
+      three: 'უკარგავი სატყუარა',
+      four: 'ტროფეი (+25% ზომა) + +40% მანძილი და +30% მე-2 შანსი',
+    },
+  },
+  set_gilded_fortune: {
+    en: {
+      two: '+55% Key Finder & +55% Treasure Magnet',
+      three: 'Ignores Rod Weight Limit',
+      four: '+35% 2× Payout + Hydro-Glide & +25% Activity',
+    },
+    ru: {
+      two: '+55% Ключи и +55% Магнит сокровищ',
+      three: 'Без лимита веса удилища',
+      four: '+35% 2× цена + Гидро-глайд и +25% Активность',
+    },
+    ka: {
+      two: '+55% გასაღებები და +55% ნადავლის მაგნიტი',
+      three: 'ანკესის ლიმიტის გარეშე',
+      four: '+35% 2× ფასი + ჰიდრო-გლაიდი და +25% აქტიურობა',
+    },
+  },
 };
 
 export const UPGRADE_BONUS_KEY_TO_STAT: Record<string, GearStatId> = {

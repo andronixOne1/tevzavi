@@ -17,7 +17,13 @@ export type GearSetId =
   | 'set_treasure_diver'
   | 'set_evergreen_sovereign'
   | 'set_apex_leviathan'
-  | 'set_zephyr_overlord';
+  | 'set_zephyr_overlord'
+  | 'set_perch_monarch'
+  | 'set_topwater_phantom'
+  | 'set_nano_grandmaster'
+  | 'set_abyssal_zander'
+  | 'set_apex_surface'
+  | 'set_gilded_fortune';
 
 export interface GearSetDef {
   id: GearSetId;
@@ -182,6 +188,102 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
       two: '+100% Big Pike & +100% Big Zander',
       three: 'Chameleon Coat & Indestructible Lure',
       four: 'Apex Trophy (+25% Size & +25% 2nd Strike) + +25% 2× Payout & +35% Cast',
+    },
+  },
+  set_perch_monarch: {
+    id: 'set_perch_monarch',
+    tier: 'flagship',
+    name: 'Perch Monarch',
+    shortName: 'Perch Mon.',
+    accentColor: '#2dd4bf',
+    rodGroups: ['Yamaga BlueCurrent III', 'Major Craft AJI-DO 5G'],
+    reelGroups: ['Shimano Vanquish FC'],
+    braidIds: ['ygk_bornrush_05'],
+    lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact'],
+    bonusLabels: {
+      two: '+100% Perch (2×) & +15% Bite Sensitivity',
+      three: 'Hydro-Glide (+18% Finesse, +20% Jig Crisp)',
+      four: 'Chameleon Coat + +45% FishCoins & +35% Key Finder',
+    },
+  },
+  set_topwater_phantom: {
+    id: 'set_topwater_phantom',
+    tier: 'flagship',
+    name: 'Topwater Phantom',
+    shortName: 'TW Phantom',
+    accentColor: '#f472b6',
+    rodGroups: ['Shimano World Shaula', 'Shimano Poison Adrena'],
+    reelGroups: ['Shimano 24 Twin Power'],
+    braidIds: ['ygk_bornrush_10'],
+    lureGroups: ['Megabass Giant Dog-X', 'Duo Realis Popper'],
+    bonusLabels: {
+      two: '+65% Pike Bite & +55% Razor Guard',
+      three: 'Indestructible Lure',
+      four: '+35% 2nd Strike + All-Weather Topwater Edge & +20% Trophy FC',
+    },
+  },
+  set_nano_grandmaster: {
+    id: 'set_nano_grandmaster',
+    tier: 'flagship',
+    name: 'Nano Grandmaster',
+    shortName: 'Nano GM',
+    accentColor: '#a78bfa',
+    rodGroups: ['Graphiteleader Finezza Prototype', 'Tict Ice Cube'],
+    reelGroups: ['Daiwa Gekkabijin LT', 'Shimano Soare XR'],
+    braidIds: ['vr_finesse_01'],
+    lureGroups: ['M.T. Baits Nano Larva', 'Reins Aji Ringer Worm'],
+    bonusLabels: {
+      two: '+100% Whitefish (2×) & +20% Retrieve Finesse',
+      three: 'Ghost Stealth',
+      four: 'Unbreakable Line + +45% Fatigue & +25% 2× Payout',
+    },
+  },
+  set_abyssal_zander: {
+    id: 'set_abyssal_zander',
+    tier: 'flagship',
+    name: 'Abyssal Zander King',
+    shortName: 'Abyssal',
+    accentColor: '#60a5fa',
+    rodGroups: ['Favorite Skyline TZ', 'Daiwa Morethan Branzino EX'],
+    reelGroups: ['Shimano Twin Power', 'Shimano Stella'],
+    braidIds: ['ygk_bornrush_08'],
+    lureGroups: ['Fox Rage Zander Pro Shad', 'Narval Commander Shad'],
+    bonusLabels: {
+      two: '+100% Big Zander (2×)',
+      three: 'Deep Nocturnal Edge (+30% Night & Sink)',
+      four: 'Chameleon Coat + Drag Overdrive (+30% Fatigue) & +35% Trophy FC',
+    },
+  },
+  set_apex_surface: {
+    id: 'set_apex_surface',
+    tier: 'flagship',
+    name: 'Apex Surface King',
+    shortName: 'Apex Surf.',
+    accentColor: '#f59e0b',
+    rodGroups: ['Shimano Coltsniper XR', 'Daiwa Morethan Branzino EX'],
+    reelGroups: ['Shimano Stella', 'Daiwa Certate SW'],
+    braidIds: ['vr_smp_50'],
+    lureGroups: ['Megabass I-Slide', 'O.S.P Rudra', 'Deps Balisong Minnow'],
+    bonusLabels: {
+      two: '+100% Big Pike (2×)',
+      three: 'Indestructible Lure',
+      four: 'Apex Trophy (+25% Size) + +40% Cast & +30% 2nd Strike',
+    },
+  },
+  set_gilded_fortune: {
+    id: 'set_gilded_fortune',
+    tier: 'flagship',
+    name: 'Gilded Fortune',
+    shortName: 'Fortune',
+    accentColor: '#fbbf24',
+    rodGroups: ['Shimano Soare XR', 'Favorite Impulse TZ', 'Favorite Rapid'],
+    reelGroups: ['Daiwa Airity LT', 'Shimano Vanford'],
+    braidIds: ['ygk_bornrush_05'],
+    lureGroups: ['Jackall TN Vib', 'Ima Koume Vibe', 'Smith D-Contact'],
+    bonusLabels: {
+      two: '+55% Key Finder & +55% Treasure Magnet',
+      three: 'Ignores Rod Weight Limit',
+      four: '+35% 2× Payout + Hydro-Glide & +25% Activity',
     },
   },
 };
@@ -1270,7 +1372,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     id: 'unique',
     name: 'Unique Vault',
     keyCost: 8,
-    subtitle: 'Rare & Unique only · 15% Unique with exclusive Extra-Rare & Chase stats!',
+    subtitle: 'Mid & Flagship gear only · 9 Flagship Sets · 15% Unique with Extra-Rare & Chase stats!',
     accent: '#f59e0b',
     rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15, set: 0 },
   },
@@ -1867,6 +1969,82 @@ export function computeLoadoutRpgBonuses(
           b.secondChanceStrikePct += 25;
           b.doubleFishPricePct += 25;
           b.castDistPct += 35;
+        }
+        break;
+      case 'set_perch_monarch':
+        b.lurePerch2x = true;
+        b.biteSensPct += 15;
+        if (count >= 3) {
+          b.braidHydroGlide = true;
+          b.finessePct += 18;
+          b.jigCrispPct += 20;
+        }
+        if (count >= 4) {
+          b.lureChameleon = true;
+          b.setFishCoinPct += 45;
+          b.keyFinderPct += 35;
+        }
+        break;
+      case 'set_topwater_phantom':
+        b.pikeHunterPct += 65;
+        b.razorGuardPct += 55;
+        if (count >= 3) {
+          b.lureCannotLose = true;
+        }
+        if (count >= 4) {
+          b.secondChanceStrikePct += 35;
+          b.setAllWeatherTopwater = true;
+          b.trophyPayoutPct += 20;
+        }
+        break;
+      case 'set_nano_grandmaster':
+        b.lureWhitefish2x = true;
+        b.finessePct += 20;
+        if (count >= 3) {
+          b.braidStealthFinesse = true;
+        }
+        if (count >= 4) {
+          b.braidUnbreakable = true;
+          b.fatiguePct += 45;
+          b.doubleFishPricePct += 25;
+        }
+        break;
+      case 'set_abyssal_zander':
+        b.lureBigZander2x = true;
+        if (count >= 3) {
+          b.setDeepNocturnalEdge = true;
+          b.lureDeepRunnerPct += 30;
+        }
+        if (count >= 4) {
+          b.lureChameleon = true;
+          b.braidDragOverdrive = true;
+          b.dragSmoothPct += 25;
+          b.fatiguePct += 30;
+          b.trophyPayoutPct += 35;
+        }
+        break;
+      case 'set_apex_surface':
+        b.lureBigPike2x = true;
+        if (count >= 3) {
+          b.lureCannotLose = true;
+        }
+        if (count >= 4) {
+          b.braidTrophyMagnet = true;
+          b.biggerFishPct += 25;
+          b.castDistPct += 40;
+          b.secondChanceStrikePct += 30;
+        }
+        break;
+      case 'set_gilded_fortune':
+        b.keyFinderPct += 55;
+        b.treasureMagnetPct += 55;
+        if (count >= 3) {
+          b.braidIgnoreRodLimit = true;
+        }
+        if (count >= 4) {
+          b.doubleFishPricePct += 35;
+          b.braidHydroGlide = true;
+          b.fishActivityPct += 25;
         }
         break;
     }

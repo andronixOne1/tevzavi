@@ -47,6 +47,7 @@ import {
   rollSetItemStatsForGear,
   rollSetItemStatsForLure,
   type AggregatedRpgBonuses,
+  type GearSetDef,
   type GearSetId,
   type ItemRarity,
   type LootboxTierId,
@@ -839,10 +840,25 @@ export function purchaseLootboxKeys(
 
 const LOOTBOX_TIER_WEIGHTS: Record<LootboxTierId, { budget: number; mid: number; flagship: number }> = {
   basic: { budget: 0.65, mid: 0.28, flagship: 0.07 },
-  uncommon: { budget: 0.50, mid: 0.38, flagship: 0.12 },
-  rare: { budget: 0.35, mid: 0.45, flagship: 0.20 },
-  unique: { budget: 0.20, mid: 0.48, flagship: 0.32 },
+  uncommon: { budget: 0.45, mid: 0.43, flagship: 0.12 },
+  rare: { budget: 0.10, mid: 0.62, flagship: 0.28 },
+  unique: { budget: 0.0, mid: 0.35, flagship: 0.65 },
 };
+
+function pickSetForLootbox(tierId: LootboxTierId): GearSetDef | null {
+  let pool: GearSetDef[];
+  if (tierId === 'unique') {
+    pool = getSetsForTier('flagship');
+  } else if (tierId === 'rare') {
+    pool = Math.random() < 0.75 ? getSetsForTier('mid') : getSetsForTier('flagship');
+  } else if (tierId === 'uncommon') {
+    pool = Math.random() < 0.60 ? getSetsForTier('budget') : getSetsForTier('mid');
+  } else {
+    pool = getSetsForTier('budget');
+  }
+  if (pool.length === 0) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 function pickWeightedGear<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
   pool: T[],
@@ -908,19 +924,11 @@ export function openLootbox(
     updatedAt: Date.now(),
   };
 
-  // Set item drop chance scaled by crate tier (drops a Rod/Reel from a matching-tier Set with 2 normal stats!)
+  // Set item drop chance scaled by crate tier (drops a Rod/Reel from a matching Set pool with 2 normal stats!)
   const setDropChance =
-    tierId === 'unique' ? 0.18 : tierId === 'rare' ? 0.15 : tierId === 'uncommon' ? 0.12 : 0.08;
-  const setTierPool =
-    tierId === 'unique'
-      ? getSetsForTier('flagship')
-      : tierId === 'rare'
-      ? getSetsForTier('mid')
-      : getSetsForTier('budget');
-  const rollPrimarySet = setTierPool.length > 0 && Math.random() < setDropChance;
-  const pickedSet = rollPrimarySet
-    ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
-    : null;
+    tierId === 'unique' ? 0.22 : tierId === 'rare' ? 0.16 : tierId === 'uncommon' ? 0.12 : 0.08;
+  const rollPrimarySet = Math.random() < setDropChance;
+  const pickedSet = rollPrimarySet ? pickSetForLootbox(tierId) : null;
 
   let primaryReward: LootboxReward;
 
@@ -986,8 +994,8 @@ export function openLootbox(
 
   // Complimentary bonus lure drop on every single crate (chance to drop a Set lure!)
   const bonusSetForLure =
-    !rollPrimarySet && setTierPool.length > 0 && Math.random() < setDropChance * 0.75
-      ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
+    !rollPrimarySet && Math.random() < setDropChance * 0.75
+      ? pickSetForLootbox(tierId)
       : null;
   const setLurePool = bonusSetForLure
     ? LURES.filter((l) => bonusSetForLure.lureGroups.includes(l.modelGroup))
@@ -1015,8 +1023,8 @@ export function openLootbox(
 
   // Complimentary bonus braided line drop on every crate (chance to drop a Set braid!)
   const bonusSetForBraid =
-    !rollPrimarySet && !useLureSet && setTierPool.length > 0 && Math.random() < setDropChance * 0.75
-      ? setTierPool[Math.floor(Math.random() * setTierPool.length)]
+    !rollPrimarySet && !useLureSet && Math.random() < setDropChance * 0.75
+      ? pickSetForLootbox(tierId)
       : null;
   const setBraidPool = bonusSetForBraid
     ? BRAIDS.filter((b) => bonusSetForBraid.braidIds.includes(b.id))

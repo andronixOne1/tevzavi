@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.14';
+export const APP_VERSION = '1.5.15';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.15',
+    date: 'Dec 28, 2026',
+    title: 'Unique Vault Rebalance & 6 New Flagship Sets',
+    highlights: [
+      'Removed Budget rods, reels, and braids from 8-key Unique Vaults (now 0% Budget / 35% Mid / 65% Flagship) and upgraded Rare Tackle Box weights (10% / 62% / 28%).',
+      'Added 6 new Flagship Gear Sets to 8-key Unique Vaults & Goldfish jackpots: Perch Monarch, Topwater Phantom, Nano Grandmaster, Abyssal Zander King, Apex Surface King, and Gilded Fortune (9 Flagship sets total).',
+      'Increased set drop chances across Unique (22% primary / 16.5% lure & braid) and Rare (16% / 12%) crates with cross-tier set pools on Uncommon & Rare boxes.',
+      'Localized all 6 new set bonus tiers in English, Russian, and Georgian.',
+    ],
+  },
   {
     version: '1.5.14',
     date: 'Dec 28, 2026',
