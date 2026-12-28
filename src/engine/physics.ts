@@ -824,7 +824,7 @@ export function evaluateFishBite(
         sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
       if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
       if (distFromBottom <= 1.2) specialTackleMult *= 1.25;
-      if (isSlowMormish) specialTackleMult *= 1.55;
+      if (isSlowMormish) specialTackleMult *= 3.8;
     } else if (id === 'grass_carp') {
       if (!isSunUp) continue;
       const isSmallSurfaceLure =
@@ -851,7 +851,7 @@ export function evaluateFishBite(
       if (isSuperLightSoft) {
         softMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
         if (loadout.braid.pe <= 0.4) softMult *= 1.15;
-        if (isSlowMormish) softMult *= 1.55;
+        if (isSlowMormish) softMult *= 3.8;
       }
 
       specialTackleMult = Math.max(surfaceMult, softMult);
@@ -863,7 +863,7 @@ export function evaluateFishBite(
       )
         continue;
       specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55;
-      if (isSlowMormish) specialTackleMult *= 1.55;
+      if (isSlowMormish) specialTackleMult *= 3.8;
     } else if (isChub) {
       const okSoft =
         lure.category === 'softbait' &&
@@ -879,6 +879,7 @@ export function evaluateFishBite(
         : sinkerG <= 3.5
         ? 0.78
         : 0.58;
+      if (isSlowMormish) specialTackleMult *= 2.0;
     } else if (id === 'zander') {
       // Zander takes pike & perch lures, peaking from sunset through 1h after sunrise in deeper water
       specialTackleMult = isNocturnalActive ? 1.22 : isDimDaylight ? 0.36 : 0.26;
@@ -894,8 +895,8 @@ export function evaluateFishBite(
       )
         continue;
       specialTackleMult =
-        (sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55) * (isDawnOrDusk ? 1.42 : 0.52);
-      if (isSlowMormish) specialTackleMult *= 1.45;
+        (sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55) * (isDawnOrDusk ? 1.42 : 0.78);
+      if (isSlowMormish) specialTackleMult *= 2.6;
     } else if (id === 'wels_catfish') {
       // Wels Catfish: rarest deep nocturnal giant — sinking hardbaits OR bigger softbaits (>= 62mm)
       const isSinkingHard =
@@ -993,6 +994,10 @@ export function evaluateFishBite(
           ? 0.74
           : 0.45;
       smallPerchFinesseMult = tinyBaitBoost * tinyWeightBoost;
+      if (isSlowMormish) {
+        // Mid-water mormyshing targets cyprinids/whitefish rather than letting Small Perch dominate 90%+ of bites
+        smallPerchFinesseMult *= 0.55;
+      }
     }
 
     // Live scanner per-species activity (12..96):

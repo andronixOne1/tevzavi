@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.5.17';
+export const APP_VERSION = '1.5.18';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.5.18',
+    date: 'Dec 28, 2026',
+    title: 'Whitefish & Mormyshing Bite Rate Rebalance',
+    highlights: [
+      'Raised Carp, Grass Carp, and Crucian Carp abundance weights (0.0095→0.028, 0.008→0.022, 0.014→0.045) so whitefish are genuinely catchable instead of getting buried under Small Perch.',
+      'Boosted active mormyshing multipliers for Carps (1.55×→3.8×), Roach (1.45×→2.6×), and Chub (2.0×), and eased midday Roach double-penalty (0.52×→0.78×).',
+      'Trimmed Small Perch micro-finesse dominance during active mid-water mormyshing (0.55×) so cyprinids get a strong share of bites.',
+    ],
+  },
   {
     version: '1.5.17',
     date: 'Dec 28, 2026',
