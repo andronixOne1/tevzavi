@@ -1196,7 +1196,8 @@ export default function App() {
           ld.lureColorId,
           'short_strike',
           sKey,
-          rpg.softbaitSavePct
+          rpg.softbaitSavePct,
+          rpg.lureCannotLose
         );
         updateProfile(wear.profile);
         if (wear.rippedOff) {
@@ -4447,7 +4448,8 @@ export default function App() {
               ld.lureColorId,
               wearEvent,
               latestPropsRef.current.activeLureStackKey,
-              rpgEnd.softbaitSavePct
+              rpgEnd.softbaitSavePct,
+              rpgEnd.lureCannotLose
             );
             if (wear.remainingQty === 0) {
               pendingOutOfLureAfterShowcaseRef.current = {

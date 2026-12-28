@@ -2732,7 +2732,8 @@ export function applySoftbaitHitWear(
   colorId: string,
   event: 'short_strike' | 'catch_perch' | 'catch_pike',
   stackKey?: string,
-  softbaitSavePct = 0
+  softbaitSavePct = 0,
+  indestructibleFromSet = false
 ): {
   profile: PlayerProfile;
   rippedOff: boolean;
@@ -2754,8 +2755,8 @@ export function applySoftbaitHitWear(
   if (!existing || existing.qty <= 0) {
     return { profile, rippedOff: false, wornOut: false, newDurability: 0, remainingQty: 0 };
   }
-  // Confirmed rule: if a softbait rolls `lure_cannot_lose`, it has INFINITE durability!
-  if (hasLureStat(existing.stats, 'lure_cannot_lose')) {
+  // Confirmed rule: if a softbait rolls `lure_cannot_lose` OR a Set bonus grants Indestructible, it has INFINITE durability!
+  if (indestructibleFromSet || hasLureStat(existing.stats, 'lure_cannot_lose')) {
     return {
       profile,
       rippedOff: false,
@@ -2766,9 +2767,9 @@ export function applySoftbaitHitWear(
   }
 
   const wearScale = Math.max(0.45, 1 - softbaitSavePct / 100);
-  // Really small chance to rip/lose a softbait right on a hit!
+  // Small chance to rip/lose a softbait right on a hit!
   const ripChance =
-    (event === 'catch_pike' ? 0.12 : event === 'short_strike' ? 0.065 : 0.045) * wearScale;
+    (event === 'catch_pike' ? 0.05 : event === 'short_strike' ? 0.02 : 0.015) * wearScale;
   if (Math.random() < ripChance) {
     const res = consumeOneLureUnit(profile, lure.id, colorId, key);
     return {
@@ -2782,11 +2783,11 @@ export function applySoftbaitHitWear(
 
   const rawDamage =
     event === 'catch_pike'
-      ? 45 + Math.round(Math.random() * 35)
+      ? 22 + Math.round(Math.random() * 16)
       : event === 'catch_perch'
-      ? 24 + Math.round(Math.random() * 22)
-      : 12 + Math.round(Math.random() * 14);
-  const damage = Math.max(4, Math.round(rawDamage * wearScale));
+      ? 8 + Math.round(Math.random() * 8)
+      : 4 + Math.round(Math.random() * 6);
+  const damage = Math.max(2, Math.round(rawDamage * wearScale));
 
   const nextDur = existing.durability - damage;
   if (nextDur <= 0) {
