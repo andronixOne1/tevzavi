@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.13';
+export const APP_VERSION = '1.6.14';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.14',
+    date: 'Dec 29, 2026',
+    title: 'Elastic Rod Blank Physics (Action & Test-Power Wiggle)',
+    highlights: [
+      'Added a 2-axis elastic cantilever rod blank spring-damper simulation in 3D driven by real rod action (Slow → Extra Fast) and max test weight (1.2g Nano → 110g XH).',
+      'Lower-test Slow / Mod-Slow / Moderate rods flex deeper through the blank and wiggle visibly longer during jigging, mormyshing micro-twitches, and casts; higher-test and Fast / Extra Fast rods stay crisp, tight, and fast-recovering.',
+      'Inertial tip lag and 2nd-mode S-wave whip scale with rigged lure + sinker weight, with automatic tension damping during fish fights and snags.',
+    ],
+  },
   {
     version: '1.6.13',
     date: 'Dec 29, 2026',

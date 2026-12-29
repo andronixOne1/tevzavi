@@ -11,6 +11,8 @@ import {
   type LureSpec,
   type ReelSpec,
   type RigSpec,
+  type RodActionId,
+  type RodSpec,
   type TackleLoadout,
 } from '../data/tackle';
 import type { OwnedGearInstance } from '../data/rpgItems';
@@ -170,6 +172,16 @@ export interface SceneVisualState {
   rodYawGyro: number;
   /** 0.18 (heavy overloaded smoothing) .. 1.0 (optimal) .. 2.0 (sharp under-test) */
   rodTipResponsiveness: number;
+  /** Monotonic counter incremented on every jig flick / mormysh twitch / cast release */
+  rodFlickSeq?: number;
+  /** 0..1.5 flick strength */
+  rodFlickStrength?: number;
+  /** -1..1 lateral wrist impulse */
+  rodFlickLateral?: number;
+  /** True during delicate mormyshing micro-twitches */
+  rodFlickIsMicro?: boolean;
+  /** Total rigged weight (g) driving inertial blank deflection */
+  rigTotalWeightG?: number;
   lineSlack: number;
   rodBroken: boolean;
   splashPulse: number;
@@ -898,6 +910,16 @@ export class LakeScene {
   private rodBlankMesh: THREE.Mesh;
   private rodGuides: THREE.Mesh[] = [];
   private rodTipAnchor: THREE.Object3D;
+  private blankOscY = 0;
+  private blankOscVelY = 0;
+  private blankOscX = 0;
+  private blankOscVelX = 0;
+  private prevBlankPitchX = 0;
+  private prevBlankPitchVel = 0;
+  private prevBlankRollZ = 0;
+  private prevBlankYawY = 0;
+  private lastRodFlickSeq = 0;
+  private blankInit = false;
   private reelGroup: THREE.Group;
   private reelHandlePivot: THREE.Group | null = null;
   private reelRotorPivot: THREE.Group | null = null;
@@ -3986,6 +4008,59 @@ if (uwWeedWp.y > -0.06) {
     this.sceneDepthDirty = true;
   };
 
+  private static readonly BLANK_ACTION_FLEX: Record<RodActionId, number> = {
+    slow: 1.38,
+    moderate_slow: 1.18,
+    moderate: 0.96,
+    moderate_fast: 0.68,
+    fast: 0.44,
+    extra_fast: 0.26,
+  };
+  private static readonly BLANK_OMEGA_BASE: Record<RodActionId, number> = {
+    slow: 16.5,
+    moderate_slow: 19.5,
+    moderate: 23.0,
+    moderate_fast: 28.0,
+    fast: 34.0,
+    extra_fast: 40.0,
+  };
+  private static readonly BLANK_ZETA_BASE: Record<RodActionId, number> = {
+    slow: 0.14,
+    moderate_slow: 0.18,
+    moderate: 0.23,
+    moderate_fast: 0.32,
+    fast: 0.44,
+    extra_fast: 0.56,
+  };
+  private static readonly BLANK_OSC_POWER: Record<RodActionId, number> = {
+    slow: 1.15,
+    moderate_slow: 1.35,
+    moderate: 1.55,
+    moderate_fast: 1.9,
+    fast: 2.3,
+    extra_fast: 2.75,
+  };
+
+  private computeBlankPhysicsProfile(rod: RodSpec): {
+    compliance: number;
+    omega: number;
+    zeta: number;
+    oscPower: number;
+  } {
+    const testNorm = Math.max(
+      0,
+      Math.min(1, Math.log10(Math.max(1, rod.maxTestG)) / Math.log10(110))
+    );
+    const act: RodActionId = rod.action ?? 'moderate_fast';
+    const actionFlex = LakeScene.BLANK_ACTION_FLEX[act] ?? 0.68;
+    const testFlexMult = 1.45 - testNorm * 0.92;
+    const compliance = actionFlex * testFlexMult;
+    const omega = (LakeScene.BLANK_OMEGA_BASE[act] ?? 28.0) * (0.86 + testNorm * 0.38);
+    const zeta = Math.min(0.74, (LakeScene.BLANK_ZETA_BASE[act] ?? 0.32) + testNorm * 0.14);
+    const oscPower = LakeScene.BLANK_OSC_POWER[act] ?? 1.9;
+    return { compliance, omega, zeta, oscPower };
+  }
+
   private updateRodGeometry(
     lengthM: number,
     stiffness: number,
@@ -4000,7 +4075,11 @@ if (uwWeedWp.y > -0.06) {
     isBiting: boolean,
     elapsed: number,
     lureWobbleAmp = 0,
-    lureWobbleFreqHz = 0
+    lureWobbleFreqHz = 0,
+    blankOscY = 0,
+    blankOscX = 0,
+    blankOscVelY = 0,
+    oscPower = 1.9
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const segLen = visualLen / this.rodSegments;
@@ -4042,6 +4121,17 @@ if (uwWeedWp.y > -0.06) {
       if (tipBiteDip > 0.001 && t > 0.62) {
         const tipT = (t - 0.62) / 0.38;
         segDir.y -= Math.pow(tipT, 1.5) * tipBiteDip * 0.45;
+      }
+      if (!broken) {
+        if (Math.abs(blankOscY) > 0.0004 || Math.abs(blankOscX) > 0.0004) {
+          const oscW = Math.pow(t, oscPower);
+          segDir.y += oscW * blankOscY;
+          segDir.x += oscW * blankOscX;
+        }
+        if (Math.abs(blankOscVelY) > 0.02) {
+          const whipWave = Math.sin(t * Math.PI) * t;
+          segDir.y -= whipWave * Math.max(-0.14, Math.min(0.14, blankOscVelY * 0.012));
+        }
       }
       if (broken && t > 0.55) {
         segDir.set(0.25, -0.92, -0.22);
@@ -4812,6 +4902,86 @@ if (uwWeedWp.y > -0.06) {
       this.smoothRodYawY += (targetRodYawY - this.smoothRodYawY) * (1 - Math.exp(-9.0 * dt));
       this.rodPivot.rotation.y = this.smoothRodYawY;
 
+      // 2-axis elastic cantilever rod blank oscillator (lower test + slower action = more bend & wiggle)
+      const blankProf = this.computeBlankPhysicsProfile(st.loadout.rod);
+      const physDt = Math.min(0.033, Math.max(0.001, dt));
+      if (!this.blankInit) {
+        this.blankInit = true;
+        this.prevBlankPitchX = this.smoothRodPitchX;
+        this.prevBlankRollZ = this.smoothRodRollZ;
+        this.prevBlankYawY = this.smoothRodYawY;
+        this.prevBlankPitchVel = 0;
+        this.lastRodFlickSeq = st.rodFlickSeq ?? 0;
+      } else {
+        const pitchVel = (this.smoothRodPitchX - this.prevBlankPitchX) / physDt;
+        const pitchAccel = (pitchVel - this.prevBlankPitchVel) / physDt;
+        const rollVel = (this.smoothRodRollZ - this.prevBlankRollZ) / physDt;
+        const yawVel = (this.smoothRodYawY - this.prevBlankYawY) / physDt;
+        this.prevBlankPitchX = this.smoothRodPitchX;
+        this.prevBlankRollZ = this.smoothRodRollZ;
+        this.prevBlankYawY = this.smoothRodYawY;
+        this.prevBlankPitchVel = pitchVel;
+
+        const loadRatio = Math.min(
+          1.5,
+          (st.rigTotalWeightG ?? 3) / Math.max(0.5, st.loadout.rod.maxTestG)
+        );
+        const weightLoadMult = 0.72 + loadRatio * 0.48;
+        const tensionDamp = isFighting || isSnagged ? 0.28 : 1.0;
+        const zetaEff =
+          isFighting || isSnagged ? Math.min(0.82, blankProf.zeta + 0.25) : blankProf.zeta;
+
+        // Continuous inertial lag from butt acceleration / wrist swings
+        const driveY = Math.max(
+          -14,
+          Math.min(14, -pitchAccel * 0.014 * blankProf.compliance * weightLoadMult * tensionDamp)
+        );
+        const driveX = Math.max(
+          -12,
+          Math.min(12, -(yawVel * 0.35 + rollVel * 0.55) * blankProf.compliance * tensionDamp)
+        );
+        this.blankOscVelY += driveY * physDt * 8.0;
+        this.blankOscVelX += driveX * physDt * 8.0;
+
+        // Discrete flick / mormysh micro-twitch / cast whip impulse
+        const seq = st.rodFlickSeq ?? 0;
+        if (seq !== this.lastRodFlickSeq) {
+          this.lastRodFlickSeq = seq;
+          const str = Math.max(0.15, Math.min(1.5, st.rodFlickStrength ?? 0.6));
+          const lat = Math.max(-1, Math.min(1, st.rodFlickLateral ?? 0));
+          if (st.rodFlickIsMicro) {
+            const kickY = -(2.4 + 2.8 * str) * blankProf.compliance * tensionDamp;
+            const altLat = Math.abs(lat) > 0.05 ? lat : seq % 2 === 0 ? 0.35 : -0.35;
+            const kickX = altLat * (1.8 + 1.4 * str) * blankProf.compliance * tensionDamp;
+            this.blankOscVelY += kickY;
+            this.blankOscVelX += kickX;
+          } else {
+            const kickY =
+              -(3.4 + 3.6 * str) * blankProf.compliance * weightLoadMult * tensionDamp;
+            const kickX =
+              (lat * 2.6 + (Math.random() - 0.5) * 0.4) * blankProf.compliance * tensionDamp;
+            this.blankOscVelY += kickY;
+            this.blankOscVelX += kickX;
+          }
+          this.blankOscVelY = Math.max(-16, Math.min(16, this.blankOscVelY));
+          this.blankOscVelX = Math.max(-16, Math.min(16, this.blankOscVelX));
+        }
+
+        // Sub-stepped damped harmonic oscillator (stable even at 30fps on Extra Fast rods)
+        const omega = blankProf.omega;
+        const omegaSq = omega * omega;
+        const subSteps = 2;
+        const h = physDt / subSteps;
+        for (let s = 0; s < subSteps; s++) {
+          const ay = -omegaSq * this.blankOscY - 2 * zetaEff * omega * this.blankOscVelY;
+          const ax = -omegaSq * this.blankOscX - 2 * zetaEff * omega * this.blankOscVelX;
+          this.blankOscVelY = Math.max(-18, Math.min(18, this.blankOscVelY + ay * h));
+          this.blankOscVelX = Math.max(-16, Math.min(16, this.blankOscVelX + ax * h));
+          this.blankOscY = Math.max(-0.55, Math.min(0.55, this.blankOscY + this.blankOscVelY * h));
+          this.blankOscX = Math.max(-0.42, Math.min(0.42, this.blankOscX + this.blankOscVelX * h));
+        }
+      }
+
       // Update fish mesh & sample mouth bone BEFORE rod bending so rod aims directly at the jaw!
       let hasMouthAnchor = false;
       if (st.fishVisual) {
@@ -4976,7 +5146,11 @@ if (uwWeedWp.y > -0.06) {
         isBiting,
         elapsed,
         st.lureWobbleAmplitude ?? 0,
-        st.lureWobbleFreqHz ?? 0
+        st.lureWobbleFreqHz ?? 0,
+        this.blankOscY,
+        this.blankOscX,
+        this.blankOscVelY,
+        blankProf.oscPower
       );
 
       this.anglerGroup.updateMatrixWorld(true);

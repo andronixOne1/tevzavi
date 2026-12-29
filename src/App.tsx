@@ -732,6 +732,10 @@ export default function App() {
     lastJigStrength: 0.5,
     rodPitchImpulse: 0,
     rodRollImpulse: 0,
+    rodFlickSeq: 0,
+    rodFlickStrength: 0,
+    rodFlickLateral: 0,
+    rodFlickIsMicro: false,
     rodBendLoad: 0,
     rodLateralLoad: 0,
     rodShakeAmplitude: 0,
@@ -1418,6 +1422,10 @@ export default function App() {
         s.snagProgress = Math.min(1, s.snagProgress + popGain);
         s.rodPitchImpulse = Math.min(0.95, 0.45 * strength);
         s.rodBendLoad = Math.min(0.98, s.rodBendLoad + 0.16);
+        s.rodFlickSeq += 1;
+        s.rodFlickStrength = strength;
+        s.rodFlickLateral = lateral;
+        s.rodFlickIsMicro = false;
         s.lastSnagPullMs = performance.now();
         triggerJigFlickHaptic(Math.min(1, strength * 0.9), ph.tackleSensitivity);
         return;
@@ -1430,6 +1438,10 @@ export default function App() {
         ph.tackleSensitivity * distFactor
       );
       s.lastJigStrength = strength;
+      s.rodFlickSeq += 1;
+      s.rodFlickStrength = strength;
+      s.rodFlickLateral = lateral;
+      s.rodFlickIsMicro = isMicroTwitch;
       // Under-test = sharper impulse; over-test = heavier damped impulse + tip bend
       const tipResp = ph.rodTipResponsiveness;
       const impulseGain = Math.max(0.45, Math.min(1.45, tipResp));
@@ -1798,6 +1810,10 @@ export default function App() {
       s.castTargetDist = s.crosshairDistanceM;
       s.castProgress = 0;
       s.rodPitchImpulse = -0.6;
+      s.rodFlickSeq += 1;
+      s.rodFlickStrength = 0.85;
+      s.rodFlickLateral = 0;
+      s.rodFlickIsMicro = false;
       playCastWhooshSfx(Math.min(1, s.crosshairDistanceM / Math.max(10, ph.maxCastDistanceM)));
     }
   }, [resetToIdle, showToast]);
@@ -5011,6 +5027,11 @@ export default function App() {
           rodRollImpulse: s.rodRollImpulse + s.gyroRoll * 0.55,
           rodYawGyro: s.gyroYaw - s.castGyroYaw,
           rodTipResponsiveness: ph.rodTipResponsiveness,
+          rodFlickSeq: s.rodFlickSeq,
+          rodFlickStrength: s.rodFlickStrength,
+          rodFlickLateral: s.rodFlickLateral,
+          rodFlickIsMicro: s.rodFlickIsMicro,
+          rigTotalWeightG: ph.totalWeightG,
           lineSlack,
           rodBroken: broken,
           splashPulse: s.splashPulse,
