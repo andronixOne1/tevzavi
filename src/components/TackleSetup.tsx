@@ -105,7 +105,6 @@ import {
   getRigDurability,
   getRigStockQty,
   getSellRefundFc,
-  getWeightStockQty,
   hasPlayableLoadout,
   isItemLocked,
   isItemNew,
@@ -199,7 +198,6 @@ import {
   buildReelSearchMeta,
   buildRigSearchMeta,
   buildRodSearchMeta,
-  buildWeightSearchText,
   matchesAllTokens,
   normalizeSearchTokens,
   textMatchesAnyToken,
@@ -424,8 +422,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     newCounts.braid +
     newCounts.leader +
     newCounts.lure +
-    newCounts.rig +
-    newCounts.weight;
+    newCounts.rig;
 
   useEffect(() => {
     if (!showMarketHint) return;
@@ -692,19 +689,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       )
     );
   }, [ownedRigRows, effectiveRigTypeFilter, rigSort]);
-  const equippedBuiltInRigWeightG = useMemo(() => {
-    if (!loadout.lure.supportsRig || loadout.rig.id === 'direct') return 0;
-    const inst = rigInstanceId
-      ? profile.rigInstances?.find((i) => i.instanceId === rigInstanceId && i.qty > 0)
-      : profile.rigInstances?.find((i) => i.baseId === loadout.rig.id && i.qty > 0);
-    return inst?.weightG && inst.weightG > 0 ? inst.weightG : 0;
-  }, [loadout.lure.supportsRig, loadout.rig.id, rigInstanceId, profile.rigInstances]);
-
-  const ownedWeights = useMemo(
-    () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
-    [profile]
-  );
-
   const searchResults = useMemo(() => {
     if (!isSearching) {
       return {
@@ -714,7 +698,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         leaders: [] as Array<{ key: string; spec: (typeof LEADERS)[number]; inst?: OwnedTerminalInstance }>,
         lures: [] as Array<{ key: string; spec: (typeof LURES)[number]; stack: ReturnType<typeof getOwnedLureStacks>[number]; matchedSetLabel?: string }>,
         rigs: [] as Array<{ key: string; spec: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }>,
-        weights: [] as Array<(typeof WEIGHTS)[number]>,
       };
     }
     const rodRows = (profile.rodInstances && profile.rodInstances.length > 0
@@ -780,10 +763,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
       .map(({ key, spec, inst }) => ({ key, spec, inst }));
 
-    const weightRows = ownedWeights.filter((w) =>
-      matchesAllTokens(buildWeightSearchText(w), searchTokens)
-    );
-
     return {
       rods: rodRows,
       reels: reelRows,
@@ -791,7 +770,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       leaders: leaderRows,
       lures: lureRows,
       rigs: rigRows,
-      weights: weightRows,
     };
   }, [
     isSearching,
@@ -806,7 +784,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     ownedLeaders,
     ownedStacks,
     ownedRigRows,
-    ownedWeights,
     lang,
     t,
   ]);
@@ -817,8 +794,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     searchResults.braids.length +
     searchResults.leaders.length +
     searchResults.lures.length +
-    searchResults.rigs.length +
-    searchResults.weights.length;
+    searchResults.rigs.length;
 
   const filteredOwnedStacks = useMemo(
     () =>
@@ -914,16 +890,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         meta
       );
     } else {
-      const ownedSoftRigs = ownedRigs.filter((r) => r.requiresSoftbait);
-      const nextRig =
-        loadout.rig.id === 'direct' || !profile.ownedRigs.includes(loadout.rig.id)
-          ? ownedSoftRigs[0] ?? RIGS[0]
-          : loadout.rig;
-      const nonZeroOwnedW = ownedWeights.filter((w) => w.grams > 0);
+      const ownedInstRow =
+        (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId) : undefined) ??
+        ownedRigRows.find((r) => r.rg.id === loadout.rig.id) ??
+        ownedRigRows[0];
+      const nextRig = ownedInstRow?.rg ?? RIGS[0];
       const nextWeight =
-        loadout.weight.grams === 0 || !profile.ownedWeights.includes(loadout.weight.id)
-          ? nonZeroOwnedW[0] ?? WEIGHTS[0]
-          : loadout.weight;
+        (ownedInstRow?.inst?.weightId
+          ? WEIGHTS.find((w) => w.id === ownedInstRow.inst?.weightId && w.grams > 0)
+          : undefined) ??
+        (loadout.weight.grams > 0 ? loadout.weight : WEIGHTS[0]);
       onChangeLoadout(
         {
           ...loadout,
@@ -932,7 +908,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           rig: nextRig,
           weight: nextWeight,
         },
-        meta
+        { ...meta, rigInstanceId: ownedInstRow?.inst?.instanceId }
       );
     }
   };
@@ -1351,11 +1327,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           {playable.ready && !rigCheck.ok && (
             <div className="empty-kit-banner">
               <div>
-                <strong>Sinker Required for Jigging!</strong>
+                <strong>{t('setup.sinkerRequired')}</strong>
                 <p>{rigCheck.reason}</p>
               </div>
               <button className="btn-shop" onClick={onOpenShop}>
-                <ShoppingBag size={15} /> Buy Sinker
+                <ShoppingBag size={15} /> {t('setup.buySinker')}
               </button>
             </div>
           )}
@@ -1906,7 +1882,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   id: 'sinkers',
                   icon: TackleSinkerIcon,
                   label: t('setup.tabSinkers'),
-                  newCount: newCounts.rig + newCounts.weight,
+                  newCount: newCounts.rig,
                 },
               ] as Array<{
                 id: InventoryFolder;
@@ -2316,20 +2292,28 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const rm = RARITY_META[effRarity];
                           const refund = getLureStackSellRefundFc(stack, lure);
                           const equipLure = () => {
-                            const nextRig = lure.supportsRig
-                              ? loadout.rig.requiresSoftbait
-                                ? loadout.rig
-                                : ownedRigs.find((r) => r.requiresSoftbait) ?? RIGS[0]
-                              : RIGS[0];
-                            const nextWeight = lure.supportsRig
-                              ? loadout.weight.grams > 0
-                                ? loadout.weight
-                                : ownedWeights[0] ?? WEIGHTS[0]
-                              : WEIGHTS[0];
+                            if (!lure.supportsRig) {
+                              setLureTab(lure.category);
+                              onChangeLoadout(
+                                { ...loadout, lure, lureColorId: stack.colorId, rig: RIGS[0], weight: WEIGHTS[0] },
+                                { lureStackKey: key }
+                              );
+                              return;
+                            }
+                            const ownedInstRow =
+                              (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId) : undefined) ??
+                              ownedRigRows.find((r) => r.rg.id === loadout.rig.id) ??
+                              ownedRigRows[0];
+                            const nextRig = ownedInstRow?.rg ?? RIGS[0];
+                            const nextWeight =
+                              (ownedInstRow?.inst?.weightId
+                                ? WEIGHTS.find((w) => w.id === ownedInstRow.inst?.weightId && w.grams > 0)
+                                : undefined) ??
+                              (loadout.weight.grams > 0 ? loadout.weight : WEIGHTS[0]);
                             setLureTab(lure.category);
                             onChangeLoadout(
                               { ...loadout, lure, lureColorId: stack.colorId, rig: nextRig, weight: nextWeight },
-                              { lureStackKey: key }
+                              { lureStackKey: key, rigInstanceId: ownedInstRow?.inst?.instanceId }
                             );
                           };
                           return (
@@ -2453,40 +2437,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     })}
                                   </div>
                                 )}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {searchResults.weights.length > 0 && (
-                    <div className="inv-search-group">
-                      <div className="inv-search-group-head">
-                        <span className="inv-search-group-title">
-                          <Anchor size={13} /> {t('setup.sinkerWeights')}
-                        </span>
-                        <span className="inv-search-group-count">{searchResults.weights.length}</span>
-                      </div>
-                      <div className="chip-grid-4">
-                        {searchResults.weights.map((w) => {
-                          const qty = getWeightStockQty(profile, w.id);
-                          const active = w.id === loadout.weight.id;
-                          const refund = getSellRefundFc('weight', w.id);
-                          return (
-                            <div key={w.id} className="gear-chip-wrap">
-                              <button
-                                type="button"
-                                className={`select-chip compact ${active ? 'active' : ''}`}
-                                {...makeLongPressProps(
-                                  { kind: 'weight', spec: w, qty, active, refundFc: refund, onEquip: () => onChangeLoadout({ ...loadout, weight: w }) },
-                                  () => onChangeLoadout({ ...loadout, weight: w })
-                                )}
-                              >
-                                <ItemThumbnail item={{ kind: 'weight', spec: w }} accentColor="#94a3b8" size="sm" />
-                                <div className="chip-title">{w.label}</div>
-                                <div className="chip-sub">×{qty}</div>
                               </button>
                             </div>
                           );
@@ -3472,7 +3422,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     <Anchor size={14} /> {t('setup.rigType')}
                   </div>
                   {ownedRigRows.length === 0 ? (
-                    <div className="direct-rig-note">{t('setup.noSoftRigs')}</div>
+                    <div className="direct-rig-note" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ minWidth: 0, flex: '1 1 160px' }}>{t('setup.noSoftRigs')}</span>
+                      <button type="button" className="btn-shop" onClick={onOpenShop}>
+                        <ShoppingBag size={13} strokeWidth={1.6} /> {t('setup.shopRigsBtn')}
+                      </button>
+                    </div>
                   ) : (
                     <>
                     {ownedRigTypes.length > 2 && (
@@ -3592,46 +3547,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </div>
                     </>
                   )}
-
-                  <div className="sub-label">{t('setup.fishingWeight')}</div>
-                  {equippedBuiltInRigWeightG > 0 && (
-                    <div className="rig-builtin-wt-note">
-                      <Anchor size={12} className="text-cyan" style={{ flexShrink: 0 }} />
-                      <span>{t('setup.rigBuiltInWeightNote', { g: equippedBuiltInRigWeightG })}</span>
-                    </div>
-                  )}
-                  {ownedWeights.length === 0 ? (
-                    <div className="direct-rig-note">{t('setup.noWeightsNote')}</div>
-                  ) : (
-                    <div className={`chip-grid-5 ${equippedBuiltInRigWeightG > 0 ? 'sinkers-dimmed' : ''}`}>
-                      {ownedWeights.map((w) => {
-                        const active = w.id === loadout.weight.id;
-                        const qty = getWeightStockQty(profile, w.id);
-                        const refund = getSellRefundFc('weight', w.id);
-                        return (
-                          <div key={w.id} className="gear-chip-wrap">
-                            <button
-                              className={`select-chip compact ${active ? 'active' : ''}`}
-                              onClick={() => onChangeLoadout({ ...loadout, weight: w })}
-                            >
-                              <div className="chip-title">{w.label}</div>
-                              <div className="chip-sub">×{qty}</div>
-                            </button>
-                            {refund > 0 && (
-                              <button
-                                type="button"
-                                className="btn-sell-chip"
-                                onClick={() => requestSellItem('weight', w.id, `1× ${w.label} sinker`, refund)}
-                                title={`Sell 1× ${w.label} sinker`}
-                              >
-                                +{refund}
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="direct-rig-note">
@@ -3668,6 +3583,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               ) : (
                 <>
+                {ownedRigTypes.length > 1 && (
                 <div className="rig-type-filter" role="tablist" aria-label={t('setup.rigType')}>
                   <button
                     type="button"
@@ -3692,6 +3608,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </button>
                   ))}
                 </div>
+                )}
                 <RigSortBar value={rigSort} onChange={handleRigSortChange} />
                 <div className="chip-grid-2" style={{ marginBottom: 14 }}>
                   {sortedFilteredRigRows.map(({ key, rg, inst }) => {
@@ -3824,69 +3741,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   })}
                 </div>
                 </>
-              )}
-
-              <div className="sub-label">{t('setup.sinkerWeights')}</div>
-              {equippedBuiltInRigWeightG > 0 && (
-                <div className="rig-builtin-wt-note">
-                  <Anchor size={12} className="text-cyan" style={{ flexShrink: 0 }} />
-                  <span>{t('setup.rigBuiltInWeightNote', { g: equippedBuiltInRigWeightG })}</span>
-                </div>
-              )}
-              {ownedWeights.length === 0 ? (
-                <div className="empty-folder-box">
-                  <p>{t('setup.noSinkers')}</p>
-                  <button className="btn-shop" onClick={onOpenShop}>
-                    <ShoppingBag size={14} strokeWidth={1.6} /> {t('setup.buySinkers')}
-                  </button>
-                </div>
-              ) : (
-                <div className={`chip-grid-4 ${equippedBuiltInRigWeightG > 0 ? 'sinkers-dimmed' : ''}`}>
-                  {ownedWeights.map((w) => {
-                    const qty = getWeightStockQty(profile, w.id);
-                    const active = w.id === loadout.weight.id;
-                    const refund = getSellRefundFc('weight', w.id);
-                    return (
-                      <div key={w.id} className="gear-chip-wrap">
-                        <button
-                          className={`select-chip compact ${active ? 'active' : ''}`}
-                          {...makeLongPressProps(
-                            {
-                              kind: 'weight',
-                              spec: w,
-                              qty,
-                              active,
-                              refundFc: refund,
-                              onEquip: () => onChangeLoadout({ ...loadout, weight: w }),
-                            },
-                            () => onChangeLoadout({ ...loadout, weight: w })
-                          )}
-                        >
-                          {isItemNew(profile, 'weight', w.id) && (
-                            <span className="new-item-badge compact">{t('common.new')}</span>
-                          )}
-                          <ItemThumbnail
-                            item={{ kind: 'weight', spec: w }}
-                            accentColor="#94a3b8"
-                            size="sm"
-                          />
-                          <div className="chip-title">{w.label}</div>
-                          <div className="chip-sub">×{qty}</div>
-                        </button>
-                        {refund > 0 && (
-                          <button
-                            type="button"
-                            className="btn-sell-chip"
-                            onClick={() => requestSellItem('weight', w.id, `1× ${w.label} sinker`, refund)}
-                            title={`Sell 1× ${w.label} sinker`}
-                          >
-                            {t('setup.sellOne', { price: refund })}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
               )}
               <p className="card-desc">{t('setup.sinkersDesc')}</p>
             </section>

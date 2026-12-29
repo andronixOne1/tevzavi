@@ -21,7 +21,6 @@ import {
   REELS,
   RIGS,
   RODS,
-  WEIGHTS,
   type LureSpec,
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
@@ -35,19 +34,19 @@ import {
 } from '../i18n/translations';
 import {
   LOOTBOX_KEY_PACKS,
-  SINKER_PACK_SIZE,
   STARTER_BUNDLES,
   addBraidInstance,
   addGearInstance,
   addLeaderToInventory,
   addLureToInventory,
   addRigToInventory,
-  addWeightToInventory,
   computeBundleRemainingCost,
   getBraidRefillCostFc,
+  getDefaultWeightForRig,
   getLeaderStockQty,
   getRigStockQty,
-  getWeightStockQty,
+  getRigStockQtyForWeight,
+  getWeightPoolForRig,
   hasPlayableLoadout,
   makeLureStackKey,
   purchaseLootboxKeys,
@@ -122,7 +121,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const [selectedLureByGroup, setSelectedLureByGroup] = useState<Record<string, string>>({});
   const [selectedRodByGroup, setSelectedRodByGroup] = useState<Record<string, string>>({});
   const [selectedReelByGroup, setSelectedReelByGroup] = useState<Record<string, string>>({});
-  const [selectedWeightId, setSelectedWeightId] = useState<string | null>(null);
+  const [selectedRigWeightByRig, setSelectedRigWeightByRig] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
 
   const playable = hasPlayableLoadout(profile);
@@ -284,7 +283,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     );
   };
 
-  const buyRig = (id: string, priceFc: number, name: string, packSize: number) => {
+  const buyRig = (
+    id: string,
+    priceFc: number,
+    name: string,
+    packSize: number,
+    weightSpec: { id: string; grams: number }
+  ) => {
     if (id === 'direct') return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
@@ -293,26 +298,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const next = addRigToInventory(
       { ...profile, coins: profile.coins - priceFc },
       id,
-      packSize
+      packSize,
+      true,
+      weightSpec.id
     );
     onUpdateProfile(next);
-    const total = getRigStockQty(next, id);
-    showNotice(`Bought ${packSize}× ${name}! (In bag: ×${total})`);
-  };
-
-  const buyWeight = (id: string, priceFc: number, label: string) => {
-    if (profile.coins < priceFc) {
-      showNotice(`Need ${priceFc - profile.coins} more FC!`);
-      return;
-    }
-    const next = addWeightToInventory(
-      { ...profile, coins: profile.coins - priceFc },
-      id,
-      SINKER_PACK_SIZE
-    );
-    onUpdateProfile(next);
-    const total = getWeightStockQty(next, id);
-    showNotice(`Bought ${SINKER_PACK_SIZE}× ${label} sinkers! (In bag: ×${total})`);
+    const totalForWeight = getRigStockQtyForWeight(next, id, weightSpec.id);
+    showNotice(`Bought ${packSize}× ${weightSpec.grams}g ${name}! (In bag: ×${totalForWeight})`);
   };
 
   const buyKeyPack = (packId: string) => {
@@ -850,11 +842,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 {RIGS.filter((r) => r.priceFc > 0)
                   .sort((a, b) => a.priceFc - b.priceFc)
                   .map((r) => {
-                  const qty = getRigStockQty(profile, r.id);
+                  const weightPool = getWeightPoolForRig(r.id);
+                  const chosenWeight =
+                    weightPool.find((w) => w.id === selectedRigWeightByRig[r.id]) ??
+                    getDefaultWeightForRig(r.id);
+                  const qtyForWeight = getRigStockQtyForWeight(profile, r.id, chosenWeight.id);
+                  const totalQty = getRigStockQty(profile, r.id);
                   const canAfford = profile.coins >= r.priceFc;
                   const bonusLabels = formatRigBonuses(r, t);
                   return (
-                    <div key={r.id} className={`shop-item-card ${qty > 0 ? 'owned' : ''}`}>
+                    <div key={r.id} className={`shop-item-card ${totalQty > 0 ? 'owned' : ''}`}>
                       <div className="shop-item-top">
                         <ItemThumbnail
                           item={{ kind: 'rig', spec: r }}
@@ -867,9 +864,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                             <span className="shop-pack-pill">×{r.packSize}</span>
                           </div>
                         </div>
-                        {qty > 0 && (
-                          <span className={`owned-qty-pill ${qty <= 1 ? 'low' : ''}`}>
-                            {t('shop.inBag', { n: qty })}
+                        {totalQty > 0 && (
+                          <span className={`owned-qty-pill ${totalQty <= 1 ? 'low' : ''}`}>
+                            {t('shop.inBag', { n: totalQty })}
                           </span>
                         )}
                       </div>
@@ -881,65 +878,47 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         </div>
                       )}
                       <p className="shop-item-desc">{translateRigDesc(r.id, r.description, lang)}</p>
+                      <div className="shop-rig-wt-wrap">
+                        <div className="shop-rig-wt-head">
+                          <span className="shop-rig-wt-label">{t('shop.chooseRigWeight')}</span>
+                          <span className={`shop-rig-wt-stock ${qtyForWeight > 0 ? 'has' : ''}`}>
+                            {chosenWeight.grams}g · ×{qtyForWeight}
+                          </span>
+                        </div>
+                        <div className="shop-rig-wt-pills">
+                          {weightPool.map((w) => {
+                            const wOwned = getRigStockQtyForWeight(profile, r.id, w.id) > 0;
+                            const active = w.id === chosenWeight.id;
+                            return (
+                              <button
+                                key={w.id}
+                                type="button"
+                                className={`variant-pill ${active ? 'active' : ''} ${wOwned ? 'owned' : ''}`}
+                                onClick={() =>
+                                  setSelectedRigWeightByRig((prev) => ({
+                                    ...prev,
+                                    [r.id]: w.id,
+                                  }))
+                                }
+                              >
+                                {w.grams}g{wOwned ? ' ✓' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                       <button
                         className={`btn-buy ${canAfford ? '' : 'disabled'}`}
-                        onClick={() => buyRig(r.id, r.priceFc, r.name, r.packSize)}
+                        onClick={() => buyRig(r.id, r.priceFc, r.name, r.packSize, chosenWeight)}
                       >
-                        <Coins size={14} /> {t('shop.buyTermPack', { n: r.packSize })} · {r.priceFc.toLocaleString()} FC
+                        <Coins size={14} />{' '}
+                        {t('shop.buyWeightedRigPack', { n: r.packSize, g: chosenWeight.grams })} ·{' '}
+                        {r.priceFc.toLocaleString()} FC
                       </button>
                     </div>
                   );
                 })}
               </div>
-
-              <h4 className="shop-subhead" style={{ marginTop: '1rem' }}>
-                {t('shop.sinkersSubhead', { n: SINKER_PACK_SIZE })}
-              </h4>
-              <div className="shop-weights-grid">
-                {WEIGHTS.filter((w) => w.priceFc > 0)
-                  .sort((a, b) => a.priceFc - b.priceFc || a.grams - b.grams)
-                  .map((w) => {
-                  const qty = getWeightStockQty(profile, w.id);
-                  const selected = selectedWeightId === w.id;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      className={`weight-shop-btn ${qty > 0 ? 'has-stock' : ''} ${
-                        selected ? 'active' : ''
-                      }`}
-                      onClick={() => setSelectedWeightId(w.id)}
-                    >
-                      <strong>{w.label}</strong>
-                      <span>{qty > 0 ? `×${qty} · ${w.priceFc} FC` : `${w.priceFc} FC`}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {(() => {
-                const chosen = WEIGHTS.find((w) => w.id === selectedWeightId);
-                const qty = chosen ? getWeightStockQty(profile, chosen.id) : 0;
-                const canBuy = Boolean(chosen && profile.coins >= chosen.priceFc);
-                return (
-                  <div style={{ marginTop: '0.75rem' }}>
-                    <button
-                      className={`btn-buy full ${canBuy ? '' : 'disabled'}`}
-                      disabled={!chosen || !canBuy}
-                      onClick={() => {
-                        if (!chosen) return;
-                        buyWeight(chosen.id, chosen.priceFc, chosen.label);
-                      }}
-                    >
-                      <Coins size={14} />
-                      {!chosen
-                        ? 'Choose a Sinker Weight Above'
-                        : `Buy ${SINKER_PACK_SIZE}× ${chosen.label} Sinkers · ${chosen.priceFc} FC${
-                            qty > 0 ? ` (Have ×${qty})` : ''
-                          }`}
-                    </button>
-                  </div>
-                );
-              })()}
             </div>
           )}
 

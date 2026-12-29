@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.24';
+export const APP_VERSION = '1.6.25';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.25',
+    date: 'Dec 30, 2026',
+    title: 'Unified Weighted Rigs & Cleaner Rigs Inventory',
+    highlights: [
+      'Removed the separate loose Sinker Weights sections from Tackle Setup (Rigs & Lures), inventory search, Shop, and Presets.',
+      'All Basic rigs now carry built-in weights just like Rare & Unique rigs — pick your preferred weight right on each rig card in Shop → Rigs (with exact per-weight stock counts).',
+      'Automatic v3 migration gives existing Basic rigs realistic built-in weights and converts any owned loose sinkers into matching weighted rig packs so nothing is lost.',
+    ],
+  },
   {
     version: '1.6.24',
     date: 'Dec 29, 2026',

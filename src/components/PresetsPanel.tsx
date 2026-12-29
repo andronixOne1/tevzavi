@@ -26,7 +26,6 @@ import {
   REELS,
   RIGS,
   RODS,
-  WEIGHTS,
   type TackleLoadout,
 } from '../data/tackle';
 import {
@@ -47,7 +46,6 @@ import {
   getLeaderStockQty,
   getOwnedLureStacks,
   getRigStockQty,
-  getWeightStockQty,
   inspectPresetMissingSlots,
   isItemNew,
   makeLureStackKey,
@@ -163,10 +161,6 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
   );
   const ownedSoftRigs = useMemo(
     () => RIGS.filter((r) => r.requiresSoftbait && getRigStockQty(profile, r.id) > 0),
-    [profile]
-  );
-  const ownedWeights = useMemo(
-    () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
     [profile]
   );
 
@@ -981,26 +975,44 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                 type="button"
                                 className={`select-chip compact rarity-${rar} ${act ? 'active' : ''}`}
                                 onClick={() => {
-                                  setEditing((cur) =>
-                                    cur
-                                      ? {
-                                          ...cur,
-                                          lureId: sp.id,
-                                          lureColorId: st.colorId,
-                                          lureStackKey: sKey,
-                                          rigId: sp.supportsRig
-                                            ? cur.rigId && ownedSoftRigs.some((r) => r.id === cur.rigId)
-                                              ? cur.rigId
-                                              : ownedSoftRigs[0]?.id ?? 'direct'
-                                            : 'direct',
-                                          weightId: sp.supportsRig
-                                            ? cur.weightId && ownedWeights.some((w) => w.id === cur.weightId)
-                                              ? cur.weightId
-                                              : ownedWeights[0]?.id ?? 'w_0'
-                                            : 'w_0',
-                                        }
-                                      : null
+                                  const ownedInsts = (profile.rigInstances ?? []).filter(
+                                    (i) => i.qty > 0 && RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
                                   );
+                                  setEditing((cur) => {
+                                    if (!cur) return null;
+                                    if (!sp.supportsRig) {
+                                      return {
+                                        ...cur,
+                                        lureId: sp.id,
+                                        lureColorId: st.colorId,
+                                        lureStackKey: sKey,
+                                        rigId: 'direct',
+                                        rigInstanceId: undefined,
+                                        weightId: 'w_0',
+                                      };
+                                    }
+                                    const pickedRigInst =
+                                      (cur.rigInstanceId
+                                        ? ownedInsts.find((i) => i.instanceId === cur.rigInstanceId)
+                                        : undefined) ?? ownedInsts[0];
+                                    const nextRigId =
+                                      pickedRigInst?.baseId ??
+                                      (cur.rigId && ownedSoftRigs.some((r) => r.id === cur.rigId)
+                                        ? cur.rigId
+                                        : ownedSoftRigs[0]?.id ?? 'direct');
+                                    const nextWeightId =
+                                      pickedRigInst?.weightId ??
+                                      (cur.weightId && cur.weightId !== 'w_0' ? cur.weightId : 'w_0');
+                                    return {
+                                      ...cur,
+                                      lureId: sp.id,
+                                      lureColorId: st.colorId,
+                                      lureStackKey: sKey,
+                                      rigId: nextRigId,
+                                      rigInstanceId: pickedRigInst?.instanceId,
+                                      weightId: nextWeightId,
+                                    };
+                                  });
                                 }}
                               >
                                 <div className="lure-chip-top">
@@ -1077,22 +1089,6 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     </button>
                                   );
                                 })}
-                              </div>
-                            )}
-                            {ownedWeights.length > 0 && (
-                              <div className="tab-row" style={{ flexWrap: 'wrap' }}>
-                                {ownedWeights.map((w) => (
-                                  <button
-                                    key={w.id}
-                                    type="button"
-                                    className={`tab-btn ${editing.weightId === w.id ? 'active' : ''}`}
-                                    onClick={() =>
-                                      setEditing((cur) => (cur ? { ...cur, weightId: w.id } : null))
-                                    }
-                                  >
-                                    {w.label}
-                                  </button>
-                                ))}
                               </div>
                             )}
                           </>

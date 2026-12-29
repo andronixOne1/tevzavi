@@ -75,7 +75,7 @@ export const LEADER_PACK_SIZE = 5;
 export const RIG_PACK_SIZE = 5;
 export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
-export const TERMINAL_RPG_VERSION = 2;
+export const TERMINAL_RPG_VERSION = 3;
 export const RPG_PROFILE_VERSION = 1;
 export const FINESSE_WEIGHT_IDS = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2'] as const;
 
@@ -530,6 +530,11 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
         const pack = spec?.packSize ?? RIG_PACK_SIZE;
         const extraPacks = Math.floor(Math.max(0, qty - 1) / pack);
         const baseQty = qty - extraPacks * pack;
+        const lastW =
+          rid === working.lastLoadout?.rigId && working.lastLoadout?.weightId
+            ? WEIGHTS.find((w) => w.id === working.lastLoadout?.weightId && w.grams > 0)
+            : undefined;
+        const baseW = lastW ?? getDefaultWeightForRig(rid);
         nextRigInsts.push({
           instanceId: generateTerminalInstanceId('rig'),
           baseId: rid,
@@ -538,6 +543,8 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
           stats: [],
           qty: baseQty,
           durability: Math.max(1, Math.min(100, working.rigDurability?.[rid] ?? 100)),
+          weightId: baseW.id,
+          weightG: baseW.grams,
           obtainedAt: now,
           source: 'migrated',
         });
@@ -562,28 +569,116 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
           freshNewKeys.push(`rig:${instId}`);
         }
       }
-    } else if ((working.terminalRpgVersion ?? 0) < 2) {
+    } else if ((working.terminalRpgVersion ?? 0) < 3) {
       // v1 -> v2: assign realistic built-in weights & 10x drop qty to existing dropped RPG rigs
+      if ((working.terminalRpgVersion ?? 0) < 2) {
+        for (let idx = 0; idx < nextRigInsts.length; idx++) {
+          const inst = nextRigInsts[idx];
+          if (inst.source === 'lootbox' && !inst.weightId) {
+            const wSpec = rollWeightForRig(inst.baseId);
+            nextRigInsts[idx] = {
+              ...inst,
+              qty: Math.max(inst.qty, RIG_DROP_PACK_SIZE),
+              weightId: wSpec.id,
+              weightG: wSpec.grams,
+            };
+          }
+        }
+      }
+      // v2 -> v3: ensure EVERY rig instance (including Basic/shop/migrated) has a built-in weight
       for (let idx = 0; idx < nextRigInsts.length; idx++) {
         const inst = nextRigInsts[idx];
-        if (inst.source === 'lootbox' && !inst.weightId) {
-          const wSpec = rollWeightForRig(inst.baseId);
+        if (!inst.weightId || !(inst.weightG && inst.weightG > 0)) {
+          const lastW =
+            inst.baseId === working.lastLoadout?.rigId && working.lastLoadout?.weightId
+              ? WEIGHTS.find((w) => w.id === working.lastLoadout?.weightId && w.grams > 0)
+              : undefined;
+          let pickedW = lastW;
+          if (!pickedW) {
+            const pool = getWeightPoolForRig(inst.baseId);
+            const ownedInPool = pool.filter((w) => getWeightStockQty(working, w.id) > 0);
+            if (ownedInPool.length > 0) {
+              pickedW = ownedInPool[Math.floor((ownedInPool.length - 1) / 2)];
+            }
+          }
+          const finalW = pickedW ?? getDefaultWeightForRig(inst.baseId);
           nextRigInsts[idx] = {
             ...inst,
-            qty: Math.max(inst.qty, RIG_DROP_PACK_SIZE),
-            weightId: wSpec.id,
-            weightG: wSpec.grams,
+            weightId: finalW.id,
+            weightG: finalW.grams,
           };
         }
       }
     }
 
-    // Strip obsolete legacy leader:<baseId> / rig:<baseId> NEW keys & attach new instance keys
+    // v2 -> v3: losslessly convert any owned loose sinker weights not yet represented by a rig into Basic weighted rig packs
+    if ((working.terminalRpgVersion ?? 0) < 3) {
+      const coveredWeightIds = new Set(
+        nextRigInsts.filter((i) => i.qty > 0 && i.weightId).map((i) => i.weightId!)
+      );
+      const ownedRigBaseIds = Array.from(
+        new Set(nextRigInsts.filter((i) => i.qty > 0).map((i) => i.baseId))
+      );
+      for (const w of WEIGHTS) {
+        if (w.grams <= 0) continue;
+        const looseQty = getWeightStockQty(working, w.id);
+        if (looseQty <= 0 || coveredWeightIds.has(w.id)) continue;
+        const matchingOwnedRig = ownedRigBaseIds.find((rid) =>
+          getWeightPoolForRig(rid).some((pw) => pw.id === w.id)
+        );
+        const targetRigId =
+          matchingOwnedRig ??
+          (w.grams <= 1.5 ? 'mormyshka_rig' : w.grams <= 40 ? 'cheburashka' : 'stinger_rig');
+        const spec = RIGS.find((r) => r.id === targetRigId);
+        nextRigInsts.push({
+          instanceId: generateTerminalInstanceId('rig'),
+          baseId: targetRigId,
+          kind: 'rig',
+          rarity: 'basic',
+          stats: [],
+          qty: Math.max(spec?.packSize ?? RIG_PACK_SIZE, looseQty),
+          durability: 100,
+          weightId: w.id,
+          weightG: w.grams,
+          obtainedAt: now,
+          source: 'migrated',
+        });
+        coveredWeightIds.add(w.id);
+      }
+
+      if (working.lastLoadout && working.lastLoadout.rigId !== 'direct' && nextRigInsts.length > 0) {
+        const prevRigId = working.lastLoadout.rigId;
+        const prevWeightId = working.lastLoadout.weightId;
+        const matchedRig =
+          (working.lastLoadout.rigInstanceId
+            ? nextRigInsts.find(
+                (i) => i.instanceId === working.lastLoadout?.rigInstanceId && i.qty > 0
+              )
+            : undefined) ??
+          nextRigInsts.find((i) => i.baseId === prevRigId && i.weightId === prevWeightId && i.qty > 0) ??
+          nextRigInsts.find((i) => i.baseId === prevRigId && i.qty > 0) ??
+          nextRigInsts[0];
+        if (matchedRig) {
+          working = {
+            ...working,
+            lastLoadout: {
+              ...working.lastLoadout,
+              rigId: matchedRig.baseId,
+              rigInstanceId: matchedRig.instanceId,
+              ...(matchedRig.weightId ? { weightId: matchedRig.weightId } : {}),
+            },
+          };
+        }
+      }
+    }
+
+    // Strip obsolete legacy leader:<baseId> / rig:<baseId> / weight:* NEW keys & attach new instance keys
     const knownInstIds = new Set([
       ...nextLeaderInsts.map((i) => `leader:${i.instanceId}`),
       ...nextRigInsts.map((i) => `rig:${i.instanceId}`),
     ]);
     const cleanedKeys = (working.newItemKeys ?? []).filter((k) => {
+      if (k.startsWith('weight:')) return false;
       if (k.startsWith('leader:') || k.startsWith('rig:')) {
         return knownInstIds.has(k);
       }
@@ -1314,6 +1409,53 @@ function pickCratePoolItem<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
       ? nonBudget
       : pool;
   return finalPool[Math.floor(Math.random() * finalPool.length)] ?? pool[0];
+}
+
+export function getWeightPoolForRig(rigId: string): WeightSpec[] {
+  let poolIds: string[];
+  if (rigId === 'mormyshka_rig') {
+    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
+  } else if (rigId === 'jighead') {
+    poolIds = ['w_05', 'w_1', 'w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
+  } else if (rigId === 'cheburashka') {
+    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+  } else if (rigId === 'jig_rig') {
+    poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+  } else if (rigId === 'dropshot' || rigId === 'free_rig') {
+    poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20'];
+  } else if (rigId === 'ned_rig') {
+    poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
+  } else if (rigId === 'texas' || rigId === 'carolina') {
+    poolIds = ['w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
+  } else if (rigId === 'tokyo_rig') {
+    poolIds = ['w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+  } else if (rigId === 'stinger_rig') {
+    poolIds = ['w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60', 'w_80'];
+  } else {
+    poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
+  }
+  return poolIds
+    .map((id) => WEIGHTS.find((w) => w.id === id && w.grams > 0))
+    .filter((w): w is WeightSpec => Boolean(w));
+}
+
+export function getDefaultWeightForRig(rigId: string): WeightSpec {
+  const pool = getWeightPoolForRig(rigId);
+  if (pool.length === 0) {
+    return WEIGHTS.find((w) => w.id === 'w_5') ?? WEIGHTS[1];
+  }
+  return pool[Math.floor((pool.length - 1) / 2)];
+}
+
+export function getRigStockQtyForWeight(
+  profile: PlayerProfile,
+  rigId: string,
+  weightId: string
+): number {
+  if (!profile.rigInstances?.length) return 0;
+  return profile.rigInstances
+    .filter((i) => i.baseId === rigId && i.weightId === weightId && i.qty > 0)
+    .reduce((sum, i) => sum + i.qty, 0);
 }
 
 export function rollWeightForRig(rigId: string, crateId?: LootboxCrateId): WeightSpec {
@@ -2567,11 +2709,22 @@ export function addTerminalInstanceToInventory(
   const curRigs = [...(profile.rigInstances ?? [])];
   const list = isLeader ? curLeaders : curRigs;
 
-  // Stack ONLY plain basic shop packs onto existing basic 0-stat unweighted instance.
+  const resolvedW = !isLeader
+    ? (extra?.weightId
+        ? WEIGHTS.find((w) => w.id === extra.weightId && w.grams > 0)
+        : undefined) ?? getDefaultWeightForRig(baseId)
+    : undefined;
+
+  // Stack ONLY plain basic shop packs onto existing basic 0-stat instance (matching weight for rigs).
   // Every rolled/rare/unique/weighted lootbox drop ALWAYS gets its own separate RPG instance card!
-  if (rarity === 'basic' && stats.length === 0 && source === 'shop' && !extra?.weightId) {
-    const existingIdx = list.findIndex(
-      (i) => i.baseId === baseId && i.rarity === 'basic' && i.stats.length === 0 && !i.weightId
+  if (rarity === 'basic' && stats.length === 0 && source === 'shop') {
+    const existingIdx = list.findIndex((i) =>
+      isLeader
+        ? i.baseId === baseId && i.rarity === 'basic' && i.stats.length === 0
+        : i.baseId === baseId &&
+          i.rarity === 'basic' &&
+          i.stats.length === 0 &&
+          i.weightId === resolvedW!.id
     );
     if (existingIdx >= 0) {
       const updatedInst: OwnedTerminalInstance = {
@@ -2599,8 +2752,7 @@ export function addTerminalInstanceToInventory(
     stats,
     qty: addQty,
     durability: 100,
-    ...(extra?.weightId ? { weightId: extra.weightId } : {}),
-    ...(typeof extra?.weightG === 'number' && extra.weightG > 0 ? { weightG: extra.weightG } : {}),
+    ...(resolvedW ? { weightId: resolvedW.id, weightG: resolvedW.grams } : {}),
     obtainedAt: Date.now(),
     source,
   };
@@ -2780,9 +2932,13 @@ export function addRigToInventory(
   profile: PlayerProfile,
   rigId: string,
   qtyToAdd?: number,
-  markNew = true
+  markNew = true,
+  weightId?: string
 ): PlayerProfile {
   if (rigId === 'direct') return profile;
+  const wSpec =
+    (weightId ? WEIGHTS.find((w) => w.id === weightId && w.grams > 0) : undefined) ??
+    getDefaultWeightForRig(rigId);
   return addTerminalInstanceToInventory(
     profile,
     'rig',
@@ -2791,7 +2947,8 @@ export function addRigToInventory(
     qtyToAdd,
     'shop',
     markNew,
-    []
+    [],
+    { weightId: wSpec.id, weightG: wSpec.grams }
   ).profile;
 }
 
@@ -3026,7 +3183,7 @@ export function computeBundleRemainingCost(
     cost += RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
   }
   for (const wid of bundle.weightIds) {
-    if (getWeightStockQty(profile, wid) <= 0) {
+    if (getRigStockQtyForWeight(profile, bundle.rigId, wid) <= 0) {
       cost += WEIGHTS.find((w) => w.id === wid)?.priceFc ?? 0;
     }
   }
@@ -3090,8 +3247,15 @@ export function purchaseStarterBundle(
   if (bundle.leaderId !== 'none' && getLeaderStockQty(next, bundle.leaderId) <= 0) {
     next = addLeaderToInventory(next, bundle.leaderId);
   }
-  if (bundle.rigId !== 'direct' && getRigStockQty(next, bundle.rigId) <= 0) {
-    next = addRigToInventory(next, bundle.rigId);
+  if (bundle.rigId !== 'direct') {
+    for (const wid of bundle.weightIds) {
+      if (getRigStockQtyForWeight(next, bundle.rigId, wid) <= 0) {
+        next = addRigToInventory(next, bundle.rigId, undefined, true, wid);
+      }
+    }
+    if (getRigStockQty(next, bundle.rigId) <= 0) {
+      next = addRigToInventory(next, bundle.rigId);
+    }
   }
 
   let rodInstanceId = next.rodInstances?.find((i) => i.baseId === bundle.rodId)?.instanceId;
@@ -3113,12 +3277,6 @@ export function purchaseStarterBundle(
     braidInstanceId = added.instance.instanceId;
   }
 
-  for (const wid of bundle.weightIds) {
-    if (getWeightStockQty(next, wid) <= 0) {
-      next = addWeightToInventory(next, wid, SINKER_PACK_SIZE);
-    }
-  }
-
   for (const l of bundle.lures) {
     const key = makeLureStackKey(l.lureId, l.colorId);
     if (!next.ownedLures[key] || next.ownedLures[key].qty <= 0) {
@@ -3128,6 +3286,12 @@ export function purchaseStarterBundle(
 
   const firstLure = bundle.lures[0];
   const lureSpec = LURES.find((x) => x.id === firstLure.lureId);
+  const primaryWeightId = bundle.weightIds[1] ?? bundle.weightIds[0] ?? 'w_1';
+  const primaryRigInst = lureSpec?.supportsRig
+    ? next.rigInstances?.find(
+        (i) => i.baseId === bundle.rigId && i.weightId === primaryWeightId && i.qty > 0
+      ) ?? next.rigInstances?.find((i) => i.baseId === bundle.rigId && i.qty > 0)
+    : undefined;
   const lastLoadout: SavedLoadoutIds = {
     rodId: bundle.rodId,
     rodInstanceId,
@@ -3141,7 +3305,8 @@ export function purchaseStarterBundle(
     lureColorId: firstLure.colorId,
     lureStackKey: makeLureStackKey(firstLure.lureId, firstLure.colorId),
     rigId: lureSpec?.supportsRig ? bundle.rigId : 'direct',
-    weightId: lureSpec?.supportsRig ? (bundle.weightIds[1] ?? bundle.weightIds[0] ?? 'w_1') : 'w_0',
+    rigInstanceId: primaryRigInst?.instanceId,
+    weightId: lureSpec?.supportsRig ? (primaryRigInst?.weightId ?? primaryWeightId) : 'w_0',
   };
   next = { ...next, lastLoadout };
   return { profile: next, costFc: cost, lastLoadout };
@@ -3487,16 +3652,7 @@ export function hasPlayableLoadout(profile: PlayerProfile): {
     const hasWeightedRig = (profile.rigInstances ?? []).some(
       (i) => i.qty > 0 && (i.weightG ?? 0) > 0
     );
-    const hasSinker =
-      hasWeightedRig ||
-      WEIGHTS.some((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0);
-    const hasSoftRig = RIGS.some(
-      (r) => r.requiresSoftbait && getRigStockQty(profile, r.id) > 0
-    );
-    if (!hasNonSoftLure && !hasSinker) {
-      missing.push('Sinker Weight');
-    }
-    if (!hasNonSoftLure && !hasSoftRig) {
+    if (!hasNonSoftLure && !hasWeightedRig) {
       missing.push('Softbait Rig');
     }
   }
@@ -3507,16 +3663,10 @@ export function isLoadoutRiggedToFish(loadout: TackleLoadout): {
   ok: boolean;
   reason: string | null;
 } {
-  if (loadout.lure.supportsRig && loadout.rig.id === 'direct') {
+  if (loadout.lure.supportsRig && (loadout.rig.id === 'direct' || loadout.weight.grams <= 0)) {
     return {
       ok: false,
-      reason: 'Select a softbait rig before fishing with a softbait.',
-    };
-  }
-  if (loadout.lure.supportsRig && loadout.weight.grams <= 0) {
-    return {
-      ok: false,
-      reason: 'Select a sinker weight (> 0g) for your softbait jig before fishing.',
+      reason: 'Select a weighted softbait rig before fishing with a softbait.',
     };
   }
   return { ok: true, reason: null };
@@ -4882,6 +5032,11 @@ export function resolvePresetToLoadout(
     rigInst =
       (preset.rigInstanceId &&
         profile.rigInstances?.find((i) => i.instanceId === preset.rigInstanceId && i.qty > 0)) ||
+      (preset.rigId && preset.rigId !== 'direct' && preset.weightId
+        ? profile.rigInstances?.find(
+            (i) => i.baseId === preset.rigId && i.weightId === preset.weightId && i.qty > 0
+          )
+        : undefined) ||
       (preset.rigId && preset.rigId !== 'direct'
         ? getRigInstanceById(profile, undefined, preset.rigId)
         : undefined);

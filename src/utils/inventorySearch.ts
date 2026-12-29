@@ -5,7 +5,6 @@ import type {
   ReelSpec,
   RigSpec,
   RodSpec,
-  WeightSpec,
 } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
@@ -360,8 +359,4 @@ export function buildRigSearchMeta(
     statParts.join(' '),
   ];
   return { text: parts.join(' ').toLowerCase() };
-}
-
-export function buildWeightSearchText(spec: WeightSpec): string {
-  return `${spec.label} ${spec.grams}g sinker weight груз грузило ტყვია`.toLowerCase();
 }
