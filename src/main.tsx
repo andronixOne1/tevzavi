@@ -7,6 +7,7 @@ import './styles/v15.css'
 import { HapticsDiagnosticPage } from './components/HapticsDiagnosticPage.tsx'
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx'
 import { I18nProvider } from './i18n/I18nContext.tsx'
+import { installIosMagnifierGuard } from './utils/iosTouchGuard.ts'
 
 const isHapticsDiagRoute =
   typeof window !== 'undefined' &&
@@ -24,6 +25,7 @@ if (!isHapticsDiagRoute) {
   document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   });
+  installIosMagnifierGuard();
 }
 
 // Register PWA asset-caching service worker on web browsers (skip inside native Capacitor shell)
