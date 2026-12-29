@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.21';
+export const APP_VERSION = '1.6.22';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.22',
+    date: 'Dec 29, 2026',
+    title: 'Weighted 10× Rig Drops, Type Filter & Weight Sort',
+    highlights: [
+      'Lootbox rigs now always drop in 10× packs with realistic built-in sinker weights (e.g., 10× 5g Cheburashka Rig + rolled RPG bonuses) — no loose sinker consumed when lost.',
+      'Existing dropped RPG rigs automatically migrate to weighted 10× packs matching their rig class.',
+      'Added rig type filter pills (with red new-item dots) and a Weight / Rarity / Name sort bar in Rigs & Sinkers and softbait rigging.',
+    ],
+  },
   {
     version: '1.6.21',
     date: 'Dec 29, 2026',

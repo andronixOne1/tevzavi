@@ -172,21 +172,25 @@ import {
   compareBraids,
   compareLures,
   compareReels,
+  compareRigInstances,
   compareRods,
   loadBraidSortState,
   loadLureSortState,
   loadReelSortState,
+  loadRigSortState,
   loadRodSortState,
   saveBraidSortState,
   saveLureSortState,
   saveReelSortState,
+  saveRigSortState,
   saveRodSortState,
   type BraidSortState,
   type LureSortState,
   type ReelSortState,
+  type RigSortState,
   type RodSortState,
 } from '../data/lureSort';
-import { BraidSortBar, LureSortBar, ReelSortBar, RodSortBar } from './LureSortBar';
+import { BraidSortBar, LureSortBar, ReelSortBar, RigSortBar, RodSortBar } from './LureSortBar';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
@@ -380,6 +384,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     setRodSort(next);
     saveRodSortState(next);
   };
+  const [rigSort, setRigSort] = useState<RigSortState>(() => loadRigSortState());
+  const handleRigSortChange = (next: RigSortState) => {
+    setRigSort(next);
+    saveRigSortState(next);
+  };
+  const [rigTypeFilter, setRigTypeFilter] = useState<string>('all');
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
   const [showMarketHint, setShowMarketHint] = useState(() =>
@@ -599,6 +609,79 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     () => RIGS.filter((r) => r.id === 'direct' || getRigStockQty(profile, r.id) > 0),
     [profile]
   );
+  const ownedRigRows = useMemo(() => {
+    const instRows = (profile.rigInstances ?? [])
+      .filter((i) => i.qty > 0)
+      .map((inst) => ({
+        key: inst.instanceId,
+        inst,
+        rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait),
+      }))
+      .filter((x): x is { key: string; inst: OwnedTerminalInstance; rg: (typeof RIGS)[number] } =>
+        Boolean(x.rg)
+      );
+    const rows: Array<{ key: string; rg: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }> =
+      instRows.length > 0
+        ? instRows
+        : ownedRigs.filter((r) => r.requiresSoftbait).map((rg) => ({ key: rg.id, rg }));
+    return rows;
+  }, [profile.rigInstances, ownedRigs]);
+  const ownedRigTypes = useMemo(() => {
+    const map = new Map<string, { id: string; shortName: string; hasNew: boolean }>();
+    for (const row of ownedRigRows) {
+      const id = row.rg.id;
+      const newKey = row.inst?.instanceId ?? row.rg.id;
+      const isNew = isItemNew(profile, 'rig', newKey);
+      const existing = map.get(id);
+      if (existing) {
+        if (isNew) existing.hasNew = true;
+      } else {
+        const shortName = row.rg.name
+          .replace(/\s*\(.*\)\s*$/, '')
+          .replace(/\s+Rig$/i, '')
+          .replace(/^Classic\s+/i, '')
+          .replace(/^Tungsten\s+/i, '')
+          .replace(/^Shallow\s+/i, '')
+          .trim();
+        map.set(id, { id, shortName, hasNew: isNew });
+      }
+    }
+    return Array.from(map.values());
+  }, [ownedRigRows, profile]);
+  const effectiveRigTypeFilter =
+    rigTypeFilter === 'all' || ownedRigTypes.some((rt) => rt.id === rigTypeFilter)
+      ? rigTypeFilter
+      : 'all';
+  const sortedFilteredRigRows = useMemo(() => {
+    const filtered =
+      effectiveRigTypeFilter === 'all'
+        ? ownedRigRows
+        : ownedRigRows.filter((row) => row.rg.id === effectiveRigTypeFilter);
+    return [...filtered].sort((a, b) =>
+      compareRigInstances(
+        {
+          spec: a.rg,
+          weightG: a.inst?.weightG,
+          rarity: a.inst?.rarity ?? 'basic',
+          id: a.key,
+        },
+        {
+          spec: b.rg,
+          weightG: b.inst?.weightG,
+          rarity: b.inst?.rarity ?? 'basic',
+          id: b.key,
+        },
+        rigSort
+      )
+    );
+  }, [ownedRigRows, effectiveRigTypeFilter, rigSort]);
+  const equippedBuiltInRigWeightG = useMemo(() => {
+    if (!loadout.lure.supportsRig || loadout.rig.id === 'direct') return 0;
+    const inst = rigInstanceId
+      ? profile.rigInstances?.find((i) => i.instanceId === rigInstanceId && i.qty > 0)
+      : profile.rigInstances?.find((i) => i.baseId === loadout.rig.id && i.qty > 0);
+    return inst?.weightG && inst.weightG > 0 ? inst.weightG : 0;
+  }, [loadout.lure.supportsRig, loadout.rig.id, rigInstanceId, profile.rigInstances]);
   const ownedWeights = useMemo(
     () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
     [profile]
@@ -2699,32 +2782,39 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <div className="sub-label">
                     <Anchor size={14} /> {t('setup.rigType')}
                   </div>
-                  {ownedRigs.filter((r) => r.requiresSoftbait).length === 0 ? (
+                  {ownedRigRows.length === 0 ? (
                     <div className="direct-rig-note">{t('setup.noSoftRigs')}</div>
                   ) : (
+                    <>
+                    {ownedRigTypes.length > 2 && (
+                      <div className="rig-type-filter" role="tablist" aria-label={t('setup.rigType')}>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={effectiveRigTypeFilter === 'all'}
+                          className={`rig-filter-pill ${effectiveRigTypeFilter === 'all' ? 'active' : ''}`}
+                          onClick={() => setRigTypeFilter('all')}
+                        >
+                          {t('mkt.all')}
+                        </button>
+                        {ownedRigTypes.map((rt) => (
+                          <button
+                            key={rt.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={effectiveRigTypeFilter === rt.id}
+                            className={`rig-filter-pill ${effectiveRigTypeFilter === rt.id ? 'active' : ''} ${rt.hasNew ? 'has-new' : ''}`}
+                            onClick={() => setRigTypeFilter(rt.id)}
+                          >
+                            {rt.shortName}
+                            {rt.hasNew && <span className="tab-new-dot" aria-hidden="true" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <RigSortBar value={rigSort} onChange={handleRigSortChange} compact />
                     <div className="chip-grid-3">
-                      {(() => {
-                        const rarRank: Record<ItemRarity, number> = {
-                          basic: 0,
-                          uncommon: 1,
-                          rare: 2,
-                          unique: 3,
-                          set: 4,
-                        };
-                        const instRows = (profile.rigInstances ?? [])
-                          .filter((i) => i.qty > 0)
-                          .map((inst) => ({
-                            key: inst.instanceId,
-                            inst,
-                            rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait),
-                          }))
-                          .filter((x): x is { key: string; inst: OwnedTerminalInstance; rg: (typeof RIGS)[number] } => Boolean(x.rg))
-                          .sort((a, b) => (rarRank[b.inst.rarity] ?? 0) - (rarRank[a.inst.rarity] ?? 0));
-                        const rows: Array<{ key: string; rg: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }> =
-                          instRows.length > 0
-                            ? instRows
-                            : ownedRigs.filter((r) => r.requiresSoftbait).map((rg) => ({ key: rg.id, rg }));
-                        return rows.map(({ key, rg, inst }) => {
+                      {sortedFilteredRigRows.map(({ key, rg, inst }) => {
                           const active = inst && rigInstanceId
                             ? inst.instanceId === rigInstanceId
                             : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
@@ -2774,15 +2864,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               >
                                 <div className="chip-title">{rg.name}</div>
                                 <div className="rig-compact-meta">
+                                  {inst?.weightG && inst.weightG > 0 ? (
+                                    <span className="rig-compact-wt">{inst.weightG}g</span>
+                                  ) : null}
                                   <span className="rig-compact-qty">×{qty}</span>
                                   {inst && inst.stats.length > 0 && (
                                     <span className="rig-compact-rpg" style={{ color: rm.color }}>
                                       ✦{inst.stats.length}
                                     </span>
                                   )}
-                                  <span className={`term-dur-pct ${durTier}`}>
-                                    {isIndest ? '∞' : `${durPct}%`}
-                                  </span>
                                 </div>
                                 <div className="term-dur-track compact">
                                   <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
@@ -2809,16 +2899,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               )}
                             </div>
                           );
-                        });
-                      })()}
+                      })}
                     </div>
+                    </>
                   )}
 
                   <div className="sub-label">{t('setup.fishingWeight')}</div>
+                  {equippedBuiltInRigWeightG > 0 && (
+                    <div className="rig-builtin-wt-note">
+                      <Anchor size={12} className="text-cyan" style={{ flexShrink: 0 }} />
+                      <span>{t('setup.rigBuiltInWeightNote', { g: equippedBuiltInRigWeightG })}</span>
+                    </div>
+                  )}
                   {ownedWeights.length === 0 ? (
                     <div className="direct-rig-note">{t('setup.noWeightsNote')}</div>
                   ) : (
-                    <div className="chip-grid-5">
+                    <div className={`chip-grid-5 ${equippedBuiltInRigWeightG > 0 ? 'sinkers-dimmed' : ''}`}>
                       {ownedWeights.map((w) => {
                         const active = w.id === loadout.weight.id;
                         const qty = getWeightStockQty(profile, w.id);
@@ -2874,7 +2970,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   {t('setup.hardbaitDirectNote')}
                 </div>
               )}
-              {ownedRigs.filter((r) => r.requiresSoftbait).length === 0 ? (
+              {ownedRigRows.length === 0 ? (
                 <div className="empty-folder-box" style={{ marginBottom: 14 }}>
                   <p>{t('setup.noSoftRigsOwned')}</p>
                   <button className="btn-shop" onClick={onOpenShop}>
@@ -2882,33 +2978,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   </button>
                 </div>
               ) : (
+                <>
+                <div className="rig-type-filter" role="tablist" aria-label={t('setup.rigType')}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={effectiveRigTypeFilter === 'all'}
+                    className={`rig-filter-pill ${effectiveRigTypeFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setRigTypeFilter('all')}
+                  >
+                    {t('mkt.all')}
+                  </button>
+                  {ownedRigTypes.map((rt) => (
+                    <button
+                      key={rt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveRigTypeFilter === rt.id}
+                      className={`rig-filter-pill ${effectiveRigTypeFilter === rt.id ? 'active' : ''} ${rt.hasNew ? 'has-new' : ''}`}
+                      onClick={() => setRigTypeFilter(rt.id)}
+                    >
+                      {rt.shortName}
+                      {rt.hasNew && <span className="tab-new-dot" aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+                <RigSortBar value={rigSort} onChange={handleRigSortChange} />
                 <div className="chip-grid-2" style={{ marginBottom: 14 }}>
-                  {(() => {
-                    const rarRank: Record<ItemRarity, number> = {
-                      basic: 0,
-                      uncommon: 1,
-                      rare: 2,
-                      unique: 3,
-                      set: 4,
-                    };
-                    const instRows = (profile.rigInstances ?? [])
-                      .filter((i) => i.qty > 0)
-                      .map((inst) => ({
-                        key: inst.instanceId,
-                        inst,
-                        rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait),
-                      }))
-                      .filter((x): x is { key: string; inst: OwnedTerminalInstance; rg: (typeof RIGS)[number] } => Boolean(x.rg))
-                      .sort((a, b) => {
-                        const rd = (rarRank[b.inst.rarity] ?? 0) - (rarRank[a.inst.rarity] ?? 0);
-                        if (rd !== 0) return rd;
-                        return b.rg.priceFc - a.rg.priceFc;
-                      });
-                    const rows: Array<{ key: string; rg: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }> =
-                      instRows.length > 0
-                        ? instRows
-                        : ownedRigs.filter((r) => r.requiresSoftbait).map((rg) => ({ key: rg.id, rg }));
-                    return rows.map(({ key, rg, inst }) => {
+                  {sortedFilteredRigRows.map(({ key, rg, inst }) => {
                       const active = inst && rigInstanceId
                         ? inst.instanceId === rigInstanceId
                         : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
@@ -2980,7 +3077,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 </span>
                               </div>
                             </div>
-                            <div className="chip-title">{rg.name}</div>
+                            <div className="chip-title">
+                              {inst?.weightG && inst.weightG > 0 && (
+                                <span className="rig-wt-tag">{inst.weightG}g</span>
+                              )}
+                              {rg.name}
+                            </div>
                             <div className="chip-sub term-desc-clamp">{translateRigDesc(rg.id, rg.description, lang)}</div>
                             {(innateLabels.length > 0 || rolledStats.length > 0) && (
                               <div className="chip-rpg-stats term-bonuses">
@@ -3030,12 +3132,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           )}
                         </div>
                       );
-                    });
-                  })()}
+                  })}
                 </div>
+                </>
               )}
 
               <div className="sub-label">{t('setup.sinkerWeights')}</div>
+              {equippedBuiltInRigWeightG > 0 && (
+                <div className="rig-builtin-wt-note">
+                  <Anchor size={12} className="text-cyan" style={{ flexShrink: 0 }} />
+                  <span>{t('setup.rigBuiltInWeightNote', { g: equippedBuiltInRigWeightG })}</span>
+                </div>
+              )}
               {ownedWeights.length === 0 ? (
                 <div className="empty-folder-box">
                   <p>{t('setup.noSinkers')}</p>
@@ -3044,7 +3152,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="chip-grid-4">
+                <div className={`chip-grid-4 ${equippedBuiltInRigWeightG > 0 ? 'sinkers-dimmed' : ''}`}>
                   {ownedWeights.map((w) => {
                     const qty = getWeightStockQty(profile, w.id);
                     const active = w.id === loadout.weight.id;

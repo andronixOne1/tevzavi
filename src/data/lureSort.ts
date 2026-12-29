@@ -1,4 +1,4 @@
-import type { BraidSpec, LureSpec, ReelSpec, RodSpec } from './tackle';
+import type { BraidSpec, LureSpec, ReelSpec, RigSpec, RodSpec } from './tackle';
 import type { ItemRarity } from './rpgItems';
 
 export const RARITY_RANK: Record<ItemRarity, number> = {
@@ -332,4 +332,76 @@ export function compareRods(
   const p = a.priceFc - b.priceFc;
   if (p !== 0) return p * dirMul;
   return a.maxTestG - b.maxTestG || cmpName() || tieA.localeCompare(tieB);
+}
+
+export type RigSortBy = 'weight' | 'rarity' | 'name';
+
+export interface RigSortState {
+  by: RigSortBy;
+  dir: LureSortDir;
+}
+
+const RIG_STORAGE_KEY = 'tevzavi_rig_sort';
+const DEFAULT_RIG_SORT: RigSortState = { by: 'weight', dir: 'asc' };
+
+export function loadRigSortState(): RigSortState {
+  if (typeof window === 'undefined') return DEFAULT_RIG_SORT;
+  try {
+    const raw = window.localStorage.getItem(RIG_STORAGE_KEY);
+    if (!raw) return DEFAULT_RIG_SORT;
+    const parsed = JSON.parse(raw) as Partial<RigSortState>;
+    const by: RigSortBy =
+      parsed.by === 'weight' || parsed.by === 'rarity' || parsed.by === 'name'
+        ? parsed.by
+        : DEFAULT_RIG_SORT.by;
+    const dir: LureSortDir =
+      parsed.dir === 'asc' || parsed.dir === 'desc' ? parsed.dir : DEFAULT_RIG_SORT.dir;
+    return { by, dir };
+  } catch {
+    return DEFAULT_RIG_SORT;
+  }
+}
+
+export function saveRigSortState(state: RigSortState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(RIG_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function toggleRigSort(current: RigSortState, by: RigSortBy): RigSortState {
+  if (current.by === by) {
+    return { by, dir: current.dir === 'asc' ? 'desc' : 'asc' };
+  }
+  return { by, dir: by === 'rarity' ? 'desc' : 'asc' };
+}
+
+export function compareRigInstances(
+  a: { spec: RigSpec; weightG?: number; rarity?: ItemRarity; id: string },
+  b: { spec: RigSpec; weightG?: number; rarity?: ItemRarity; id: string },
+  state: RigSortState
+): number {
+  const dirMul = state.dir === 'asc' ? 1 : -1;
+  const cmpName = () =>
+    a.spec.name.localeCompare(b.spec.name, undefined, { numeric: true, sensitivity: 'base' });
+  const wA = a.weightG && a.weightG > 0 ? a.weightG : Infinity;
+  const wB = b.weightG && b.weightG > 0 ? b.weightG : Infinity;
+  const rarA = RARITY_RANK[a.rarity ?? 'basic'] ?? 0;
+  const rarB = RARITY_RANK[b.rarity ?? 'basic'] ?? 0;
+
+  if (state.by === 'weight') {
+    if (wA !== wB) return (wA < wB ? -1 : 1) * dirMul;
+    return rarB - rarA || cmpName() || a.id.localeCompare(b.id);
+  }
+  if (state.by === 'rarity') {
+    if (rarA !== rarB) return (rarA - rarB) * dirMul;
+    if (wA !== wB) return wA < wB ? -1 : 1;
+    return cmpName() || a.id.localeCompare(b.id);
+  }
+  const n = cmpName();
+  if (n !== 0) return n * dirMul;
+  if (wA !== wB) return wA < wB ? -1 : 1;
+  return rarB - rarA || a.id.localeCompare(b.id);
 }

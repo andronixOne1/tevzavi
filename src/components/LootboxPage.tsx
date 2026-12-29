@@ -578,7 +578,7 @@ export function LootboxPage({
                         {translateRarity(term.rarity, lang)}
                       </span>
                       <strong>
-                        +{term.qty}× {term.name}
+                        +{term.qty}× {term.weightG && term.weightG > 0 ? `${term.weightG}g ` : ''}{term.name}
                       </strong>
                     </div>
                     {term.stats && term.stats.length > 0 && (

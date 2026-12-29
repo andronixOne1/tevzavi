@@ -1027,7 +1027,39 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                         </div>
                         {lureInfo.spec?.supportsRig && (
                           <>
-                            {ownedSoftRigs.length > 0 && (
+                            {(profile.rigInstances && profile.rigInstances.length > 0) ? (
+                              <div className="tab-row" style={{ flexWrap: 'wrap' }}>
+                                {[...profile.rigInstances]
+                                  .filter((i) => i.qty > 0)
+                                  .map((inst) => ({ inst, rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait) }))
+                                  .filter((x): x is { inst: NonNullable<typeof profile.rigInstances>[number]; rg: (typeof RIGS)[number] } => Boolean(x.rg))
+                                  .sort((a, b) => ((a.inst.weightG ?? Infinity) - (b.inst.weightG ?? Infinity)) || a.rg.name.localeCompare(b.rg.name))
+                                  .map(({ inst, rg }) => (
+                                    <button
+                                      key={inst.instanceId}
+                                      type="button"
+                                      className={`tab-btn ${editing.rigInstanceId === inst.instanceId ? 'active' : ''}`}
+                                      onClick={() =>
+                                        setEditing((cur) =>
+                                          cur
+                                            ? {
+                                                ...cur,
+                                                rigId: rg.id,
+                                                rigInstanceId: inst.instanceId,
+                                                ...(inst.weightId ? { weightId: inst.weightId } : {}),
+                                              }
+                                            : null
+                                        )
+                                      }
+                                    >
+                                      {inst.weightG && inst.weightG > 0 ? `${inst.weightG}g ` : ''}
+                                      {inst.rarity !== 'basic' ? rarityDot(inst.rarity) : null}{' '}
+                                      {rg.name}
+                                      <span className="preset-tab-qty">×{inst.qty}</span>
+                                    </button>
+                                  ))}
+                              </div>
+                            ) : ownedSoftRigs.length > 0 && (
                               <div className="tab-row" style={{ flexWrap: 'wrap' }}>
                                 {ownedSoftRigs.map((rg) => {
                                   const rq = getRigStockQty(profile, rg.id);

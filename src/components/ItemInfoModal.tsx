@@ -372,8 +372,12 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     }
   } else if (item.kind === 'rig') {
     const rg = item.spec;
-    title = rg.name;
+    const builtInG = item.instance?.weightG;
+    title = builtInG && builtInG > 0 ? `${builtInG}g ${rg.name}` : rg.name;
     subtitle = t('setup.rigsSinkers');
+    if (builtInG && builtInG > 0) {
+      specs.push({ label: t('info.builtInWeight'), value: `${builtInG} g`, accent: '#67e8f9' });
+    }
     if (rg.id !== 'direct') {
       specs.push(
         { label: t('info.stock'), value: `×${item.qty ?? item.instance?.qty ?? 1}` },

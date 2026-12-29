@@ -2642,3 +2642,95 @@
   flex: 1 1 0;
   min-width: 0;
 }
+
+/* ==================== WEIGHTED RPG RIGS & TYPE FILTER ==================== */
+.rig-type-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 3px 1px 6px;
+  margin-bottom: 4px;
+}
+.rig-type-filter::-webkit-scrollbar { display: none; }
+
+.rig-filter-pill {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-hair);
+  background: var(--bg-card-elev);
+  color: var(--text-muted);
+  font-size: clamp(0.6rem, 2.5vw, 0.66rem);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: visible;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.rig-filter-pill.has-new { padding-right: 13px; }
+.rig-filter-pill.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0b0d14;
+}
+.rig-filter-pill.active .tab-new-dot {
+  border-color: #ffffff;
+}
+
+/* Inline built-in weight prefix inside full 2-col Rig .chip-title */
+.rig-wt-tag {
+  display: inline-block;
+  vertical-align: 1px;
+  margin-right: 4px;
+  padding: 0.5px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(34, 211, 238, 0.44);
+  background: rgba(34, 211, 238, 0.15);
+  color: #a5f3fc;
+  font-family: var(--font-display);
+  font-size: clamp(0.58rem, 2.5vw, 0.64rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+/* Compact inline Rig built-in weight (Lures tab .chip-grid-3) */
+.rig-compact-wt {
+  color: #67e8f9;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Notice above loose sinkers when built-in-weight rig is equipped */
+.rig-builtin-wt-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  margin: 0 0 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  background: rgba(34, 211, 238, 0.1);
+  color: #cffafe;
+  font-size: clamp(0.62rem, 2.6vw, 0.68rem);
+  font-weight: 600;
+  line-height: 1.32;
+  overflow-wrap: break-word;
+}
+.sinkers-dimmed {
+  opacity: 0.52;
+  transition: opacity 0.18s ease;
+}

@@ -923,7 +923,9 @@ export default function App() {
     setProfile(next);
     const preferredLureKey =
       next.lastLoadout?.lureStackKey ?? latestPropsRef.current.activeLureStackKey;
-    setLoadout((cur) => resolveOwnedLoadout(next, cur, preferredLureKey));
+    const preferredRigInstId =
+      next.lastLoadout?.rigInstanceId ?? latestPropsRef.current.activeRigInstance?.instanceId;
+    setLoadout((cur) => resolveOwnedLoadout(next, cur, preferredLureKey, preferredRigInstId));
     syncProfileToCloud(next);
   }, []);
 
@@ -6495,6 +6497,16 @@ export default function App() {
                   (next.rig.id === loadout.rig.id
                     ? activeRigInstance?.instanceId
                     : getRigInstanceById(profile, undefined, next.rig.id)?.instanceId);
+            const nextRigInst = nextRigInstId
+              ? getRigInstanceById(profile, nextRigInstId, next.rig.id)
+              : undefined;
+            const builtInRigW =
+              next.lure.supportsRig && nextRigInst?.weightId
+                ? WEIGHTS.find((w) => w.id === nextRigInst.weightId)
+                : undefined;
+            const resolvedNext = builtInRigW
+              ? { ...next, weight: builtInRigW }
+              : next;
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
             if (nextRodInstId !== rodInstanceId) setRodInstanceId(nextRodInstId);
             if (nextReelInstId !== reelInstanceId) setReelInstanceId(nextReelInstId);
@@ -6502,8 +6514,8 @@ export default function App() {
             if (nextLeaderInstId !== leaderInstanceId) setLeaderInstanceId(nextLeaderInstId);
             if (nextRigInstId !== rigInstanceId) setRigInstanceId(nextRigInstId);
             if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
-            setLoadout(next);
-            if (next.rod.id !== loadout.rod.id) setRodBroken(false);
+            setLoadout(resolvedNext);
+            if (resolvedNext.rod.id !== loadout.rod.id) setRodBroken(false);
             const seenKeys: string[] = [];
             if (nextRodInstId) seenKeys.push(makeNewItemKey('rod', nextRodInstId));
             if (nextReelInstId) seenKeys.push(makeNewItemKey('reel', nextReelInstId));
@@ -6511,11 +6523,11 @@ export default function App() {
             if (nextLeaderInstId) seenKeys.push(makeNewItemKey('leader', nextLeaderInstId));
             if (nextRigInstId) seenKeys.push(makeNewItemKey('rig', nextRigInstId));
             if (nextLureKey) seenKeys.push(makeNewItemKey('lure', nextLureKey));
-            if (next.weight.id !== loadout.weight.id) seenKeys.push(makeNewItemKey('weight', next.weight.id));
+            if (resolvedNext.weight.id !== loadout.weight.id) seenKeys.push(makeNewItemKey('weight', resolvedNext.weight.id));
             const clearedProfile = clearNewItemKeys(profile, seenKeys);
             updateProfile({
               ...clearedProfile,
-              lastLoadout: extractLoadoutIds(next, {
+              lastLoadout: extractLoadoutIds(resolvedNext, {
                 rodInstanceId: nextRodInstId,
                 reelInstanceId: nextReelInstId,
                 braidInstanceId: nextBraidInstId,

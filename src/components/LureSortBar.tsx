@@ -4,6 +4,7 @@ import {
   toggleBraidSort,
   toggleLureSort,
   toggleReelSort,
+  toggleRigSort,
   toggleRodSort,
   type BraidSortBy,
   type BraidSortState,
@@ -11,6 +12,8 @@ import {
   type LureSortState,
   type ReelSortBy,
   type ReelSortState,
+  type RigSortBy,
+  type RigSortState,
   type RodSortBy,
   type RodSortState,
 } from '../data/lureSort';
@@ -237,6 +240,58 @@ export const RodSortBar: React.FC<RodSortBarProps> = ({
               className={`lure-sort-pill ${active ? 'active' : ''}`}
               aria-pressed={active}
               onClick={() => onChange(toggleRodSort(value, opt))}
+            >
+              <span>{labelFor(opt)}</span>
+              {active && (
+                <span className="lure-sort-arrow" aria-hidden="true">
+                  {value.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface RigSortBarProps {
+  value: RigSortState;
+  onChange: (next: RigSortState) => void;
+  compact?: boolean;
+}
+
+export const RigSortBar: React.FC<RigSortBarProps> = ({
+  value,
+  onChange,
+  compact = false,
+}) => {
+  const { t } = useI18n();
+  const options: RigSortBy[] = ['weight', 'rarity', 'name'];
+  const labelFor = (by: RigSortBy) =>
+    by === 'weight'
+      ? t('lureSort.weight')
+      : by === 'rarity'
+      ? t('sort.rarity')
+      : t('lureSort.name');
+
+  return (
+    <div
+      className={`lure-sort-bar ${compact ? 'compact' : ''}`}
+      role="group"
+      aria-label={t('lureSort.label')}
+    >
+      <span className="lure-sort-label">{t('lureSort.label')}</span>
+      <div className="lure-sort-pills">
+        {options.map((opt) => {
+          const active = value.by === opt;
+          return (
+            <button
+              key={opt}
+              type="button"
+              className={`lure-sort-pill ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => onChange(toggleRigSort(value, opt))}
             >
               <span>{labelFor(opt)}</span>
               {active && (

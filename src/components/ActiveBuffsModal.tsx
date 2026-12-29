@@ -535,7 +535,9 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
       slots.push({
         key: 'rig',
         kicker: t('buffs.srcRig'),
-        name: loadout.rig.name,
+        name: rigInstance?.weightG && rigInstance.weightG > 0
+          ? `${rigInstance.weightG}g ${loadout.rig.name}`
+          : loadout.rig.name,
         rarity: rgRarity,
         setId: undefined,
         chips: [...innateChips, ...rolledChips],

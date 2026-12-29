@@ -1375,6 +1375,8 @@ export interface OwnedTerminalInstance {
   stats: RolledTerminalStat[];
   qty: number;
   durability: number;
+  weightId?: string;
+  weightG?: number;
   obtainedAt: number;
   source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
 }
