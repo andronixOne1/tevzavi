@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.9';
+export const APP_VERSION = '1.6.10';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.10',
+    date: 'Dec 29, 2026',
+    title: 'Trophy Specimen Loot Drop Fix',
+    highlights: [
+      'Fixed specimen bonus drops triggering on top-end Small Perch (e.g. 24 cm) and Small Pike (55–59 cm) while missing genuine Trophy Big Pike (e.g. 123 cm).',
+      'Specimen bonus drops are now gated strictly to the Trophy tier (excluding small_perch and small_pike) and scale inside the trophy bracket: 1 guaranteed item (<50%), 2 items (50–84%), or 3 items (85%+).',
+      'Heavy-predator trophies (Big Pike, Wels Catfish, Zander) now bias specimen drops toward heavy gear/lures instead of balanced rolls.',
+    ],
+  },
   {
     version: '1.6.9',
     date: 'Dec 29, 2026',

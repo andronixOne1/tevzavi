@@ -1,5 +1,6 @@
 import {
   BRAIDS,
+  FISH_SIZE_TIERS,
   FISH_SPECIES,
   LEADERS,
   LURES,
@@ -1684,24 +1685,39 @@ function rollGiantFishAdditionalDrops(
 function rollSpecimenTrophyDrops(
   profile: PlayerProfile,
   speciesId: FishSpeciesId,
-  lengthCm: number
+  lengthCm: number,
+  sizeCategory?: FishSizeCategory
 ): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
-  const sp = FISH_SPECIES[speciesId];
-  const sizeFrac = Math.max(
-    0,
-    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
-  );
-  if (sizeFrac < 0.88) {
+  if (speciesId === 'small_perch' || speciesId === 'small_pike') {
     return { profile, drops: [] };
   }
-  const count = sizeFrac >= 0.95 ? 2 : 1;
+  const tier = sizeCategory ?? getFishSizeCategory(speciesId, lengthCm);
+  if (tier !== 'trophy') {
+    return { profile, drops: [] };
+  }
+  const trophyBand = FISH_SIZE_TIERS[speciesId]?.trophy;
+  const trophyFrac = trophyBand
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          (lengthCm - trophyBand.minLengthCm) /
+            Math.max(1, trophyBand.maxLengthCm - trophyBand.minLengthCm)
+        )
+      )
+    : 0.5;
+  const count = trophyFrac >= 0.85 ? 3 : trophyFrac >= 0.5 ? 2 : 1;
   const isFinesse = FINESSE_SPECIES.has(speciesId);
+  const isHeavy =
+    speciesId === 'large_pike' ||
+    speciesId === 'wels_catfish' ||
+    speciesId === 'zander';
   return rollWeightedBundleDrops(profile, count, {
-    tierId: sizeFrac >= 0.95 ? 'unique' : 'rare',
-    setChance: sizeFrac >= 0.95 ? 0.24 : 0.16,
-    uniqueChance: sizeFrac >= 0.95 ? 0.45 : 0.28,
-    rareChance: 0.44,
-    mode: isFinesse ? 'finesse' : 'balanced',
+    tierId: trophyFrac >= 0.5 ? 'unique' : 'rare',
+    setChance: trophyFrac >= 0.85 ? 0.28 : trophyFrac >= 0.5 ? 0.22 : 0.16,
+    uniqueChance: trophyFrac >= 0.85 ? 0.52 : trophyFrac >= 0.5 ? 0.42 : 0.28,
+    rareChance: trophyFrac >= 0.85 ? 0.4 : 0.44,
+    mode: isFinesse ? 'finesse' : isHeavy ? 'heavy' : 'balanced',
     preferTopHalfLures: true,
   });
 }
@@ -1861,7 +1877,7 @@ export function rollCatchLootDrops(
   working = giantRes.profile;
   const specimenRes =
     giantRes.drops.length === 0
-      ? rollSpecimenTrophyDrops(working, speciesId, lengthCm)
+      ? rollSpecimenTrophyDrops(working, speciesId, lengthCm, tier)
       : { profile: working, drops: [] };
   working = specimenRes.profile;
 
