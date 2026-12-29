@@ -72,6 +72,9 @@ export interface FishingHudProps {
   onChangeLake?: (lakeId: LakeId) => void;
   loadout: TackleLoadout;
   spot: FishingSpot;
+  spotX?: number;
+  spotZ?: number;
+  sampleDepthAt?: (x: number, z: number) => number;
   castYawRad: number;
   physics: SetupPhysicsReport;
   scanner: LisiScannerSnapshot;
@@ -245,6 +248,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onChangeLake,
   loadout,
   spot,
+  spotX,
+  spotZ,
+  sampleDepthAt,
   castYawRad,
   physics,
   scanner,
@@ -503,49 +509,73 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
 
-  // Compute SVG coordinates for the compact water-column side view using LIVE scanner bathymetry
+  // Compute SVG coordinates for the compact water-column side view using LIVE unified bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
   const activeDist = phase === 'aiming' ? crosshairDistanceM : lureDistanceM;
-  const activeMaxDepth = scanner.maxDepthM ?? getLakeMaxDepthM(lakeId);
+  const originX = spotX ?? spot.x;
+  const originZ = spotZ ?? spot.z;
+  const activeMaxDepth =
+    (scanner.lakeId === lakeId ? scanner.maxDepthM : undefined) ?? getLakeMaxDepthM(lakeId);
 
   // Sample actual lake-bed depth along the cast ray so the drawn floor matches lure contact pixel-for-pixel!
   const { lakeBedPathD, viewMaxDepth } = React.useMemo(() => {
     const fx = -Math.sin(castYawRad);
     const fz = -Math.cos(castYawRad);
     const samples = 24;
-    const depths: number[] = [];
-    let maxRayDepth = 0;
+    const rawPts: Array<{ dist: number; depth: number }> = [];
     for (let i = 0; i <= samples; i++) {
-      const frac = i / samples;
-      const dist = frac * maxViewDist;
-      const d = getLakeDepth(spot.x + fx * dist, spot.z + fz * dist, lakeId);
-      depths.push(d);
-      if (d > maxRayDepth) maxRayDepth = d;
+      const dist = (i / samples) * maxViewDist;
+      const sx = originX + fx * dist;
+      const sz = originZ + fz * dist;
+      const d = sampleDepthAt ? sampleDepthAt(sx, sz) : getLakeDepth(sx, sz, lakeId);
+      rawPts.push({ dist, depth: d });
     }
+    if (phase !== 'idle' && phase !== 'aiming' && activeDist >= 0 && activeDist <= maxViewDist) {
+      let replaced = false;
+      for (const pt of rawPts) {
+        if (Math.abs(pt.dist - activeDist) <= 0.4) {
+          pt.dist = activeDist;
+          pt.depth = bottomDepthM;
+          replaced = true;
+          break;
+        }
+      }
+      if (!replaced) {
+        rawPts.push({ dist: activeDist, depth: bottomDepthM });
+        rawPts.sort((a, b) => a.dist - b.dist);
+      }
+    }
+    let maxRayDepth = 0;
+    for (const pt of rawPts) {
+      if (pt.depth > maxRayDepth) maxRayDepth = pt.depth;
+    }
+    const maxCap = Math.max(activeMaxDepth, bottomDepthM * 1.18, lureDepthM * 1.15);
     const vMax = Math.max(
       2.5,
-      Math.min(activeMaxDepth, Math.max(maxRayDepth * 1.2, bottomDepthM * 1.18, lureDepthM * 1.15))
+      Math.min(maxCap, Math.max(maxRayDepth * 1.18, bottomDepthM * 1.18, lureDepthM * 1.15))
     );
-    const pts: string[] = [];
-    for (let i = 0; i <= samples; i++) {
-      const frac = i / samples;
-      const sx = (12 + frac * 176).toFixed(1);
-      const sy = (12 + Math.min(1, depths[i] / vMax) * 48).toFixed(1);
-      pts.push(i === 0 ? `M ${sx} ${sy}` : `L ${sx} ${sy}`);
-    }
+    const pts: string[] = rawPts.map((pt, i) => {
+      const sx = (12 + Math.min(1, pt.dist / maxViewDist) * 176).toFixed(1);
+      const sy = (12 + Math.min(1, pt.depth / vMax) * 48).toFixed(1);
+      return i === 0 ? `M ${sx} ${sy}` : `L ${sx} ${sy}`;
+    });
     return {
       lakeBedPathD: `${pts.join(' ')} L 188 66 L 12 66 Z`,
       viewMaxDepth: vMax,
     };
   }, [
-    spot.x,
-    spot.z,
+    originX,
+    originZ,
     castYawRad,
     maxViewDist,
+    activeDist,
+    phase,
     lakeId,
     activeMaxDepth,
     bottomDepthM,
     lureDepthM,
+    sampleDepthAt,
+    scanner.lakeId,
     scanner.source,
     scanner.fetchedAt,
   ]);

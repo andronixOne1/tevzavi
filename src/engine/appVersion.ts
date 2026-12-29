@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.8';
+export const APP_VERSION = '1.6.9';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.9',
+    date: 'Dec 29, 2026',
+    title: 'Sonar Radar Depth Accuracy & Flat 25m Fix',
+    highlights: [
+      'Unified depth sampling across physics, aiming, and the HUD sonar radar (combining live scanner bathymetry and 3D underwater floor mesh), synced to the player’s live walked position, and locked the drawn floor line through the lure’s exact bottom contact depth.',
+      'Fixed the fallback bathymetry IDW smoothing bug that caused a flat ~25m wall on large reservoirs when live scanner data was missing or initializing.',
+      'Added lake-switch scanner reset & request-sequence guards plus proper script load/retry handling so stale depth grids never get stuck until restart.',
+    ],
+  },
   {
     version: '1.6.8',
     date: 'Dec 29, 2026',

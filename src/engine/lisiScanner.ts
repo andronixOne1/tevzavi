@@ -17,6 +17,7 @@ export type LightPhase = 'dawn' | 'bright' | 'overcast' | 'dusk' | 'night';
 export type FrontalState = 'pre_frontal' | 'steady' | 'post_frontal';
 
 export interface LisiScannerSnapshot {
+  lakeId?: LakeId;
   lakeName: string;
   lat: number;
   lon: number;
@@ -192,17 +193,36 @@ const cachedBathByLake: Partial<Record<LakeId, ScannerBathGrid>> = {};
 
 function loadExternalScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-scanner-src="${src}"]`);
+    const existing = document.querySelector(`script[data-scanner-src="${src}"]`) as HTMLScriptElement | null;
     if (existing) {
-      resolve();
+      if (existing.dataset.loaded === '1') {
+        resolve();
+        return;
+      }
+      const onLoad = () => {
+        existing.dataset.loaded = '1';
+        resolve();
+      };
+      const onError = () => {
+        existing.remove();
+        reject(new Error(`Failed to load ${src}`));
+      };
+      existing.addEventListener('load', onLoad, { once: true });
+      existing.addEventListener('error', onError, { once: true });
       return;
     }
     const s = document.createElement('script');
     s.src = src;
     s.async = false;
     s.dataset.scannerSrc = src;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error(`Failed to load ${src}`));
+    s.onload = () => {
+      s.dataset.loaded = '1';
+      resolve();
+    };
+    s.onerror = () => {
+      s.remove();
+      reject(new Error(`Failed to load ${src}`));
+    };
     document.head.appendChild(s);
   });
 }
@@ -819,14 +839,15 @@ function buildSnapshotFromMetrics(params: {
       ? `Post-frontal rising pressure (${pSign} hPa/12h) induces cold-front passivity — downsize weights & slow down to finesse pauses.`
       : `Steady barometer (${pSign} hPa/12h) at ${waterTempC.toFixed(1)}°C water (${weatherLabel}, ${Math.round(windSpeedKmh)} km/h wind).`;
 
+  const resolvedLakeId: LakeId =
+    ALL_LAKE_IDS.find((id) => getLakeConfig(id).name === lakeMeta.name) ?? 'lisi_lake';
   return {
+    lakeId: resolvedLakeId,
     lakeName: lakeMeta.name,
     lat: lakeMeta.lat,
     lon: lakeMeta.lon,
     elevationM: lakeMeta.elevationM,
-    maxDepthM: getLakeConfig(
-      ALL_LAKE_IDS.find((id) => getLakeConfig(id).name === lakeMeta.name) ?? 'lisi_lake'
-    ).maxDepthM,
+    maxDepthM: getLakeConfig(resolvedLakeId).maxDepthM,
     source,
     weatherSourceLabel: source === 'live' ? 'Open-Meteo Fallback' : 'Offline Baseline',
     fetchedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -851,9 +872,16 @@ function buildSnapshotFromMetrics(params: {
   };
 }
 
-export function getDefaultLisiSnapshot(): LisiScannerSnapshot {
+export function getDefaultLisiSnapshot(lakeId: LakeId = 'lisi_lake'): LisiScannerSnapshot {
+  const cfg = getLakeConfig(lakeId);
   return buildSnapshotFromMetrics({
     source: 'fallback',
+    lakeMeta: {
+      name: cfg.name,
+      lat: cfg.coords.lat,
+      lon: cfg.coords.lon,
+      elevationM: cfg.elevationM,
+    },
     airTempC: 11.5,
     waterTempC: 9.8,
     pressureHpa: 1015,
@@ -1206,6 +1234,7 @@ export async function fetchLiveLisiScanner(
             : limno.pressureDelta12h.toFixed(1);
 
         const liveSnapshot: LisiScannerSnapshot = {
+          lakeId,
           lakeName: localLakeMeta.name,
           lat: localLakeMeta.coords.lat,
           lon: localLakeMeta.coords.lon,

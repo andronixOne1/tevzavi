@@ -385,7 +385,7 @@ export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
   const g = GENERATED_LAKES[lakeId];
   const sd = signedDistPoly(x, z, cfg.shorelinePts);
   if (sd <= 0) return 0.25;
-  const soft = cfg.maxDepthM < 10 ? 1600 : Math.max(220, Math.pow(cfg.maxDepthM * 22, 2) * 1.4);
+  const soft = cfg.maxDepthM < 10 ? 1600 : 8000;
   let wSum = 0;
   let dSum = 0;
   for (const [sx, sz, d] of g.depthPoints) {

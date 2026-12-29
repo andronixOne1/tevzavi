@@ -530,8 +530,11 @@ export default function App() {
   });
   const spotAnchorRef = useRef<{ x: number; z: number }>({ x: spot.x, z: spot.z });
   const lastWalkLimitToastMsRef = useRef(0);
-  const [scanner, setScanner] = useState<LisiScannerSnapshot>(() => getDefaultLisiSnapshot());
+  const [scanner, setScanner] = useState<LisiScannerSnapshot>(() =>
+    getDefaultLisiSnapshot(resolveValidLakeId(loadLocalProfile()?.lastLakeId))
+  );
   const [scannerLoading, setScannerLoading] = useState(false);
+  const scannerReqSeqRef = useRef(0);
   const activity = scanner.overallLevel;
 
   const [rodBroken, setRodBroken] = useState(false);
@@ -590,25 +593,32 @@ export default function App() {
     isPumpingRod: boolean;
     isPumpAndReelDanger: boolean;
     castYawRad: number;
+    spotX: number;
+    spotZ: number;
     snagProgress: number;
     snagOverloadPct: number;
     activeTechnique: FishingTechniqueInfo | null;
-  }>({
-    phase: 'idle',
-    crosshairDistanceM: 8,
-    lureDistanceM: 0,
-    lureDepthM: 0,
-    bottomDepthM: 0.6,
-    onBottom: false,
-    tensionKg: 0,
-    hookedFish: null,
-    biteSpeciesHint: null,
-    isPumpingRod: false,
-    isPumpAndReelDanger: false,
-    castYawRad: getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0].facingYaw,
-    snagProgress: 0,
-    snagOverloadPct: 0,
-    activeTechnique: null,
+  }>(() => {
+    const initSpot = getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0];
+    return {
+      phase: 'idle',
+      crosshairDistanceM: 8,
+      lureDistanceM: 0,
+      lureDepthM: 0,
+      bottomDepthM: 0.6,
+      onBottom: false,
+      tensionKg: 0,
+      hookedFish: null,
+      biteSpeciesHint: null,
+      isPumpingRod: false,
+      isPumpAndReelDanger: false,
+      castYawRad: initSpot.facingYaw,
+      spotX: initSpot.x,
+      spotZ: initSpot.z,
+      snagProgress: 0,
+      snagOverloadPct: 0,
+      activeTechnique: null,
+    };
   });
 
   const activeRodInstance = useMemo(() => {
@@ -1095,11 +1105,41 @@ export default function App() {
     };
   }, [showToast]);
 
+  const sampleUnifiedDepthAt = useCallback(
+    (x: number, z: number, activeLakeId: LakeId, scSnap: LisiScannerSnapshot): number => {
+      const liveDepth =
+        scSnap.lakeId === activeLakeId ? scSnap.sampleLiveDepth?.(x, z) ?? null : null;
+      const meshFloor = sceneRef.current?.getUnderwaterFloorDepth(x, z) ?? null;
+      if (liveDepth !== null && meshFloor !== null) {
+        return meshFloor < liveDepth && meshFloor < 6.0 ? meshFloor : liveDepth;
+      }
+      if (liveDepth !== null) return liveDepth;
+      if (meshFloor !== null) return meshFloor;
+      return getLakeDepth(x, z, activeLakeId);
+    },
+    []
+  );
+
+  const sampleHudDepthAt = useCallback(
+    (x: number, z: number): number =>
+      sampleUnifiedDepthAt(
+        x,
+        z,
+        latestPropsRef.current.lakeId,
+        latestPropsRef.current.scanner
+      ),
+    [sampleUnifiedDepthAt]
+  );
+
   const refreshLiveScanner = useCallback(
     async (targetLakeId?: LakeId) => {
       const activeLake = targetLakeId ?? latestPropsRef.current.lakeId;
+      const reqSeq = ++scannerReqSeqRef.current;
       setScannerLoading(true);
       const snap = await fetchLiveLisiScanner(activeLake);
+      if (reqSeq !== scannerReqSeqRef.current || activeLake !== latestPropsRef.current.lakeId) {
+        return;
+      }
       setScanner(snap);
       setScannerLoading(false);
     },
@@ -1840,6 +1880,8 @@ export default function App() {
       const cfg = getLakeConfig(nextLakeId);
       const firstSpot = cfg.presetSpots[0];
       setLakeId(nextLakeId);
+      scannerReqSeqRef.current++;
+      setScanner(getDefaultLisiSnapshot(nextLakeId));
       spotAnchorRef.current = { x: firstSpot.x, z: firstSpot.z };
       setSpot(firstSpot);
       setRecordRank(null);
@@ -2464,6 +2506,8 @@ export default function App() {
     let lastHudPhase = '';
     let lastHudYaw = NaN;
     let lastHudBottomDepth = NaN;
+    let lastHudSpotX = NaN;
+    let lastHudSpotZ = NaN;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
@@ -2587,14 +2631,8 @@ export default function App() {
       const lfz = -Math.cos(lureYaw);
       const lureWorldX = sp.x + lfx * s.lureDistanceM;
       const lureWorldZ = sp.z + lfz * s.lureDistanceM;
-      const liveScannerDepth = scSnap.sampleLiveDepth?.(lureWorldX, lureWorldZ);
       const fallbackMeshFloor = sceneRef.current?.getUnderwaterFloorDepth(lureWorldX, lureWorldZ);
-      s.bottomDepthM =
-        liveScannerDepth !== null && liveScannerDepth !== undefined
-          ? liveScannerDepth
-          : fallbackMeshFloor !== null && fallbackMeshFloor !== undefined
-          ? fallbackMeshFloor
-          : getLakeDepth(lureWorldX, lureWorldZ, activeLakeId);
+      s.bottomDepthM = sampleUnifiedDepthAt(lureWorldX, lureWorldZ, activeLakeId, scSnap);
 
       let lureWorldY = -s.lureDepthM;
       let lureVisible = false;
@@ -2615,7 +2653,7 @@ export default function App() {
         s.rodBendLoad = Math.min(0.45, ph.totalWeightG / (ld.rod.maxTestG * 1.4));
         const aimX = sp.x + fx * s.crosshairDistanceM;
         const aimZ = sp.z + fz * s.crosshairDistanceM;
-        s.bottomDepthM = getLakeDepth(aimX, aimZ, activeLakeId);
+        s.bottomDepthM = sampleUnifiedDepthAt(aimX, aimZ, activeLakeId, scSnap);
       } else if (s.phase === 'casting') {
         lureVisible = true;
         const flightDuration = Math.max(0.45, Math.min(1.5, s.castTargetDist / 38));
@@ -4920,11 +4958,15 @@ export default function App() {
           s.phase !== lastHudPhase ||
           Number.isNaN(lastHudYaw) ||
           Math.abs(totalYaw - lastHudYaw) > 0.04 ||
-          Math.abs(s.bottomDepthM - lastHudBottomDepth) > 0.05;
+          Math.abs(s.bottomDepthM - lastHudBottomDepth) > 0.05 ||
+          Number.isNaN(lastHudSpotX) ||
+          Math.hypot(sp.x - lastHudSpotX, sp.z - lastHudSpotZ) > 0.25;
         if (shouldSync) {
           lastHudPhase = s.phase;
           lastHudYaw = totalYaw;
           lastHudBottomDepth = s.bottomDepthM;
+          lastHudSpotX = sp.x;
+          lastHudSpotZ = sp.z;
           const activeTechnique: FishingTechniqueInfo | null =
             s.phase === 'in_water' || s.phase === 'bite'
               ? detectFishingTechnique(
@@ -4952,6 +4994,8 @@ export default function App() {
             isPumpingRod: s.isPumpingRod,
             isPumpAndReelDanger: s.isPumpAndReelDanger,
             castYawRad: totalYaw,
+            spotX: sp.x,
+            spotZ: sp.z,
             snagProgress: s.snagProgress,
             snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
             activeTechnique,
@@ -4967,7 +5011,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, resetToIdle, showToast, updateProfile]);
+  }, [screen, resetToIdle, showToast, updateProfile, sampleUnifiedDepthAt]);
 
   const handleBuyStarterBundle = useCallback(
     (bundleId: StarterBundleId) => {
@@ -6450,6 +6494,9 @@ export default function App() {
         onChangeLake={handleChangeLake}
         loadout={loadout}
         spot={spot}
+        spotX={hudState.spotX}
+        spotZ={hudState.spotZ}
+        sampleDepthAt={sampleHudDepthAt}
         castYawRad={hudState.castYawRad}
         physics={physics}
         scanner={scanner}
