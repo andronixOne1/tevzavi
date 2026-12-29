@@ -52,7 +52,8 @@ import {
   type PlayerProfile,
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
-import { translatePowerClass, translateRarity } from '../i18n/translations';
+import { translatePowerClass, translateRarity, translateRodAction } from '../i18n/translations';
+import { ROD_ACTION_SHORT } from '../data/rodAction';
 import { PresetIconGlyph } from './PresetIconGlyph';
 import {
   compareBraids,
@@ -651,6 +652,12 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     {rarityDot(inst.setId ? 'set' : inst.rarity)} {sp.brand} {sp.name}
                                   </span>
                                   {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
+                                  <span
+                                    className={`rod-action-pill compact action-${sp.action}`}
+                                    title={translateRodAction(sp.action, lang)}
+                                  >
+                                    <span className="rod-act-code">{ROD_ACTION_SHORT[sp.action]}</span>
+                                  </span>
                                   <span
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}

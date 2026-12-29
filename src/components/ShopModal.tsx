@@ -25,6 +25,8 @@ import {
   type LureSpec,
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
+import { ROD_ACTION_SHORT } from '../data/rodAction';
+import { translateRodAction } from '../i18n/translations';
 import {
   LOOTBOX_KEY_PACKS,
   SINKER_PACK_SIZE,
@@ -81,7 +83,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyStarterBundle,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [tab, setTab] = useState<ShopTab>('rods');
   const [lureSort, setLureSort] = useState<LureSortState>(() => loadLureSortState());
   const handleLureSortChange = (next: LureSortState) => {
@@ -575,6 +577,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       <div>
                         <div className="shop-item-title">
                           <strong>{modelGroup}</strong>
+                          <span className={`rod-action-pill action-${r.action}`}>
+                            <span className="rod-act-code">{ROD_ACTION_SHORT[r.action]}</span>
+                            <span className="rod-act-name">{translateRodAction(r.action, lang)}</span>
+                          </span>
                           <span className={`source-badge src-${r.shopSource.replace('.', '').toLowerCase()}`}>
                             {r.shopSource}
                           </span>

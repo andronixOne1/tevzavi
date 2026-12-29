@@ -33,7 +33,12 @@ import type {
 import { getLureColorById } from '../data/lureColors';
 import type { OwnedLureStack } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
-import { translatePowerClass, translateRarity } from '../i18n/translations';
+import { translatePowerClass, translateRarity, translateRodAction } from '../i18n/translations';
+import {
+  ROD_ACTION_CURVE,
+  ROD_ACTION_SHORT,
+  getRodActionHighlightPills,
+} from '../data/rodAction';
 import {
   formatSetPieceLabel,
   formatUpgradePartBonus,
@@ -492,6 +497,40 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
               </div>
             ))}
           </div>
+
+          {item.kind === 'rod' && (() => {
+            const act = item.spec.action;
+            const curve = ROD_ACTION_CURVE[act];
+            return (
+              <div className={`rod-action-card action-${act}`}>
+                <div className="rod-action-card-head">
+                  <div className="rod-action-card-title">
+                    <span className="rod-action-kicker">{t('rodAction.label')}</span>
+                    <div className="rod-action-heading">
+                      <span>{translateRodAction(act, lang)}</span>
+                      <span className="rod-action-code-tag">{ROD_ACTION_SHORT[act]}</span>
+                    </div>
+                  </div>
+                  <div className="rod-curve-box" aria-hidden="true">
+                    <svg viewBox="0 0 96 34" className="rod-curve-svg">
+                      <line x1="6" y1="8" x2="88" y2="8" stroke="rgba(255,255,255,0.16)" strokeWidth="1.2" strokeDasharray="2 2" />
+                      <line x1="4" y1="8" x2="14" y2="8" stroke="rgba(248,250,252,0.75)" strokeWidth="3.2" strokeLinecap="round" />
+                      <path d={curve.path} fill="none" stroke="var(--act-color)" strokeWidth="2.2" strokeLinecap="round" />
+                      <circle cx={curve.hingeX} cy={curve.hingeY} r="2.4" fill="var(--act-color)" />
+                    </svg>
+                  </div>
+                </div>
+                <p className="rod-action-desc">{t(`rodAction.desc.${act}`)}</p>
+                <div className="rod-tech-pills">
+                  {getRodActionHighlightPills(act, t).map((p) => (
+                    <span key={p.key} className={`rod-tech-pill ${p.kind === 'fight' ? 'fight' : ''}`}>
+                      {p.kind === 'tech' ? '✦ ' : ''}{p.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {(item.kind === 'rod' ||
             item.kind === 'reel' ||

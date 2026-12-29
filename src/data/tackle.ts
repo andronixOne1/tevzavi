@@ -4,6 +4,8 @@ import {
   findUpgradeOption,
   type OwnedGearInstance,
 } from './rpgItems';
+import { ROD_ACTION_PROFILES, type RodActionId } from './rodAction';
+export type { RodActionId };
 
 export type GearTier = 'budget' | 'mid' | 'flagship';
 export type ShopSource = 'Digitaka' | 'Ebisu.ge' | 'Meteori.ge' | 'Pikemaster.ua';
@@ -63,6 +65,8 @@ export interface RodSpec {
   stiffness: number;
   /** Higher means bend concentrates closer to tip (fast action) */
   tipAction: number;
+  /** Real-world rod taper action affecting technique bonuses, hookset, shock cushion & 3D bend curve */
+  action: RodActionId;
   recommendedPE: [number, number];
   accentColor: string;
   description: string;
@@ -261,7 +265,7 @@ export interface FishSpeciesSpec {
 }
 
 // ==================== SPINNING RODS (METEORI.GE · EBISU.GE · DIGITAKA) ====================
-const BASE_RODS: RodSpec[] = [
+const BASE_RODS: Omit<RodSpec, 'action'>[] = [
   // BUDGET TIER (cheapest rods: weakest bite haptics, NO bottom-tap haptics)
   {
     id: 'fav_laguna_ul',
@@ -1499,7 +1503,7 @@ function fmtTest(minG: number, maxG: number): string {
   return `${f(minG)}–${f(maxG)}g`;
 }
 
-function buildExtraRodVariants(baseRods: RodSpec[]): RodSpec[] {
+function buildExtraRodVariants(baseRods: Omit<RodSpec, 'action'>[]): Omit<RodSpec, 'action'>[] {
   const map = new Map(baseRods.map((r) => [r.id, r]));
   const extras: ExtraRodSpec[] = [
     // Favorite Laguna (budget, Meteori.ge) — already has UL (2.10m 0.8-7), L (1.98m 3-12)
@@ -1711,7 +1715,219 @@ function buildExtraRodVariants(baseRods: RodSpec[]): RodSpec[] {
   });
 }
 
-export const RODS: RodSpec[] = [...BASE_RODS, ...buildExtraRodVariants(BASE_RODS)];
+const ROD_ACTION_BY_ID: Record<string, RodActionId> = {
+  // SLOW (S) — full parabolic bend, best for mormyshing & delicate UL panfish/trout
+  dw_presso_xul: 'slow',
+  dw_presso_562nano: 'slow',
+  dw_presso_622ul: 'slow',
+  dw_presso_662l: 'slow',
+  cf_optimus_nano: 'slow',
+  cf_optimus_562: 'slow',
+  cf_optimus_642: 'slow',
+  fav_bb_nano_602: 'slow',
+  fav_bb_nano_582xul: 'slow',
+
+  // MODERATE-SLOW (MS) — soft mid-butt bend, great for mormyshing & smooth spoons
+  mc_solpara_nano: 'moderate_slow',
+  cf_optimus_682: 'moderate_slow',
+  fav_bb_nano_632: 'moderate_slow',
+  fav_bb_nano_662ul: 'moderate_slow',
+  dw_crossfire_ul: 'moderate_slow',
+  dw_crossfire_602xul: 'moderate_slow',
+  dw_crossfire_762l: 'moderate_slow',
+  fav_balance_ul: 'moderate_slow',
+  fav_balance_l: 'moderate_slow',
+  fav_balance_602xul: 'moderate_slow',
+  eg_superior_56xul: 'moderate_slow',
+  eg_superior_60xul: 'moderate_slow',
+
+  // MODERATE (M) — balanced all-round curve, good for mormyshing, cranks & steady retrieves
+  fav_blackswan_nano: 'moderate',
+  fav_blackswan_602xul: 'moderate',
+  gl_finezza_nano: 'moderate',
+  fav_laguna_ul: 'moderate',
+  fav_laguna_662l: 'moderate',
+  fav_laguna_702ml: 'moderate',
+  fav_laguna_802m: 'moderate',
+  fav_laguna_802mh: 'moderate',
+  sh_lurematic_ul: 'moderate',
+  sh_lurematic_m: 'moderate',
+  sh_lurematic_s70ul: 'moderate',
+  sh_lurematic_s76l: 'moderate',
+  sh_lurematic_s80ml: 'moderate',
+  sh_lurematic_s90mh: 'moderate',
+  dw_ninja_x_ml: 'moderate',
+  dw_ninja_x_702ul: 'moderate',
+  dw_ninja_x_742l: 'moderate',
+  dw_ninja_x_802m: 'moderate',
+  dw_ninja_x_902mh: 'moderate',
+  dw_crossfire_802ml: 'moderate',
+  dw_crossfire_802m: 'moderate',
+  fav_balance_732ml: 'moderate',
+  fav_balance_762m: 'moderate',
+  dw_bassx_l: 'moderate',
+  dw_bassx_602ul: 'moderate',
+
+  // MODERATE-FAST (MF) — versatile taper, excels at twitching, walk-the-dog & spoons
+  sh_worldshaula_m: 'moderate_fast',
+  sh_ws_2651f: 'moderate_fast',
+  sh_ws_2752r: 'moderate_fast',
+  sh_ws_2832rs: 'moderate_fast',
+  dw_branzino_h: 'moderate_fast',
+  dw_branzino_87ml: 'moderate_fast',
+  dw_branzino_94m: 'moderate_fast',
+  dw_branzino_98mh: 'moderate_fast',
+  sh_dialuna_m: 'moderate_fast',
+  sh_dialuna_90ml: 'moderate_fast',
+  sh_dialuna_s80l: 'moderate_fast',
+  sh_dialuna_s96mh: 'moderate_fast',
+  sh_dialuna_s100h: 'moderate_fast',
+  dw_lateo_mh: 'moderate_fast',
+  dw_lateo_86ml: 'moderate_fast',
+  dw_lateo_90m: 'moderate_fast',
+  dw_lateo_96h: 'moderate_fast',
+  sh_coltsniper_xh: 'moderate_fast',
+  sh_coltsniper_s96m: 'moderate_fast',
+  sh_coltsniper_s100mh: 'moderate_fast',
+  sh_coltsniper_s100h: 'moderate_fast',
+  yb_bluecurrent_micro: 'moderate_fast',
+  yb_bc3_510: 'moderate_fast',
+  yb_bc3_74: 'moderate_fast',
+  yb_bc3_711: 'moderate_fast',
+  yb_bc3_82: 'moderate_fast',
+  dw_gekkabijin_ul: 'moderate_fast',
+  dw_gekkabijin_mx_510: 'moderate_fast',
+  dw_gekkabijin_mx_68: 'moderate_fast',
+  dw_gekkabijin_mx_78: 'moderate_fast',
+  dw_gekkabijin_mx_83: 'moderate_fast',
+  mc_crostage_ml: 'moderate_fast',
+  mc_crostage_762l: 'moderate_fast',
+  mc_crostage_862m: 'moderate_fast',
+  mc_crostage_902mh: 'moderate_fast',
+  mc_crostage_962h: 'moderate_fast',
+  fav_whitebird_ul: 'moderate_fast',
+  fav_whitebird_l: 'moderate_fast',
+  fav_whitebird_602xul: 'moderate_fast',
+  fav_whitebird_762ml: 'moderate_fast',
+  fav_whitebird_802m: 'moderate_fast',
+  fav_rapid_l: 'moderate_fast',
+  fav_rapid_662ul: 'moderate_fast',
+  fav_rapid_762ml: 'moderate_fast',
+  fav_rapid_802m: 'moderate_fast',
+  eg_zephyr_96mlm: 'moderate_fast',
+  eg_zephyr_87lml: 'moderate_fast',
+  eg_zephyr_98mmh: 'moderate_fast',
+  eg_zephyr_102ags: 'moderate_fast',
+  mc_solpara_s682: 'moderate_fast',
+  mc_solpara_t732: 'moderate_fast',
+  mc_solpara_762l: 'moderate_fast',
+  mc_solpara_862ml: 'moderate_fast',
+  dw_bassx_662ml: 'moderate_fast',
+  dw_bassx_6102m: 'moderate_fast',
+  dw_bassx_722mh: 'moderate_fast',
+
+  // FAST (F) — crisp upper-quarter bend, top for twitching, walk-the-dog & jigging
+  fav_x1_light: 'fast',
+  fav_x1_762ml: 'fast',
+  fav_x1_602ul: 'fast',
+  fav_x1_702m: 'fast',
+  fav_x1_762mh: 'fast',
+  fav_x1_802h: 'fast',
+  fav_bluebird_micro: 'fast',
+  fav_bluebird_732ul: 'fast',
+  fav_bluebird_682uls: 'fast',
+  fav_bluebird_762lt: 'fast',
+  fav_bluebird_802mlt: 'fast',
+  sh_zodias_l: 'fast',
+  sh_zodias_270ml: 'fast',
+  sh_zodias_264ul: 'fast',
+  sh_zodias_272m: 'fast',
+  sh_zodias_172mh: 'fast',
+  sh_zodias_176h: 'fast',
+  dw_tatula_xt_m: 'fast',
+  dw_tatula_xt_662l: 'fast',
+  dw_tatula_xt_6102ml: 'fast',
+  dw_tatula_xt_722mh: 'fast',
+  dw_tatula_xt_742h: 'fast',
+  sh_soare_bb_micro: 'fast',
+  sh_soare_bb_76ul: 'fast',
+  sh_soare_bb_s60sul: 'fast',
+  sh_soare_bb_s70ult: 'fast',
+  sh_soare_bb_s80lt: 'fast',
+  sh_soare_xr_ul: 'fast',
+  sh_soare_xr_54sul: 'fast',
+  sh_soare_xr_64ul: 'fast',
+  sh_soare_xr_80l: 'fast',
+  dw_caldia_nano_ebisu: 'fast',
+  dw_caldia_642xul: 'fast',
+  dw_caldia_682sul: 'fast',
+  dw_caldia_742ul: 'fast',
+  dw_caldia_782l: 'fast',
+  fav_shard_mh: 'fast',
+  fav_shard_702m: 'fast',
+  fav_shard_702h: 'fast',
+  fav_shard_742xh: 'fast',
+  sh_poison_adrena_m: 'fast',
+  sh_poison_adrena_264ul: 'fast',
+  sh_poison_adrena_270m: 'fast',
+  sh_poison_adrena_172mh: 'fast',
+  fav_blackswan_732ul: 'fast',
+  fav_blackswan_762lt: 'fast',
+  gl_finezza_722l: 'fast',
+  gl_finezza_782ul: 'fast',
+  gl_finezza_842ml: 'fast',
+  zenaq_plaisir_pa90: 'fast',
+  zenaq_muthos_100m: 'fast',
+  sh_ws_2701ff: 'fast',
+
+  // EXTRA FAST (XF) — tip-only flex, maximum sensitivity, hookset & jigging crispness
+  cf_arion_ul: 'extra_fast',
+  cf_arion_692sul: 'extra_fast',
+  cf_arion_762ult: 'extra_fast',
+  cf_arion_762lt: 'extra_fast',
+  cf_arion_832mlt: 'extra_fast',
+  fav_creed_ml: 'extra_fast',
+  fav_creed_mh: 'extra_fast',
+  fav_creed_702l: 'extra_fast',
+  fav_creed_802m: 'extra_fast',
+  fav_creed_842h: 'extra_fast',
+  fav_impulse_tz_ul: 'extra_fast',
+  fav_impulse_tz_682sul: 'extra_fast',
+  fav_impulse_tz_792l: 'extra_fast',
+  fav_impulse_tz_832ml: 'extra_fast',
+  fav_skyline_tz_m: 'extra_fast',
+  fav_skyline_tz_762ml: 'extra_fast',
+  fav_skyline_tz_842mh: 'extra_fast',
+  fav_skyline_tz_842h: 'extra_fast',
+  mc_ajido5g_micro: 'extra_fast',
+  mc_ajido5g_582: 'extra_fast',
+  mc_ajido5g_622: 'extra_fast',
+  mc_ajido5g_722: 'extra_fast',
+  tict_icecube_69f: 'extra_fast',
+  tict_icecube_69p: 'extra_fast',
+  tict_icecube_74pt: 'extra_fast',
+  tict_icecube_79t: 'extra_fast',
+  eg_squidlaw_86m: 'extra_fast',
+  eg_squidlaw_86sl: 'extra_fast',
+  eg_squidlaw_82l: 'extra_fast',
+  eg_squidlaw_75mh: 'extra_fast',
+  eg_superior_64ul: 'extra_fast',
+  eg_superior_70l: 'extra_fast',
+  eg_superior_77m: 'extra_fast',
+  eg_superior_83h: 'extra_fast',
+  zenaq_snipe_s76x: 'extra_fast',
+  zenaq_snipe_s78xx: 'extra_fast',
+  zenaq_snipe_s86xx: 'extra_fast',
+};
+
+export const RODS: RodSpec[] = [...BASE_RODS, ...buildExtraRodVariants(BASE_RODS)].map((r) => {
+  const action: RodActionId = ROD_ACTION_BY_ID[r.id] ?? 'fast';
+  return {
+    ...r,
+    action,
+    tipAction: ROD_ACTION_PROFILES[action].tipActionCurve,
+  };
+});
 
 // ==================== SPINNING REELS (METEORI.GE · EBISU.GE · DIGITAKA) ====================
 const BASE_REELS: ReelSpec[] = [

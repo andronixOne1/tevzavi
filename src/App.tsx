@@ -157,12 +157,13 @@ import {
   type TimedEventDoc,
 } from './services/timedEventService';
 import {
+  toggleItemLock,
   clearNewItemKey,
   clearNewItemKeys,
   makeNewItemKey,
-  toggleItemLock,
   type NewItemKind,
 } from './engine/economy';
+import { ROD_ACTION_PROFILES } from './data/rodAction';
 const ShopModal = lazy(() => import('./components/ShopModal').then((m) => ({ default: m.ShopModal })));
 const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
 import { LakePickerModal } from './components/LakePickerModal';
@@ -4053,7 +4054,8 @@ export default function App() {
               triggerFishHeadShakeHaptic(spId, fish.weightKg, 1.0);
             }
             // Hook-throw risk if line goes slack during the airborne head-shakes!
-            const hookHoldSafe = 1 - Math.min(0.65, (latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) / 100);
+            const rodActionHoldPct = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
+            const hookHoldSafe = 1 - Math.min(0.65, ((latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) + rodActionHoldPct) / 100);
             if (
               (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
               (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
@@ -4262,7 +4264,8 @@ export default function App() {
               Math.sqrt(Math.max(0, spoolCapM * spoolCapM - fish.depthM * fish.depthM))
             );
             s.effectiveLineOutM = spoolCapM;
-            const arborHookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
+            const arborRodActionHold = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
+            const arborHookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + arborRodActionHold) / 100);
             if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
               triggerJigFlickHaptic(0.55, effFightSens);
               s.phase = 'in_water';
@@ -4342,9 +4345,10 @@ export default function App() {
           return;
         }
 
-        // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (reduced by Hook Hold stat!)
+        // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (reduced by Hook Hold stat & rod action!)
         if (fish.fightElapsedS > 1.2) {
-          const hookHoldMult = Math.max(0.45, 1 - rpgEnd.hookHoldPct / 100);
+          const rodActionHoldPct = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
+          const hookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + rodActionHoldPct) / 100);
           let rawThrowRatePerSec: number;
           if (fish.isBursting) {
             // Fish is surging hard against the line — very small chance to throw the hook

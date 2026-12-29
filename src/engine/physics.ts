@@ -24,6 +24,7 @@ import type {
 } from '../data/tackle';
 import type { LisiScannerSnapshot } from './lisiScanner';
 import { computeSolarLightCondition } from './solarLight';
+import { ROD_ACTION_PROFILES, getRodActionTechniqueMult } from '../data/rodAction';
 import type { AggregatedRpgBonuses } from '../data/rpgItems';
 import { getCurrentLang } from '../i18n/I18nContext';
 import { translateKey } from '../i18n/translations';
@@ -242,7 +243,9 @@ export function evaluateSetup(
     rodTipResponsiveness = Number((1.12 - pos * 0.24).toFixed(2));
     rodTipStaticSag = Number((0.025 + pos * 0.085).toFixed(3));
   }
-  jigEfficiency = Number((jigEfficiency * effJigCrispMult).toFixed(2));
+  const actProf = ROD_ACTION_PROFILES[rod.action];
+  jigEfficiency = Number((jigEfficiency * effJigCrispMult * actProf.jigEfficiencyMult).toFixed(2));
+  rodCastEfficiency *= actProf.castDistMult * (totalWeightG < 2.5 ? actProf.ulLightCastMult : 1.0);
 
   // 2. Reel & gear ratio physics
   const lightWeightBlend = Math.max(0, Math.min(1, (14 - totalWeightG) / 14));
@@ -361,18 +364,19 @@ export function evaluateSetup(
   const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.14 : 0;
   const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.22;
   const shockCushionMultiplier = Number(
-    (1 + fluoroStretchBonus + rodSoftnessBonus + effShockAbsBonus).toFixed(2)
+    (1 + fluoroStretchBonus + rodSoftnessBonus + actProf.shockCushionBonus + effShockAbsBonus).toFixed(2)
   );
   const effectiveFightBreakKg = Number((effectiveBreakKg * shockCushionMultiplier).toFixed(2));
 
-  // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%)
+  // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%) + action feel
   const tackleSensitivity = Number(
     Math.max(
       0.2,
       Math.min(
         1.0,
         (rod.sensitivity * 0.62 + reel.sensitivity * 0.18 + braid.sensitivity * 0.2) *
-          (1 + effBiteSensBonus)
+          (1 + effBiteSensBonus) +
+          actProf.sensitivityBonus
       )
     ).toFixed(2)
   );
@@ -749,6 +753,21 @@ export function evaluateFishBite(
   if (rig.id === 'dropshot' && distFromBottom < 0.9 && recentJigEnergy > 0.04) {
     presentationScore *= activity === 'passive' ? 1.55 : 1.3;
   }
+
+  // Rod Action technique synergy (Slow/Mod-Slow boost mormyshing; XF/F boost jigging; F/MF boost twitch & walk-the-dog)
+  const activeTech = detectFishingTechnique(
+    loadout,
+    physics,
+    isRetrieving,
+    retrieveSpeed,
+    pauseDurationS,
+    lastJigStrength,
+    recentJigEnergy,
+    lureDepthM,
+    bottomDepthM,
+    !isRetrieving && distFromBottom <= 0.08
+  );
+  presentationScore *= getRodActionTechniqueMult(loadout.rod.action, activeTech.id);
 
   // Lure size & scanner category match
   const scannerCatBonus =
@@ -1313,6 +1332,7 @@ export function evaluateHooksetSuccess(
   }
   // Quick reaction during the bite window helps
   hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;
+  hookProb += ROD_ACTION_PROFILES[loadout.rod.action].hooksetBonus;
   hookProb += (rpg?.hooksetPct ?? 0) / 100;
   if (
     (species.baseSpecies === 'pike' ||

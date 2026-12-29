@@ -130,9 +130,11 @@ import {
   translateLakeName,
   translatePowerClass,
   translateRarity,
+  translateRodAction,
   translateSpeciesName,
   translateWeatherCondition,
 } from '../i18n/translations';
+import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatSetPieceLabel,
   getLocalizedSetBonus,
@@ -1665,6 +1667,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                         {inst?.setId
                                           ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
                                           : translateRarity(inst?.rarity ?? 'basic', lang)}
+                                      </span>
+                                      <span
+                                        className={`rod-action-pill compact action-${r.action}`}
+                                        title={translateRodAction(r.action, lang)}
+                                      >
+                                        <span className="rod-act-code">{ROD_ACTION_SHORT[r.action]}</span>
                                       </span>
                                       {upCount > 0 && (
                                         <span className="upgrade-mini-tag">

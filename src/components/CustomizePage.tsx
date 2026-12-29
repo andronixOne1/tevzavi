@@ -3,7 +3,8 @@ import { ArrowLeft, Check, Coins, Disc, Sliders, Sparkles } from 'lucide-react';
 import { REELS, RODS } from '../data/tackle';
 import { Workshop3DPreview } from './Workshop3DPreview';
 import { useI18n } from '../i18n/I18nContext';
-import { translateRarity } from '../i18n/translations';
+import { translateRarity, translateRodAction } from '../i18n/translations';
+import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatUpgradePartBonus,
   getLocalizedGearStat,
@@ -304,6 +305,12 @@ export function CustomizePage({
                       {activeInst.setId && GEAR_SETS[activeInst.setId] && (
                         <span className="set-name-pill iridescent">
                           {GEAR_SETS[activeInst.setId].name}
+                        </span>
+                      )}
+                      {baseRod && (
+                        <span className={`rod-action-pill action-${baseRod.action}`}>
+                          <span className="rod-act-code">{ROD_ACTION_SHORT[baseRod.action]}</span>
+                          <span className="rod-act-name">{translateRodAction(baseRod.action, lang)}</span>
                         </span>
                       )}
                       <h3>{baseName}</h3>

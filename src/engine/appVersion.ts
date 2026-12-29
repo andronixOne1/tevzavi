@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.7';
+export const APP_VERSION = '1.6.8';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.8',
+    date: 'Dec 29, 2026',
+    title: 'Rod Action System (XF / F / MF / M / MS / S)',
+    highlights: [
+      'Added real-world Rod Action (Extra Fast, Fast, Mod-Fast, Moderate, Mod-Slow, Slow) to every rod in the game, synced directly to 3D rod bend curves.',
+      'Technique & fight effects: Slow / Mod-Slow / Moderate boost mormyshing (+14% to +28%), UL casts, shock cushion & hook hold (+12% to +22%); Extra Fast / Fast boost jigging (+16% to +24%), dropshot, sensitivity & hooksets; Fast / Mod-Fast boost twitching & walk-the-dog (+18% to +20%).',
+      'Added color-coded Rod Action tags in Tackle Setup, Shop, Presets, and Workshop, plus an interactive bend-curve technique card inside the long-press Item Info modal (EN/RU/KA).',
+    ],
+  },
   {
     version: '1.6.7',
     date: 'Dec 29, 2026',

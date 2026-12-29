@@ -1656,3 +1656,197 @@
     animation: none !important;
   }
 }
+
+/* ==================== ROD ACTION PILLS & TAPER CURVE CARD ==================== */
+.rod-action-pill {
+  --act-color: #93c5fd;
+  --act-bg: rgba(96, 165, 250, 0.11);
+  --act-border: rgba(147, 197, 253, 0.36);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1.5px 6px 1.5px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--act-border);
+  border-left: 2.5px solid var(--act-color);
+  background: linear-gradient(90deg, var(--act-bg), rgba(12, 16, 28, 0.88));
+  color: var(--act-color);
+  font-family: var(--font-display);
+  font-size: clamp(0.5rem, 2.2vw, 0.56rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.rod-action-pill.compact {
+  padding: 1.5px 5px 1.5px 4px;
+  font-size: clamp(0.49rem, 2.1vw, 0.54rem);
+}
+.rod-action-pill .rod-act-code {
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.rod-action-pill .rod-act-name {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  opacity: 0.92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rod-action-pill.action-extra_fast,
+.rod-action-card.action-extra_fast {
+  --act-color: #67e8f9;
+  --act-bg: rgba(34, 211, 238, 0.11);
+  --act-border: rgba(103, 232, 249, 0.38);
+}
+.rod-action-pill.action-fast,
+.rod-action-card.action-fast {
+  --act-color: #93c5fd;
+  --act-bg: rgba(96, 165, 250, 0.11);
+  --act-border: rgba(147, 197, 253, 0.38);
+}
+.rod-action-pill.action-moderate_fast,
+.rod-action-card.action-moderate_fast {
+  --act-color: #c4b5fd;
+  --act-bg: rgba(167, 139, 250, 0.11);
+  --act-border: rgba(196, 181, 253, 0.38);
+}
+.rod-action-pill.action-moderate,
+.rod-action-card.action-moderate {
+  --act-color: #fde68a;
+  --act-bg: rgba(251, 191, 36, 0.10);
+  --act-border: rgba(253, 230, 138, 0.36);
+}
+.rod-action-pill.action-moderate_slow,
+.rod-action-card.action-moderate_slow {
+  --act-color: #fdba74;
+  --act-bg: rgba(251, 146, 60, 0.11);
+  --act-border: rgba(253, 186, 116, 0.38);
+}
+.rod-action-pill.action-slow,
+.rod-action-card.action-slow {
+  --act-color: #fda4af;
+  --act-bg: rgba(251, 113, 133, 0.11);
+  --act-border: rgba(253, 164, 175, 0.38);
+}
+
+/* Rod Action Technique & Bend-Curve Card inside ItemInfoModal */
+.rod-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--act-border);
+  border-left: 3px solid var(--act-color);
+  background: linear-gradient(135deg, var(--act-bg) 0%, rgba(12, 16, 28, 0.92) 72%);
+}
+.rod-action-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rod-action-card-title {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rod-action-kicker {
+  font-size: 0.54rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.rod-action-heading {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: clamp(0.76rem, 3.2vw, 0.84rem);
+  font-weight: 700;
+  color: var(--act-color);
+  line-height: 1.2;
+}
+.rod-action-code-tag {
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(11, 13, 20, 0.72);
+  border: 1px solid var(--act-border);
+  color: var(--act-color);
+}
+
+/* Inline SVG Taper Bend-Curve Diagram */
+.rod-curve-box {
+  width: 96px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  padding: 2px 3px;
+  background: rgba(8, 10, 18, 0.76);
+  border: 1px solid var(--border-hair);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rod-curve-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.rod-action-desc {
+  margin: 0;
+  font-size: 0.64rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+.rod-tech-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rod-tech-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 2.5px 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--act-border);
+  background: var(--act-bg);
+  color: var(--act-color);
+  font-size: clamp(0.56rem, 2.3vw, 0.62rem);
+  font-weight: 700;
+  line-height: 1.22;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.rod-tech-pill.fight {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 350px) {
+  .rod-curve-box {
+    width: 84px;
+    height: 30px;
+  }
+}
