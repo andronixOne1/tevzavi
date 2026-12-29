@@ -15,9 +15,7 @@ import {
   CloudRain,
   Coins,
   Compass,
-  Disc,
   Download,
-  Fish,
   Gauge,
   Info,
   KeyRound,
@@ -30,7 +28,6 @@ import {
   RefreshCw,
   ScrollText,
   Settings,
-  Shield,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -49,6 +46,14 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  TackleBraidIcon,
+  TackleLeaderIcon,
+  TackleLureIcon,
+  TackleReelIcon,
+  TackleRodIcon,
+  TackleSinkerIcon,
+} from './TackleTabIcons';
 import {
   BRAIDS,
   FISH_SPECIES,
@@ -563,6 +568,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     [profile]
   );
   const ownedStacks = useMemo(() => getOwnedLureStacks(profile), [profile]);
+  const newLureCountsByCat = useMemo(() => {
+    const counts: Record<LureCategory, number> = { softbait: 0, hardbait: 0, spoon: 0 };
+    for (const st of ownedStacks) {
+      const lure = LURES.find((l) => l.id === st.lureId);
+      if (!lure) continue;
+      const sKey = st.stackKey || makeLureStackKey(lure.id, st.colorId);
+      if (isItemNew(profile, 'lure', sKey)) {
+        counts[lure.category] = (counts[lure.category] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [ownedStacks, profile]);
   const ownedRigs = useMemo(
     () => RIGS.filter((r) => r.id === 'direct' || getRigStockQty(profile, r.id) > 0),
     [profile]
@@ -729,22 +746,48 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
   const scrollShellRef = React.useRef<HTMLDivElement | null>(null);
   const stickyTopRef = React.useRef<HTMLDivElement | null>(null);
+  const tackleDockRef = React.useRef<HTMLDivElement | null>(null);
   const dockSentinelRef = React.useRef<HTMLDivElement | null>(null);
-  const [stickyTopH, setStickyTopH] = useState(0);
+  const [expandedTopH, setExpandedTopH] = useState(172);
+  const [liveTopH, setLiveTopH] = useState(172);
+  const [expandedDockH, setExpandedDockH] = useState(0);
   const [isHeaderCompact, setIsHeaderCompact] = useState(false);
   const [isDockStuck, setIsDockStuck] = useState(false);
   const [setsExpandedInDock, setSetsExpandedInDock] = useState(false);
+  const isHeaderCompactRef = React.useRef(false);
+  const isDockStuckRef = React.useRef(false);
+  isHeaderCompactRef.current = isHeaderCompact;
+  isDockStuckRef.current = isDockStuck;
 
   useEffect(() => {
-    const topEl = stickyTopRef.current;
-    if (!topEl) return;
-    const measure = () => setStickyTopH(Math.round(topEl.getBoundingClientRect().height));
+    const el = stickyTopRef.current;
+    if (!el) return;
+    const measure = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      setLiveTopH(h);
+      if (!isHeaderCompactRef.current) setExpandedTopH(h);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
-    ro.observe(topEl);
+    ro.observe(el);
     return () => ro.disconnect();
-  }, [canReturnToGame, Boolean(onOpenPartyLobby), Boolean(activeParty), rodBroken, isReelBroken, isHeaderCompact]);
+  }, [canReturnToGame, Boolean(onOpenPartyLobby), Boolean(activeParty), rodBroken, isReelBroken]);
+
+  useEffect(() => {
+    const el = tackleDockRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (!isDockStuckRef.current) {
+        setExpandedDockH(Math.round(el.getBoundingClientRect().height));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rpgBonuses?.activeSets.length]);
 
   useEffect(() => {
     const scroller = scrollShellRef.current;
@@ -754,7 +797,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       rafId = 0;
       const st = scroller.scrollTop;
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      setIsHeaderCompact((prev) => (prev ? st >= 12 : st > 52 && maxScroll > 140));
+      setIsHeaderCompact((prev) => (prev ? st >= 10 : st > 48 && maxScroll > 120));
       const topEl = stickyTopRef.current;
       const sentEl = dockSentinelRef.current;
       if (topEl && sentEl) {
@@ -785,15 +828,19 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       <div ref={scrollShellRef} className="setup-scroll-shell">
         <div
           className="setup-screen"
-          style={{ '--setup-sticky-top-h': `${stickyTopH}px` } as React.CSSProperties}
+          style={{ '--setup-sticky-top-h': `${liveTopH}px` } as React.CSSProperties}
         >
-          {/* TIER 1: ALWAYS-FIXED UPPER HEADER */}
+          {/* Constant in-flow spacer keeps document layout motionless during Tier 1 compaction */}
+          <div className="setup-top-spacer" style={{ height: expandedTopH }} aria-hidden="true" />
+
+          {/* TIER 1: FIXED UPPER HEADER */}
           <div
             ref={stickyTopRef}
             className={`setup-sticky-top ${isHeaderCompact ? 'is-scrolled' : ''} ${
               showSetupSettings || showMarketHint ? 'has-open-popover' : ''
             }`}
           >
+            <div className="setup-sticky-top-inner">
             <header className="setup-header">
             <button
               type="button"
@@ -805,7 +852,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 {(profile.name.trim()[0] || 'A').toUpperCase()}
               </span>
               <span className="player-greeting">
-                <span>{t('setup.welcomeBack')}</span>
+                <span className={`v15-collapse-row ${isHeaderCompact ? 'collapsed' : ''}`}>
+                  <span>{t('setup.welcomeBack')}</span>
+                </span>
                 <strong>{profile.name}</strong>
               </span>
             </button>
@@ -969,11 +1018,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           </header>
 
           {(canReturnToGame || onOpenPartyLobby) && (
-            <div
-              className={`setup-sticky-quick-row ${
-                canReturnToGame && onOpenPartyLobby ? 'has-both' : 'single'
-              }`}
-            >
+            <div className="setup-sticky-quick-row">
               {canReturnToGame && onReturnToGame && (
                 <button
                   type="button"
@@ -1005,10 +1050,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     </span>
                     <div className="quick-hub-text">
                       <strong>{activeParty ? activeParty.name : t('setup.partyLobby')}</strong>
-                      <span>
-                        {activeParty
-                          ? `${activeParty.memberIds.length}/4 ${t('setup.anglers')} · ${translateLakeName(activeParty.lakeId, lang, true)} · ${t('party.code')} ${activeParty.code}`
-                          : t('setup.partySub')}
+                      <span className={`v15-collapse-row ${isHeaderCompact ? 'collapsed' : ''}`}>
+                        <span>
+                          {activeParty
+                            ? `${activeParty.memberIds.length}/4 ${t('setup.anglers')} · ${translateLakeName(activeParty.lakeId, lang, true)} · ${t('party.code')} ${activeParty.code}`
+                            : t('setup.partySub')}
+                        </span>
                       </span>
                     </div>
                   </div>
@@ -1026,6 +1073,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               )}
             </div>
           )}
+            </div>
           </div>
 
           {!playable.ready && (
@@ -1495,12 +1543,23 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </button>
           )}
 
-          {/* TIER 2 SENTINEL & STICKY TACKLE DOCK (ACTIVE SETS + FOLDER TABS) */}
+          {/* TIER 2 SENTINEL & ZERO-JUMP FIXED TACKLE DOCK (ACTIVE SETS + 6-COL TACKLE TABS) */}
           <div ref={dockSentinelRef} className="setup-dock-sentinel" aria-hidden="true" />
-          <div className={`setup-sticky-tackle-dock ${isDockStuck ? 'is-stuck' : ''}`}>
+          <div
+            className="setup-dock-spacer"
+            style={{ height: isDockStuck ? expandedDockH : 0 }}
+            aria-hidden="true"
+          />
+          <div
+            ref={tackleDockRef}
+            className={`setup-sticky-tackle-dock ${isDockStuck ? 'is-stuck' : ''}`}
+          >
+            <div className="setup-sticky-dock-inner">
           {/* ACTIVE SET BONUSES SUMMARY */}
-          {rpgBonuses && rpgBonuses.activeSets.length > 0 && (
-            <div className={`active-sets-card ${isDockStuck && !setsExpandedInDock ? 'dock-compact' : ''}`}>
+          {rpgBonuses && rpgBonuses.activeSets.length > 0 && (() => {
+            const compactSets = isDockStuck && !setsExpandedInDock;
+            return (
+            <div className={`active-sets-card ${compactSets ? 'dock-compact' : ''}`}>
               {isDockStuck ? (
                 <button
                   type="button"
@@ -1508,42 +1567,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   aria-expanded={setsExpandedInDock}
                   onClick={() => setSetsExpandedInDock((v) => !v)}
                 >
-                  {!setsExpandedInDock ? (
-                    <>
-                      <span className="active-sets-head" style={{ marginBottom: 0 }}>
-                        <Sparkles size={12} strokeWidth={2} />
-                      </span>
-                      <div className="active-sets-compact-pills">
-                        {rpgBonuses.activeSets.map(({ setId, count }) => {
-                          const def = GEAR_SETS[setId];
-                          if (!def) return null;
-                          return (
-                            <span
-                              key={setId}
-                              className="active-set-mini-pill"
-                              style={{ borderColor: `${def.accentColor}88`, color: def.accentColor }}
-                            >
-                              <span>{def.shortName}</span>
-                              <strong>{count}/4</strong>
-                            </span>
-                          );
-                        })}
-                      </div>
-                      <span className="active-sets-chevron" aria-hidden="true">
-                        <ChevronDown size={13} />
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="active-sets-head" style={{ marginBottom: 0 }}>
-                        <Sparkles size={13} strokeWidth={2} />
-                        <span>{t('set.activeBonuses')}</span>
-                      </span>
-                      <span className="active-sets-chevron" aria-hidden="true">
-                        <ChevronUp size={13} />
-                      </span>
-                    </>
+                  <span className="active-sets-head" style={{ marginBottom: 0 }}>
+                    <Sparkles size={compactSets ? 12 : 13} strokeWidth={2} />
+                    {!compactSets && <span>{t('set.activeBonuses')}</span>}
+                  </span>
+                  {compactSets && (
+                    <div className="active-sets-compact-pills">
+                      {rpgBonuses.activeSets.map(({ setId, count }) => {
+                        const def = GEAR_SETS[setId];
+                        if (!def) return null;
+                        return (
+                          <span
+                            key={setId}
+                            className="active-set-mini-pill"
+                            style={{ borderColor: `${def.accentColor}88`, color: def.accentColor }}
+                          >
+                            <span>{def.shortName}</span>
+                            <strong>{count}/4</strong>
+                          </span>
+                        );
+                      })}
+                    </div>
                   )}
+                  <span
+                    className={`active-sets-chevron ${setsExpandedInDock ? 'expanded' : ''}`}
+                    aria-hidden="true"
+                  >
+                    <ChevronDown size={13} />
+                  </span>
                 </button>
               ) : (
                 <div className="active-sets-head">
@@ -1551,91 +1602,83 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <span>{t('set.activeBonuses')}</span>
                 </div>
               )}
-              <div className="active-sets-list">
-                {rpgBonuses.activeSets.map(({ setId, count }) => {
-                  const def = GEAR_SETS[setId];
-                  if (!def) return null;
-                  return (
-                    <div key={setId} className="active-set-row" style={{ borderColor: `${def.accentColor}66` }}>
-                      <div className="active-set-title">
-                        <strong style={{ color: def.accentColor }}>{def.name}</strong>
-                        <span className="active-set-count">{count}/4</span>
-                      </div>
-                      <div className="active-set-tiers">
-                        <span className={count >= 2 ? 'unlocked' : 'locked'}>
-                          {formatSetPieceLabel(2, lang)}: {getLocalizedSetBonus(setId, 'two', lang)}
-                        </span>
-                        <span className={count >= 3 ? 'unlocked' : 'locked'}>
-                          {formatSetPieceLabel(3, lang)}: {getLocalizedSetBonus(setId, 'three', lang)}
-                        </span>
-                        <span className={count >= 4 ? 'unlocked' : 'locked'}>
-                          {formatSetPieceLabel(4, lang)}: {getLocalizedSetBonus(setId, 'four', lang)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className={`v15-collapse-row ${compactSets ? 'collapsed' : ''}`}>
+                <div>
+                  <div className="active-sets-list">
+                    {rpgBonuses.activeSets.map(({ setId, count }) => {
+                      const def = GEAR_SETS[setId];
+                      if (!def) return null;
+                      return (
+                        <div key={setId} className="active-set-row" style={{ borderColor: `${def.accentColor}66` }}>
+                          <div className="active-set-title">
+                            <strong style={{ color: def.accentColor }}>{def.name}</strong>
+                            <span className="active-set-count">{count}/4</span>
+                          </div>
+                          <div className="active-set-tiers">
+                            <span className={count >= 2 ? 'unlocked' : 'locked'}>
+                              {formatSetPieceLabel(2, lang)}: {getLocalizedSetBonus(setId, 'two', lang)}
+                            </span>
+                            <span className={count >= 3 ? 'unlocked' : 'locked'}>
+                              {formatSetPieceLabel(3, lang)}: {getLocalizedSetBonus(setId, 'three', lang)}
+                            </span>
+                            <span className={count >= 4 ? 'unlocked' : 'locked'}>
+                              {formatSetPieceLabel(4, lang)}: {getLocalizedSetBonus(setId, 'four', lang)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
-          {/* HORIZONTAL SCROLLABLE SEGMENTED FOLDER BAR */}
-          <div className="folder-bar sleek" role="tablist" aria-label="Fishing Inventory Folders">
+          {/* COMPACT 6-COLUMN TACKLE FOLDER BAR (ZERO HORIZONTAL SCROLL) */}
+          <div className="folder-bar sleek grid-6" role="tablist" aria-label="Fishing Inventory Folders">
             {(
               [
                 {
                   id: 'rods',
-                  icon: Sliders,
-                  label: `${t('setup.rods')} (${profile.rodInstances?.length || ownedRods.length})`,
-                  sub: ownedRods.length ? loadout.rod.name : t('setup.navShop'),
+                  icon: TackleRodIcon,
+                  label: t('setup.tabRods'),
                   newCount: newCounts.rod,
                 },
                 {
                   id: 'reels',
-                  icon: Disc,
-                  label: `${t('setup.reels')} (${profile.reelInstances?.length || ownedReels.length})`,
-                  sub: ownedReels.length
-                    ? `${loadout.reel.name} ${loadout.gearRatio.code}`
-                    : t('setup.navShop'),
+                  icon: TackleReelIcon,
+                  label: t('setup.tabReels'),
                   newCount: newCounts.reel,
                 },
                 {
                   id: 'lines',
-                  icon: Waves,
-                  label: `${t('setup.lines')} (${profile.braidInstances?.length || ownedBraids.length})`,
-                  sub: ownedBraids.length ? loadout.braid.label : t('setup.navShop'),
+                  icon: TackleBraidIcon,
+                  label: t('setup.tabLines'),
                   newCount: newCounts.braid,
                 },
                 {
                   id: 'leaders',
-                  icon: Shield,
-                  label: `${t('setup.leaders')} (${ownedLeaders.length})`,
-                  sub: loadout.leader.name,
+                  icon: TackleLeaderIcon,
+                  label: t('setup.tabLeaders'),
                   newCount: newCounts.leader,
                 },
                 {
                   id: 'lures',
-                  icon: Fish,
-                  label: `${t('setup.lures')} (${ownedStacks.length})`,
-                  sub: ownedStacks.length
-                    ? `${loadout.lure.name} (${activeColor.shortName})`
-                    : t('setup.navShop'),
+                  icon: TackleLureIcon,
+                  label: t('setup.tabLures'),
                   newCount: newCounts.lure,
                 },
                 {
                   id: 'sinkers',
-                  icon: Anchor,
-                  label: t('setup.rigsSinkers'),
-                  sub: ownedWeights.length
-                    ? `${loadout.rig.name.split(' ')[0]} · ${loadout.weight.grams > 0 ? loadout.weight.label : 'Weight'}`
-                    : t('setup.navShop'),
+                  icon: TackleSinkerIcon,
+                  label: t('setup.tabSinkers'),
                   newCount: newCounts.rig + newCounts.weight,
                 },
               ] as Array<{
                 id: InventoryFolder;
-                icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+                icon: React.ComponentType<{ size?: number; className?: string }>;
                 label: string;
-                sub: string;
                 newCount: number;
               }>
             ).map((f) => {
@@ -1643,20 +1686,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               return (
                 <button
                   key={f.id}
+                  type="button"
                   role="tab"
                   aria-selected={activeFolder === f.id}
                   className={`folder-tab ${activeFolder === f.id ? 'active' : ''}`}
                   onClick={() => setActiveFolder(f.id)}
                 >
-                  <span className="folder-tab-top">
-                    <Icon size={13} strokeWidth={1.7} /> {f.label}
-                    {f.newCount > 0 && <span className="folder-new-pill">{f.newCount}</span>}
+                  <span className="folder-tab-icon">
+                    <Icon size={20} />
                   </span>
-                  <span className="folder-tab-sub">{f.sub}</span>
+                  <span className="folder-tab-label">{f.label}</span>
+                  {f.newCount > 0 && <span className="folder-tab-new-dot">{f.newCount}</span>}
                 </button>
               );
             })}
           </div>
+            </div>
           </div>
 
           {/* LONG PRESS HINT STRIP */}
@@ -2351,19 +2396,24 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="card-head">
                 <h2>{t('setup.luresRigging')}</h2>
                 <div className="tab-row">
-                  {(['softbait', 'hardbait', 'spoon'] as LureCategory[]).map((cat) => (
-                    <button
-                      key={cat}
-                      className={`tab-btn ${lureTab === cat ? 'active' : ''}`}
-                      onClick={() => setLureTab(cat)}
-                    >
-                      {cat === 'softbait'
-                        ? t('setup.softbaits')
-                        : cat === 'hardbait'
-                        ? t('setup.hardbaits')
-                        : t('setup.spoons')}
-                    </button>
-                  ))}
+                  {(['softbait', 'hardbait', 'spoon'] as LureCategory[]).map((cat) => {
+                    const hasNewInCat = (newLureCountsByCat[cat] ?? 0) > 0;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`tab-btn ${lureTab === cat ? 'active' : ''} ${hasNewInCat ? 'has-new' : ''}`}
+                        onClick={() => setLureTab(cat)}
+                      >
+                        {cat === 'softbait'
+                          ? t('setup.softbaits')
+                          : cat === 'hardbait'
+                          ? t('setup.hardbaits')
+                          : t('setup.spoons')}
+                        {hasNewInCat && <span className="tab-new-dot" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

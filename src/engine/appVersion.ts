@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.18';
+export const APP_VERSION = '1.6.19';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.19',
+    date: 'Dec 29, 2026',
+    title: 'Smooth Zero-Jump Sticky UI, Custom Tackle Icons & Bait Badges',
+    highlights: [
+      'Rebuilt the pinned upper header and sticky tackle dock with out-of-flow fixed positioning, constant in-flow spacers, and smooth grid-row collapse animations — zero layout jumps when scrolling.',
+      'Replaced the horizontal scrolling tackle bar with a compact 6-column grid that fits every phone screen with no horizontal scroll, using short EN/RU/KA labels and bespoke SVG icons (rod, spinning reel, braid spool, leader knot, lure fish, and sinker).',
+      'Added glowing red "new" dot badges on the Softbaits, Hardbaits, and Spoons bait-type tabs whenever you have unseen lures in that category.',
+    ],
+  },
   {
     version: '1.6.18',
     date: 'Dec 29, 2026',

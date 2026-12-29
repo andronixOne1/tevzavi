@@ -2258,31 +2258,51 @@
   }
 }
 
-/* ==================== TWO-TIER STICKY SETUP HEADER & TACKLE DOCK ==================== */
+/* ==================== ZERO-JUMP SMOOTH STICKY HEADER & TACKLE DOCK (v1.6.19) ==================== */
 .setup-screen {
   --setup-pad-x: 12px;
   padding-top: 0;
 }
-
 @media (max-width: 390px) {
-  .setup-screen {
-    --setup-pad-x: 10px;
-  }
+  .setup-screen { --setup-pad-x: 10px; }
 }
 
-/* Tier 1: Always-Fixed Upper Header (full-bleed edge masking, zero top/side peek-through) */
+.setup-top-spacer,
+.setup-dock-spacer {
+  width: 100%;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+/* Smooth reusable vertical collapse wrapper (0px reflow snap) */
+.v15-collapse-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.26s var(--ease-out), opacity 0.2s ease, margin 0.26s var(--ease-out);
+}
+.v15-collapse-row > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.v15-collapse-row.collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Tier 1: Fixed Upper Header (out of flow = 0px page jump when compacting!) */
 .setup-sticky-top {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 26;
-  margin-left: calc(-1 * (var(--setup-pad-x) + env(safe-area-inset-left, 0px)));
-  margin-right: calc(-1 * (var(--setup-pad-x) + env(safe-area-inset-right, 0px)));
   padding:
     calc(10px + env(safe-area-inset-top, 0px))
-    calc(var(--setup-pad-x) + env(safe-area-inset-right, 0px))
+    calc(var(--setup-pad-x, 12px) + env(safe-area-inset-right, 0px))
     8px
-    calc(var(--setup-pad-x) + env(safe-area-inset-left, 0px));
-  margin-bottom: 4px;
+    calc(var(--setup-pad-x, 12px) + env(safe-area-inset-left, 0px));
   background: linear-gradient(
     180deg,
     rgba(11, 13, 20, 0.98) 0%,
@@ -2292,22 +2312,28 @@
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid transparent;
-  transition: padding 0.18s var(--ease-out), border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: padding 0.26s var(--ease-out), border-color 0.22s ease, box-shadow 0.22s ease;
 }
-.setup-sticky-top.has-open-popover {
-  z-index: 34;
-}
+.setup-sticky-top.has-open-popover { z-index: 34; }
 .setup-sticky-top.is-scrolled {
-  padding-bottom: 7px;
+  padding-bottom: 6px;
   border-bottom-color: rgba(255, 255, 255, 0.09);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
 }
+.setup-sticky-top-inner,
+.setup-sticky-dock-inner {
+  width: 100%;
+  max-width: 936px;
+  margin: 0 auto;
+}
+
 .setup-sticky-top .setup-header {
   margin-bottom: 9px;
-  transition: margin-bottom 0.18s var(--ease-out);
+  transition: margin-bottom 0.26s var(--ease-out);
 }
-.setup-sticky-top.is-scrolled .setup-header {
-  margin-bottom: 6px;
+.setup-sticky-top.is-scrolled .setup-header { margin-bottom: 6px; }
+.setup-sticky-top .player-avatar-badge {
+  transition: width 0.26s var(--ease-out), height 0.26s var(--ease-out), border-radius 0.26s var(--ease-out), font-size 0.26s var(--ease-out);
 }
 .setup-sticky-top.is-scrolled .player-avatar-badge {
   width: 28px;
@@ -2315,123 +2341,85 @@
   border-radius: 9px;
   font-size: 0.78rem;
 }
-.setup-sticky-top.is-scrolled .player-greeting > span {
-  display: none;
+.setup-sticky-top .player-greeting strong {
+  transition: font-size 0.26s var(--ease-out);
 }
 .setup-sticky-top.is-scrolled .player-greeting strong {
-  font-size: clamp(0.82rem, 3.6vw, 0.92rem);
+  font-size: clamp(0.84rem, 3.6vw, 0.92rem);
 }
 
-/* Quick Row wrapping Back to Game + Party Lobby */
+/* Smooth 1-col quick stack (zero 1-col <-> 2-col snap!) */
 .setup-sticky-quick-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  transition: gap 0.26s var(--ease-out);
 }
+.setup-sticky-top.is-scrolled .setup-sticky-quick-row { gap: 5px; }
 .setup-sticky-quick-row .resume-game-bar,
 .setup-sticky-quick-row .party-hub-card {
   margin: 0;
   min-width: 0;
-}
-
-/* Scrolled compact mode: side-by-side 2-col pills when both Back to Game & Party exist */
-.setup-sticky-top.is-scrolled .setup-sticky-quick-row.has-both {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  transition: padding 0.26s var(--ease-out), min-height 0.26s var(--ease-out), border-radius 0.26s var(--ease-out);
 }
 .setup-sticky-top.is-scrolled .resume-game-bar {
   min-height: 36px;
-  padding: 6px 10px;
-  gap: 6px;
+  padding: 6px 11px;
   border-radius: var(--r-sm);
 }
-.setup-sticky-top.is-scrolled .resume-game-left {
-  min-width: 0;
-  flex: 1;
-  font-size: clamp(0.66rem, 2.9vw, 0.74rem);
-}
-.setup-sticky-top.is-scrolled .resume-game-left strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.setup-sticky-top.is-scrolled .setup-sticky-quick-row.has-both .resume-game-meta {
-  display: none;
-}
-
 .setup-sticky-top.is-scrolled .party-hub-card {
   min-height: 36px;
-  padding: 6px 9px;
-  gap: 6px;
+  padding: 6px 11px;
   border-radius: var(--r-sm);
+}
+.setup-sticky-top .party-hub-card .quick-hub-icon {
+  transition: width 0.26s var(--ease-out), height 0.26s var(--ease-out), border-radius 0.26s var(--ease-out);
 }
 .setup-sticky-top.is-scrolled .party-hub-card .quick-hub-icon {
   width: 24px;
   height: 24px;
   border-radius: 7px;
 }
-.setup-sticky-top.is-scrolled .party-hub-card .quick-hub-text span {
-  display: none;
-}
-.setup-sticky-top.is-scrolled .party-hub-card .quick-hub-text strong {
-  font-size: clamp(0.66rem, 2.9vw, 0.74rem);
-}
-/* In 2-col compact mode, hide decorative Join/Host pill & chevron (keep live in-party 2/4 pill!) */
-.setup-sticky-top.is-scrolled .setup-sticky-quick-row.has-both .party-hub-card:not(.in-party) .quick-hub-right,
-.setup-sticky-top.is-scrolled .party-hub-card .quick-hub-right > svg {
-  display: none;
-}
 
-/* Tier 2 Sentinel & Sticky Tackle Dock (Active Sets + Folder Tabs) */
+/* Tier 2: Sentinel + Promoted Fixed Dock */
 .setup-dock-sentinel {
   height: 1px;
   width: 100%;
   pointer-events: none;
 }
-
 .setup-sticky-tackle-dock {
-  position: sticky;
-  top: calc(var(--setup-sticky-top-h, 0px) - 1px);
+  position: relative;
   z-index: 20;
-  margin-left: calc(-1 * (var(--setup-pad-x) + env(safe-area-inset-left, 0px)));
-  margin-right: calc(-1 * (var(--setup-pad-x) + env(safe-area-inset-right, 0px)));
-  padding:
-    4px
-    calc(var(--setup-pad-x) + env(safe-area-inset-right, 0px))
-    2px
-    calc(var(--setup-pad-x) + env(safe-area-inset-left, 0px));
+  padding: 4px 0 2px;
   background: transparent;
   border-bottom: 1px solid transparent;
-  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, padding 0.24s var(--ease-out);
 }
 .setup-sticky-tackle-dock.is-stuck {
-  padding-top: 6px;
-  padding-bottom: 4px;
-  background: rgba(11, 13, 20, 0.95);
+  position: fixed;
+  top: calc(var(--setup-sticky-top-h, 0px) - 1px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding:
+    5px
+    calc(var(--setup-pad-x, 12px) + env(safe-area-inset-right, 0px))
+    5px
+    calc(var(--setup-pad-x, 12px) + env(safe-area-inset-left, 0px));
+  background: rgba(11, 13, 20, 0.96);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62);
 }
 .setup-sticky-tackle-dock .active-sets-card {
   margin: 0 0 6px;
+  transition: padding 0.26s var(--ease-out), border-radius 0.26s var(--ease-out);
 }
-.setup-sticky-tackle-dock.is-stuck .active-sets-list {
-  max-height: 28vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  margin-top: 6px;
+.active-sets-card.dock-compact {
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
 }
-.setup-sticky-tackle-dock .folder-bar {
-  padding-bottom: 6px;
-  margin-bottom: 0;
-}
-.setup-sticky-tackle-dock.is-stuck .folder-bar.sleek .folder-tab {
-  padding: 6px 10px;
-  min-width: 72px;
-}
-
-/* Compact Collapsible Active-Sets Strip when Docked */
 .active-sets-toggle-btn {
   width: 100%;
   border: none;
@@ -2445,16 +2433,6 @@
   text-align: left;
   cursor: pointer;
 }
-.active-sets-card.dock-compact {
-  padding: 6px 9px;
-  border-radius: var(--r-sm);
-}
-.active-sets-card.dock-compact .active-sets-head {
-  margin-bottom: 0;
-}
-.active-sets-card.dock-compact .active-sets-list {
-  display: none;
-}
 .active-sets-compact-pills {
   flex: 1 1 0;
   min-width: 0;
@@ -2466,9 +2444,7 @@
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
-.active-sets-compact-pills::-webkit-scrollbar {
-  display: none;
-}
+.active-sets-compact-pills::-webkit-scrollbar { display: none; }
 .active-set-mini-pill {
   flex: 0 0 auto;
   display: inline-flex;
@@ -2488,20 +2464,126 @@
   color: #f0abfc;
   display: inline-flex;
   align-items: center;
+  transition: transform 0.24s var(--ease-out);
+}
+.active-sets-chevron.expanded { transform: rotate(180deg); }
+.setup-sticky-tackle-dock.is-stuck .active-sets-list {
+  max-height: 28vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 6px;
+}
+
+/* ==================== BAIT TYPE TAB "NEW" RED DOT ==================== */
+.tab-row {
+  overflow: visible;
+}
+.tab-btn {
+  position: relative;
+  overflow: visible;
+}
+.tab-btn.has-new {
+  padding-right: 13px;
+}
+.tab-new-dot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fecdd3 0%, #ff3b5c 42%, #dc2626 100%);
+  border: 1.25px solid var(--bg-void);
+  box-shadow: 0 0 7px rgba(255, 59, 92, 0.92), 0 0 12px rgba(239, 68, 68, 0.55);
+  pointer-events: none;
+  animation: marketDotShine 1.6s ease-in-out infinite;
+}
+.tab-btn.active .tab-new-dot {
+  border-color: var(--accent);
+}
+
+/* ==================== COMPACT 6-COL TACKLE TABS (ZERO HORIZONTAL SCROLL) ==================== */
+.folder-bar.sleek.grid-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  overflow: visible;
+  padding: 2px 0 4px;
+  margin-bottom: 0;
+}
+.folder-bar.sleek.grid-6 .folder-tab {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px 2px 5px;
+  border-radius: var(--r-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: visible;
+}
+.folder-bar.sleek.grid-6 .folder-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  color: var(--text-secondary);
+  transition: color 0.16s ease, transform 0.16s var(--ease-out);
+}
+.folder-bar.sleek.grid-6 .folder-tab.active .folder-tab-icon {
+  color: var(--accent-bright);
+  transform: scale(1.06);
+}
+.folder-bar.sleek.grid-6 .folder-tab-label {
+  display: block;
+  max-width: 100%;
+  padding: 0 2px;
+  font-size: clamp(0.49rem, 2.2vw, 0.61rem);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-bar.sleek.grid-6 .folder-tab-new-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  border: 1.25px solid #0b0d14;
+  background: linear-gradient(135deg, #ff3b5c 0%, #f59e0b 100%);
+  color: #ffffff;
+  font-size: 0.48rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 12px;
+  text-align: center;
+  box-shadow: 0 0 8px rgba(255, 59, 92, 0.72);
+  pointer-events: none;
 }
 
 @media (max-width: 350px) {
-  .setup-sticky-top.is-scrolled .resume-game-bar,
-  .setup-sticky-top.is-scrolled .party-hub-card {
-    padding: 5px 8px;
-    gap: 5px;
-  }
+  .folder-bar.sleek.grid-6 { gap: 3px; }
+  .folder-bar.sleek.grid-6 .folder-tab { min-height: 44px; padding: 5px 1px 4px; gap: 2px; }
+  .folder-bar.sleek.grid-6 .folder-tab-icon svg { width: 18px; height: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .v15-collapse-row,
   .setup-sticky-top,
-  .setup-sticky-top .setup-header,
-  .setup-sticky-tackle-dock {
+  .setup-sticky-top *,
+  .setup-sticky-tackle-dock,
+  .active-sets-card,
+  .active-sets-chevron,
+  .tab-new-dot {
     transition: none !important;
+    animation: none !important;
   }
 }
