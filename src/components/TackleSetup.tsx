@@ -727,11 +727,74 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     if (snapped) onChangeSpot(snapped);
   };
 
+  const scrollShellRef = React.useRef<HTMLDivElement | null>(null);
+  const stickyTopRef = React.useRef<HTMLDivElement | null>(null);
+  const dockSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const [stickyTopH, setStickyTopH] = useState(0);
+  const [isHeaderCompact, setIsHeaderCompact] = useState(false);
+  const [isDockStuck, setIsDockStuck] = useState(false);
+  const [setsExpandedInDock, setSetsExpandedInDock] = useState(false);
+
+  useEffect(() => {
+    const topEl = stickyTopRef.current;
+    if (!topEl) return;
+    const measure = () => setStickyTopH(Math.round(topEl.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(topEl);
+    return () => ro.disconnect();
+  }, [canReturnToGame, Boolean(onOpenPartyLobby), Boolean(activeParty), rodBroken, isReelBroken, isHeaderCompact]);
+
+  useEffect(() => {
+    const scroller = scrollShellRef.current;
+    if (!scroller) return;
+    let rafId = 0;
+    const sync = () => {
+      rafId = 0;
+      const st = scroller.scrollTop;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      setIsHeaderCompact((prev) => (prev ? st >= 12 : st > 52 && maxScroll > 140));
+      const topEl = stickyTopRef.current;
+      const sentEl = dockSentinelRef.current;
+      if (topEl && sentEl) {
+        const topBottom = topEl.getBoundingClientRect().bottom;
+        const sentTop = sentEl.getBoundingClientRect().top;
+        setIsDockStuck((prev) => {
+          const next = prev ? sentTop <= topBottom + 14 : sentTop <= topBottom + 2;
+          if (prev && !next) setSetsExpandedInDock(false);
+          return next;
+        });
+      }
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(sync);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    sync();
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   return (
     <>
-      <div className="setup-scroll-shell">
-        <div className="setup-screen">
-          <header className="setup-header">
+      <div ref={scrollShellRef} className="setup-scroll-shell">
+        <div
+          className="setup-screen"
+          style={{ '--setup-sticky-top-h': `${stickyTopH}px` } as React.CSSProperties}
+        >
+          {/* TIER 1: ALWAYS-FIXED UPPER HEADER */}
+          <div
+            ref={stickyTopRef}
+            className={`setup-sticky-top ${isHeaderCompact ? 'is-scrolled' : ''} ${
+              showSetupSettings || showMarketHint ? 'has-open-popover' : ''
+            }`}
+          >
+            <header className="setup-header">
             <button
               type="button"
               className="setup-profile-trigger"
@@ -905,56 +968,65 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </header>
 
-          {canReturnToGame && onReturnToGame && (
-            <button
-              type="button"
-              className="resume-game-bar"
-              disabled={!canStartFishing}
-              onClick={onReturnToGame}
+          {(canReturnToGame || onOpenPartyLobby) && (
+            <div
+              className={`setup-sticky-quick-row ${
+                canReturnToGame && onOpenPartyLobby ? 'has-both' : 'single'
+              }`}
             >
-              <span className="resume-game-left">
-                <Play size={14} strokeWidth={2.2} fill="currentColor" />
-                <strong>{t('setup.backToGame')}</strong>
-              </span>
-              <span className="resume-game-meta">
-                {canStartFishing
-                  ? `${translateLakeName(lakeId, lang, true)} · ${spot.label}`
-                  : t('setup.fixTackle')}
-              </span>
-            </button>
-          )}
+              {canReturnToGame && onReturnToGame && (
+                <button
+                  type="button"
+                  className="resume-game-bar"
+                  disabled={!canStartFishing}
+                  onClick={onReturnToGame}
+                >
+                  <span className="resume-game-left">
+                    <Play size={14} strokeWidth={2.2} fill="currentColor" />
+                    <strong>{t('setup.backToGame')}</strong>
+                  </span>
+                  <span className="resume-game-meta">
+                    {canStartFishing
+                      ? `${translateLakeName(lakeId, lang, true)} · ${spot.label}`
+                      : t('setup.fixTackle')}
+                  </span>
+                </button>
+              )}
 
-          {onOpenPartyLobby && (
-            <button
-              type="button"
-              className={`party-hub-card ${activeParty ? 'in-party' : ''}`}
-              onClick={onOpenPartyLobby}
-            >
-              <div className="quick-hub-left">
-                <span className="quick-hub-icon cyan">
-                  <Users size={15} strokeWidth={1.9} />
-                </span>
-                <div className="quick-hub-text">
-                  <strong>{activeParty ? activeParty.name : t('setup.partyLobby')}</strong>
-                  <span>
-                    {activeParty
-                      ? `${activeParty.memberIds.length}/4 ${t('setup.anglers')} · ${translateLakeName(activeParty.lakeId, lang, true)} · ${t('party.code')} ${activeParty.code}`
-                      : t('setup.partySub')}
-                  </span>
-                </div>
-              </div>
-              <div className="quick-hub-right">
-                {activeParty ? (
-                  <span className="quick-hub-badge cyan">
-                    {activeParty.status === 'in_game' ? t('setup.live') : t('setup.lobby')} · {activeParty.memberIds.length}/4
-                  </span>
-                ) : (
-                  <span className="quick-hub-badge">{t('setup.joinHost')}</span>
-                )}
-                <ChevronRight size={14} />
-              </div>
-            </button>
+              {onOpenPartyLobby && (
+                <button
+                  type="button"
+                  className={`party-hub-card ${activeParty ? 'in-party' : ''}`}
+                  onClick={onOpenPartyLobby}
+                >
+                  <div className="quick-hub-left">
+                    <span className="quick-hub-icon cyan">
+                      <Users size={15} strokeWidth={1.9} />
+                    </span>
+                    <div className="quick-hub-text">
+                      <strong>{activeParty ? activeParty.name : t('setup.partyLobby')}</strong>
+                      <span>
+                        {activeParty
+                          ? `${activeParty.memberIds.length}/4 ${t('setup.anglers')} · ${translateLakeName(activeParty.lakeId, lang, true)} · ${t('party.code')} ${activeParty.code}`
+                          : t('setup.partySub')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="quick-hub-right">
+                    {activeParty ? (
+                      <span className="quick-hub-badge cyan">
+                        {activeParty.status === 'in_game' ? t('setup.live') : t('setup.lobby')} · {activeParty.memberIds.length}/4
+                      </span>
+                    ) : (
+                      <span className="quick-hub-badge">{t('setup.joinHost')}</span>
+                    )}
+                    <ChevronRight size={14} />
+                  </div>
+                </button>
+              )}
+            </div>
           )}
+          </div>
 
           {!playable.ready && (
             <div className="empty-kit-banner stacked">
@@ -1423,13 +1495,62 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </button>
           )}
 
+          {/* TIER 2 SENTINEL & STICKY TACKLE DOCK (ACTIVE SETS + FOLDER TABS) */}
+          <div ref={dockSentinelRef} className="setup-dock-sentinel" aria-hidden="true" />
+          <div className={`setup-sticky-tackle-dock ${isDockStuck ? 'is-stuck' : ''}`}>
           {/* ACTIVE SET BONUSES SUMMARY */}
           {rpgBonuses && rpgBonuses.activeSets.length > 0 && (
-            <div className="active-sets-card">
-              <div className="active-sets-head">
-                <Sparkles size={13} strokeWidth={2} />
-                <span>{t('set.activeBonuses')}</span>
-              </div>
+            <div className={`active-sets-card ${isDockStuck && !setsExpandedInDock ? 'dock-compact' : ''}`}>
+              {isDockStuck ? (
+                <button
+                  type="button"
+                  className="active-sets-toggle-btn"
+                  aria-expanded={setsExpandedInDock}
+                  onClick={() => setSetsExpandedInDock((v) => !v)}
+                >
+                  {!setsExpandedInDock ? (
+                    <>
+                      <span className="active-sets-head" style={{ marginBottom: 0 }}>
+                        <Sparkles size={12} strokeWidth={2} />
+                      </span>
+                      <div className="active-sets-compact-pills">
+                        {rpgBonuses.activeSets.map(({ setId, count }) => {
+                          const def = GEAR_SETS[setId];
+                          if (!def) return null;
+                          return (
+                            <span
+                              key={setId}
+                              className="active-set-mini-pill"
+                              style={{ borderColor: `${def.accentColor}88`, color: def.accentColor }}
+                            >
+                              <span>{def.shortName}</span>
+                              <strong>{count}/4</strong>
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <span className="active-sets-chevron" aria-hidden="true">
+                        <ChevronDown size={13} />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="active-sets-head" style={{ marginBottom: 0 }}>
+                        <Sparkles size={13} strokeWidth={2} />
+                        <span>{t('set.activeBonuses')}</span>
+                      </span>
+                      <span className="active-sets-chevron" aria-hidden="true">
+                        <ChevronUp size={13} />
+                      </span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <div className="active-sets-head">
+                  <Sparkles size={13} strokeWidth={2} />
+                  <span>{t('set.activeBonuses')}</span>
+                </div>
+              )}
               <div className="active-sets-list">
                 {rpgBonuses.activeSets.map(({ setId, count }) => {
                   const def = GEAR_SETS[setId];
@@ -1535,6 +1656,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </button>
               );
             })}
+          </div>
           </div>
 
           {/* LONG PRESS HINT STRIP */}
