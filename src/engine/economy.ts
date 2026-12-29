@@ -1661,6 +1661,7 @@ const FINESSE_SET_IDS = new Set<GearSetId>([
   'set_perch_monarch',
   'set_mormish_whisperer',
   'set_lisi_perch',
+  'set_reed_stalker',
   'set_evergreen_sovereign',
   'set_treasure_diver',
   'set_stream_trout',

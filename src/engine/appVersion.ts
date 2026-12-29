@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.16';
+export const APP_VERSION = '1.6.17';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.17',
+    date: 'Dec 29, 2026',
+    title: 'Reed Stalker Set Rework (Shallow Reed-Edge Finesse)',
+    highlights: [
+      'Reworked Reed Stalker from a weaker Topwater Phantom clone into a distinct emerald Shallow Reed-Edge Finesse set for chub, tench, whitefish & big perch.',
+      'Updated set gear to Pitbull 4 PE 0.4 / PE 0.8 braids and Jackall Chubby Popper, Jackall Chubby & Reins Aji Ringer Worm (existing PE 1.5 pieces keep their set bonus).',
+      'New bonuses — 2pc: +100% Whitefish (2×) & +35% Big Perch; 3pc: Ghost Stealth & +40% Snag Resist; 4pc: All-Weather Topwater Edge, +20% Bite Sensitivity & +25% 2× Payout.',
+      'Moved Reed Stalker from the Predator Crate & heavy trophy drops into the Finesse Crate & finesse trophy drop pool, with updated EN/RU/KA translations.',
+    ],
+  },
   {
     version: '1.6.16',
     date: 'Dec 29, 2026',

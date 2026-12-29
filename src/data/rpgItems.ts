@@ -67,15 +67,15 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     tier: 'budget',
     name: 'Reed Stalker',
     shortName: 'Reed Stalker',
-    accentColor: '#f472b6',
+    accentColor: '#34d399',
     rodGroups: ['Favorite X1'],
     reelGroups: ['Daiwa Ninja LT'],
-    braidIds: ['sh_pitbull4_15'],
-    lureGroups: ['Jackall Chubby Popper'],
+    braidIds: ['sh_pitbull4_04', 'sh_pitbull4_08'],
+    lureGroups: ['Jackall Chubby Popper', 'Jackall Chubby', 'Reins Aji Ringer Worm'],
     bonusLabels: {
-      two: '+50% Pike Bite & +45% Razor Guard',
-      three: 'Indestructible Lure',
-      four: '+30% 2nd Strike + All-Weather Topwater Edge',
+      two: '+100% Whitefish (2×) & +35% Big Perch',
+      three: 'Ghost Stealth & +40% Snag Resist',
+      four: 'All-Weather Topwater Edge + +20% Bite Sensitivity & +25% 2× Payout',
     },
   },
   set_mormish_whisperer: {
@@ -1948,16 +1948,16 @@ export function computeLoadoutRpgBonuses(
         }
         break;
       case 'set_reed_stalker':
-        if (count >= 2) {
-          b.pikeHunterPct += 50;
-          b.razorGuardPct += 45;
-        }
+        b.lureWhitefish2x = true;
+        b.bigPerchPct += 35;
         if (count >= 3) {
-          b.lureCannotLose = true;
+          b.braidStealthFinesse = true;
+          b.snagResistPct += 40;
         }
         if (count >= 4) {
-          b.secondChanceStrikePct += 30;
           b.setAllWeatherTopwater = true;
+          b.biteSensPct += 20;
+          b.doubleFishPricePct += 25;
         }
         break;
       case 'set_mormish_whisperer':
@@ -2209,6 +2209,7 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
       'set_silver_torpedo',
       'set_lisi_perch',
       'set_mormish_whisperer',
+      'set_reed_stalker',
     ],
   },
   {
@@ -2227,7 +2228,6 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
       'set_apex_surface',
       'set_night_sentinel',
       'set_surface_predator',
-      'set_reed_stalker',
     ],
   },
   {

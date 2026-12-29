@@ -1111,19 +1111,19 @@ export const GEAR_SET_BONUS_I18N: Record<
   },
   set_reed_stalker: {
     en: {
-      two: '+50% Pike Bite & +45% Razor Guard',
-      three: 'Indestructible Lure',
-      four: '+30% 2nd Strike + All-Weather Topwater Edge',
+      two: '+100% Whitefish (2×) & +35% Big Perch',
+      three: 'Ghost Stealth & +40% Snag Resist',
+      four: 'All-Weather Topwater Edge + +20% Bite Sensitivity & +25% 2× Payout',
     },
     ru: {
-      two: '+50% Щука и +45% Защита от среза',
-      three: 'Нетеряемая приманка',
-      four: '+30% 2-й шанс + Всепогодный топвотер',
+      two: '+100% Белая рыба (2×) и +35% Крупный окунь',
+      three: 'Невидимость и +40% Защита от зацепа',
+      four: 'Всепогодный топвотер + +20% Чувствительность и +25% 2× цена',
     },
     ka: {
-      two: '+50% ქარიყლაპია და +45% კბილდაცვა',
-      three: 'უკარგავი სატყუარა',
-      four: '+30% მე-2 შანსი + ყველა ამინდის ტოპვოთერი',
+      two: '+100% თეთრი თევზი (2×) და +35% დიდი ქორჭილა',
+      three: 'უხილავი ძუა და +40% ჩაკეტვისგან დაცვა',
+      four: 'ყველა ამინდის ტოპვოთერი + +20% მგრძნობელობა და +25% 2× ფასი',
     },
   },
   set_mormish_whisperer: {
