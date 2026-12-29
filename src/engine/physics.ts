@@ -496,6 +496,8 @@ const AGGRESSIVE_JIG_MIN_STRENGTH = 1.08;
 const MORMYSH_DEPTH_MIN_FRAC = 0.16;
 const MORMYSH_DEPTH_MAX_FRAC = 0.84;
 const MORMYSH_MICRO_PAUSE_MAX_S = 2.6;
+export const MORMYSH_MAX_SINKER_G = 1.0;
+export const MORMYSH_MAX_LURE_MM = 56;
 
 /**
  * Classifies the player's live lure presentation technique using the exact same
@@ -535,8 +537,8 @@ export function detectFishingTechnique(
     lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
   const isSlowMormish =
     lure.category === 'softbait' &&
-    sinkerG <= 1.0 &&
-    lure.lengthMm <= 39 &&
+    sinkerG <= MORMYSH_MAX_SINKER_G &&
+    lure.lengthMm <= MORMYSH_MAX_LURE_MM &&
     isMidWater &&
     ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
       (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04) ||
@@ -812,8 +814,8 @@ export function evaluateFishBite(
       lastJigStrength <= GENTLE_JIG_MAX_STRENGTH;
     const isSlowMormish =
       lure.category === 'softbait' &&
-      sinkerG <= 1.0 &&
-      lure.lengthMm <= 39 &&
+      sinkerG <= MORMYSH_MAX_SINKER_G &&
+      lure.lengthMm <= MORMYSH_MAX_LURE_MM &&
       isMidWater &&
       ((isSmallGentleJig && (!isRetrieving || retrieveSpeed === 1)) ||
         (isRetrieving && retrieveSpeed === 1 && recentJigEnergy > 0.04) ||

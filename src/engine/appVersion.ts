@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.6';
+export const APP_VERSION = '1.6.7';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.7',
+    date: 'Dec 29, 2026',
+    title: 'Mormyshing Lure-Size Fix & Cleaner Reel Names',
+    highlights: [
+      'Fixed mormyshing not triggering on 1.6"–2.2" micro/nano softbaits (like Reins Aji Ringer Worm 1.6" / 40mm): unified all 5 mormyshing checks under MORMYSH_MAX_SINKER_G (1.0g) and MORMYSH_MAX_LURE_MM (56mm).',
+      'Removed redundant gear-ratio speed suffixes (XG, HG, PG, XH, H, P) from all 32 reel names & variant labels while keeping body/spool codes and saved reel IDs intact.',
+    ],
+  },
   {
     version: '1.6.6',
     date: 'Dec 29, 2026',

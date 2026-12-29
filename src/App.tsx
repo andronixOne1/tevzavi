@@ -20,6 +20,8 @@ import type {
   TackleLoadout,
 } from './data/tackle';
 import {
+  MORMYSH_MAX_LURE_MM,
+  MORMYSH_MAX_SINKER_G,
   computeBigFishIntensity,
   computeDistanceHapticFactor,
   computeLineFishFightFactors,
@@ -1400,7 +1402,9 @@ export default function App() {
       );
       const sinkerG = ld.lure.supportsRig ? ld.weight.grams : 0;
       const isMormyshGear =
-        ld.lure.category === 'softbait' && sinkerG <= 1.0 && ld.lure.lengthMm <= 39;
+        ld.lure.category === 'softbait' &&
+        sinkerG <= MORMYSH_MAX_SINKER_G &&
+        ld.lure.lengthMm <= MORMYSH_MAX_LURE_MM;
       const energyScale = isMicroTwitch ? (isMormyshGear ? 0.65 : 0.58) : 0.95;
       const minEnergyStrength = isMicroTwitch && isMormyshGear ? 0.32 : 0.28;
       s.recentJigEnergy = Math.min(
@@ -2563,7 +2567,9 @@ export default function App() {
       s.rodRollImpulse *= Math.exp(-tipDecay * dt);
       const sinkerGNow = ld.lure.supportsRig ? ld.weight.grams : 0;
       const isMormyshGearNow =
-        ld.lure.category === 'softbait' && sinkerGNow <= 1.0 && ld.lure.lengthMm <= 39;
+        ld.lure.category === 'softbait' &&
+        sinkerGNow <= MORMYSH_MAX_SINKER_G &&
+        ld.lure.lengthMm <= MORMYSH_MAX_LURE_MM;
       const jigEnergyDecayRate =
         isMormyshGearNow && s.phase === 'in_water' && !s.onBottom ? 0.24 : 0.65;
       s.recentJigEnergy = Math.max(0, s.recentJigEnergy - dt * jigEnergyDecayRate);
@@ -4544,8 +4550,8 @@ export default function App() {
               ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
             const isMormyshCatch =
               ld.lure.category === 'softbait' &&
-              (ld.lure.supportsRig ? ld.weight.grams : 0) <= 1.0 &&
-              ld.lure.lengthMm <= 39;
+              (ld.lure.supportsRig ? ld.weight.grams : 0) <= MORMYSH_MAX_SINKER_G &&
+              ld.lure.lengthMm <= MORMYSH_MAX_LURE_MM;
             const localHr = new Date().getHours();
             const isNightCatch = localHr >= 21 || localHr < 6;
             const evNow = getTimedEventState(Date.now());
