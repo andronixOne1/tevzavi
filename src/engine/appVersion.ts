@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.26';
+export const APP_VERSION = '1.6.27';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.27',
+    date: 'Dec 30, 2026',
+    title: 'Hotfix: False Slack-Line Hook Throws While Reeling',
+    highlights: [
+      'Fixed a bug where removing the fake drag tension floor in v1.6.26 caused smaller fish to trigger false "slack line" hook-throws even while continuously holding REEL.',
+      'Scaled low-tension and candle-jump slack checks to fish pull force so actively reeling or pumping keeps the line tight.',
+    ],
+  },
   {
     version: '1.6.26',
     date: 'Dec 30, 2026',

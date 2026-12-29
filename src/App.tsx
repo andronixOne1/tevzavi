@@ -4323,7 +4323,8 @@ export default function App() {
             if (
               (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
               (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
-              s.tensionKg < 0.22 &&
+              ((!reeling && !isPullingRod) ||
+                s.tensionKg < Math.min(0.22, Math.max(0.06, fish.pullForceKg * 0.45))) &&
               Math.random() < (isTrout ? 0.38 : 0.32) * hookHoldSafe * dt
             ) {
               triggerSplashHaptic(0.95);
@@ -4568,8 +4569,17 @@ export default function App() {
         }
 
         const isSlackControl = !reeling && !isPullingRod;
-        const lowTensionThresholdKg = Math.max(0.18, Math.min(1.1, dragKg * 0.26));
-        const isLowTension = s.tensionKg < lowTensionThresholdKg;
+        const lowTensionThresholdKg = Math.min(
+          Math.max(0.05, fish.pullForceKg * 0.55),
+          Math.max(0.12, Math.min(1.1, dragKg * 0.26))
+        );
+        // Actively reeling or pumping keeps the line tight; only flag low tension when off controls
+        // or when drag is set absurdly loose relative to a heavier fish
+        const isLowTension =
+          (isSlackControl && s.tensionKg < lowTensionThresholdKg) ||
+          (reeling &&
+            dragKg < Math.min(0.35, fish.pullForceKg * 0.15) &&
+            s.tensionKg < lowTensionThresholdKg);
 
         // 2a. Ambush predator can let go if fatigued or line goes slack/low tension — reverting to your original hooked fish
         if (
