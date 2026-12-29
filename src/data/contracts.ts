@@ -378,6 +378,14 @@ export function advanceContractsOnCatch(
   };
 }
 
+function isSameContractObjective(a: ContractSpec, b: ContractSpec): boolean {
+  return (
+    a.metric === b.metric &&
+    (a.targetSpecies ?? null) === (b.targetSpecies ?? null) &&
+    (a.targetLakeId ?? null) === (b.targetLakeId ?? null)
+  );
+}
+
 export function rerollDailyContract(
   profile: PlayerProfile,
   contractId: string
@@ -393,10 +401,29 @@ export function rerollDailyContract(
     return { profile, error: 'Completed contracts cannot be rerolled.' };
   }
   const diff = target.difficulty === 'weekly' ? 'hard' : target.difficulty;
-  const seed = hashSeed(`${cur.dayKey}_rr_${contractId}_${Date.now()}`);
-  const replacement = makeDailyPool(diff, seed, `${cur.dayKey}_r`);
+  const others = cur.daily.filter((_, i) => i !== idx);
+  const baseSeed = hashSeed(`${cur.dayKey}_rr_${contractId}_${Date.now()}`);
+  let replacement: ContractSpec | null = null;
+  let fallback: ContractSpec | null = null;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const candidate = makeDailyPool(diff, baseSeed + attempt, `${cur.dayKey}_r`);
+    if (
+      candidate.metric !== target.metric &&
+      !others.some((o) => isSameContractObjective(o, candidate))
+    ) {
+      replacement = candidate;
+      break;
+    }
+    if (!fallback && !isSameContractObjective(candidate, target)) {
+      fallback = candidate;
+    }
+  }
+  const chosen =
+    replacement ??
+    fallback ??
+    makeDailyPool(diff, baseSeed + 1, `${cur.dayKey}_r`);
   const daily = [...cur.daily];
-  daily[idx] = replacement;
+  daily[idx] = chosen;
   return {
     profile: {
       ...profile,

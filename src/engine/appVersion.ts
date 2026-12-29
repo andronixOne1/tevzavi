@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.12';
+export const APP_VERSION = '1.6.13';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,14 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.13',
+    date: 'Dec 29, 2026',
+    title: 'Guaranteed Different Daily Contract Reroll',
+    highlights: [
+      'Fixed daily contract rerolls occasionally rolling the exact same contract objective (50% on Easy, 25% on Medium/Hard). Rerolls now guarantee a different objective type and avoid duplicating other active daily contracts.',
+    ],
+  },
   {
     version: '1.6.12',
     date: 'Dec 29, 2026',
