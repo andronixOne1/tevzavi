@@ -3446,7 +3446,7 @@ const BASE_LURES: LureSpec[] = [
       tench: 1.5,
       brown_trout: 1.24,
     },
-    description: '10-pack micro-jig insect larva (7 GEL). Top finesse pick for perch, roach, crucian, tench & carp on 0.3–1g jigs.',
+    description: '10-pack micro-jig insect larva (7 GEL). Top finesse pick for perch, roach, crucian, tench & carp on Tungsten Mormyshka & 0.3–1g jigs.',
   },
   {
     id: 'sb_cf_angry_spin',
@@ -3499,7 +3499,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'violet_lox',
     colorHex: '#6d28d9',
     speciesAffinity: { perch: 1.52, pike: 0.16, european_chub: 1.22, tench: 1.32, brown_trout: 1.22 },
-    description: '10-pack segmented finesse slug (11 GEL). Deadly on micro-jig & dropshot for perch, chub, tench & trout.',
+    description: '10-pack segmented finesse slug (11 GEL). Deadly on Mormyshka, Ned Rig & Drop Shot for perch, chub, tench & trout.',
   },
   {
     id: 'sb_fishup_ajiscale',
@@ -3575,7 +3575,7 @@ const BASE_LURES: LureSpec[] = [
       tench: 1.48,
       brown_trout: 1.22,
     },
-    description: '10-pack scent-infused JDM nano worm. Excels on 0.3–1g mormish rigs for perch, roach, crucian, tench & carp.',
+    description: '10-pack scent-infused JDM nano worm. Excels on Tungsten Mormyshka Rig & 0.11mm fluoro for perch, roach, crucian, tench & carp.',
   },
   {
     id: 'sb_finesse_shad',
@@ -3619,7 +3619,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'cola_pepper',
     colorHex: '#78350f',
     speciesAffinity: { perch: 1.32, pike: 0.32, zander: 1.45, wels_catfish: 0.88, tench: 1.32, brown_trout: 1.18 },
-    description: '10-pack flapping creature craw (12 GEL). Deadly on bottom-paused rigs for perch, zander, tench & catfish.',
+    description: '10-pack flapping creature craw (12 GEL). Deadly on Ned Rig, Free Rig, Texas & Tokyo Rig for perch, zander, tench & catfish.',
   },
   {
     id: 'sb_keitech_easyshiner_3',
@@ -3773,7 +3773,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'fire_orange',
     colorHex: '#f97316',
     speciesAffinity: { perch: 0.08, zander: 1.34, pike: 1.42, wels_catfish: 1.68 },
-    description: '10-pack thumping 6" big-bait shad (150 mm, 33g). Built for heavy MH/H jigging on giant pike & wels catfish.',
+    description: '10-pack thumping 6" big-bait shad (150 mm, 33g). Built for heavy MH/H jig heads, Tokyo Rig & Shallow Stinger Rig on giant pike & wels catfish.',
   },
   {
     id: 'sb_westin_shadteez_7',
@@ -4688,7 +4688,7 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.2,
       aeroFactor: 0.85,
       speciesAffinity: { perch: 0.15, zander: 1.48, pike: 1.36, wels_catfish: 1.58 },
-      description: '10-pack deep-body rolling swimbait. Mid-weight 4.7" and 5.5" pair ideally with 10–30g jig heads.',
+      description: '10-pack deep-body rolling swimbait. Mid-weight 4.7" and 5.5" shine on 10–30g jig heads, Tokyo Rig & Shallow Stinger Rig.',
     },
     [
       { id: 'sb_westin_shadteez_47', label: '4.7" · 15g', name: 'ShadTeez 4.7"', weightG: 15.0, lengthMm: 120, priceFc: gelToFc(26) },
@@ -4713,7 +4713,7 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.19,
       aeroFactor: 0.86,
       speciesAffinity: { perch: 0.28, zander: 1.54, pike: 1.42, wels_catfish: 1.52 },
-      description: '10-pack legendary notched-tail shad. Massive tail thump on heavy jig heads for pike, zander & catfish.',
+      description: '10-pack legendary notched-tail shad. Massive tail thump on heavy jig heads & Shallow Stinger Rig for pike, zander & catfish.',
     },
     [
       { id: 'sb_relax_kopyto_3l', label: '3L · 6.2g', name: 'Kopyto 3L', weightG: 6.2, lengthMm: 75, priceFc: gelToFc(12), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.05, zander: 1.44, pike: 0.92, wels_catfish: 1.0 } },
@@ -6329,7 +6329,7 @@ export const FISH_ACTIVITY_LEVELS: Record<FishActivityLevel, FishActivitySpec> =
     baseBiteRate: 0.74,
     leaderScrutiny: 1.35,
     summary: 'Cold-front / high-pressure passivity. Predators are lethargic and demand finesse.',
-    tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses, or dead-slow hardbait walking with thin fluorocarbon.',
+    tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses on Drop Shot / Ned / Free Rig, or dead-slow hardbait walking with thin fluorocarbon (0.11–0.16mm).',
   },
   neutral: {
     id: 'neutral',

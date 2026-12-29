@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  Anchor,
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
@@ -9,7 +10,8 @@ import {
 } from 'lucide-react';
 import {
   GEAR_SETS,
-  LOOTBOX_TIERS,
+  LOOTBOX_SET_PITY_THRESHOLD,
+  PLAYSTYLE_LOOTBOXES,
   RARITY_META,
   RARITY_ORDER,
   formatBraidStatLabel,
@@ -18,10 +20,12 @@ import {
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
-  type LootboxTierId,
+  type LootboxCrateId,
+  type PlaystyleLootboxSpec,
 } from '../data/rpgItems';
 import {
   LOOTBOX_KEY_PACKS,
+  type LootboxBonusLure,
   type LootboxReward,
   type PlayerProfile,
 } from '../engine/economy';
@@ -37,7 +41,7 @@ import {
 
 interface LootboxPageProps {
   profile: PlayerProfile;
-  onOpenBox: (tierId: LootboxTierId) => { reward?: LootboxReward; error?: string };
+  onOpenBox: (crateId: LootboxCrateId) => { reward?: LootboxReward; error?: string };
   onBuyKeys: (packId: string) => { ok: boolean; error?: string; addedKeys?: number };
   onEquipReward: (reward: LootboxReward, equipBonusLure?: boolean) => void;
   onBack: () => void;
@@ -52,7 +56,7 @@ export function LootboxPage({
 }: LootboxPageProps) {
   const { lang, t } = useI18n();
   const [activeIdx, setActiveIdx] = useState(0);
-  const [openingTier, setOpeningTier] = useState<LootboxTierId | null>(null);
+  const [openingCrate, setOpeningCrate] = useState<LootboxCrateId | null>(null);
   const [openTrigger, setOpenTrigger] = useState(0);
   const [pendingReward, setPendingReward] = useState<LootboxReward | null>(null);
   const [reward, setReward] = useState<LootboxReward | null>(null);
@@ -61,11 +65,12 @@ export function LootboxPage({
   const touchStartXRef = useRef<number | null>(null);
 
   const keys = profile.lootboxKeys ?? 0;
-  const activeTier = LOOTBOX_TIERS[activeIdx] ?? LOOTBOX_TIERS[0];
+  const pityCount = Math.max(0, profile.lootboxSetPity ?? 0);
+  const activeCrate: PlaystyleLootboxSpec = PLAYSTYLE_LOOTBOXES[activeIdx] ?? PLAYSTYLE_LOOTBOXES[0];
 
-  const selectTier = (nextIdx: number) => {
-    if (openingTier) return;
-    const wrapped = (nextIdx + LOOTBOX_TIERS.length) % LOOTBOX_TIERS.length;
+  const selectCrate = (nextIdx: number) => {
+    if (openingCrate) return;
+    const wrapped = (nextIdx + PLAYSTYLE_LOOTBOXES.length) % PLAYSTYLE_LOOTBOXES.length;
     setActiveIdx(wrapped);
     setReward(null);
     setPendingReward(null);
@@ -73,11 +78,11 @@ export function LootboxPage({
     setOpenTrigger(0);
   };
 
-  const triggerOpen = (tierId: LootboxTierId) => {
-    if (openingTier) return;
+  const triggerOpen = (crateId: LootboxCrateId) => {
+    if (openingCrate) return;
     setError(null);
     setReward(null);
-    const res = onOpenBox(tierId);
+    const res = onOpenBox(crateId);
     if (!res.reward) {
       playErrorSfx();
       setError(res.error ?? 'Could not open crate.');
@@ -85,39 +90,123 @@ export function LootboxPage({
     }
 
     playLootboxShakeSfx();
-    setOpeningTier(tierId);
+    setOpeningCrate(crateId);
     setPendingReward(res.reward);
     setOpenTrigger((n) => n + 1);
   };
 
   const handleBurstReveal = () => {
-    setOpeningTier(null);
+    setOpeningCrate(null);
     if (pendingReward) {
-      playLootboxRevealSfx(pendingReward.rarity);
+      playLootboxRevealSfx(pendingReward.rarity === 'set' ? 'unique' : pendingReward.rarity);
       setReward(pendingReward);
       setPendingReward(null);
     }
   };
 
-  const getTierName = (id: LootboxTierId) =>
-    id === 'basic'
-      ? t('lb.tierBasicName')
-      : id === 'uncommon'
-      ? t('lb.tierUncommonName')
-      : id === 'rare'
-      ? t('lb.tierRareName')
-      : t('lb.tierUniqueName');
+  const getCrateShortName = (id: LootboxCrateId) =>
+    id === 'finesse'
+      ? t('lb.crateFinesseShort')
+      : id === 'predator'
+      ? t('lb.cratePredatorShort')
+      : id === 'tackle_master'
+      ? t('lb.crateTackleShort')
+      : t('lb.crateWildcardShort');
 
-  const getTierSub = (id: LootboxTierId) =>
-    id === 'basic'
-      ? t('lb.tierBasicSub')
-      : id === 'uncommon'
-      ? t('lb.tierUncommonSub')
-      : id === 'rare'
-      ? t('lb.tierRareSub')
-      : t('lb.tierUniqueSub');
+  const getCrateName = (id: LootboxCrateId) =>
+    id === 'finesse'
+      ? t('lb.crateFinesseName')
+      : id === 'predator'
+      ? t('lb.cratePredatorName')
+      : id === 'tackle_master'
+      ? t('lb.crateTackleName')
+      : t('lb.crateWildcardName');
 
-  const affordable = keys >= activeTier.keyCost && !openingTier;
+  const getCrateSub = (id: LootboxCrateId) =>
+    id === 'finesse'
+      ? t('lb.crateFinesseSub')
+      : id === 'predator'
+      ? t('lb.cratePredatorSub')
+      : id === 'tackle_master'
+      ? t('lb.crateTackleSub')
+      : t('lb.crateWildcardSub');
+
+  const getCrateFocus = (id: LootboxCrateId) =>
+    id === 'finesse'
+      ? t('lb.crateFinesseFocus')
+      : id === 'predator'
+      ? t('lb.cratePredatorFocus')
+      : id === 'tackle_master'
+      ? t('lb.crateTackleFocus')
+      : t('lb.crateWildcardFocus');
+
+  const affordable = keys >= activeCrate.keyCost && !openingCrate;
+
+  const renderBonusLureCard = (bonus: LootboxBonusLure, labelText: string) => {
+    const bonusLureSet = bonus.setId ? GEAR_SETS[bonus.setId] : undefined;
+    return (
+      <div
+        className={`loot-bonus-lure-box rarity-${bonus.rarity}`}
+        style={
+          bonus.rarity === 'set'
+            ? undefined
+            : { borderColor: RARITY_META[bonus.rarity].borderColor }
+        }
+      >
+        <div className="loot-bonus-lure-head">
+          <span className="loot-bonus-label">
+            <Sparkles size={10} strokeWidth={2} /> {labelText}
+          </span>
+          <span
+            className={`rarity-pill rarity-${bonus.rarity}`}
+            style={
+              bonus.rarity === 'set'
+                ? undefined
+                : {
+                    color: RARITY_META[bonus.rarity].color,
+                    borderColor: RARITY_META[bonus.rarity].borderColor,
+                    background: RARITY_META[bonus.rarity].bgTint,
+                  }
+            }
+          >
+            {translateRarity(bonus.rarity, lang)}
+          </span>
+          {bonusLureSet && (
+            <span className="set-name-pill iridescent">{bonusLureSet.name}</span>
+          )}
+          {bonus.qty > 1 && (
+            <span className="loot-qty-badge">
+              ×{bonus.qty} {t('catch.pack')}
+            </span>
+          )}
+        </div>
+        <div
+          className={
+            bonus.rarity === 'set' ? 'loot-bonus-name irid-text' : 'loot-bonus-name'
+          }
+        >
+          {bonus.name}
+        </div>
+        <div className="loot-reward-sub">{bonus.subtitle}</div>
+        {bonus.lureStats.length > 0 && (
+          <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
+            {bonus.lureStats.map((ls) => {
+              const def = getLureStatDef(ls.id);
+              return (
+                <span
+                  key={ls.id}
+                  className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
+                >
+                  {def?.isChase ? '✦ ' : ''}
+                  {formatLureStatLabel(ls, lang)}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="rpg-page-screen">
@@ -145,37 +234,40 @@ export function LootboxPage({
 
         {/* HORIZONTAL CAROUSEL WITH BIG 3D LOOTBOX PREVIEW */}
         <div
-          className={`loot-carousel-shell tier-${activeTier.id}`}
+          className={`loot-carousel-shell tier-${activeCrate.visualTier}`}
           style={{
-            borderColor: `${activeTier.accent}66`,
-            boxShadow: `0 18px 46px rgba(0, 0, 0, 0.45), 0 0 28px ${activeTier.accent}1f`,
+            borderColor: `${activeCrate.accent}66`,
+            boxShadow: `0 18px 46px rgba(0, 0, 0, 0.45), 0 0 28px ${activeCrate.accent}1f`,
           }}
         >
-          {/* Tier Pill Strip (Horizontal Selector) */}
-          <div className="loot-carousel-pills" role="tablist" aria-label="Lootbox tiers">
-            {LOOTBOX_TIERS.map((tier, idx) => {
+          {/* 4 Playstyle Crate Selector Pills (2x2 on <=420px, 4-col wider) */}
+          <div className="loot-carousel-pills" role="tablist" aria-label="Lootbox crates">
+            {PLAYSTYLE_LOOTBOXES.map((crate, idx) => {
               const isSelected = idx === activeIdx;
               return (
                 <button
-                  key={tier.id}
+                  key={crate.id}
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  disabled={Boolean(openingTier)}
+                  disabled={Boolean(openingCrate)}
                   className={`loot-carousel-pill ${isSelected ? 'active' : ''}`}
                   style={
                     isSelected
                       ? {
-                          borderColor: tier.accent,
-                          color: tier.accent,
-                          background: `${tier.accent}1f`,
+                          borderColor: crate.accent,
+                          color: crate.accent,
+                          background: `${crate.accent}1f`,
                         }
                       : undefined
                   }
-                  onClick={() => selectTier(idx)}
+                  onClick={() => selectCrate(idx)}
                 >
-                  <span className="loot-pill-dot" style={{ background: tier.accent }} />
-                  <span>{translateRarity(tier.id, lang)}</span>
+                  <span className="loot-pill-dot" style={{ background: crate.accent }} />
+                  <span className="loot-pill-name">{getCrateShortName(crate.id)}</span>
+                  <span className="loot-pill-cost">
+                    <KeyRound size={9} strokeWidth={2.2} /> {crate.keyCost}
+                  </span>
                 </button>
               );
             })}
@@ -185,19 +277,19 @@ export function LootboxPage({
           <div
             className="loot-carousel-stage"
             style={{
-              background: `radial-gradient(circle at 50% 56%, ${activeTier.accent}28, rgba(9, 13, 22, 0.88) 72%)`,
+              background: `radial-gradient(circle at 50% 56%, ${activeCrate.accent}28, rgba(9, 13, 22, 0.88) 72%)`,
             }}
             onTouchStart={(e) => {
-              if (openingTier) return;
+              if (openingCrate) return;
               touchStartXRef.current = e.touches[0]?.clientX ?? null;
             }}
             onTouchEnd={(e) => {
-              if (openingTier || touchStartXRef.current === null) return;
+              if (openingCrate || touchStartXRef.current === null) return;
               const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
               const dx = endX - touchStartXRef.current;
               touchStartXRef.current = null;
               if (Math.abs(dx) > 42) {
-                selectTier(dx < 0 ? activeIdx + 1 : activeIdx - 1);
+                selectCrate(dx < 0 ? activeIdx + 1 : activeIdx - 1);
               }
             }}
           >
@@ -205,14 +297,14 @@ export function LootboxPage({
               type="button"
               className="loot-nav-btn prev"
               aria-label="Previous lootbox"
-              disabled={Boolean(openingTier)}
-              onClick={() => selectTier(activeIdx - 1)}
+              disabled={Boolean(openingCrate)}
+              onClick={() => selectCrate(activeIdx - 1)}
             >
               <ChevronLeft size={20} strokeWidth={2.2} />
             </button>
 
             <LootboxViewer3D
-              tierId={activeTier.id}
+              tierId={activeCrate.visualTier}
               openTrigger={openTrigger}
               onBurstReveal={handleBurstReveal}
             />
@@ -221,46 +313,55 @@ export function LootboxPage({
               type="button"
               className="loot-nav-btn next"
               aria-label="Next lootbox"
-              disabled={Boolean(openingTier)}
-              onClick={() => selectTier(activeIdx + 1)}
+              disabled={Boolean(openingCrate)}
+              onClick={() => selectCrate(activeIdx + 1)}
             >
               <ChevronRight size={20} strokeWidth={2.2} />
             </button>
 
-            {openingTier && (
+            {openingCrate && (
               <div
                 className="loot-opening-badge"
-                style={{ borderColor: activeTier.accent, color: activeTier.accent }}
+                style={{ borderColor: activeCrate.accent, color: activeCrate.accent }}
               >
                 <Sparkles size={12} strokeWidth={2} /> {t('lb.unlocking')}
               </div>
             )}
 
             <div className="loot-carousel-dots" aria-hidden="true">
-              {LOOTBOX_TIERS.map((tier, idx) => (
+              {PLAYSTYLE_LOOTBOXES.map((crate, idx) => (
                 <span
-                  key={tier.id}
+                  key={crate.id}
                   className={`loot-dot ${idx === activeIdx ? 'active' : ''}`}
-                  style={idx === activeIdx ? { background: tier.accent } : undefined}
+                  style={idx === activeIdx ? { background: crate.accent } : undefined}
                 />
               ))}
             </div>
           </div>
 
-          {/* Active Crate Info, Drop Rates & Open CTA */}
+          {/* Active Crate Info, Playstyle Focus, Drop Rates, Pity Bar & Open CTA */}
           <div className="loot-carousel-details">
             <div className="loot-tier-head">
               <div>
-                <h3 style={{ color: activeTier.accent }}>{getTierName(activeTier.id)}</h3>
-                <p>{getTierSub(activeTier.id)}</p>
+                <h3 style={{ color: activeCrate.accent }}>{getCrateName(activeCrate.id)}</h3>
+                <p>{getCrateSub(activeCrate.id)}</p>
               </div>
               <div className="loot-key-cost">
-                <KeyRound size={12} strokeWidth={1.9} /> {activeTier.keyCost}
+                <KeyRound size={12} strokeWidth={1.9} /> {activeCrate.keyCost}
               </div>
             </div>
 
+            <div className="loot-focus-row">
+              <span
+                className="loot-focus-chip"
+                style={{ '--crate-accent': activeCrate.accent } as React.CSSProperties}
+              >
+                <Sparkles size={10} strokeWidth={2.2} /> {getCrateFocus(activeCrate.id)}
+              </span>
+            </div>
+
             <div className="loot-rates-row">
-              {RARITY_ORDER.filter((r) => activeTier.rates[r] > 0).map((r) => (
+              {RARITY_ORDER.filter((r) => activeCrate.rates[r] > 0).map((r) => (
                 <span
                   key={r}
                   className="loot-rate-chip"
@@ -270,22 +371,58 @@ export function LootboxPage({
                   }}
                 >
                   {translateRarity(r, lang)}{' '}
-                  {(activeTier.rates[r] * 100).toFixed(activeTier.rates[r] < 0.01 ? 1 : 0)}%
+                  {(activeCrate.rates[r] * 100).toFixed(0)}%
                 </span>
               ))}
+              <span className="rarity-pill rarity-set">
+                {t('lb.setChanceChip', { pct: Math.round(activeCrate.primarySetChance * 100) })}
+              </span>
+            </div>
+
+            <div className={`loot-pity-bar ${pityCount >= LOOTBOX_SET_PITY_THRESHOLD - 1 ? 'armed' : ''}`}>
+              <div className="loot-pity-head">
+                <span
+                  className={`loot-pity-label ${
+                    pityCount >= LOOTBOX_SET_PITY_THRESHOLD - 1 ? 'irid-text' : ''
+                  }`}
+                >
+                  <Sparkles size={11} strokeWidth={2.2} />
+                  {pityCount >= LOOTBOX_SET_PITY_THRESHOLD - 1
+                    ? t('lb.pityGuaranteedNext')
+                    : t('lb.pityLabel')}
+                </span>
+                <span className="loot-pity-count">
+                  {Math.min(pityCount, LOOTBOX_SET_PITY_THRESHOLD - 1)}/{LOOTBOX_SET_PITY_THRESHOLD}
+                </span>
+              </div>
+              <div className="loot-pity-segs" aria-hidden="true">
+                {Array.from({ length: LOOTBOX_SET_PITY_THRESHOLD }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`loot-pity-seg ${
+                      i < pityCount
+                        ? 'filled'
+                        : i === LOOTBOX_SET_PITY_THRESHOLD - 1 &&
+                          pityCount >= LOOTBOX_SET_PITY_THRESHOLD - 1
+                        ? 'next-guaranteed'
+                        : ''
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
 
             <button
               className="loot-open-btn"
               disabled={!affordable}
-              style={affordable ? { background: activeTier.accent, color: '#090d16' } : undefined}
-              onClick={() => triggerOpen(activeTier.id)}
+              style={affordable ? { background: activeCrate.accent, color: '#090d16' } : undefined}
+              onClick={() => triggerOpen(activeCrate.id)}
             >
-              {openingTier === activeTier.id
+              {openingCrate === activeCrate.id
                 ? t('lb.opening')
-                : keys < activeTier.keyCost
-                ? t('lb.needKeys', { n: activeTier.keyCost })
-                : t('lb.openCost', { n: activeTier.keyCost })}
+                : keys < activeCrate.keyCost
+                ? t('lb.needKeys', { n: activeCrate.keyCost })
+                : t('lb.openCost', { n: activeCrate.keyCost })}
             </button>
           </div>
         </div>
@@ -333,6 +470,11 @@ export function LootboxPage({
                 </span>
                 {primarySet && (
                   <span className="set-name-pill iridescent">{primarySet.name}</span>
+                )}
+                {reward.pityTriggered && (
+                  <span className="loot-pity-trigger-pill">
+                    <Sparkles size={10} strokeWidth={2.2} /> {t('lb.setPityTag')}
+                  </span>
                 )}
                 {reward.qty > 1 && (
                   <span className="loot-qty-badge">
@@ -400,75 +542,24 @@ export function LootboxPage({
                 <div className="rpg-muted">{t('lb.standardNote')}</div>
               )}
 
-              {reward.bonusLure && (() => {
-                const bonusLureSet = reward.bonusLure.setId
-                  ? GEAR_SETS[reward.bonusLure.setId]
-                  : undefined;
-                return (
-                <div
-                  className={`loot-bonus-lure-box rarity-${reward.bonusLure.rarity}`}
-                  style={
-                    reward.bonusLure.rarity === 'set'
-                      ? undefined
-                      : { borderColor: RARITY_META[reward.bonusLure.rarity].borderColor }
-                  }
-                >
-                  <div className="loot-bonus-lure-head">
-                    <span className="loot-bonus-label">
-                      <Sparkles size={10} strokeWidth={2} /> {t('lb.complimentaryLure')}
-                    </span>
-                    <span
-                      className={`rarity-pill rarity-${reward.bonusLure.rarity}`}
-                      style={
-                        reward.bonusLure.rarity === 'set'
-                          ? undefined
-                          : {
-                              color: RARITY_META[reward.bonusLure.rarity].color,
-                              borderColor: RARITY_META[reward.bonusLure.rarity].borderColor,
-                              background: RARITY_META[reward.bonusLure.rarity].bgTint,
-                            }
-                      }
-                    >
-                      {translateRarity(reward.bonusLure.rarity, lang)}
-                    </span>
-                    {bonusLureSet && (
-                      <span className="set-name-pill iridescent">{bonusLureSet.name}</span>
-                    )}
-                    {reward.bonusLure.qty > 1 && (
-                      <span className="loot-qty-badge">
-                        ×{reward.bonusLure.qty} {t('catch.pack')}
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={
-                      reward.bonusLure.rarity === 'set'
-                        ? 'loot-bonus-name irid-text'
-                        : 'loot-bonus-name'
-                    }
-                  >
-                    {reward.bonusLure.name}
-                  </div>
-                  <div className="loot-reward-sub">{reward.bonusLure.subtitle}</div>
-                  {reward.bonusLure.lureStats.length > 0 && (
-                    <div className="rpg-stat-chips center" style={{ marginTop: 4 }}>
-                      {reward.bonusLure.lureStats.map((ls) => {
-                        const def = getLureStatDef(ls.id);
-                        return (
-                          <span
-                            key={ls.id}
-                            className={`rpg-stat-chip ${def?.isChase ? 'extra-rare' : ''}`}
-                          >
-                            {def?.isChase ? '✦ ' : ''}
-                            {formatLureStatLabel(ls, lang)}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
+              {(reward.bonusLure || reward.secondBonusLure) && (
+                <div className="loot-bonus-stack">
+                  {reward.bonusLure &&
+                    renderBonusLureCard(reward.bonusLure, t('lb.complimentaryLure'))}
+                  {reward.secondBonusLure &&
+                    renderBonusLureCard(reward.secondBonusLure, t('lb.bonusLure2'))}
                 </div>
-                );
-              })()}
+              )}
+
+              {reward.bonusTerminal && (
+                <div className="loot-bonus-terminal-chip">
+                  <Anchor size={12} strokeWidth={2.1} className="text-cyan" />
+                  <span>{t('lb.bonusTerminal')}:</span>
+                  <strong>
+                    +{reward.bonusTerminal.qty}× {reward.bonusTerminal.name}
+                  </strong>
+                </div>
+              )}
 
               {reward.bonusBraid && (() => {
                 const bonusBraidSetId =

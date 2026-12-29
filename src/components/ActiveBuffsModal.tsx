@@ -34,7 +34,11 @@ import type { TackleLoadout } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import type { OwnedLureStack } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
-import { translateRarity } from '../i18n/translations';
+import {
+  formatLeaderBonuses,
+  formatRigBonuses,
+  translateRarity,
+} from '../i18n/translations';
 import {
   formatSetPieceLabel,
   formatUpgradePartBonus,
@@ -54,12 +58,36 @@ export interface ActiveBuffsSummary {
   hasUniqueTrait: boolean;
 }
 
-function getNumericStatPresence(b: AggregatedRpgBonuses): {
+function getCombinedBuffTotals(b: AggregatedRpgBonuses, loadout?: TackleLoadout) {
+  const ld = loadout?.leader;
+  const rg = loadout?.lure.supportsRig && loadout.rig.id !== 'direct' ? loadout.rig : undefined;
+  return {
+    castDist: b.castDistPct + b.lureCastDistPct + (ld?.castBonusPct ?? 0),
+    shockAbs: b.shockAbsPct + Math.round((ld?.shockCushionBonus ?? 0) * 100),
+    hookset: b.hooksetPct + (ld?.hooksetBonusPct ?? 0) + (rg?.hooksetBonusPct ?? 0),
+    hookHold: b.hookHoldPct + (rg?.hookHoldBonusPct ?? 0),
+    snagResist:
+      b.snagResistPct +
+      b.lureSnagGuardPct +
+      (ld?.snagResistPct ?? 0) +
+      (rg?.snagResistPct ?? 0),
+    biteSens:
+      b.biteSensPct +
+      Math.round(((ld?.sensitivityBonus ?? 0) + (rg?.sensitivityBonus ?? 0)) * 100),
+    lureAttract: b.lureAttractPct + (rg?.biteBonusPct ?? 0),
+  };
+}
+
+function getNumericStatPresence(
+  b: AggregatedRpgBonuses,
+  loadout?: TackleLoadout
+): {
   statCount: number;
   hasRareStat: boolean;
 } {
   let statCount = 0;
   let hasRareStat = false;
+  const totals = getCombinedBuffTotals(b, loadout);
 
   const check = (val: number, rare = false) => {
     if (val > 0) {
@@ -69,7 +97,7 @@ function getNumericStatPresence(b: AggregatedRpgBonuses): {
   };
 
   // Cast & Handling
-  check(b.castDistPct + b.lureCastDistPct);
+  check(totals.castDist);
   if (b.braidCastDistMult > 1.001) statCount++;
   check(b.braidCastWeightPct);
   check(b.lightCastPct);
@@ -81,12 +109,12 @@ function getNumericStatPresence(b: AggregatedRpgBonuses): {
 
   // Fight & Durability
   check(b.durabilityPct);
-  check(b.shockAbsPct);
+  check(totals.shockAbs);
   check(b.dragSmoothPct);
   check(b.fatiguePct);
-  check(b.hooksetPct);
-  check(b.hookHoldPct);
-  check(b.snagResistPct + b.lureSnagGuardPct);
+  check(totals.hookset);
+  check(totals.hookHold);
+  check(totals.snagResist);
   check(b.snagFreePct);
   check(b.razorGuardPct, true);
   check(b.softbaitSavePct);
@@ -94,9 +122,9 @@ function getNumericStatPresence(b: AggregatedRpgBonuses): {
   if (!b.braidInfiniteSpool) check(b.braidSpoolCapacityPct);
 
   // Bite & Loot (do not double-count braidActivityPct/braidHooksetPct/braidAbrasionPct)
-  check(b.biteSensPct);
+  check(totals.biteSens);
   check(b.fishActivityPct);
-  check(b.lureAttractPct);
+  check(totals.lureAttract);
   check(b.lurePredatorStrikePct);
   check(b.biggerFishPct + b.lureBiggerFishPct, true);
   check(b.stealthRigPct, true);
@@ -138,10 +166,13 @@ function countActiveTraits(b: AggregatedRpgBonuses): number {
   return n;
 }
 
-export function summarizeActiveBuffs(b: AggregatedRpgBonuses): ActiveBuffsSummary {
+export function summarizeActiveBuffs(
+  b: AggregatedRpgBonuses,
+  loadout?: TackleLoadout
+): ActiveBuffsSummary {
   const activeSetCount = b.activeSets.filter((s) => s.count >= 2).length;
   const traitCount = countActiveTraits(b);
-  const { statCount, hasRareStat } = getNumericStatPresence(b);
+  const { statCount, hasRareStat } = getNumericStatPresence(b, loadout);
   const hasActiveSet = activeSetCount > 0;
   const hasUniqueTrait = traitCount > 0 || hasRareStat;
   return {
@@ -190,7 +221,10 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
   const { lang, t } = useI18n();
   const [tab, setTab] = React.useState<'summary' | 'gear'>('summary');
 
-  const summary = React.useMemo(() => summarizeActiveBuffs(rpgBonuses), [rpgBonuses]);
+  const summary = React.useMemo(
+    () => summarizeActiveBuffs(rpgBonuses, loadout),
+    [rpgBonuses, loadout]
+  );
 
   const sortedSets = React.useMemo(
     () =>
@@ -273,9 +307,10 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
     const add = (arr: StatCell[], key: string, label: string, val: number, rare = false) => {
       if (val > 0) arr.push({ key, label, value: `+${val}%`, rare });
     };
+    const totals = getCombinedBuffTotals(rpgBonuses, loadout);
 
     const castCells: StatCell[] = [];
-    add(castCells, 'cast_dist', gShort('cast_distance'), rpgBonuses.castDistPct + rpgBonuses.lureCastDistPct);
+    add(castCells, 'cast_dist', gShort('cast_distance'), totals.castDist);
     if (rpgBonuses.braidCastDistMult > 1.001) {
       castCells.push({
         key: 'braid_cast_mult',
@@ -293,12 +328,12 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
 
     const fightCells: StatCell[] = [];
     add(fightCells, 'durability', gShort('durability'), rpgBonuses.durabilityPct);
-    add(fightCells, 'shock_abs', gShort('shock_absorption'), rpgBonuses.shockAbsPct);
+    add(fightCells, 'shock_abs', gShort('shock_absorption'), totals.shockAbs);
     add(fightCells, 'drag_smooth', gShort('drag_smoothness'), rpgBonuses.dragSmoothPct);
     add(fightCells, 'fatigue', gShort('fish_fatigue'), rpgBonuses.fatiguePct);
-    add(fightCells, 'hookset', gShort('hookset_reliability'), rpgBonuses.hooksetPct);
-    add(fightCells, 'hook_hold', gShort('hook_hold'), rpgBonuses.hookHoldPct);
-    add(fightCells, 'snag_resist', gShort('snag_resist'), rpgBonuses.snagResistPct + rpgBonuses.lureSnagGuardPct);
+    add(fightCells, 'hookset', gShort('hookset_reliability'), totals.hookset);
+    add(fightCells, 'hook_hold', gShort('hook_hold'), totals.hookHold);
+    add(fightCells, 'snag_resist', gShort('snag_resist'), totals.snagResist);
     add(fightCells, 'snag_free', gShort('snag_free_power'), rpgBonuses.snagFreePct);
     add(fightCells, 'razor_guard', gShort('razor_guard'), rpgBonuses.razorGuardPct, true);
     add(fightCells, 'softbait_save', gShort('softbait_preservation'), rpgBonuses.softbaitSavePct);
@@ -308,9 +343,9 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
     }
 
     const biteCells: StatCell[] = [];
-    add(biteCells, 'bite_sens', gShort('bite_sensitivity'), rpgBonuses.biteSensPct);
+    add(biteCells, 'bite_sens', gShort('bite_sensitivity'), totals.biteSens);
     add(biteCells, 'fish_act', gShort('fish_activity'), rpgBonuses.fishActivityPct);
-    add(biteCells, 'lure_attract', lShort('lure_attract_more'), rpgBonuses.lureAttractPct);
+    add(biteCells, 'lure_attract', lShort('lure_attract_more'), totals.lureAttract);
     add(biteCells, 'pred_strike', lShort('lure_predator_strike'), rpgBonuses.lurePredatorStrikePct);
     add(biteCells, 'bigger_fish', gShort('bigger_fish'), rpgBonuses.biggerFishPct + rpgBonuses.lureBiggerFishPct, true);
     add(biteCells, 'stealth_rig', gShort('stealth_rig'), rpgBonuses.stealthRigPct, true);
@@ -331,7 +366,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
       { id: 'fight', kicker: t('buffs.secFight'), colorClass: 'violet', accent: 'var(--accent-bright)', Icon: Shield, cells: fightCells },
       { id: 'bite', kicker: t('buffs.secBite'), colorClass: 'gold', accent: 'var(--amber-bright)', Icon: Coins, cells: biteCells },
     ].filter((g) => g.cells.length > 0);
-  }, [rpgBonuses, lang, t]);
+  }, [rpgBonuses, loadout, lang, t]);
 
   const gearSlots = React.useMemo(() => {
     const buildUpgrades = (inst?: OwnedGearInstance | null) => {
@@ -366,7 +401,16 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         rare: getGearStatDef(st.id)?.tier === 'extra_rare',
       }));
 
-    return [
+    const slots: Array<{
+      key: string;
+      kicker: string;
+      name: string;
+      rarity: ItemRarity;
+      setId: GearSetId | undefined;
+      chips: Array<{ key: string; label: string; rare: boolean }>;
+      upgrades: Array<{ key: string; text: string }>;
+      badgeOverride?: string;
+    }> = [
       {
         key: 'rod',
         kicker: t('mkt.kindRod'),
@@ -375,6 +419,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         setId: rodInstance?.setId as GearSetId | undefined,
         chips: buildGearChips(rodInstance),
         upgrades: buildUpgrades(rodInstance),
+        badgeOverride: undefined as string | undefined,
       },
       {
         key: 'reel',
@@ -384,6 +429,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         setId: reelInstance?.setId as GearSetId | undefined,
         chips: buildGearChips(reelInstance),
         upgrades: buildUpgrades(reelInstance),
+        badgeOverride: undefined as string | undefined,
       },
       {
         key: 'braid',
@@ -400,6 +446,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
           };
         }),
         upgrades: [],
+        badgeOverride: undefined as string | undefined,
       },
       {
         key: 'lure',
@@ -413,8 +460,42 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
           rare: Boolean(getLureStatDef(st.id)?.isChase),
         })),
         upgrades: [],
+        badgeOverride: undefined as string | undefined,
       },
     ];
+    if (loadout.leader.id !== 'none') {
+      slots.push({
+        key: 'leader',
+        kicker: t('buffs.srcLeader'),
+        name: loadout.leader.name,
+        rarity: 'uncommon',
+        setId: undefined,
+        chips: formatLeaderBonuses(loadout.leader, t).map((lbl, i) => ({
+          key: `ld_${i}`,
+          label: lbl,
+          rare: false,
+        })),
+        upgrades: [],
+        badgeOverride: t('buffs.terminalTag'),
+      });
+    }
+    if (loadout.lure.supportsRig && loadout.rig.id !== 'direct') {
+      slots.push({
+        key: 'rig',
+        kicker: t('buffs.srcRig'),
+        name: loadout.rig.name,
+        rarity: 'uncommon',
+        setId: undefined,
+        chips: formatRigBonuses(loadout.rig, t).map((lbl, i) => ({
+          key: `rg_${i}`,
+          label: lbl,
+          rare: false,
+        })),
+        upgrades: [],
+        badgeOverride: t('buffs.terminalTag'),
+      });
+    }
+    return slots;
   }, [loadout, rodInstance, reelInstance, braidInstance, lureStack, lang, t]);
 
   const subtitle =
@@ -468,7 +549,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
             onClick={() => setTab('gear')}
           >
             <Layers size={12} strokeWidth={2.1} />
-            {t('buffs.tabGear')}
+            {t('buffs.tabGear').replace('4', String(gearSlots.length))}
           </button>
         </div>
 
@@ -615,7 +696,9 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
                         className={`rarity-pill rarity-${effRarity}`}
                         style={effRarity === 'set' ? undefined : { color: rMeta.color, borderColor: rMeta.borderColor }}
                       >
-                        {setDef
+                        {slot.badgeOverride
+                          ? slot.badgeOverride
+                          : setDef
                           ? translateRarity('set', lang)
                           : translateRarity(slot.rarity, lang)}
                       </span>

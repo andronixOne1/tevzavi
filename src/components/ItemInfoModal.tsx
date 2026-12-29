@@ -36,8 +36,11 @@ import { useI18n } from '../i18n/I18nContext';
 import {
   formatLeaderBonuses,
   formatRigBonuses,
+  translateLeaderCategory,
+  translateLeaderDesc,
   translatePowerClass,
   translateRarity,
+  translateRigDesc,
   translateRodAction,
 } from '../i18n/translations';
 import {
@@ -325,7 +328,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
   } else if (item.kind === 'leader') {
     const ld = item.spec;
     title = ld.name;
-    subtitle = ld.category;
+    subtitle = translateLeaderCategory(ld.category, lang);
     specs.push(
       { label: t('info.breakLoad'), value: `${ld.breakKg} kg` },
       { label: t('info.pikeCutRisk'), value: `${Math.round(ld.pikeBiteOffChance * 100)}%` },
@@ -577,22 +580,30 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
           })()}
 
           {(item.kind === 'leader' || item.kind === 'rig') && (() => {
+            const desc =
+              item.kind === 'leader'
+                ? translateLeaderDesc(item.spec.id, item.spec.description, lang)
+                : translateRigDesc(item.spec.id, item.spec.description, lang);
             const bonusLabels =
               item.kind === 'leader'
                 ? formatLeaderBonuses(item.spec, t)
                 : formatRigBonuses(item.spec, t);
-            if (bonusLabels.length === 0) return null;
             return (
-              <div className="item-info-section">
-                <div className="item-info-section-label">
-                  <Sparkles size={11} /> {t('info.bonuses')} ({bonusLabels.length})
-                </div>
-                <div className="chip-rpg-stats term-shop-bonuses">
-                  {bonusLabels.map((lbl, idx) => (
-                    <span key={idx} className="mini-stat-chip">{lbl}</span>
-                  ))}
-                </div>
-              </div>
+              <>
+                <p className="item-info-desc">{desc}</p>
+                {bonusLabels.length > 0 && (
+                  <div className="item-info-section">
+                    <div className="item-info-section-label">
+                      <Sparkles size={11} /> {t('info.bonuses')} ({bonusLabels.length})
+                    </div>
+                    <div className="chip-rpg-stats term-shop-bonuses">
+                      {bonusLabels.map((lbl, idx) => (
+                        <span key={idx} className="mini-stat-chip">{lbl}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             );
           })()}
 

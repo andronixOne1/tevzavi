@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.11';
+export const APP_VERSION = '1.6.12';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.12',
+    date: 'Dec 29, 2026',
+    title: 'Playstyle Lootboxes, Set Pity Timer & Leader/Rig Synergies',
+    highlights: [
+      'Rebalanced Lootboxes into 4 Playstyle Crates: Finesse & UL Vault (5 keys), Predator & Trophy Vault (5 keys), Lure & Braid Vault (5 keys · 100% Braid + 2× Lures + terminal pack), and Wildcard Mystery Crate (3 keys).',
+      'Added a Set Item Pity Timer (0/4 → guaranteed Set item on the 4th crate without a Set drop), with an iridescent armed indicator and SET PITY reward badge.',
+      'Wired new rig presentation synergies: Mormyshka Rig boosts mormyshing (+32%), Free Rig boosts fall flutter (+28%), Ned Rig boosts finesse bottom pauses, Tokyo Rig boosts deep bottom jigging, and Stinger Rig boosts big-shad (≥100mm) predator bites & hooksets.',
+      'Added full EN/RU/KA translations for all 12 Leaders & 12 Rigs, localized Shop/Item Info metadata, updated softbait & warning descriptions, and added Leader & Rig bonuses directly into the Active Buffs HUD & modal.',
+    ],
+  },
   {
     version: '1.6.11',
     date: 'Dec 29, 2026',

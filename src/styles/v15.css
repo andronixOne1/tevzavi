@@ -2037,3 +2037,223 @@
     padding: 6px 5px;
   }
 }
+
+/* ==================== v1.6.12 READABILITY SAFEGUARDS ==================== */
+.buff-gear-name { display: block; overflow-wrap: break-word; line-height: 1.24; }
+.shop-item-meta, .shop-subhead { line-height: 1.34; overflow-wrap: break-word; }
+.item-info-desc { margin: 0; font-size: 0.7rem; line-height: 1.42; color: var(--text-secondary); overflow-wrap: break-word; }
+
+/* ==================== LOOTBOX PLAYSTYLE CRATES & SET PITY (v1.6.12) ==================== */
+
+.loot-carousel-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.loot-carousel-pill {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  justify-content: flex-start;
+  gap: 5px;
+}
+.loot-pill-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: clamp(0.62rem, 2.7vw, 0.68rem);
+}
+.loot-pill-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 1.5px 5px;
+  border-radius: var(--r-pill);
+  background: rgba(11, 13, 20, 0.58);
+  color: var(--amber-bright);
+  font-size: 0.56rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .loot-carousel-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.loot-tier-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.loot-tier-head h3,
+.loot-tier-head p {
+  overflow-wrap: break-word;
+}
+.loot-focus-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.loot-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--crate-accent, var(--cyan)) 40%, transparent);
+  background: color-mix(in srgb, var(--crate-accent, var(--cyan)) 12%, rgba(11, 13, 20, 0.72));
+  color: var(--crate-accent, var(--cyan));
+  font-size: clamp(0.56rem, 2.3vw, 0.62rem);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.loot-pity-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(9, 13, 22, 0.74);
+  border: 1px solid var(--border-hair);
+}
+.loot-pity-bar.armed {
+  border: 1.5px solid transparent !important;
+  background:
+    var(--irid-wash-active) padding-box,
+    linear-gradient(180deg, #1b2038 0%, #111526 100%) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 280% 280% !important;
+  box-shadow: 0 0 18px rgba(232, 121, 249, 0.28);
+  animation: iridShift 3.6s ease-in-out infinite;
+}
+.loot-pity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.loot-pity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: clamp(0.62rem, 2.6vw, 0.68rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--text-secondary);
+}
+.loot-pity-bar.armed .loot-pity-label svg {
+  color: #f0abfc;
+  flex-shrink: 0;
+}
+.loot-pity-count {
+  font-family: var(--font-display);
+  font-size: 0.64rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 1.5px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5d0fe;
+  white-space: nowrap;
+}
+.loot-pity-segs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.loot-pity-seg {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--border-hair);
+}
+.loot-pity-seg.filled {
+  border-color: rgba(240, 171, 252, 0.6);
+  background: var(--irid-grad);
+  background-size: 240% 100%;
+  box-shadow: 0 0 8px rgba(232, 121, 249, 0.5);
+  animation: iridShiftSingle 4s ease-in-out infinite;
+}
+.loot-pity-seg.next-guaranteed {
+  border: 1px dashed rgba(240, 171, 252, 0.85);
+  background: rgba(240, 171, 252, 0.16);
+  animation: slotPinPulse 1.2s ease-in-out infinite;
+}
+
+.loot-reward-top {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 5px;
+}
+.loot-pity-trigger-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1.25px solid transparent !important;
+  background:
+    linear-gradient(135deg, rgba(240, 171, 252, 0.22), rgba(94, 234, 212, 0.16)) padding-box,
+    linear-gradient(#0e1120, #0e1120) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 260% 260% !important;
+  color: #fdf4ff;
+  font-size: 0.56rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: iridShift 4s ease-in-out infinite;
+}
+
+.loot-bonus-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+.loot-bonus-stack .loot-bonus-lure-box {
+  margin-top: 0;
+}
+
+.loot-bonus-terminal-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(34, 211, 238, 0.36);
+  background: rgba(34, 211, 238, 0.1);
+  color: #cffafe;
+  font-size: clamp(0.66rem, 2.8vw, 0.72rem);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.loot-bonus-terminal-chip strong {
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loot-pity-bar.armed,
+  .loot-pity-seg.filled,
+  .loot-pity-seg.next-guaranteed,
+  .loot-pity-trigger-pill {
+    animation: none !important;
+  }
+}

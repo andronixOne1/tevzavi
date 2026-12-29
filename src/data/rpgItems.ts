@@ -713,7 +713,7 @@ export const EXTRA_RARE_GEAR_STATS: GearStatDef[] = [
     minPct: 6,
     maxPct: 18,
     tier: 'extra_rare',
-    description: 'Chance to save your lure/sinker when a snag snaps.',
+    description: 'Chance to save your lure when a snag snaps.',
   },
   {
     id: 'all_weather_edge',
@@ -2167,6 +2167,98 @@ export function rollRarityFromLootbox(tierId: LootboxTierId): ItemRarity {
   let lastNonZero: ItemRarity = 'basic';
   for (const rar of RARITY_ORDER) {
     const rate = tier.rates[rar] ?? 0;
+    if (rate <= 0) continue;
+    lastNonZero = rar;
+    acc += rate;
+    if (r < acc) return rar;
+  }
+  return lastNonZero;
+}
+
+export const LOOTBOX_SET_PITY_THRESHOLD = 4;
+
+export type LootboxCrateId = 'finesse' | 'predator' | 'tackle_master' | 'wildcard';
+
+export interface PlaystyleLootboxSpec {
+  id: LootboxCrateId;
+  visualTier: LootboxTierId;
+  keyCost: number;
+  accent: string;
+  /** Non-set rarity roll probabilities summing to 1.0 */
+  rates: Record<ItemRarity, number>;
+  primarySetChance: number;
+  bonusSetChance: number;
+  setIds: GearSetId[];
+}
+
+export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
+  {
+    id: 'finesse',
+    visualTier: 'rare',
+    keyCost: 5,
+    accent: '#2dd4bf',
+    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0 },
+    primarySetChance: 0.24,
+    bonusSetChance: 0.18,
+    setIds: [
+      'set_evergreen_sovereign',
+      'set_perch_monarch',
+      'set_nano_grandmaster',
+      'set_gilded_fortune',
+      'set_stream_trout',
+      'set_silver_torpedo',
+      'set_lisi_perch',
+      'set_mormish_whisperer',
+    ],
+  },
+  {
+    id: 'predator',
+    visualTier: 'unique',
+    keyCost: 5,
+    accent: '#f59e0b',
+    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0 },
+    primarySetChance: 0.24,
+    bonusSetChance: 0.18,
+    setIds: [
+      'set_apex_leviathan',
+      'set_zephyr_overlord',
+      'set_topwater_phantom',
+      'set_abyssal_zander',
+      'set_apex_surface',
+      'set_night_sentinel',
+      'set_surface_predator',
+      'set_reed_stalker',
+    ],
+  },
+  {
+    id: 'tackle_master',
+    visualTier: 'uncommon',
+    keyCost: 5,
+    accent: '#a78bfa',
+    rates: { basic: 0, uncommon: 0, rare: 0.74, unique: 0.26, set: 0 },
+    primarySetChance: 0.26,
+    bonusSetChance: 0.2,
+    setIds: ALL_GEAR_SET_IDS,
+  },
+  {
+    id: 'wildcard',
+    visualTier: 'basic',
+    keyCost: 3,
+    accent: '#38bdf8',
+    rates: { basic: 0, uncommon: 0.36, rare: 0.52, unique: 0.12, set: 0 },
+    primarySetChance: 0.16,
+    bonusSetChance: 0.12,
+    setIds: ALL_GEAR_SET_IDS,
+  },
+];
+
+export function rollRarityForCrate(crateId: LootboxCrateId): ItemRarity {
+  const crate = PLAYSTYLE_LOOTBOXES.find((c) => c.id === crateId) ?? PLAYSTYLE_LOOTBOXES[0];
+  const r = Math.random();
+  let acc = 0;
+  let lastNonZero: ItemRarity = 'rare';
+  for (const rar of RARITY_ORDER) {
+    const rate = crate.rates[rar] ?? 0;
     if (rate <= 0) continue;
     lastNonZero = rar;
     acc += rate;

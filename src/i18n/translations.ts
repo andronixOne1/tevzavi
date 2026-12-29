@@ -439,7 +439,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'Sell +{price} FC',
     'setup.sellOne': 'Sell 1 (+{price})',
     'setup.noSoftRigs':
-      'Using Direct Snap. Buy Jig Head, Cheburashka, Dropshot or Texas Rig in the Shop for softbaits!',
+      'Using Direct Snap. Buy Jig Head, Mormyshka, Ned, Free, Tokyo, Texas or Stinger Rig in the Shop for softbaits!',
     'setup.noWeightsNote':
       'No sinker weights in stock! Open the Tackle Shop → Rigs & Sinkers to replenish before jigging.',
     'setup.sinkersDesc':
@@ -514,7 +514,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} is a budget blank — weak bite haptics and no jig bottom-tap feedback.',
     'warn.sinkerOversized':
-      'Oversized sinker ({w}g) on {lure} (ideal ≤{max}g): -{pct}% bite rate. Use a lighter sinker, bigger softbait, or Drop Shot / Carolina rig.',
+      'Oversized sinker ({w}g) on {lure} (ideal ≤{max}g): -{pct}% bite rate. Use a lighter sinker, bigger softbait, or Drop Shot / Carolina / Free / Tokyo rig.',
     'ws.promoted': 'PROMOTED TO {rarity}! Rolled {stat}',
     'ws.installedUpgrade': 'Installed {slot} upgrade ({count}/{max}).',
     'ws.upgradeFailed': 'Upgrade failed.',
@@ -672,6 +672,34 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'term.hookHold': 'Hook Hold +{pct}%',
   'term.bite': 'Bites +{pct}%',
   'term.wearRes': 'Durability +{pct}%',
+  'shop.leaderBreak': 'Break {kg}kg',
+  'shop.leaderStealth': 'Stealth {pct}%',
+  'shop.sinkersSubhead': 'Jig Weights & Sinkers ({n}-pack · Replenishable)',
+  'buffs.srcLeader': 'Leader',
+  'buffs.srcRig': 'Rig',
+  'buffs.terminalTag': 'Terminal',
+  'lb.crateFinesseShort': 'Finesse',
+  'lb.crateFinesseName': 'Finesse & UL Vault',
+  'lb.crateFinesseSub': 'UL/Light rods, 1000–2500 reels, PE ≤0.8 & Finesse/Trout/Whitefish Sets + terminal pack.',
+  'lb.crateFinesseFocus': 'Mid & Flagship · Perch, Trout, Asp & Whitefish',
+  'lb.cratePredatorShort': 'Predator',
+  'lb.cratePredatorName': 'Predator & Trophy Vault',
+  'lb.cratePredatorSub': 'M–XH rods, 3000+ reels, PE ≥0.8 & Pike/Zander/Catfish Sets + heavy terminal pack.',
+  'lb.cratePredatorFocus': 'Mid & Flagship · Pike, Zander & Catfish',
+  'lb.crateTackleShort': 'Lure & Braid',
+  'lb.crateTackleName': 'Lure & Braid Vault',
+  'lb.crateTackleSub': '100% PE Braid + 2× Lures from all 17 Sets + bonus leader or rig pack.',
+  'lb.crateTackleFocus': 'Mid & Flagship · Zero Rod/Reel Clutter',
+  'lb.crateWildcardShort': 'Wildcard',
+  'lb.crateWildcardName': 'Wildcard Mystery Crate',
+  'lb.crateWildcardSub': 'Cheaper 3-key crate for any gear slot, any Set & leftover keys!',
+  'lb.crateWildcardFocus': 'All Slots · 35% Bonus Terminal Pack',
+  'lb.pityLabel': 'Set Item Pity',
+  'lb.pityGuaranteedNext': 'NEXT OPEN: GUARANTEED SET!',
+  'lb.setPityTag': 'SET PITY',
+  'lb.setChanceChip': 'Set {pct}%',
+  'lb.bonusLure2': '2ND BONUS LURE',
+  'lb.bonusTerminal': 'Bonus Terminal Pack',
     'v15.inPreset': 'In Preset',
     'v15.locked': 'Locked',
     'v15.lock': 'Lock item',
@@ -1250,7 +1278,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'Продать +{price} FC',
     'setup.sellOne': 'Продать 1 (+{price})',
     'setup.noSoftRigs':
-      'Прямой монтаж. Купите джиг-головку, чебурашку, дроп-шот или техас в магазине!',
+      'Прямой монтаж. Купите джиг-головку, мормышку, нед, фри, токио, техас или стингер в магазине!',
     'setup.noWeightsNote':
       'Грузил нет в наличии! Откройте Магазин → Оснастки и груза, чтобы пополнить запас.',
     'setup.sinkersDesc':
@@ -1325,7 +1353,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} — бюджетный бланк: слабая вибропередача поклёвок и нет отбоя дна.',
     'warn.sinkerOversized':
-      'Слишком тяжёлый груз ({w}г) для {lure} (норма ≤{max}г): -{pct}% клёва. Возьмите груз легче, крупнее приманку или Дроп-шот / Каролину.',
+      'Слишком тяжёлый груз ({w}г) для {lure} (норма ≤{max}г): -{pct}% клёва. Возьмите груз легче, крупнее приманку или Дроп-шот / Каролину / Фри-риг / Токио-риг.',
     'ws.promoted': 'ПОВЫШЕНО ДО {rarity}! Выпало: {stat}',
     'ws.installedUpgrade': 'Установлен апгрейд: {slot} ({count}/{max}).',
     'ws.upgradeFailed': 'Не удалось улучшить.',
@@ -1483,6 +1511,34 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'term.hookHold': 'Удержание +{pct}%',
   'term.bite': 'Клёв +{pct}%',
   'term.wearRes': 'Износост. +{pct}%',
+  'shop.leaderBreak': 'Разрыв {kg}кг',
+  'shop.leaderStealth': 'Скрытн. {pct}%',
+  'shop.sinkersSubhead': 'Груза и чебурашки (пачка ×{n})',
+  'buffs.srcLeader': 'Поводок',
+  'buffs.srcRig': 'Монтаж',
+  'buffs.terminalTag': 'Оснастка',
+  'lb.crateFinesseShort': 'Лайт / UL',
+  'lb.crateFinesseName': 'Сейф Финесс и UL',
+  'lb.crateFinesseSub': 'UL/Light удилища, катушки 1000–2500, шнур PE ≤0.8, сеты окуня/форели/белой рыбы + оснастка.',
+  'lb.crateFinesseFocus': 'Mid и Flagship · Окунь, форель, жерех и белая',
+  'lb.cratePredatorShort': 'Хищник',
+  'lb.cratePredatorName': 'Сейф Хищник и Трофей',
+  'lb.cratePredatorSub': 'M–XH удилища, катушки 3000+, шнур PE ≥0.8, сеты щуки/судака/сома + тяжёлая оснастка.',
+  'lb.cratePredatorFocus': 'Mid и Flagship · Щука, судак и сом',
+  'lb.crateTackleShort': 'Приманки',
+  'lb.crateTackleName': 'Сейф Шнур и Приманки',
+  'lb.crateTackleSub': '100% PE шнур + 2 приманки из всех 17 сетов + пачка поводков или монтажа.',
+  'lb.crateTackleFocus': 'Mid и Flagship · Без лишних удилищ/катушек',
+  'lb.crateWildcardShort': 'Микс',
+  'lb.crateWildcardName': 'Кейс-Сюрприз',
+  'lb.crateWildcardSub': 'Выгодный кейс за 3 ключа: любой слот, любой сет и остатки ключей!',
+  'lb.crateWildcardFocus': 'Все слоты · 35% шанс пачки оснастки',
+  'lb.pityLabel': 'Гарант сета (Pity)',
+  'lb.pityGuaranteedNext': 'СЛЕД. ОТКРЫТИЕ: ГАРАНТ СЕТА!',
+  'lb.setPityTag': 'ГАРАНТ СЕТА',
+  'lb.setChanceChip': 'Сет {pct}%',
+  'lb.bonusLure2': '2-Я БОНУС ПРИМАНКА',
+  'lb.bonusTerminal': 'Бонусная пачка оснастки',
     'v15.inPreset': 'В пресете',
     'v15.locked': 'Защищено',
     'v15.lock': 'Заблокировать',
@@ -2061,7 +2117,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'გაყიდვა +{price} FC',
     'setup.sellOne': 'გაყიდვა 1 (+{price})',
     'setup.noSoftRigs':
-      'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, ჩებურაშკა, დროპ-შოტი ან ტეხასი მაღაზიაში!',
+      'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, მორმიშკა, ნედი, ფრი, ტოკიო, ტეხასი ან სტინგერი მაღაზიაში!',
     'setup.noWeightsNote':
       'ტყვიები არ გაქვთ! გახსენით მაღაზია → მონტაჟი და ტყვიები მარაგის შესავსებად.',
     'setup.sinkersDesc':
@@ -2136,7 +2192,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} ბიუჯეტური ბლანკია — სუსტი ვიბრაცია და ფსკერზე დარტყმის გარეშე.',
     'warn.sinkerOversized':
-      'ზედმეტად მძიმე სიმძიმე ({w}გ) {lure}-ზე (ოპტ. ≤{max}გ): -{pct}% ჩარტყმა. გამოიყენეთ მსუბუქი სიმძიმე, დიდი სილიკონი ან დროპ-შოტი / კაროლინა.',
+      'ზედმეტად მძიმე სიმძიმე ({w}გ) {lure}-ზე (ოპტ. ≤{max}გ): -{pct}% ჩარტყმა. გამოიყენეთ მსუბუქი სიმძიმე, დიდი სილიკონი ან დროპ-შოტი / კაროლინა / ფრი / ტოკიო.',
     'ws.promoted': 'აწეულია: {rarity}! ამოვიდა {stat}',
     'ws.installedUpgrade': 'დაყენდა {slot} გაუმჯობესება ({count}/{max}).',
     'ws.upgradeFailed': 'გაუმჯობესება ვერ მოხერხდა.',
@@ -2294,6 +2350,34 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'term.hookHold': 'შეკავება +{pct}%',
   'term.bite': 'ჩაკვრა +{pct}%',
   'term.wearRes': 'გამძლ. +{pct}%',
+  'shop.leaderBreak': 'გაწყვეტა {kg}კგ',
+  'shop.leaderStealth': 'შეუმჩნ. {pct}%',
+  'shop.sinkersSubhead': 'სიმძიმეები და ტყვიები (შეფუთვა ×{n})',
+  'buffs.srcLeader': 'სადავე',
+  'buffs.srcRig': 'მონტაჟი',
+  'buffs.terminalTag': 'აღჭურვილობა',
+  'lb.crateFinesseShort': 'ფინესი / UL',
+  'lb.crateFinesseName': 'ფინესი და UL სეიფი',
+  'lb.crateFinesseSub': 'UL/Light ჯოხები, 1000–2500 კოჭები, PE ≤0.8 და ფინეს/კალმახის/თეთრი თევზის სეტები + აღჭურვილობა.',
+  'lb.crateFinesseFocus': 'Mid და Flagship · ქორჭილა, კალმახი, ჟერეხი',
+  'lb.cratePredatorShort': 'მტაცებელი',
+  'lb.cratePredatorName': 'მტაცებელი და ტროფეი',
+  'lb.cratePredatorSub': 'M–XH ჯოხები, 3000+ კოჭები, PE ≥0.8 და ქარიყლაპია/ფარგა/ლოქოს სეტები + მძიმე აღჭურვილობა.',
+  'lb.cratePredatorFocus': 'Mid და Flagship · ქარიყლაპია, ფარგა, ლოქო',
+  'lb.crateTackleShort': 'სატყუარა',
+  'lb.crateTackleName': 'სატყუარა და წნული',
+  'lb.crateTackleSub': '100% PE წნული + 2 სატყუარა 17 სეტიდან + სადავის ან მონტაჟის შეფუთვა.',
+  'lb.crateTackleFocus': 'Mid და Flagship · ჯოხების და კოჭების გარეშე',
+  'lb.crateWildcardShort': 'მიქსი',
+  'lb.crateWildcardName': 'სიურპრიზის ყუთი',
+  'lb.crateWildcardSub': 'იაფი 3-გასაღებიანი ყუთი ნებისმიერი სლოტისა და სეტისთვის!',
+  'lb.crateWildcardFocus': 'ყველა სლოტი · 35% აღჭურვილობის ბონუსი',
+  'lb.pityLabel': 'სეტის გარანტია (Pity)',
+  'lb.pityGuaranteedNext': 'შემდეგი გახსნა: გარანტირებული სეტი!',
+  'lb.setPityTag': 'სეტის გარანტია',
+  'lb.setChanceChip': 'სეტი {pct}%',
+  'lb.bonusLure2': 'მე-2 ბონუს სატყუარა',
+  'lb.bonusTerminal': 'ბონუს აღჭურვილობის შეფუთვა',
     'v15.inPreset': 'პრესეტშია',
     'v15.locked': 'დაცულია',
     'v15.lock': 'დაბლოკვა',
@@ -2686,4 +2770,148 @@ export function formatRigBonuses(
     out.push(t('term.wearRes', { pct: Math.round((1 - rg.wearResistMult) * 100) }));
   }
   return out;
+}
+
+const LEADER_CATEGORY_LABELS: Record<string, Record<AppLang, string>> = {
+  none: { en: 'Direct Braid', ru: 'Без поводка', ka: 'პირდაპირი წნული' },
+  fluorocarbon: { en: 'Fluorocarbon', ru: 'Флюорокарбон', ka: 'ფლუოროკარბონი' },
+  string_steel: { en: 'Wire / Titanium', ru: 'Струна / Титан', ka: 'მავთული / ტიტანი' },
+};
+
+export function translateLeaderCategory(category: string, lang: AppLang): string {
+  return LEADER_CATEGORY_LABELS[category]?.[lang] ?? category;
+}
+
+const LEADER_DESCS: Record<string, Record<AppLang, string>> = {
+  none: {
+    en: 'Zero stretch, visible in clear water, almost certain pike bite-off.',
+    ru: 'Нулевая растяжимость, заметен в чистой воде, почти гарантированный срез щукой.',
+    ka: 'ნულოვანი წელვადობა, სუფთა წყალში შესამჩნევია, ქარიყლაპია თითქმის ყოველთვის ჭრის.',
+  },
+  fluoro_thin: {
+    en: 'Nearly invisible + shock-absorbing stretch for perch. High pike bite-off risk.',
+    ru: 'Почти невидим и амортизирует рывки окуня. Высокий риск среза щукой.',
+    ka: 'თითქმის უხილავი და რბილი ამორტიზაცია ქორჭილასთვის. ქარიყლაპიასგან გადაჭრის მაღალი რისკი.',
+  },
+  fluoro_nano: {
+    en: 'Ultra-thin JDM trout fluoro for spooky whitefish, trout & mormyshing.',
+    ru: 'Ультратонкий JDM флюорокарбон для осторожной белой рыбы, форели и мормышинга.',
+    ka: 'ულტრათხელი JDM ფლუოროკარბონი ფრთხილი თეთრი თევზის, კალმახისა და მორმიშინგისთვის.',
+  },
+  fluoro_med: {
+    en: 'Balanced fluoro with shock cushion. Still vulnerable to razor-toothed pike.',
+    ru: 'Сбалансированный флюорокарбон с амортизацией. Уязвим для зубов щуки.',
+    ka: 'დაბალანსებული ფლუოროკარბონი ამორტიზაციით. მაინც იჭრება ქარიყლაპიას კბილებით.',
+  },
+  fluoro_abrazx: {
+    en: 'Abrasion-armored fluoro built for reeds, rocks & clear-water perch.',
+    ru: 'Износостойкий флюорокарбон для камыша, камней и прозрачной воды.',
+    ka: 'ცვეთამედეგი ფლუოროკარბონი ლელქაშის, ქვებისა და სუფთა წყლის ქორჭილასთვის.',
+  },
+  fluoro_shock_pro: {
+    en: 'Stiff pro shock leader with crisp hooksets for zander, asp & pike.',
+    ru: 'Жёсткий шок-лидер с чёткой подсечкой для судака, жереха и щуки.',
+    ka: 'მკვრივი პრო შოკ-ლიდერი მკაფიო დაკავებით ფარგის, ჟერეხისა და ქარიყლაპიასთვის.',
+  },
+  fluoro_heavy: {
+    en: 'Thick shock-leader fluoro that resists many pike teeth. Big predators ignore it unless very passive.',
+    ru: 'Толстый шок-лидер, выдерживает зубы щуки. Крупный хищник игнорирует толщину, если не очень пассивен.',
+    ka: 'სქელი შოკ-ლიდერი, უძლებს ქარიყლაპიას კბილებს. დიდი მტაცებელი არ ფრთხება, თუ ძალიან პასიური არაა.',
+  },
+  fluoro_monster: {
+    en: 'Heavy-duty trophy shock absorber built for giant pike & wels catfish.',
+    ru: 'Сверхпрочный трофейный шок-лидер для гигантской щуки и сома.',
+    ka: 'ზემძიმე ტროფეული შოკ-ლიდერი გიგანტური ქარიყლაპიასა და ლოქოსთვის.',
+  },
+  string_light: {
+    en: '100% Pike bite-proof wire string. Spooks small/shy fish; big predators ignore unless very passive.',
+    ru: '100% защита от среза щукой. Пугает мелкую/пугливую рыбу; крупный хищник игнорирует при активности.',
+    ka: '100% დაცვა ქარიყლაპიას კბილებისგან. აფრთხობს პატარა/ფრთხილ თევზს; დიდი მტაცებელი არ ფრთხება.',
+  },
+  wire_ul_ti: {
+    en: 'Featherweight bite-proof titanium strand for UL jigging in pike waters.',
+    ru: 'Ультралёгкий титановый поводок для UL джига в местах со щукой.',
+    ka: 'ულტრამსუბუქი ტიტანის სადავე UL ჯიგისთვის ქარიყლაპიიან წყალში.',
+  },
+  wire_7x7_braid: {
+    en: 'Supple 49-strand bite-proof wire that preserves lure action on big predators.',
+    ru: 'Гибкий 49-жильный поводок — сохраняет игру приманки и 100% держит зубы щуки.',
+    ka: 'მოქნილი 49-ძაფიანი მავთული — ინარჩუნებს სატყუარას თამაშს და 100% იცავს კბილებისგან.',
+  },
+  string_heavy: {
+    en: 'Heavy bite-proof titanium leader for trophy predators. Spooks small/shy fish; big predators ignore unless very passive.',
+    ru: 'Тяжёлый титановый поводок для трофейного хищника. 100% защита от среза.',
+    ka: 'მძიმე ტიტანის სადავე ტროფეული მტაცებლისთვის. 100% დაცვა გადაჭრისგან.',
+  },
+};
+
+export function translateLeaderDesc(id: string, fallback: string, lang: AppLang): string {
+  return LEADER_DESCS[id]?.[lang] ?? fallback;
+}
+
+const RIG_DESCS: Record<string, Record<AppLang, string>> = {
+  direct: {
+    en: 'Direct snap clip for spoons, trout minnows & asp topwaters.',
+    ru: 'Прямая застёжка для блёсен, форелевых воблеров и топвотеров.',
+    ka: 'პირდაპირი კარაბინი ფრიალების, კალმახის ვობლერებისა და ტოპვოტერებისთვის.',
+  },
+  jighead: {
+    en: 'Fixed hook + lead head for crisp bottom hops and perch jigging.',
+    ru: 'Классическая джиг-головка для чётких подрывов со дна и ловли окуня.',
+    ka: 'კლასიკური ჯიგ-თავი ფსკერზე მკაფიო ნახტომებისა და ქორჭილასთვის.',
+  },
+  mormyshka_rig: {
+    en: 'Micro tungsten bead rig tuned for quivering mormyshing & shy whitefish.',
+    ru: 'Вольфрамовая мормышка для деликатной игры и осторожной белой рыбы.',
+    ka: 'ვოლფრამის მორმიშკა ნაზი რხევებისა და ფრთხილი თეთრი თევზისთვის.',
+  },
+  cheburashka: {
+    en: 'Articulated hinge weight gives livelier tail action & extra casting distance.',
+    ru: 'Шарнирная чебурашка даёт живую игру приманки и дальний заброс.',
+    ka: 'სახსრიანი ჩებურაშკა აძლევს უფრო ცოცხალ თამაშს და შორს გასროლას.',
+  },
+  jig_rig: {
+    en: 'Pendulum teardrop sinker for long-cast bottom contact.',
+    ru: 'Каплевидный джиг-риг для дальнего заброса и чёткого контакта со дном.',
+    ka: 'წვეთოვანი ჯიგ-რიგი შორი გასროლისა და ფსკერთან მკაფიო კონტაქტისთვის.',
+  },
+  dropshot: {
+    en: 'Suspends softbait 45cm off bottom while weight rests — deadly on passive perch, tench & trout.',
+    ru: 'Приманка парит в 45 см над дном при лежащем грузе — топ по пассивному окуню, линю и форели.',
+    ka: 'სატყუარა ფსკერიდან 45სმ-ზე ეკიდება — საუკეთესოა პასიური ქორჭილას, კობრისა და კალმახისთვის.',
+  },
+  texas: {
+    en: 'Weedless bullet weight + offset hook — cuts snag risk in half near Lisi reeds!',
+    ru: 'Незацепляйка с пулей и офсетником — вдвое снижает зацепы в камышах!',
+    ka: 'უჩაბმო ტყვია-პულა და ოფსეტური კაუჭი — ანახევრებს ჩაბმის რისკს ლელქაშში!',
+  },
+  carolina: {
+    en: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
+    ru: 'Плавная поводковая проводка за грузом — идеально для медленных пауз по линю и окуню.',
+    ka: 'სიმძიმის უკან ნელა მოცურავე სილიკონი — იდეალურია ნელი პაუზებისთვის.',
+  },
+  ned_rig: {
+    en: 'Stand-up mushroom head keeps softbaits upright on bottom for stubborn perch & tench.',
+    ru: 'Грибовидная головка ставит приманку вертикально — работает по самому пассивному окуню и линю.',
+    ka: 'სოკოსებრი თავი სილიკონს ფსკერზე ვერტიკალურად აყენებს პასიური ქორჭილასა და გუწუსთვის.',
+  },
+  free_rig: {
+    en: 'Sliding teardrop casts far and separates cleanly so softbait flutters weightless on fall.',
+    ru: 'Скользящий груз летит далеко и свободно планирует, позволяя приманке парить на падении.',
+    ka: 'მოცურავე ტყვია შორს ფრინავს და ვარდნისას სილიკონს თავისუფლად ფარფატის საშუალებას აძლევს.',
+  },
+  tokyo_rig: {
+    en: 'Rigid wire dropper arm hovers bait above mud & rock with razor-sharp bottom feel.',
+    ru: 'Жёсткий отвод держит приманку над илом и камнями с отличной чувствительностью дна.',
+    ka: 'მკვრივი მავთულის ღერო სატყუარას ლამსა და ქვებზე მაღლა აჩერებს მკაფიო მგრძნობელობით.',
+  },
+  stinger_rig: {
+    en: 'Twin-treble predator stinger harness that locks big pike, zander & catfish cleanly.',
+    ru: 'Двойной тройниковый стингер — надёжно засекает крупную щуку, судака и сома.',
+    ka: 'ორმაგი სამკაპა სტინგერი — საიმედოდ აკავებს დიდ ქარიყლაპიას, ფარგასა და ლოქოს.',
+  },
+};
+
+export function translateRigDesc(id: string, fallback: string, lang: AppLang): string {
+  return RIG_DESCS[id]?.[lang] ?? fallback;
 }

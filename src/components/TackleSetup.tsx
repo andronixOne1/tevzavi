@@ -134,8 +134,10 @@ import {
   formatRigBonuses,
   translateActivityLevel,
   translateLakeName,
+  translateLeaderDesc,
   translatePowerClass,
   translateRarity,
+  translateRigDesc,
   translateRodAction,
   translateSpeciesName,
   translateWeatherCondition,
@@ -2217,7 +2219,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   );
                 })}
               </div>
-              <p className="card-desc">{loadout.leader.description}</p>
+              <p className="card-desc">{translateLeaderDesc(loadout.leader.id, loadout.leader.description, lang)}</p>
             </section>
           )}
 
@@ -2581,7 +2583,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               </div>
                             </div>
                             <div className="chip-title">{rg.name}</div>
-                            <div className="chip-sub term-desc-clamp">{rg.description}</div>
+                            <div className="chip-sub term-desc-clamp">{translateRigDesc(rg.id, rg.description, lang)}</div>
                             {bonusLabels.length > 0 && (
                               <div className="chip-rpg-stats term-bonuses">
                                 {bonusLabels.map((lbl, i) => (

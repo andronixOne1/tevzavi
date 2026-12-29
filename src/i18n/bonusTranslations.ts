@@ -429,17 +429,17 @@ export const GEAR_STAT_I18N: Record<GearStatId, Record<AppLang, LocalizedStatEnt
     en: {
       label: 'Lucky Salvage',
       short: 'Salvage+',
-      desc: 'Gives a chance to save your lure and sinker even when a snag snaps your line.',
+      desc: 'Gives a chance to save your lure when a snag snaps your line.',
     },
     ru: {
       label: 'Удачное спасение',
       short: 'Спасение+',
-      desc: 'Даёт шанс сохранить приманку и грузило при обрыве на зацепе.',
+      desc: 'Даёт шанс сохранить приманку при обрыве на зацепе.',
     },
     ka: {
       label: 'იღბლიანი გადარჩენა',
       short: 'გადარჩენა',
-      desc: 'გაძლევთ შანსს გადაარჩინოთ სატყუარა და ტყვია ძუის გაწყვეტის დროსაც კი.',
+      desc: 'გაძლევთ შანსს გადაარჩინოთ სატყუარა ჩაბმის გაწყვეტის დროს.',
     },
   },
   all_weather_edge: {

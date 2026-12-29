@@ -29,6 +29,8 @@ import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatLeaderBonuses,
   formatRigBonuses,
+  translateLeaderDesc,
+  translateRigDesc,
   translateRodAction,
 } from '../i18n/translations';
 import {
@@ -804,11 +806,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           </span>
                         </div>
                         <div className="shop-item-meta">
-                          Break {l.breakKg}kg ·{' '}
+                          {t('shop.leaderBreak', { kg: l.breakKg })} ·{' '}
                           {l.category === 'string_steel'
-                            ? 'Spooks small / very passive'
-                            : `Stealth ${Math.round(l.stealthFactor * 100)}%`}{' '}
-                          · Pike Cut {Math.round(l.pikeBiteOffChance * 100)}%
+                            ? t('setup.spooksSmall')
+                            : t('shop.leaderStealth', { pct: Math.round(l.stealthFactor * 100) })}{' '}
+                          · {t('setup.pikeCut', { pct: Math.round(l.pikeBiteOffChance * 100) })}
                         </div>
                       </div>
                       {qty > 0 && (
@@ -824,7 +826,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         ))}
                       </div>
                     )}
-                    <p className="shop-item-desc">{l.description}</p>
+                    <p className="shop-item-desc">{translateLeaderDesc(l.id, l.description, lang)}</p>
                     <button
                       className={`btn-buy ${canAfford ? '' : 'disabled'}`}
                       onClick={() => buyLeader(l.id, l.priceFc, l.name, l.packSize)}
@@ -878,7 +880,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           ))}
                         </div>
                       )}
-                      <p className="shop-item-desc">{r.description}</p>
+                      <p className="shop-item-desc">{translateRigDesc(r.id, r.description, lang)}</p>
                       <button
                         className={`btn-buy ${canAfford ? '' : 'disabled'}`}
                         onClick={() => buyRig(r.id, r.priceFc, r.name, r.packSize)}
@@ -891,7 +893,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </div>
 
               <h4 className="shop-subhead" style={{ marginTop: '1rem' }}>
-                Jig Weights &amp; Sinkers ({SINKER_PACK_SIZE}-pack · Replenishable)
+                {t('shop.sinkersSubhead', { n: SINKER_PACK_SIZE })}
               </h4>
               <div className="shop-weights-grid">
                 {WEIGHTS.filter((w) => w.priceFc > 0)

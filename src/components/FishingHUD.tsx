@@ -356,8 +356,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
   const effectiveRpgBonuses = rpgBonuses ?? ZERO_RPG_BONUSES;
   const buffSummary = React.useMemo(
-    () => summarizeActiveBuffs(effectiveRpgBonuses),
-    [effectiveRpgBonuses]
+    () => summarizeActiveBuffs(effectiveRpgBonuses, loadout),
+    [effectiveRpgBonuses, loadout]
   );
 
   React.useEffect(() => {

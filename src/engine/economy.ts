@@ -25,8 +25,9 @@ import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
   GEAR_SETS,
-  LOOTBOX_TIERS,
+  LOOTBOX_SET_PITY_THRESHOLD,
   MAX_ITEM_UPGRADES,
+  PLAYSTYLE_LOOTBOXES,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
@@ -43,7 +44,7 @@ import {
   rollGoldfishGearStats,
   rollGoldfishLureStats,
   rollLureStatsForRarity,
-  rollRarityFromLootbox,
+  rollRarityForCrate,
   rollSetItemStatsForBraid,
   rollSetItemStatsForGear,
   rollSetItemStatsForLure,
@@ -51,6 +52,7 @@ import {
   type GearSetDef,
   type GearSetId,
   type ItemRarity,
+  type LootboxCrateId,
   type LootboxTierId,
   type OwnedBraidInstance,
   type OwnedGearInstance,
@@ -140,6 +142,8 @@ export interface PlayerProfile {
   ownedLures: Record<string, OwnedLureStack>;
   /** RPG itemization fields */
   lootboxKeys?: number;
+  /** Pity counter (0..threshold-1) for guaranteed Set item inside Playstyle Lootboxes */
+  lootboxSetPity?: number;
   /** Monotonically incremented on every atomic marketplace or instant-sell mutation */
   marketplaceRevision?: number;
   /** Locked item keys protected against sell, list, and trade */
@@ -999,7 +1003,16 @@ export interface LootboxReward {
   lureColorId?: string;
   lureStats?: RolledLureStat[];
   bonusLure?: LootboxBonusLure;
+  secondBonusLure?: LootboxBonusLure;
   bonusBraid?: LootboxBonusBraid;
+  bonusTerminal?: {
+    kind: 'leader' | 'rig';
+    id: string;
+    name: string;
+    qty: number;
+  };
+  pityTriggered?: boolean;
+  nextPityCount?: number;
 }
 
 export interface LootboxKeyPackSpec {
@@ -1107,51 +1120,177 @@ function pickWeightedLootLure(tierHint: LootboxTierId): LureSpec {
   return pool[Math.floor(Math.random() * pool.length)] ?? LURES[0];
 }
 
+function pickCrateSet(crate: (typeof PLAYSTYLE_LOOTBOXES)[number]): GearSetDef | null {
+  const all = crate.setIds.map((id) => GEAR_SETS[id]).filter(Boolean);
+  if (all.length === 0) return null;
+  const high = all.filter((s) => s.tier === 'mid' || s.tier === 'flagship');
+  const budget = all.filter((s) => s.tier === 'budget');
+  const pool =
+    high.length > 0 && (budget.length === 0 || Math.random() < 0.84) ? high : budget.length > 0 ? budget : all;
+  return pool[Math.floor(Math.random() * pool.length)] ?? all[0];
+}
+
+function pickCratePoolItem<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
+  pool: T[],
+  weights: { budget: number; mid: number; flagship: number }
+): T {
+  const r = Math.random();
+  const targetTier: 'budget' | 'mid' | 'flagship' =
+    r < weights.budget ? 'budget' : r < weights.budget + weights.mid ? 'mid' : 'flagship';
+  const exact = pool.filter((item) => item.tier === targetTier);
+  const nonBudget = pool.filter((item) => item.tier !== 'budget');
+  const finalPool =
+    exact.length > 0
+      ? exact
+      : weights.budget === 0 && nonBudget.length > 0
+      ? nonBudget
+      : pool;
+  return finalPool[Math.floor(Math.random() * finalPool.length)] ?? pool[0];
+}
+
+function rollCrateBonusTerminal(
+  profile: PlayerProfile,
+  crateId: LootboxCrateId
+): { profile: PlayerProfile; bonusTerminal: { kind: 'leader' | 'rig'; id: string; name: string; qty: number } } {
+  const finesseLeaders = ['fluoro_nano', 'fluoro_abrazx', 'fluoro_thin'];
+  const finesseRigs = ['mormyshka_rig', 'ned_rig', 'free_rig', 'dropshot'];
+  const predatorLeaders = ['fluoro_shock_pro', 'fluoro_monster', 'wire_7x7_braid', 'string_heavy'];
+  const predatorRigs = ['tokyo_rig', 'stinger_rig', 'texas', 'carolina'];
+
+  const leaderIds =
+    crateId === 'finesse'
+      ? finesseLeaders
+      : crateId === 'predator'
+      ? predatorLeaders
+      : [...finesseLeaders, ...predatorLeaders, 'wire_ul_ti', 'fluoro_med'];
+  const rigIds =
+    crateId === 'finesse'
+      ? finesseRigs
+      : crateId === 'predator'
+      ? predatorRigs
+      : [...finesseRigs, ...predatorRigs, 'cheburashka', 'jig_rig'];
+
+  if (Math.random() < 0.5) {
+    const pickId = leaderIds[Math.floor(Math.random() * leaderIds.length)];
+    const ld = LEADERS.find((l) => l.id === pickId) ?? LEADERS[1];
+    const nextProf = addLeaderToInventory(profile, ld.id, ld.packSize);
+    return {
+      profile: nextProf,
+      bonusTerminal: { kind: 'leader', id: ld.id, name: ld.name, qty: ld.packSize },
+    };
+  }
+  const pickId = rigIds[Math.floor(Math.random() * rigIds.length)];
+  const rg = RIGS.find((r) => r.id === pickId) ?? RIGS[1];
+  const nextProf = addRigToInventory(profile, rg.id, rg.packSize);
+  return {
+    profile: nextProf,
+    bonusTerminal: { kind: 'rig', id: rg.id, name: rg.name, qty: rg.packSize },
+  };
+}
+
 /**
- * Opens a key-only Lootbox: ALWAYS drops a Rod (50%) or Reel (50%) PLUS a
- * complimentary bonus lure (softbaits drop as 10-packs!).
+ * Opens a Playstyle Lootbox with equalized key pricing (5 keys specialized, 3 keys wildcard)
+ * and a guaranteed Set Item Pity Timer (every 4th crate without a Set item guarantees one!).
  */
 export function openLootbox(
   profile: PlayerProfile,
-  tierId: LootboxTierId
+  crateId: LootboxCrateId
 ): { profile: PlayerProfile; reward?: LootboxReward; error?: string } {
-  const tier = LOOTBOX_TIERS.find((t) => t.id === tierId);
-  if (!tier) return { profile, error: 'Lootbox tier not found.' };
+  const crate = PLAYSTYLE_LOOTBOXES.find((c) => c.id === crateId);
+  if (!crate) return { profile, error: 'Lootbox not found.' };
   const keys = profile.lootboxKeys ?? 0;
-  if (keys < tier.keyCost) {
+  if (keys < crate.keyCost) {
     return {
       profile,
-      error: `Need ${tier.keyCost} key${tier.keyCost === 1 ? '' : 's'} (you have ${keys}).`,
+      error: `Need ${crate.keyCost} keys (you have ${keys}).`,
     };
   }
 
-  const rarity = rollRarityFromLootbox(tierId);
-  const isRod = Math.random() < 0.5;
+  const curPity = Math.max(0, profile.lootboxSetPity ?? 0);
+  const pityGuaranteed = curPity >= LOOTBOX_SET_PITY_THRESHOLD - 1;
+  const tierWeights =
+    crateId === 'wildcard'
+      ? { budget: 0.2, mid: 0.48, flagship: 0.32 }
+      : { budget: 0, mid: 0.42, flagship: 0.58 };
+
+  const rodPoolBase =
+    crateId === 'finesse'
+      ? RODS.filter((r) => r.maxTestG <= 14)
+      : crateId === 'predator'
+      ? RODS.filter((r) => r.maxTestG >= 18)
+      : RODS;
+  const reelPoolBase =
+    crateId === 'finesse'
+      ? REELS.filter((r) => r.size <= 2500)
+      : crateId === 'predator'
+      ? REELS.filter((r) => r.size >= 3000)
+      : REELS;
+  const braidPoolBase =
+    crateId === 'finesse'
+      ? BRAIDS.filter((b) => b.pe <= 0.8)
+      : crateId === 'predator'
+      ? BRAIDS.filter((b) => b.pe >= 0.8)
+      : BRAIDS;
+  const lurePoolBase =
+    crateId === 'finesse'
+      ? LURES.filter((l) => l.lengthMm <= 76)
+      : crateId === 'predator'
+      ? LURES.filter((l) => l.lengthMm >= 75)
+      : LURES;
+
   let working: PlayerProfile = {
     ...profile,
-    lootboxKeys: keys - tier.keyCost,
+    lootboxKeys: keys - crate.keyCost,
     updatedAt: Date.now(),
   };
 
-  // Set item drop chance scaled by crate tier (drops a Rod/Reel from a matching Set pool with 2 normal stats!)
-  const setDropChance =
-    tierId === 'unique' ? 0.22 : tierId === 'rare' ? 0.16 : tierId === 'uncommon' ? 0.12 : 0.08;
-  const rollPrimarySet = Math.random() < setDropChance;
-  const pickedSet = rollPrimarySet ? pickSetForLootbox(tierId) : null;
-
+  const rollPrimarySet = pityGuaranteed || Math.random() < crate.primarySetChance;
+  const pickedSet = rollPrimarySet ? pickCrateSet(crate) : null;
+  const primaryBaseRarity = rollRarityForCrate(crateId);
   let primaryReward: LootboxReward;
 
-  if (isRod) {
-    const rodPool = pickedSet
+  if (crateId === 'tackle_master') {
+    const setBraids = pickedSet
+      ? BRAIDS.filter((b) => pickedSet.braidIds.includes(b.id))
+      : [];
+    const useSet = Boolean(pickedSet && setBraids.length > 0);
+    const braid = useSet
+      ? setBraids[Math.floor(Math.random() * setBraids.length)]
+      : pickCratePoolItem(braidPoolBase.length > 0 ? braidPoolBase : BRAIDS, tierWeights);
+    const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
+    const braidStats = useSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(primaryBaseRarity);
+    const addedBraid = addBraidInstance(working, braid.id, {
+      rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
+      stats: braidStats,
+      source: 'lootbox',
+    });
+    working = addedBraid.profile;
+    primaryReward = {
+      kind: 'braid',
+      rarity: finalRarity,
+      setId: useSet ? pickedSet!.id : undefined,
+      baseId: braid.id,
+      name: `${braid.brand} ${braid.label}`,
+      subtitle: `${useSet ? `[SET: ${pickedSet!.name}] · ` : ''}PE #${braid.pe} · ${braid.breakKg}kg · ${
+        braidStats.some((s) => s.id === 'braid_infinite_spool')
+          ? '∞ m spool'
+          : `${addedBraid.instance.maxLengthM}m spool`
+      }`,
+      qty: 1,
+      braidInstance: addedBraid.instance,
+      braidStats,
+    };
+  } else if (Math.random() < 0.5) {
+    const setRods = pickedSet
       ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
       : [];
-    const rod =
-      rodPool.length > 0
-        ? rodPool[Math.floor(Math.random() * rodPool.length)]
-        : pickWeightedGear(RODS, tierId);
-    const useSet = Boolean(pickedSet && rodPool.length > 0);
-    const finalRarity: ItemRarity = useSet ? 'set' : rarity;
-    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
+    const useSet = Boolean(pickedSet && setRods.length > 0);
+    const rod = useSet
+      ? setRods[Math.floor(Math.random() * setRods.length)]
+      : pickCratePoolItem(rodPoolBase.length > 0 ? rodPoolBase : RODS, tierWeights);
+    const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
+    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(primaryBaseRarity);
     const added = addGearInstance(working, 'rod', rod.id, {
       rarity: finalRarity,
       setId: useSet ? pickedSet!.id : undefined,
@@ -1172,16 +1311,15 @@ export function openLootbox(
       instance: added.instance,
     };
   } else {
-    const reelPool = pickedSet
+    const setReels = pickedSet
       ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
       : [];
-    const reel =
-      reelPool.length > 0
-        ? reelPool[Math.floor(Math.random() * reelPool.length)]
-        : pickWeightedGear(REELS, tierId);
-    const useSet = Boolean(pickedSet && reelPool.length > 0);
-    const finalRarity: ItemRarity = useSet ? 'set' : rarity;
-    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(rarity);
+    const useSet = Boolean(pickedSet && setReels.length > 0);
+    const reel = useSet
+      ? setReels[Math.floor(Math.random() * setReels.length)]
+      : pickCratePoolItem(reelPoolBase.length > 0 ? reelPoolBase : REELS, tierWeights);
+    const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
+    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(primaryBaseRarity);
     const added = addGearInstance(working, 'reel', reel.id, {
       rarity: finalRarity,
       setId: useSet ? pickedSet!.id : undefined,
@@ -1203,85 +1341,111 @@ export function openLootbox(
     };
   }
 
-  // Complimentary bonus lure drop on every single crate (chance to drop a Set lure!)
-  const bonusSetForLure =
-    !rollPrimarySet && Math.random() < setDropChance * 0.75
-      ? pickSetForLootbox(tierId)
-      : null;
-  const setLurePool = bonusSetForLure
-    ? LURES.filter((l) => bonusSetForLure.lureGroups.includes(l.modelGroup))
-    : [];
-  const lure =
-    setLurePool.length > 0
-      ? setLurePool[Math.floor(Math.random() * setLurePool.length)]
-      : pickWeightedLootLure(tierId);
-  const colors = getColorsForCategory(lure.category);
-  const chosenColor =
-    colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
-  const useLureSet = Boolean(bonusSetForLure && setLurePool.length > 0);
-  const lureRarity: ItemRarity = useLureSet ? 'set' : rollRarityFromLootbox(tierId);
-  const lureStats = useLureSet ? rollSetItemStatsForLure() : rollLureStatsForRarity(lureRarity, lure);
-  const qty = lure.category === 'softbait' ? lure.packSize : 1;
-  const addedLure = addSpecialLureStack(
-    working,
-    lure.id,
-    chosenColor.id,
-    qty,
-    lureRarity,
-    lureStats,
-    useLureSet ? bonusSetForLure!.id : undefined
-  );
+  let anySetDropped = primaryReward.rarity === 'set';
 
-  // Complimentary bonus braided line drop on every crate (chance to drop a Set braid!)
-  const bonusSetForBraid =
-    !rollPrimarySet && !useLureSet && Math.random() < setDropChance * 0.75
-      ? pickSetForLootbox(tierId)
-      : null;
-  const setBraidPool = bonusSetForBraid
-    ? BRAIDS.filter((b) => bonusSetForBraid.braidIds.includes(b.id))
-    : [];
-  const braid =
-    setBraidPool.length > 0
+  const rollBonusLure = (): LootboxBonusLure => {
+    const setChance = anySetDropped ? crate.bonusSetChance * 0.5 : crate.bonusSetChance;
+    const bonusSet = Math.random() < setChance ? pickCrateSet(crate) : null;
+    const setPool = bonusSet
+      ? LURES.filter((l) => bonusSet.lureGroups.includes(l.modelGroup))
+      : [];
+    const useSet = Boolean(bonusSet && setPool.length > 0);
+    const lurePool = lurePoolBase.length > 0 ? lurePoolBase : LURES;
+    const lure = useSet
+      ? setPool[Math.floor(Math.random() * setPool.length)]
+      : lurePool[Math.floor(Math.random() * lurePool.length)] ?? LURES[0];
+    const colors = getColorsForCategory(lure.category);
+    const chosenColor =
+      colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+    const lureRarity: ItemRarity = useSet ? 'set' : rollRarityForCrate(crateId);
+    const lureStats = useSet ? rollSetItemStatsForLure() : rollLureStatsForRarity(lureRarity, lure);
+    const qty = lure.category === 'softbait' ? lure.packSize : 1;
+    const addedLure = addSpecialLureStack(
+      working,
+      lure.id,
+      chosenColor.id,
+      qty,
+      lureRarity,
+      lureStats,
+      useSet ? bonusSet!.id : undefined
+    );
+    working = addedLure.profile;
+    if (useSet) anySetDropped = true;
+    return {
+      rarity: lureRarity,
+      setId: useSet ? bonusSet!.id : undefined,
+      baseId: lure.id,
+      name: lure.name,
+      subtitle: `${useSet && bonusSet ? `[SET: ${bonusSet.name}] · ` : ''}${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
+      qty,
+      lureStackKey: addedLure.stackKey,
+      lureColorId: chosenColor.id,
+      lureStats,
+    };
+  };
+
+  const bonusLure = rollBonusLure();
+  const secondBonusLure = crateId === 'tackle_master' ? rollBonusLure() : undefined;
+
+  let bonusBraid: LootboxBonusBraid | undefined;
+  if (crateId !== 'tackle_master') {
+    const braidSetChance = anySetDropped ? crate.bonusSetChance * 0.5 : crate.bonusSetChance;
+    const bonusSetForBraid = Math.random() < braidSetChance ? pickCrateSet(crate) : null;
+    const setBraidPool = bonusSetForBraid
+      ? BRAIDS.filter((b) => bonusSetForBraid.braidIds.includes(b.id))
+      : [];
+    const useBraidSet = Boolean(bonusSetForBraid && setBraidPool.length > 0);
+    const braid = useBraidSet
       ? setBraidPool[Math.floor(Math.random() * setBraidPool.length)]
-      : pickWeightedGear(BRAIDS, tierId);
-  const useBraidSet = Boolean(bonusSetForBraid && setBraidPool.length > 0);
-  const braidRarity: ItemRarity = useBraidSet ? 'set' : rollRarityFromLootbox(tierId);
-  const braidStats = useBraidSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(braidRarity);
-  const addedBraid = addBraidInstance(addedLure.profile, braid.id, {
-    rarity: braidRarity,
-    setId: useBraidSet ? bonusSetForBraid!.id : undefined,
-    stats: braidStats,
-    source: 'lootbox',
-  });
+      : pickCratePoolItem(braidPoolBase.length > 0 ? braidPoolBase : BRAIDS, tierWeights);
+    const braidRarity: ItemRarity = useBraidSet ? 'set' : rollRarityForCrate(crateId);
+    const braidStats = useBraidSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(braidRarity);
+    const addedBraid = addBraidInstance(working, braid.id, {
+      rarity: braidRarity,
+      setId: useBraidSet ? bonusSetForBraid!.id : undefined,
+      stats: braidStats,
+      source: 'lootbox',
+    });
+    working = addedBraid.profile;
+    if (useBraidSet) anySetDropped = true;
+    bonusBraid = {
+      rarity: braidRarity,
+      setId: useBraidSet ? bonusSetForBraid!.id : undefined,
+      baseId: braid.id,
+      name: `${braid.brand} ${braid.label}`,
+      subtitle: `${useBraidSet && bonusSetForBraid ? `[SET: ${bonusSetForBraid.name}] · ` : ''}PE #${braid.pe} · ${braid.breakKg}kg · ${
+        braidStats.some((s) => s.id === 'braid_infinite_spool')
+          ? '∞ m spool'
+          : `${addedBraid.instance.maxLengthM}m spool`
+      }`,
+      braidInstance: addedBraid.instance,
+      braidStats,
+    };
+  }
+
+  let bonusTerminal: LootboxReward['bonusTerminal'];
+  if (crateId !== 'wildcard' || Math.random() < 0.35) {
+    const termRes = rollCrateBonusTerminal(working, crateId);
+    working = termRes.profile;
+    bonusTerminal = termRes.bonusTerminal;
+  }
+
+  const nextPity = anySetDropped ? 0 : Math.min(LOOTBOX_SET_PITY_THRESHOLD - 1, curPity + 1);
+  working = {
+    ...working,
+    lootboxSetPity: nextPity,
+  };
 
   return {
-    profile: addedBraid.profile,
+    profile: working,
     reward: {
       ...primaryReward,
-      bonusLure: {
-        rarity: lureRarity,
-        setId: useLureSet ? bonusSetForLure!.id : undefined,
-        baseId: lure.id,
-        name: lure.name,
-        subtitle: `${useLureSet && bonusSetForLure ? `[SET: ${bonusSetForLure.name}] · ` : ''}${chosenColor.name} · ${lure.category === 'softbait' ? `${qty}-pack` : lure.category}`,
-        qty,
-        lureStackKey: addedLure.stackKey,
-        lureColorId: chosenColor.id,
-        lureStats,
-      },
-      bonusBraid: {
-        rarity: braidRarity,
-        setId: useBraidSet ? bonusSetForBraid!.id : undefined,
-        baseId: braid.id,
-        name: `${braid.brand} ${braid.label}`,
-        subtitle: `${useBraidSet && bonusSetForBraid ? `[SET: ${bonusSetForBraid.name}] · ` : ''}PE #${braid.pe} · ${braid.breakKg}kg · ${
-          braidStats.some((s) => s.id === 'braid_infinite_spool')
-            ? '∞ m spool'
-            : `${addedBraid.instance.maxLengthM}m spool`
-        }`,
-        braidInstance: addedBraid.instance,
-        braidStats,
-      },
+      bonusLure,
+      secondBonusLure,
+      bonusBraid,
+      bonusTerminal,
+      pityTriggered: pityGuaranteed && anySetDropped,
+      nextPityCount: nextPity,
     },
   };
 }
@@ -2765,6 +2929,7 @@ export function createStarterProfile(name: string): PlayerProfile {
     terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
     ownedLures: {},
     lootboxKeys: 1,
+    lootboxSetPity: 0,
     newItemKeys: [],
     rodInstances: [],
     reelInstances: [],

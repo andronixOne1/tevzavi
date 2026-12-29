@@ -222,7 +222,7 @@ import {
   computeLoadoutRpgBonuses,
   formatLureStatLabel,
   type ItemRarity,
-  type LootboxTierId,
+  type LootboxCrateId,
   type RolledLureStat,
 } from './data/rpgItems';
 import {
@@ -4338,7 +4338,7 @@ export default function App() {
               }
             }
             showToast(
-              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${extraNote} — use a String (Steel) leader!`,
+              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${extraNote} — use a Wire / Titanium or heavy Shock Fluoro leader!`,
               'danger',
               5600
             );
@@ -5192,14 +5192,17 @@ export default function App() {
   );
 
   const handleOpenLootbox = useCallback(
-    (tierId: LootboxTierId): { reward?: LootboxReward; error?: string } => {
+    (crateId: LootboxCrateId): { reward?: LootboxReward; error?: string } => {
       if (!profile) return { error: 'Profile not loaded.' };
-      const res = openLootbox(profile, tierId);
+      const res = openLootbox(profile, crateId);
       if (res.error || !res.reward) {
         return { error: res.error ?? 'Could not open crate.' };
       }
       updateProfile(res.profile);
-      triggerBiteHaptic(res.reward.rarity === 'unique' ? 'strike' : 'nibble', 0.95);
+      triggerBiteHaptic(
+        res.reward.rarity === 'unique' || res.reward.rarity === 'set' ? 'strike' : 'nibble',
+        0.95
+      );
       return { reward: res.reward };
     },
     [profile, updateProfile]
