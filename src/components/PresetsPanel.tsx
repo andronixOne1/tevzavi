@@ -44,7 +44,9 @@ import {
   type TacklePreset,
 } from '../data/presets';
 import {
+  getLeaderStockQty,
   getOwnedLureStacks,
+  getRigStockQty,
   getWeightStockQty,
   inspectPresetMissingSlots,
   isItemNew,
@@ -152,12 +154,12 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
     [ownedStacks, lureSort]
   );
   const ownedLeaders = useMemo(
-    () => LEADERS.filter((l) => profile.ownedLeaders.includes(l.id)),
-    [profile.ownedLeaders]
+    () => LEADERS.filter((l) => l.id === 'none' || getLeaderStockQty(profile, l.id) > 0),
+    [profile]
   );
   const ownedSoftRigs = useMemo(
-    () => RIGS.filter((r) => r.requiresSoftbait && profile.ownedRigs.includes(r.id)),
-    [profile.ownedRigs]
+    () => RIGS.filter((r) => r.requiresSoftbait && getRigStockQty(profile, r.id) > 0),
+    [profile]
   );
   const ownedWeights = useMemo(
     () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
@@ -859,7 +861,18 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                         <span className="preset-slot-kicker">
                           <Shield size={10} /> {t('preset.slotLeader')}
                         </span>
-                        <span className="preset-slot-val">{leaderName}</span>
+                        <span className="preset-slot-val">
+                          <span>{leaderName}</span>
+                          {(() => {
+                            const lq = getLeaderStockQty(profile, editing.leaderId);
+                            const isInf = editing.leaderId === 'none';
+                            return (
+                              <span className={`term-stock-pill xs ${isInf ? 'inf' : lq <= 0 ? 'empty' : lq <= 1 ? 'low' : ''}`}>
+                                {isInf ? '∞' : `×${lq}`}
+                              </span>
+                            );
+                          })()}
+                        </span>
                       </div>
                       {openSlot === 'leader' ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </button>
@@ -868,6 +881,8 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                         <div className="preset-slot-options">
                           {ownedLeaders.map((ld) => {
                             const isNew = isItemNew(profile, 'leader', ld.id);
+                            const lq = getLeaderStockQty(profile, ld.id);
+                            const isInf = ld.id === 'none';
                             return (
                             <button
                               key={ld.id}
@@ -881,6 +896,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               <div className="lure-chip-top">
                                 <span className="chip-title">{ld.name}</span>
                                 {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
+                                <span className={`term-stock-pill xs ${isInf ? 'inf' : lq <= 1 ? 'low' : ''}`}>
+                                  {isInf ? '∞' : `×${lq}`}
+                                </span>
                               </div>
                               <div className="chip-sub">
                                 {ld.breakKg}kg · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
@@ -984,18 +1002,22 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                           <>
                             {ownedSoftRigs.length > 0 && (
                               <div className="tab-row" style={{ flexWrap: 'wrap' }}>
-                                {ownedSoftRigs.map((rg) => (
-                                  <button
-                                    key={rg.id}
-                                    type="button"
-                                    className={`tab-btn ${editing.rigId === rg.id ? 'active' : ''}`}
-                                    onClick={() =>
-                                      setEditing((cur) => (cur ? { ...cur, rigId: rg.id } : null))
-                                    }
-                                  >
-                                    {rg.name}
-                                  </button>
-                                ))}
+                                {ownedSoftRigs.map((rg) => {
+                                  const rq = getRigStockQty(profile, rg.id);
+                                  return (
+                                    <button
+                                      key={rg.id}
+                                      type="button"
+                                      className={`tab-btn ${editing.rigId === rg.id ? 'active' : ''}`}
+                                      onClick={() =>
+                                        setEditing((cur) => (cur ? { ...cur, rigId: rg.id } : null))
+                                      }
+                                    >
+                                      {rg.name}
+                                      <span className="preset-tab-qty">×{rq}</span>
+                                    </button>
+                                  );
+                                })}
                               </div>
                             )}
                             {ownedWeights.length > 0 && (

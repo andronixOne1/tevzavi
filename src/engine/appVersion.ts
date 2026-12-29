@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.10';
+export const APP_VERSION = '1.6.11';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,18 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.11',
+    date: 'Dec 29, 2026',
+    title: 'Cast Check Fix, Found Lure Rarities & Consumable Leaders/Rigs',
+    highlights: [
+      'Fixed the "need to be facing water" cast bug near shallow shorelines, gentle slopes, and pier approaches with a hybrid ray-march + border-crossing check.',
+      'Pressing "Cast Now" on the selected lake now launches straight into that lake without an extra lake-picker prompt (Change Lake still lets you switch).',
+      'Found lures retrieved from water or snags now roll Uncommon, Rare, or Unique rarities with rolled stats (boosted by Treasure Magnet).',
+      'Added 6 new Leaders (Varivas Super Trout FC, Seaguar AbrazX, Sunline V-Hard, YGK FC Absorber, AFW Micro Titanium, Savage Gear 7×7 Wire) and 5 new Rigs (Mormyshka, Ned, Free, Tokyo, Shallow Stinger) with gameplay bonuses (Snag Res., Shock Cushion, Hookset, Hook Hold, Cast, Sensitivity, Bite Bonus).',
+      'Leaders (×5 fluoro / ×3 wire) and softbait Rigs (×5) are now replenishable packs with active-piece durability! Loss rules: Fluoro is lost on pike cutoff, snag, or snap; Wire is lost on snag or snap only; Sinkers & Rigs are lost on pike cutoff, snag, or snap.',
+    ],
+  },
   {
     version: '1.6.10',
     date: 'Dec 29, 2026',

@@ -62,6 +62,9 @@ import {
 export const STARTING_FISHCOINS = 2200;
 export const SINKER_PACK_SIZE = 5;
 export const SINKER_SUPPLY_VERSION = 1;
+export const LEADER_PACK_SIZE = 5;
+export const RIG_PACK_SIZE = 5;
+export const TERMINAL_SUPPLY_VERSION = 1;
 export const RPG_PROFILE_VERSION = 1;
 export const FINESSE_WEIGHT_IDS = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2'] as const;
 
@@ -129,6 +132,11 @@ export interface PlayerProfile {
   ownedWeights: string[];
   weightStock?: Record<string, number>;
   sinkerSupplyVersion?: number;
+  leaderStock?: Record<string, number>;
+  leaderDurability?: Record<string, number>;
+  rigStock?: Record<string, number>;
+  rigDurability?: Record<string, number>;
+  terminalSupplyVersion?: number;
   ownedLures: Record<string, OwnedLureStack>;
   /** RPG itemization fields */
   lootboxKeys?: number;
@@ -209,6 +217,38 @@ export function getWeightStockQty(profile: PlayerProfile, weightId: string): num
     return Math.max(0, profile.weightStock[weightId]);
   }
   return profile.ownedWeights.includes(weightId) ? SINKER_PACK_SIZE : 0;
+}
+
+export function getLeaderStockQty(profile: PlayerProfile, leaderId: string): number {
+  if (leaderId === 'none') return Infinity;
+  if (profile.leaderStock && typeof profile.leaderStock[leaderId] === 'number') {
+    return Math.max(0, profile.leaderStock[leaderId]);
+  }
+  if (!profile.ownedLeaders.includes(leaderId)) return 0;
+  const spec = LEADERS.find((l) => l.id === leaderId);
+  return spec?.packSize ?? LEADER_PACK_SIZE;
+}
+
+export function getLeaderDurability(profile: PlayerProfile, leaderId: string): number {
+  if (leaderId === 'none') return 100;
+  const raw = profile.leaderDurability?.[leaderId];
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 100;
+}
+
+export function getRigStockQty(profile: PlayerProfile, rigId: string): number {
+  if (rigId === 'direct') return Infinity;
+  if (profile.rigStock && typeof profile.rigStock[rigId] === 'number') {
+    return Math.max(0, profile.rigStock[rigId]);
+  }
+  if (!profile.ownedRigs.includes(rigId)) return 0;
+  const spec = RIGS.find((r) => r.id === rigId);
+  return spec?.packSize ?? RIG_PACK_SIZE;
+}
+
+export function getRigDurability(profile: PlayerProfile, rigId: string): number {
+  if (rigId === 'direct') return 100;
+  const raw = profile.rigDurability?.[rigId];
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 100;
 }
 
 export function ensureRpgProfileMigrated(profile: PlayerProfile): {
@@ -347,6 +387,61 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
       weightStock: nextStock,
       ownedWeights: ['w_0', ...positiveIds],
       sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    };
+    anyMigrated = true;
+  }
+
+  if (
+    (working.terminalSupplyVersion ?? 0) < TERMINAL_SUPPLY_VERSION ||
+    !working.leaderStock ||
+    !working.rigStock
+  ) {
+    const nextLeaderStock: Record<string, number> = { ...(working.leaderStock ?? {}) };
+    const nextLeaderDur: Record<string, number> = { ...(working.leaderDurability ?? {}) };
+    for (const lid of working.ownedLeaders ?? []) {
+      if (lid === 'none') continue;
+      const spec = LEADERS.find((l) => l.id === lid);
+      const pack = spec?.packSize ?? LEADER_PACK_SIZE;
+      if (typeof nextLeaderStock[lid] !== 'number') {
+        nextLeaderStock[lid] = pack;
+      } else {
+        nextLeaderStock[lid] = Math.max(0, nextLeaderStock[lid]);
+      }
+      if (typeof nextLeaderDur[lid] !== 'number') {
+        nextLeaderDur[lid] = 100;
+      }
+    }
+    const nextRigStock: Record<string, number> = { ...(working.rigStock ?? {}) };
+    const nextRigDur: Record<string, number> = { ...(working.rigDurability ?? {}) };
+    for (const rid of working.ownedRigs ?? []) {
+      if (rid === 'direct') continue;
+      const spec = RIGS.find((r) => r.id === rid);
+      const pack = spec?.packSize ?? RIG_PACK_SIZE;
+      if (typeof nextRigStock[rid] !== 'number') {
+        nextRigStock[rid] = pack;
+      } else {
+        nextRigStock[rid] = Math.max(0, nextRigStock[rid]);
+      }
+      if (typeof nextRigDur[rid] !== 'number') {
+        nextRigDur[rid] = 100;
+      }
+    }
+    const posLeaders = Object.entries(nextLeaderStock)
+      .filter(([, q]) => q > 0)
+      .map(([id]) => id);
+    const posRigs = Object.entries(nextRigStock)
+      .filter(([, q]) => q > 0)
+      .map(([id]) => id);
+    working = {
+      ...working,
+      leaderStock: nextLeaderStock,
+      leaderDurability: nextLeaderDur,
+      ownedLeaders: ['none', ...posLeaders],
+      rigStock: nextRigStock,
+      rigDurability: nextRigDur,
+      ownedRigs: ['direct', ...posRigs],
+      terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
       updatedAt: Date.now(),
     };
     anyMigrated = true;
@@ -506,8 +601,8 @@ export function countNewItemsByKind(
     if (kind === 'rod' && rodSet.has(id)) counts.rod++;
     else if (kind === 'reel' && reelSet.has(id)) counts.reel++;
     else if (kind === 'braid' && braidSet.has(id)) counts.braid++;
-    else if (kind === 'leader' && leaderSet.has(id)) counts.leader++;
-    else if (kind === 'rig' && rigSet.has(id)) counts.rig++;
+    else if (kind === 'leader' && leaderSet.has(id) && getLeaderStockQty(profile, id) > 0) counts.leader++;
+    else if (kind === 'rig' && rigSet.has(id) && getRigStockQty(profile, id) > 0) counts.rig++;
     else if (kind === 'weight' && weightSet.has(id) && getWeightStockQty(profile, id) > 0) counts.weight++;
     else if (kind === 'lure') {
       const stack = profile.ownedLures?.[id];
@@ -1957,6 +2052,297 @@ export function consumeOneWeightUnit(
   };
 }
 
+export function addLeaderToInventory(
+  profile: PlayerProfile,
+  leaderId: string,
+  qtyToAdd?: number,
+  markNew = true
+): PlayerProfile {
+  if (leaderId === 'none') return profile;
+  const spec = LEADERS.find((l) => l.id === leaderId);
+  const addQty = Math.max(1, qtyToAdd ?? spec?.packSize ?? LEADER_PACK_SIZE);
+  const baseStock: Record<string, number> = profile.leaderStock
+    ? { ...profile.leaderStock }
+    : Object.fromEntries(
+        profile.ownedLeaders
+          .filter((l) => l !== 'none')
+          .map((l) => [l, LEADERS.find((x) => x.id === l)?.packSize ?? LEADER_PACK_SIZE])
+      );
+  const prevQty = Math.max(0, baseStock[leaderId] ?? 0);
+  baseStock[leaderId] = prevQty + addQty;
+  const baseDur: Record<string, number> = { ...(profile.leaderDurability ?? {}) };
+  if (prevQty <= 0 || typeof baseDur[leaderId] !== 'number') {
+    baseDur[leaderId] = 100;
+  }
+  const ownedLeaders = profile.ownedLeaders.includes(leaderId)
+    ? profile.ownedLeaders
+    : [...profile.ownedLeaders, leaderId];
+  const nextProf: PlayerProfile = {
+    ...profile,
+    ownedLeaders,
+    leaderStock: baseStock,
+    leaderDurability: baseDur,
+    terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+    updatedAt: Date.now(),
+  };
+  return markNew && addQty > 0 ? markItemNew(nextProf, 'leader', leaderId) : nextProf;
+}
+
+export function consumeOneLeaderUnit(
+  profile: PlayerProfile,
+  leaderId: string
+): { profile: PlayerProfile; remainingQty: number } {
+  if (leaderId === 'none') return { profile, remainingQty: Infinity };
+  const baseStock: Record<string, number> = profile.leaderStock
+    ? { ...profile.leaderStock }
+    : Object.fromEntries(
+        profile.ownedLeaders
+          .filter((l) => l !== 'none')
+          .map((l) => [l, LEADERS.find((x) => x.id === l)?.packSize ?? LEADER_PACK_SIZE])
+      );
+  const curQty = Math.max(0, baseStock[leaderId] ?? 0);
+  if (curQty <= 0) return { profile, remainingQty: 0 };
+  const remainingQty = Math.max(0, curQty - 1);
+  const baseDur: Record<string, number> = { ...(profile.leaderDurability ?? {}) };
+  if (remainingQty === 0) {
+    delete baseStock[leaderId];
+    delete baseDur[leaderId];
+  } else {
+    baseStock[leaderId] = remainingQty;
+    baseDur[leaderId] = 100;
+  }
+  const ownedLeaders =
+    remainingQty === 0
+      ? profile.ownedLeaders.filter((l) => l !== leaderId)
+      : profile.ownedLeaders.includes(leaderId)
+      ? profile.ownedLeaders
+      : [...profile.ownedLeaders, leaderId];
+  return {
+    profile: {
+      ...profile,
+      ownedLeaders,
+      leaderStock: baseStock,
+      leaderDurability: baseDur,
+      terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    remainingQty,
+  };
+}
+
+export function damageLeaderDurability(
+  profile: PlayerProfile,
+  leaderId: string,
+  rawDamage: number
+): { profile: PlayerProfile; wornOut: boolean; newDurability: number; remainingQty: number } {
+  if (leaderId === 'none' || rawDamage <= 0) {
+    return { profile, wornOut: false, newDurability: 100, remainingQty: Infinity };
+  }
+  const qty = getLeaderStockQty(profile, leaderId);
+  if (qty <= 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
+  const spec = LEADERS.find((l) => l.id === leaderId);
+  const scaledDmg = Math.max(1, Math.round(rawDamage * (spec?.wearResistMult ?? 1)));
+  const curDur = getLeaderDurability(profile, leaderId);
+  const nextDur = curDur - scaledDmg;
+  if (nextDur <= 0) {
+    const res = consumeOneLeaderUnit(profile, leaderId);
+    return {
+      profile: res.profile,
+      wornOut: true,
+      newDurability: res.remainingQty > 0 ? 100 : 0,
+      remainingQty: res.remainingQty,
+    };
+  }
+  return {
+    profile: {
+      ...profile,
+      leaderDurability: {
+        ...(profile.leaderDurability ?? {}),
+        [leaderId]: nextDur,
+      },
+      terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    wornOut: false,
+    newDurability: nextDur,
+    remainingQty: qty,
+  };
+}
+
+export function addRigToInventory(
+  profile: PlayerProfile,
+  rigId: string,
+  qtyToAdd?: number,
+  markNew = true
+): PlayerProfile {
+  if (rigId === 'direct') return profile;
+  const spec = RIGS.find((r) => r.id === rigId);
+  const addQty = Math.max(1, qtyToAdd ?? spec?.packSize ?? RIG_PACK_SIZE);
+  const baseStock: Record<string, number> = profile.rigStock
+    ? { ...profile.rigStock }
+    : Object.fromEntries(
+        profile.ownedRigs
+          .filter((r) => r !== 'direct')
+          .map((r) => [r, RIGS.find((x) => x.id === r)?.packSize ?? RIG_PACK_SIZE])
+      );
+  const prevQty = Math.max(0, baseStock[rigId] ?? 0);
+  baseStock[rigId] = prevQty + addQty;
+  const baseDur: Record<string, number> = { ...(profile.rigDurability ?? {}) };
+  if (prevQty <= 0 || typeof baseDur[rigId] !== 'number') {
+    baseDur[rigId] = 100;
+  }
+  const ownedRigs = profile.ownedRigs.includes(rigId)
+    ? profile.ownedRigs
+    : [...profile.ownedRigs, rigId];
+  const nextProf: PlayerProfile = {
+    ...profile,
+    ownedRigs,
+    rigStock: baseStock,
+    rigDurability: baseDur,
+    terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+    updatedAt: Date.now(),
+  };
+  return markNew && addQty > 0 ? markItemNew(nextProf, 'rig', rigId) : nextProf;
+}
+
+export function consumeOneRigUnit(
+  profile: PlayerProfile,
+  rigId: string
+): { profile: PlayerProfile; remainingQty: number } {
+  if (rigId === 'direct') return { profile, remainingQty: Infinity };
+  const baseStock: Record<string, number> = profile.rigStock
+    ? { ...profile.rigStock }
+    : Object.fromEntries(
+        profile.ownedRigs
+          .filter((r) => r !== 'direct')
+          .map((r) => [r, RIGS.find((x) => x.id === r)?.packSize ?? RIG_PACK_SIZE])
+      );
+  const curQty = Math.max(0, baseStock[rigId] ?? 0);
+  if (curQty <= 0) return { profile, remainingQty: 0 };
+  const remainingQty = Math.max(0, curQty - 1);
+  const baseDur: Record<string, number> = { ...(profile.rigDurability ?? {}) };
+  if (remainingQty === 0) {
+    delete baseStock[rigId];
+    delete baseDur[rigId];
+  } else {
+    baseStock[rigId] = remainingQty;
+    baseDur[rigId] = 100;
+  }
+  const ownedRigs =
+    remainingQty === 0
+      ? profile.ownedRigs.filter((r) => r !== rigId)
+      : profile.ownedRigs.includes(rigId)
+      ? profile.ownedRigs
+      : [...profile.ownedRigs, rigId];
+  return {
+    profile: {
+      ...profile,
+      ownedRigs,
+      rigStock: baseStock,
+      rigDurability: baseDur,
+      terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    remainingQty,
+  };
+}
+
+export function damageRigDurability(
+  profile: PlayerProfile,
+  rigId: string,
+  rawDamage: number
+): { profile: PlayerProfile; wornOut: boolean; newDurability: number; remainingQty: number } {
+  if (rigId === 'direct' || rawDamage <= 0) {
+    return { profile, wornOut: false, newDurability: 100, remainingQty: Infinity };
+  }
+  const qty = getRigStockQty(profile, rigId);
+  if (qty <= 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
+  const spec = RIGS.find((r) => r.id === rigId);
+  const scaledDmg = Math.max(1, Math.round(rawDamage * (spec?.wearResistMult ?? 1)));
+  const curDur = getRigDurability(profile, rigId);
+  const nextDur = curDur - scaledDmg;
+  if (nextDur <= 0) {
+    const res = consumeOneRigUnit(profile, rigId);
+    return {
+      profile: res.profile,
+      wornOut: true,
+      newDurability: res.remainingQty > 0 ? 100 : 0,
+      remainingQty: res.remainingQty,
+    };
+  }
+  return {
+    profile: {
+      ...profile,
+      rigDurability: {
+        ...(profile.rigDurability ?? {}),
+        [rigId]: nextDur,
+      },
+      terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
+      updatedAt: Date.now(),
+    },
+    wornOut: false,
+    newDurability: nextDur,
+    remainingQty: qty,
+  };
+}
+
+export type TerminalLossReason = 'pike_cutoff' | 'snag' | 'snap';
+
+/**
+ * Applies exact terminal tackle loss rules on pike bite-offs, snags, and line snaps:
+ * - Fluorocarbon leaders: lost on pike_cutoff, snag, or snap.
+ * - Wire / titanium leaders: lost on snag or snap ONLY (never on pike_cutoff).
+ * - Sinkers & softbait rigs: lost on pike_cutoff, snag, or snap.
+ */
+export function applyTerminalTackleLoss(
+  profile: PlayerProfile,
+  loadout: TackleLoadout,
+  reason: TerminalLossReason
+): {
+  profile: PlayerProfile;
+  lostLeader: { name: string; remainingQty: number } | null;
+  lostRig: { name: string; remainingQty: number } | null;
+  lostWeight: { label: string; remainingQty: number } | null;
+  summaryParts: string[];
+} {
+  let working = profile;
+  let lostLeader: { name: string; remainingQty: number } | null = null;
+  let lostRig: { name: string; remainingQty: number } | null = null;
+  let lostWeight: { label: string; remainingQty: number } | null = null;
+  const summaryParts: string[] = [];
+
+  if (loadout.leader.id !== 'none') {
+    const loseFluoro =
+      loadout.leader.category === 'fluorocarbon' &&
+      (reason === 'pike_cutoff' || reason === 'snag' || reason === 'snap');
+    const loseWire =
+      loadout.leader.category === 'string_steel' &&
+      (reason === 'snag' || reason === 'snap');
+    if (loseFluoro || loseWire) {
+      const res = consumeOneLeaderUnit(working, loadout.leader.id);
+      working = res.profile;
+      lostLeader = { name: loadout.leader.name, remainingQty: res.remainingQty };
+      summaryParts.push(`${loadout.leader.name} (${res.remainingQty} left)`);
+    }
+  }
+
+  if (loadout.lure.supportsRig && loadout.rig.id !== 'direct') {
+    const res = consumeOneRigUnit(working, loadout.rig.id);
+    working = res.profile;
+    lostRig = { name: loadout.rig.name, remainingQty: res.remainingQty };
+    summaryParts.push(`${loadout.rig.name} (${res.remainingQty} left)`);
+  }
+
+  if (loadout.lure.supportsRig && loadout.weight.grams > 0) {
+    const res = consumeOneWeightUnit(working, loadout.weight.id);
+    working = res.profile;
+    lostWeight = { label: loadout.weight.label, remainingQty: res.remainingQty };
+    summaryParts.push(`${loadout.weight.label} sinker (${res.remainingQty} left)`);
+  }
+
+  return { profile: working, lostLeader, lostRig, lostWeight, summaryParts };
+}
+
 export function computeBundleRemainingCost(
   profile: PlayerProfile,
   bundle: StarterBundleSpec
@@ -1971,10 +2357,10 @@ export function computeBundleRemainingCost(
   if (!profile.ownedBraids.includes(bundle.braidId)) {
     cost += BRAIDS.find((b) => b.id === bundle.braidId)?.priceFc ?? 0;
   }
-  if (!profile.ownedLeaders.includes(bundle.leaderId)) {
+  if (getLeaderStockQty(profile, bundle.leaderId) <= 0) {
     cost += LEADERS.find((l) => l.id === bundle.leaderId)?.priceFc ?? 0;
   }
-  if (!profile.ownedRigs.includes(bundle.rigId)) {
+  if (getRigStockQty(profile, bundle.rigId) <= 0) {
     cost += RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
   }
   for (const wid of bundle.weightIds) {
@@ -2037,14 +2423,14 @@ export function purchaseStarterBundle(
   let next: PlayerProfile = {
     ...profile,
     coins: profile.coins - cost,
-    ownedLeaders: profile.ownedLeaders.includes(bundle.leaderId)
-      ? profile.ownedLeaders
-      : [...profile.ownedLeaders, bundle.leaderId],
-    ownedRigs: profile.ownedRigs.includes(bundle.rigId)
-      ? profile.ownedRigs
-      : [...profile.ownedRigs, bundle.rigId],
     updatedAt: Date.now(),
   };
+  if (bundle.leaderId !== 'none' && getLeaderStockQty(next, bundle.leaderId) <= 0) {
+    next = addLeaderToInventory(next, bundle.leaderId);
+  }
+  if (bundle.rigId !== 'direct' && getRigStockQty(next, bundle.rigId) <= 0) {
+    next = addRigToInventory(next, bundle.rigId);
+  }
 
   let rodInstanceId = next.rodInstances?.find((i) => i.baseId === bundle.rodId)?.instanceId;
   if (!rodInstanceId) {
@@ -2105,8 +2491,18 @@ export function getSellRefundFc(kind: SellableGearKind, id: string): number {
   if (kind === 'rod') return Math.floor((RODS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
   if (kind === 'reel') return Math.floor((REELS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
   if (kind === 'braid') return Math.floor((BRAIDS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
-  if (kind === 'leader') return Math.floor((LEADERS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
-  if (kind === 'rig') return Math.floor((RIGS.find((x) => x.id === id)?.priceFc ?? 0) * INSTANT_SELL_PCT);
+  if (kind === 'leader') {
+    const ld = LEADERS.find((x) => x.id === id);
+    const price = ld?.priceFc ?? 0;
+    const pack = ld?.packSize ?? LEADER_PACK_SIZE;
+    return price > 0 ? Math.max(1, Math.floor((price * INSTANT_SELL_PCT) / pack)) : 0;
+  }
+  if (kind === 'rig') {
+    const rg = RIGS.find((x) => x.id === id);
+    const price = rg?.priceFc ?? 0;
+    const pack = rg?.packSize ?? RIG_PACK_SIZE;
+    return price > 0 ? Math.max(1, Math.floor((price * INSTANT_SELL_PCT) / pack)) : 0;
+  }
   if (kind === 'weight') {
     const price = WEIGHTS.find((x) => x.id === id)?.priceFc ?? 0;
     return price > 0 ? Math.max(1, Math.floor((price * INSTANT_SELL_PCT) / SINKER_PACK_SIZE)) : 0;
@@ -2266,28 +2662,28 @@ export function sellOwnedItem(
     };
   }
   if (kind === 'leader') {
-    if (id === 'none' || !profile.ownedLeaders.includes(id)) {
-      return { profile, refundFc: 0, error: 'Cannot sell this leader.' };
+    if (id === 'none' || getLeaderStockQty(profile, id) <= 0) {
+      return { profile, refundFc: 0, error: 'No leaders of this type to sell.' };
     }
+    const res = consumeOneLeaderUnit(profile, id);
     return {
       profile: {
-        ...profile,
-        coins: profile.coins + refundFc,
-        ownedLeaders: profile.ownedLeaders.filter((x) => x !== id),
+        ...res.profile,
+        coins: res.profile.coins + refundFc,
         updatedAt: Date.now(),
       },
       refundFc,
     };
   }
   if (kind === 'rig') {
-    if (id === 'direct' || !profile.ownedRigs.includes(id)) {
-      return { profile, refundFc: 0, error: 'Cannot sell this rig.' };
+    if (id === 'direct' || getRigStockQty(profile, id) <= 0) {
+      return { profile, refundFc: 0, error: 'No rigs of this type to sell.' };
     }
+    const res = consumeOneRigUnit(profile, id);
     return {
       profile: {
-        ...profile,
-        coins: profile.coins + refundFc,
-        ownedRigs: profile.ownedRigs.filter((x) => x !== id),
+        ...res.profile,
+        coins: res.profile.coins + refundFc,
         updatedAt: Date.now(),
       },
       refundFc,
@@ -2362,6 +2758,11 @@ export function createStarterProfile(name: string): PlayerProfile {
     ownedWeights: ['w_0'],
     weightStock: {},
     sinkerSupplyVersion: SINKER_SUPPLY_VERSION,
+    leaderStock: {},
+    leaderDurability: {},
+    rigStock: {},
+    rigDurability: {},
+    terminalSupplyVersion: TERMINAL_SUPPLY_VERSION,
     ownedLures: {},
     lootboxKeys: 1,
     newItemKeys: [],
@@ -2403,8 +2804,14 @@ export function hasPlayableLoadout(profile: PlayerProfile): {
     const hasSinker = WEIGHTS.some(
       (w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0
     );
+    const hasSoftRig = RIGS.some(
+      (r) => r.requiresSoftbait && getRigStockQty(profile, r.id) > 0
+    );
     if (!hasNonSoftLure && !hasSinker) {
       missing.push('Sinker Weight');
+    }
+    if (!hasNonSoftLure && !hasSoftRig) {
+      missing.push('Softbait Rig');
     }
   }
   return { ready: missing.length === 0, missing };
@@ -2414,6 +2821,12 @@ export function isLoadoutRiggedToFish(loadout: TackleLoadout): {
   ok: boolean;
   reason: string | null;
 } {
+  if (loadout.lure.supportsRig && loadout.rig.id === 'direct') {
+    return {
+      ok: false,
+      reason: 'Select a softbait rig before fishing with a softbait.',
+    };
+  }
   if (loadout.lure.supportsRig && loadout.weight.grams <= 0) {
     return {
       ok: false,
@@ -3334,18 +3747,24 @@ export function evaluateReedCastSnag(
   rpgBonuses?: AggregatedRpgBonuses
 ): boolean {
   let prob = isHeavyMarsh ? 0.78 : 0.42;
-  if (loadout.rig.id === 'texas') prob *= 0.28;
-  else if (loadout.rig.id === 'dropshot') prob *= 0.72;
+  const rigSnagResist = loadout.lure.supportsRig ? loadout.rig.snagResistPct ?? 0 : 0;
+  if (rigSnagResist > 0) {
+    prob *= Math.max(0.25, 1 - rigSnagResist / 100);
+  }
   if (loadout.lure.targetRunDepthM === 0.05) {
     prob *= 0.35;
   } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
     prob *= 1.32;
   }
   const snagReduction = Math.max(
-    0.45,
-    1 - ((rpgBonuses?.snagResistPct ?? 0) + (rpgBonuses?.lureSnagGuardPct ?? 0)) / 100
+    0.35,
+    1 -
+      ((rpgBonuses?.snagResistPct ?? 0) +
+        (rpgBonuses?.lureSnagGuardPct ?? 0) +
+        (loadout.leader.snagResistPct ?? 0)) /
+        100
   );
-  prob = Math.max(0.06, Math.min(0.92, prob * snagReduction));
+  prob = Math.max(0.05, Math.min(0.92, prob * snagReduction));
   return Math.random() < prob;
 }
 
@@ -3365,16 +3784,21 @@ export function evaluateSnagEvent(
 ): { snagged: boolean; reason: 'reeds' | 'bottom' | null } {
   if (!isMoving) return { snagged: false, reason: null };
 
+  const rigSnagResist = loadout.lure.supportsRig ? loadout.rig.snagResistPct ?? 0 : 0;
+  const rigFactor = rigSnagResist > 0 ? Math.max(0.25, 1 - rigSnagResist / 100) : 1;
   const snagReduction = Math.max(
-    0.45,
-    1 - ((rpgBonuses?.snagResistPct ?? 0) + (rpgBonuses?.lureSnagGuardPct ?? 0)) / 100
+    0.35,
+    1 -
+      ((rpgBonuses?.snagResistPct ?? 0) +
+        (rpgBonuses?.lureSnagGuardPct ?? 0) +
+        (loadout.leader.snagResistPct ?? 0)) /
+        100
   );
 
   const reedCheck = isInsideReedBedFor(lakeId, lureX, lureZ);
   if (reedCheck.inReeds) {
     let reedRate = reedCheck.isHeavyMarsh ? 0.52 : 0.24;
-    if (loadout.rig.id === 'texas') reedRate *= 0.3;
-    else if (loadout.rig.id === 'dropshot') reedRate *= 0.75;
+    reedRate *= rigFactor;
     if (loadout.lure.targetRunDepthM === 0.05) {
       reedRate *= 0.35;
     } else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
@@ -3395,9 +3819,8 @@ export function evaluateSnagEvent(
   if (loadout.lure.targetRunDepthM === 0.05) return { snagged: false, reason: null };
 
   let baseRatePerSec = 0.0044;
-  if (loadout.rig.id === 'texas') baseRatePerSec *= 0.32;
-  else if (loadout.rig.id === 'dropshot') baseRatePerSec *= 0.65;
-  else if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
+  baseRatePerSec *= rigFactor;
+  if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
     baseRatePerSec *= 1.25;
   }
   baseRatePerSec *= snagReduction;
@@ -3419,7 +3842,8 @@ export function resolveSnagAttempt(
 } {
   // Stronger braid & weedless rigs pull free more reliably
   const strengthBonus = Math.min(0.24, loadout.braid.breakKg * 0.018);
-  const weedlessBonus = loadout.rig.id === 'texas' ? 0.18 : 0;
+  const rigSnagResist = loadout.lure.supportsRig ? loadout.rig.snagResistPct ?? 0 : 0;
+  const weedlessBonus = rigSnagResist >= 40 ? 0.18 : rigSnagResist >= 25 ? 0.09 : 0;
   const rpgFreeBonus = (rpgBonuses?.snagFreePct ?? 0) / 100;
   const freeProb = Math.min(0.92, 0.5 + strengthBonus + weedlessBonus + rpgFreeBonus);
   const freed = Math.random() < freeProb;
@@ -3430,12 +3854,15 @@ export function resolveSnagAttempt(
 }
 
 /**
- * Rolls a random lost lure from the game catalog (softbait 1pc, spoon, or hardbait).
+ * Rolls a random lost lure from the game catalog (softbait 1pc, spoon, or hardbait)
+ * with a chance to be uncommon, rare, or unique!
  */
-export function rollRandomFoundLure(): {
+export function rollRandomFoundLure(treasureMagnetPct = 0): {
   lure: LureSpec;
   colorId: string;
   colorName: string;
+  rarity: ItemRarity;
+  stats: RolledLureStat[];
 } {
   // Weight toward softbaits & hardbaits so 3–7" shads and 20–80g hardbaits can also be recovered!
   const roll = Math.random();
@@ -3450,10 +3877,28 @@ export function rollRandomFoundLure(): {
   const lure = pool[Math.floor(Math.random() * pool.length)] ?? LURES[0];
   const colors = getColorsForCategory(lure.category);
   const chosenColor = colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
+
+  const tmBoost = Math.min(0.12, (Math.max(0, treasureMagnetPct) / 100) * 0.15);
+  const uniqueChance = 0.06 + tmBoost * 0.25;
+  const rareChance = 0.16 + tmBoost * 0.45;
+  const uncommonChance = 0.33 + tmBoost * 0.3;
+  const rRoll = Math.random();
+  const rarity: ItemRarity =
+    rRoll < uniqueChance
+      ? 'unique'
+      : rRoll < uniqueChance + rareChance
+      ? 'rare'
+      : rRoll < uniqueChance + rareChance + uncommonChance
+      ? 'uncommon'
+      : 'basic';
+  const stats = rarity === 'basic' ? [] : rollLureStatsForRarity(rarity, lure);
+
   return {
     lure,
     colorId: chosenColor.id,
     colorName: chosenColor.name,
+    rarity,
+    stats,
   };
 }
 
@@ -3513,8 +3958,9 @@ export function resolveOwnedLoadout(
     BRAIDS[0];
 
   const leader =
-    (profile.ownedLeaders.includes(current.leader.id) && LEADERS.find((l) => l.id === current.leader.id)) ||
-    LEADERS.find((l) => profile.ownedLeaders.includes(l.id)) ||
+    ((current.leader.id === 'none' || getLeaderStockQty(profile, current.leader.id) > 0) &&
+      LEADERS.find((l) => l.id === current.leader.id)) ||
+    LEADERS.find((l) => l.id === 'none' || getLeaderStockQty(profile, l.id) > 0) ||
     LEADERS[0];
 
   const ownedStacks = getOwnedLureStacks(profile);
@@ -3535,15 +3981,16 @@ export function resolveOwnedLoadout(
     (chosenStack && LURES.find((l) => l.id === chosenStack.lureId)) || LURES[0];
   const lureColorId = chosenStack ? chosenStack.colorId : lure.defaultColorId;
 
+  const hasRig = (rId: string) => rId === 'direct' || getRigStockQty(profile, rId) > 0;
   let rig =
-    (profile.ownedRigs.includes(current.rig.id) && RIGS.find((r) => r.id === current.rig.id)) ||
-    RIGS.find((r) => profile.ownedRigs.includes(r.id) && (lure.supportsRig ? r.requiresSoftbait : !r.requiresSoftbait)) ||
+    (hasRig(current.rig.id) && RIGS.find((r) => r.id === current.rig.id)) ||
+    RIGS.find((r) => hasRig(r.id) && (lure.supportsRig ? r.requiresSoftbait : !r.requiresSoftbait)) ||
     RIGS[0];
 
   if (!lure.supportsRig) {
     rig = RIGS[0];
   } else if (!rig.requiresSoftbait) {
-    const ownedSoftRig = RIGS.find((r) => r.requiresSoftbait && profile.ownedRigs.includes(r.id));
+    const ownedSoftRig = RIGS.find((r) => r.requiresSoftbait && hasRig(r.id));
     if (ownedSoftRig) rig = ownedSoftRig;
   }
 
@@ -3646,7 +4093,9 @@ export function inspectPresetMissingSlots(
     : profile.ownedBraids.includes(preset.braidId);
   if (!hasBraid) missing.push('braid');
 
-  if (!profile.ownedLeaders.includes(preset.leaderId)) missing.push('leader');
+  if (preset.leaderId !== 'none' && getLeaderStockQty(profile, preset.leaderId) <= 0) {
+    missing.push('leader');
+  }
 
   const stack =
     (preset.lureStackKey ? profile.ownedLures[preset.lureStackKey] : undefined) ??
@@ -3705,7 +4154,7 @@ export function resolvePresetToLoadout(
     fallback.braid;
 
   const leader =
-    (profile.ownedLeaders.includes(preset.leaderId) &&
+    ((preset.leaderId === 'none' || getLeaderStockQty(profile, preset.leaderId) > 0) &&
       LEADERS.find((l) => l.id === preset.leaderId)) ||
     fallback.leader;
 
@@ -3729,10 +4178,13 @@ export function resolvePresetToLoadout(
   if (lure.supportsRig) {
     rig =
       (preset.rigId &&
-        profile.ownedRigs.includes(preset.rigId) &&
+        preset.rigId !== 'direct' &&
+        getRigStockQty(profile, preset.rigId) > 0 &&
         RIGS.find((r) => r.id === preset.rigId && r.requiresSoftbait)) ||
-      RIGS.find((r) => r.requiresSoftbait && profile.ownedRigs.includes(r.id)) ||
-      (fallback.rig.requiresSoftbait ? fallback.rig : RIGS[0]);
+      RIGS.find((r) => r.requiresSoftbait && getRigStockQty(profile, r.id) > 0) ||
+      (fallback.rig.requiresSoftbait && getRigStockQty(profile, fallback.rig.id) > 0
+        ? fallback.rig
+        : RIGS[0]);
     const ownedW = WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0);
     weight =
       (preset.weightId && ownedW.find((w) => w.id === preset.weightId)) ||

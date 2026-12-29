@@ -33,7 +33,13 @@ import type {
 import { getLureColorById } from '../data/lureColors';
 import type { OwnedLureStack } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
-import { translatePowerClass, translateRarity, translateRodAction } from '../i18n/translations';
+import {
+  formatLeaderBonuses,
+  formatRigBonuses,
+  translatePowerClass,
+  translateRarity,
+  translateRodAction,
+} from '../i18n/translations';
 import {
   ROD_ACTION_CURVE,
   ROD_ACTION_SHORT,
@@ -86,6 +92,8 @@ export type InspectableInventoryItem =
   | {
       kind: 'leader';
       spec: LeaderSpec;
+      qty?: number;
+      durability?: number;
       active: boolean;
       refundFc: number;
       onEquip: () => void;
@@ -93,6 +101,8 @@ export type InspectableInventoryItem =
   | {
       kind: 'rig';
       spec: RigSpec;
+      qty?: number;
+      durability?: number;
       active: boolean;
       refundFc: number;
       onEquip: () => void;
@@ -321,11 +331,27 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       { label: t('info.pikeCutRisk'), value: `${Math.round(ld.pikeBiteOffChance * 100)}%` },
       { label: t('info.stealthFactor'), value: `×${ld.stealthFactor.toFixed(2)}` }
     );
+    if (ld.id !== 'none') {
+      specs.push(
+        { label: t('info.stock'), value: `×${item.qty ?? 1}` },
+        { label: t('info.packSize'), value: `×${ld.packSize}` }
+      );
+    } else {
+      specs.push({ label: t('info.stock'), value: '∞' });
+    }
   } else if (item.kind === 'rig') {
     const rg = item.spec;
     title = rg.name;
     subtitle = t('setup.rigsSinkers');
-    specs.push({ label: t('info.rarity'), value: translateRarity('basic', lang) });
+    if (rg.id !== 'direct') {
+      specs.push(
+        { label: t('info.stock'), value: `×${item.qty ?? 1}` },
+        { label: t('info.packSize'), value: `×${rg.packSize}` }
+      );
+    } else {
+      specs.push({ label: t('info.stock'), value: '∞' });
+    }
+    specs.push({ label: t('info.weight'), value: `${rg.hardwareWeightG} g` });
   } else if (item.kind === 'weight') {
     const w = item.spec;
     title = w.label;
@@ -526,6 +552,44 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                     <span key={p.key} className={`rod-tech-pill ${p.kind === 'fight' ? 'fight' : ''}`}>
                       {p.kind === 'tech' ? '✦ ' : ''}{p.label}
                     </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {((item.kind === 'leader' && item.spec.id !== 'none') ||
+            (item.kind === 'rig' && item.spec.id !== 'direct')) && (() => {
+            const durPct = Math.round(Math.max(0, Math.min(100, item.durability ?? 100)));
+            const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+            return (
+              <div className="term-info-dur-card">
+                <div className="term-info-dur-head">
+                  <span>{t('info.activeDurability')}</span>
+                  <span className={`term-dur-pct ${durTier}`}>{durPct}%</span>
+                </div>
+                <div className="term-dur-track lg">
+                  <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
+                </div>
+                <span className="term-info-dur-note">{t('info.autoReplaceHint')}</span>
+              </div>
+            );
+          })()}
+
+          {(item.kind === 'leader' || item.kind === 'rig') && (() => {
+            const bonusLabels =
+              item.kind === 'leader'
+                ? formatLeaderBonuses(item.spec, t)
+                : formatRigBonuses(item.spec, t);
+            if (bonusLabels.length === 0) return null;
+            return (
+              <div className="item-info-section">
+                <div className="item-info-section-label">
+                  <Sparkles size={11} /> {t('info.bonuses')} ({bonusLabels.length})
+                </div>
+                <div className="chip-rpg-stats term-shop-bonuses">
+                  {bonusLabels.map((lbl, idx) => (
+                    <span key={idx} className="mini-stat-chip">{lbl}</span>
                   ))}
                 </div>
               </div>

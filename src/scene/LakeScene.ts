@@ -1780,7 +1780,16 @@ export class LakeScene {
           const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.2, 8), leadMat);
           dropSinker.position.set(0, -0.29, 0);
           this.lureGroup.add(dropLine, dropSinker);
-        } else if (rig.id === 'texas' || rig.id === 'carolina') {
+        } else if (rig.id === 'tokyo_rig') {
+          const wire = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.0016, 0.0016, 0.14, 6),
+            new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
+          );
+          wire.position.set(0, -0.07, -(L * 0.44));
+          const dropSinker = new THREE.Mesh(new THREE.CylinderGeometry(wRadius * 0.72, wRadius * 0.82, wRadius * 2.0, 8), leadMat);
+          dropSinker.position.set(0, -0.145, -(L * 0.44));
+          this.lureGroup.add(wire, dropSinker);
+        } else if (rig.id === 'texas' || rig.id === 'carolina' || rig.id === 'free_rig') {
           const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
           bullet.rotation.x = -Math.PI / 2;
           bullet.position.set(0, 0, -(L * 0.5 + wRadius * 1.1));
@@ -1858,7 +1867,16 @@ export class LakeScene {
           const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.2, 8), leadMat);
           dropSinker.position.set(0, -0.29, 0);
           this.lureGroup.add(dropLine, dropSinker);
-        } else if (rig.id === 'texas' || rig.id === 'carolina') {
+        } else if (rig.id === 'tokyo_rig') {
+          const wire = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.0016, 0.0016, 0.14, 6),
+            new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
+          );
+          wire.position.set(0, -0.07, -(L * 0.42));
+          const dropSinker = new THREE.Mesh(new THREE.CylinderGeometry(wRadius * 0.72, wRadius * 0.82, wRadius * 2.0, 8), leadMat);
+          dropSinker.position.set(0, -0.145, -(L * 0.42));
+          this.lureGroup.add(wire, dropSinker);
+        } else if (rig.id === 'texas' || rig.id === 'carolina' || rig.id === 'free_rig') {
           const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
           bullet.rotation.x = -Math.PI / 2;
           bullet.position.set(0, 0, -(L * 0.44 + wRadius * 1.1));
@@ -3663,67 +3681,56 @@ if (uwWeedWp.y > -0.06) {
       }
     }
 
-    const originTerrainY = this.getTerrainElevation(originX, originZ);
-    const originPierY = this.getPierDeckHeight(originX, originZ);
-    const isWaterAt = (d: number) => {
+    const isOpenWaterAt = (d: number) => {
       const wx = originX + fx * d;
       const wz = originZ + fz * d;
       const ty = this.getTerrainElevation(wx, wz);
       const py = this.getPierDeckHeight(wx, wz);
-      return ty !== null && ty < -0.04 && py === null;
+      return ty !== null && ty < -0.015 && py === null;
     };
     const isDryAt = (d: number) => {
       const ty = this.getTerrainElevation(originX + fx * d, originZ + fz * d);
-      return ty === null || ty >= -0.04;
+      return ty === null || ty >= -0.015;
     };
 
-    // Case A: standing on a pier over water
-    if (originPierY !== null && (originTerrainY === null || originTerrainY < -0.04)) {
-      let foundOpenWater = false;
-      let startCheck = 2.0;
-      for (const probe of [2.0, 4.0, 6.0]) {
-        if (crossings.length > 0 && crossings[0] < probe && isDryAt(crossings[0] + 0.6)) {
-          break;
-        }
-        if (isWaterAt(probe)) {
-          foundOpenWater = true;
-          startCheck = probe;
-          break;
-        }
-      }
-      if (!foundOpenWater) return 0;
-      for (const c of crossings) {
-        if (c > startCheck - 0.5 && isDryAt(c + 0.6)) {
-          return Math.max(0, c - 0.75);
-        }
-      }
-      return maxDistM;
-    }
-
-    // Case B: standing on shore (or slightly near shallow water edge)
+    // Hybrid ray-march entry check: handles standing right at shallow waterline (-0.02m),
+    // gentle sloped beaches, and standing anywhere on a pier deck looking out past it.
     let dEnter: number | null = null;
-    if (originTerrainY !== null && originTerrainY < -0.04 && isWaterAt(1.5)) {
-      dEnter = 0.5;
-    } else {
-      for (let i = 0; i < crossings.length; i++) {
-        const c = crossings[i];
-        if (c > 24) break;
-        const nextC = crossings[i + 1] ?? maxDistM;
-        const probeD = c + Math.min(0.6, Math.max(0.15, (nextC - c) * 0.5));
-        if (isWaterAt(probeD)) {
-          dEnter = c;
-          break;
-        }
+    for (let d = 1.0; d <= 26.0; d += 0.75) {
+      if (isOpenWaterAt(d) && (isOpenWaterAt(d + 1.0) || isOpenWaterAt(d + 2.0))) {
+        dEnter = d;
+        break;
       }
     }
     if (dEnter === null) return 0;
 
+    // Refine far-shore water exit using exact y=0 border crossings first
+    let dExit = maxDistM;
     for (const c of crossings) {
-      if (c > dEnter + 0.25 && isDryAt(c + 0.6)) {
-        return Math.max(0, c - 0.75);
+      if (c > dEnter + 0.5 && isDryAt(c + 0.6) && isDryAt(c + 1.5)) {
+        dExit = Math.max(0, c - 0.65);
+        break;
       }
     }
-    return maxDistM;
+
+    // Coarse verification march catches islands / mesh edges missing a y=0 crossing
+    const verifyLimit = Math.min(dExit, maxDistM);
+    for (let d = dEnter + 3.0; d <= verifyLimit; d += 4.0) {
+      if (isDryAt(d) && isDryAt(d + 1.5)) {
+        let refined = d;
+        for (let back = d - 0.75; back >= dEnter + 0.5; back -= 0.75) {
+          if (!isDryAt(back)) {
+            refined = back;
+            break;
+          }
+          refined = back;
+        }
+        dExit = Math.min(dExit, Math.max(0, refined - 0.25));
+        break;
+      }
+    }
+
+    return dExit - dEnter >= 2.0 ? dExit : 0;
   }
 
   public updateState(state: SceneVisualState): void {

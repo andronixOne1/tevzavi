@@ -26,21 +26,28 @@ import {
 } from '../data/tackle';
 import { getColorsForCategory, getLureColorById } from '../data/lureColors';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
-import { translateRodAction } from '../i18n/translations';
+import {
+  formatLeaderBonuses,
+  formatRigBonuses,
+  translateRodAction,
+} from '../i18n/translations';
 import {
   LOOTBOX_KEY_PACKS,
   SINKER_PACK_SIZE,
   STARTER_BUNDLES,
   addBraidInstance,
   addGearInstance,
+  addLeaderToInventory,
   addLureToInventory,
+  addRigToInventory,
   addWeightToInventory,
   computeBundleRemainingCost,
   getBraidRefillCostFc,
+  getLeaderStockQty,
+  getRigStockQty,
   getWeightStockQty,
   hasPlayableLoadout,
   makeLureStackKey,
-  markItemNew,
   purchaseLootboxKeys,
   refillBraidInstance,
   type PlayerProfile,
@@ -238,25 +245,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     showNotice(`Bought ${label} (${added.instance.maxLengthM}m spool)!`);
   };
 
-  const buyLeader = (id: string, priceFc: number, name: string) => {
-    if (profile.ownedLeaders.includes(id)) return;
+  const buyLeader = (id: string, priceFc: number, name: string, packSize: number) => {
+    if (id === 'none') return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile(
-      markItemNew(
-        {
-          ...profile,
-          coins: profile.coins - priceFc,
-          ownedLeaders: [...profile.ownedLeaders, id],
-          updatedAt: Date.now(),
-        },
-        'leader',
-        id
-      )
+    const next = addLeaderToInventory(
+      { ...profile, coins: profile.coins - priceFc },
+      id,
+      packSize
     );
-    showNotice(`Bought ${name}!`);
+    onUpdateProfile(next);
+    const total = getLeaderStockQty(next, id);
+    showNotice(`Bought ${packSize}× ${name}! (In bag: ×${total})`);
   };
 
   const buyLure = (lure: LureSpec) => {
@@ -280,25 +282,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     );
   };
 
-  const buyRig = (id: string, priceFc: number, name: string) => {
-    if (profile.ownedRigs.includes(id)) return;
+  const buyRig = (id: string, priceFc: number, name: string, packSize: number) => {
+    if (id === 'direct') return;
     if (profile.coins < priceFc) {
       showNotice(`Need ${priceFc - profile.coins} more FC!`);
       return;
     }
-    onUpdateProfile(
-      markItemNew(
-        {
-          ...profile,
-          coins: profile.coins - priceFc,
-          ownedRigs: [...profile.ownedRigs, id],
-          updatedAt: Date.now(),
-        },
-        'rig',
-        id
-      )
+    const next = addRigToInventory(
+      { ...profile, coins: profile.coins - priceFc },
+      id,
+      packSize
     );
-    showNotice(`Unlocked ${name}!`);
+    onUpdateProfile(next);
+    const total = getRigStockQty(next, id);
+    showNotice(`Bought ${packSize}× ${name}! (In bag: ×${total})`);
   };
 
   const buyWeight = (id: string, priceFc: number, label: string) => {
@@ -784,21 +781,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {tab === 'leaders' && (
             <div className="shop-items-grid">
               {[...LEADERS]
+                .filter((l) => l.priceFc > 0)
                 .sort((a, b) => a.priceFc - b.priceFc)
                 .map((l) => {
-                const owned = profile.ownedLeaders.includes(l.id);
+                const qty = getLeaderStockQty(profile, l.id);
                 const canAfford = profile.coins >= l.priceFc;
+                const bonusLabels = formatLeaderBonuses(l, t);
                 return (
-                  <div key={l.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
+                  <div key={l.id} className={`shop-item-card ${qty > 0 ? 'owned' : ''}`}>
                     <div className="shop-item-top">
                       <ItemThumbnail
                         item={{ kind: 'leader', spec: l }}
                         accentColor={l.pikeBiteOffChance === 0 ? '#22c55e' : '#38bdf8'}
                         size="sm"
                       />
-                      <div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="shop-item-title">
                           <strong>{l.name}</strong>
+                          <span className="shop-pack-pill">×{l.packSize}</span>
                           <span className={`source-badge src-${l.shopSource.replace('.', '').toLowerCase()}`}>
                             {l.shopSource}
                           </span>
@@ -811,22 +811,25 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           · Pike Cut {Math.round(l.pikeBiteOffChance * 100)}%
                         </div>
                       </div>
+                      {qty > 0 && (
+                        <span className={`owned-qty-pill ${qty <= 1 ? 'low' : ''}`}>
+                          {t('shop.inBag', { n: qty })}
+                        </span>
+                      )}
                     </div>
+                    {bonusLabels.length > 0 && (
+                      <div className="chip-rpg-stats term-shop-bonuses">
+                        {bonusLabels.map((lbl, idx) => (
+                          <span key={idx} className="mini-stat-chip">{lbl}</span>
+                        ))}
+                      </div>
+                    )}
                     <p className="shop-item-desc">{l.description}</p>
                     <button
-                      className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
-                      disabled={owned}
-                      onClick={() => buyLeader(l.id, l.priceFc, l.name)}
+                      className={`btn-buy ${canAfford ? '' : 'disabled'}`}
+                      onClick={() => buyLeader(l.id, l.priceFc, l.name, l.packSize)}
                     >
-                      {owned ? (
-                        <>
-                          <Check size={14} /> Owned
-                        </>
-                      ) : (
-                        <>
-                          <Coins size={14} /> {l.priceFc.toLocaleString()} FC
-                        </>
-                      )}
+                      <Coins size={14} /> {t('shop.buyTermPack', { n: l.packSize })} · {l.priceFc.toLocaleString()} FC
                     </button>
                   </div>
                 );
@@ -845,28 +848,42 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 {RIGS.filter((r) => r.priceFc > 0)
                   .sort((a, b) => a.priceFc - b.priceFc)
                   .map((r) => {
-                  const owned = profile.ownedRigs.includes(r.id);
+                  const qty = getRigStockQty(profile, r.id);
                   const canAfford = profile.coins >= r.priceFc;
+                  const bonusLabels = formatRigBonuses(r, t);
                   return (
-                    <div key={r.id} className={`shop-item-card ${owned ? 'owned' : ''}`}>
-                      <div className="shop-item-title">
-                        <strong>{r.name}</strong>
+                    <div key={r.id} className={`shop-item-card ${qty > 0 ? 'owned' : ''}`}>
+                      <div className="shop-item-top">
+                        <ItemThumbnail
+                          item={{ kind: 'rig', spec: r }}
+                          accentColor="#a78bfa"
+                          size="sm"
+                        />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="shop-item-title">
+                            <strong>{r.name}</strong>
+                            <span className="shop-pack-pill">×{r.packSize}</span>
+                          </div>
+                        </div>
+                        {qty > 0 && (
+                          <span className={`owned-qty-pill ${qty <= 1 ? 'low' : ''}`}>
+                            {t('shop.inBag', { n: qty })}
+                          </span>
+                        )}
                       </div>
+                      {bonusLabels.length > 0 && (
+                        <div className="chip-rpg-stats term-shop-bonuses">
+                          {bonusLabels.map((lbl, idx) => (
+                            <span key={idx} className="mini-stat-chip">{lbl}</span>
+                          ))}
+                        </div>
+                      )}
                       <p className="shop-item-desc">{r.description}</p>
                       <button
-                        className={`btn-buy ${owned ? 'owned-btn' : canAfford ? '' : 'disabled'}`}
-                        disabled={owned}
-                        onClick={() => buyRig(r.id, r.priceFc, r.name)}
+                        className={`btn-buy ${canAfford ? '' : 'disabled'}`}
+                        onClick={() => buyRig(r.id, r.priceFc, r.name, r.packSize)}
                       >
-                        {owned ? (
-                          <>
-                            <Check size={14} /> Owned
-                          </>
-                        ) : (
-                          <>
-                            <Coins size={14} /> {r.priceFc} FC
-                          </>
-                        )}
+                        <Coins size={14} /> {t('shop.buyTermPack', { n: r.packSize })} · {r.priceFc.toLocaleString()} FC
                       </button>
                     </div>
                   );

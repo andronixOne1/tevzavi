@@ -221,7 +221,9 @@ import { getLureColorById } from './data/lureColors';
 import {
   computeLoadoutRpgBonuses,
   formatLureStatLabel,
+  type ItemRarity,
   type LootboxTierId,
+  type RolledLureStat,
 } from './data/rpgItems';
 import {
   findMatchingPreset,
@@ -229,15 +231,17 @@ import {
 } from './data/presets';
 import {
   addLootboxKeys,
-  addLureToInventory,
+  addSpecialLureStack,
   applyGearUpgrade,
   applySavedLoadoutIds,
   applySoftbaitHitWear,
+  applyTerminalTackleLoss,
   calculateFishSellPrice,
   consumeBraidLength,
   consumeOneLureUnit,
-  consumeOneWeightUnit,
   createStarterProfile,
+  damageLeaderDurability,
+  damageRigDurability,
   deleteTacklePreset,
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
@@ -250,6 +254,7 @@ import {
   getRecordSellBonusPct,
   getWeightStockQty,
   hasPlayableLoadout,
+  isLoadoutRiggedToFish,
   LOW_LINE_THRESHOLD_M,
   makeLureStackKey,
   openLootbox,
@@ -388,21 +393,23 @@ function getMaxWaterDistanceAlongRay(
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
   let maxWater = 0;
+  let firstWater = 0;
   let enteredWater = false;
   const minStartD = isOnWalkableStructureFor(lakeId, spot.x, spot.z) ? 1.5 : 1;
   for (let d = minStartD; d <= maxDistM; d += 1.5) {
     const inside = isInsideLake(spot.x + fx * d, spot.z + fz * d, 1.6, lakeId);
     if (inside) {
+      if (!enteredWater) firstWater = d;
       enteredWater = true;
       maxWater = d;
     } else if (enteredWater) {
       break;
-    } else if (d > 24) {
-      // Never hit water within 24m ahead — facing away from lake!
+    } else if (d > 26) {
+      // Never hit water within 26m ahead — facing away from lake!
       return 0;
     }
   }
-  return enteredWater ? maxWater : 0;
+  return enteredWater && maxWater - firstWater >= 2.0 ? maxWater : 0;
 }
 
 export default function App() {
@@ -741,6 +748,8 @@ export default function App() {
       lure: LureSpec;
       colorId: string;
       colorName: string;
+      rarity: ItemRarity;
+      stats: RolledLureStat[];
       distanceM: number;
       depthM: number;
       lateralAngleRad: number;
@@ -1362,26 +1371,23 @@ export default function App() {
         ld.lureColorId,
         latestPropsRef.current.activeLureStackKey
       );
+      let nextProf = lost.protected ? curProf : lost.profile;
+      const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+      nextProf = termLoss.profile;
+      updateProfile(nextProf);
+      const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
       if (lost.protected) {
         showToast(
-          `Line cut, but your Indestructible ${ld.lure.name} survived!`,
-          'success',
-          3600
+          `Line cut${extraNote}, but your Indestructible ${ld.lure.name} survived!`,
+          'warn',
+          4000
         );
         return;
       }
-      let nextProf = lost.profile;
-      let sinkerNote = '';
-      if (ld.lure.supportsRig && ld.weight.grams > 0) {
-        const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
-        nextProf = lostW.profile;
-        sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
-      }
-      updateProfile(nextProf);
       showToast(
-        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}.`,
+        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} left)${extraNote}.`,
         'danger',
-        4200
+        4400
       );
       if (lost.remainingQty === 0) {
         setOutOfLurePrompt({
@@ -1692,6 +1698,11 @@ export default function App() {
           });
           return;
         }
+        const rigStatus = isLoadoutRiggedToFish(ld);
+        if (!rigStatus.ok) {
+          showToast(rigStatus.reason ?? 'Equip a softbait rig and sinker first!', 'warn', 2600);
+          return;
+        }
       }
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
       const waterAhead = getMaxWaterDistanceAlongRay(
@@ -1763,10 +1774,19 @@ export default function App() {
       if (ph.braidSnapChanceOnCast > 0 && Math.random() < ph.braidSnapChanceOnCast) {
         triggerSnapHaptic();
         resetToIdle();
+        const curProf = latestPropsRef.current.profile;
+        let extraNote = '';
+        if (curProf) {
+          const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap');
+          updateProfile(termLoss.profile);
+          if (termLoss.summaryParts.length > 0) {
+            extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
+          }
+        }
         showToast(
-          `LINE CRACK-OFF! ${ld.braid.label} (${ld.braid.breakKg}kg) snapped casting ${ph.totalWeightG}g!`,
+          `LINE CRACK-OFF! ${ld.braid.label} (${ld.braid.breakKg}kg) snapped casting ${ph.totalWeightG}g!${extraNote}`,
           'danger',
-          4500
+          4800
         );
         return;
       }
@@ -2953,7 +2973,7 @@ export default function App() {
             s.lureDistanceM > 6.0 &&
             Math.random() < 0.00055 * (1 + rpgCur.treasureMagnetPct / 100) * dt
           ) {
-            const found = rollRandomFoundLure();
+            const found = rollRandomFoundLure(rpgCur.treasureMagnetPct);
             s.phase = 'fight';
             s.hookedFish = null;
             s.biteSpecies = null;
@@ -2963,6 +2983,8 @@ export default function App() {
               lure: found.lure,
               colorId: found.colorId,
               colorName: found.colorName,
+              rarity: found.rarity,
+              stats: found.stats,
               distanceM: Math.max(4.0, s.lureDistanceM),
               depthM: Math.min(Math.max(0.25, s.bottomDepthM - 0.12), Math.max(0.25, s.lureDepthM)),
               lateralAngleRad: 0,
@@ -3162,11 +3184,14 @@ export default function App() {
                 });
               }
               if (salvaged) {
+                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+                nextProf = termLoss.profile;
                 updateProfile(nextProf);
+                const extraNote = termLoss.summaryParts.length > 0 ? ` Lost: ${termLoss.summaryParts.join(', ')}.` : '';
                 showToast(
-                  `SNAG SNAPPED${lineNote} — Lucky Salvage saved your ${ld.lure.name}!`,
+                  `SNAG SNAPPED${lineNote} — Lucky Salvage saved your ${ld.lure.name}!${extraNote}`,
                   'success',
-                  4000
+                  4200
                 );
               } else {
                 const lost = consumeOneLureUnit(
@@ -3175,27 +3200,23 @@ export default function App() {
                   ld.lureColorId,
                   latestPropsRef.current.activeLureStackKey
                 );
+                nextProf = lost.protected ? nextProf : lost.profile;
+                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+                nextProf = termLoss.profile;
+                updateProfile(nextProf);
+                const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
                 if (lost.protected) {
-                  updateProfile(nextProf);
                   showToast(
-                    `SNAG SNAPPED${lineNote} — Indestructible ${ld.lure.name} survived!`,
-                    'success',
-                    4000
+                    `SNAG SNAPPED${lineNote}${extraNote} — Indestructible ${ld.lure.name} survived!`,
+                    'warn',
+                    4400
                   );
                   return;
                 }
-                nextProf = lost.profile;
-                let sinkerNote = '';
-                if (ld.lure.supportsRig && ld.weight.grams > 0) {
-                  const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
-                  nextProf = lostW.profile;
-                  sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
-                }
-                updateProfile(nextProf);
                 showToast(
-                  `SNAG SNAPPED! Lost ${ld.lure.name} (${lost.remainingQty} left)${sinkerNote}${lineNote}.`,
+                  `SNAG SNAPPED! Lost ${ld.lure.name} (${lost.remainingQty} left)${extraNote}${lineNote}.`,
                   'danger',
-                  4500
+                  4800
                 );
                 if (lost.remainingQty === 0) {
                   setOutOfLurePrompt({
@@ -3236,11 +3257,29 @@ export default function App() {
             s.lastSnagLootMs = now;
           }
           triggerJigFlickHaptic(0.95, ph.tackleSensitivity);
-          if (foundKey && latestPropsRef.current.profile) {
-            updateProfile(addLootboxKeys(latestPropsRef.current.profile, 1));
+          const wornMsgs: string[] = [];
+          if (latestPropsRef.current.profile) {
+            let nextSnagProf = latestPropsRef.current.profile;
+            if (foundKey) {
+              nextSnagProf = addLootboxKeys(nextSnagProf, 1);
+            }
+            if (ld.leader.id !== 'none') {
+              const ldWear = damageLeaderDurability(nextSnagProf, ld.leader.id, 6);
+              nextSnagProf = ldWear.profile;
+              if (ldWear.wornOut) wornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
+            }
+            if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
+              const rgWear = damageRigDurability(nextSnagProf, ld.rig.id, 8);
+              nextSnagProf = rgWear.profile;
+              if (rgWear.wornOut) wornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
+            }
+            updateProfile(nextSnagProf);
+          }
+          if (wornMsgs.length > 0) {
+            showToast(wornMsgs.join(' · '), 'warn', 3400);
           }
           if (foundBonusLure) {
-            const found = rollRandomFoundLure();
+            const found = rollRandomFoundLure(rpgSnag.treasureMagnetPct);
             s.phase = 'fight';
             s.hookedFish = null;
             s.biteSpecies = null;
@@ -3250,6 +3289,8 @@ export default function App() {
               lure: found.lure,
               colorId: found.colorId,
               colorName: found.colorName,
+              rarity: found.rarity,
+              stats: found.stats,
               distanceM: Math.max(4.0, s.lureDistanceM),
               depthM: Math.min(Math.max(0.25, s.bottomDepthM - 0.12), Math.max(0.25, s.lureDepthM)),
               lateralAngleRad: 0,
@@ -3349,7 +3390,16 @@ export default function App() {
         if (s.tensionKg > ph.effectiveFightBreakKg * 1.03) {
           triggerSnapHaptic();
           resetToIdle();
-          showToast('Line snapped before landing the snagged object!', 'danger', 3600);
+          const curProf = latestPropsRef.current.profile;
+          let extraNote = '';
+          if (curProf) {
+            const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap');
+            updateProfile(termLoss.profile);
+            if (termLoss.summaryParts.length > 0) {
+              extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
+            }
+          }
+          showToast(`Line snapped before landing the snagged object!${extraNote}`, 'danger', 4200);
           return;
         }
 
@@ -3357,20 +3407,34 @@ export default function App() {
         if (obj.distanceM <= 1.25) {
           const curProf = latestPropsRef.current.profile;
           if (curProf) {
-            const nextProf = addLureToInventory(curProf, obj.lure.id, obj.colorId, 1);
-            updateProfile(nextProf);
+            const added = addSpecialLureStack(
+              curProf,
+              obj.lure.id,
+              obj.colorId,
+              1,
+              obj.rarity,
+              obj.stats
+            );
+            updateProfile(added.profile);
           }
           triggerCatchHaptic();
           const isSoft = obj.lure.category === 'softbait';
-          playCatchFanfareSfx('small');
+          playCatchFanfareSfx(
+            obj.rarity === 'unique' ? 'trophy' : obj.rarity === 'rare' ? 'big' : 'small'
+          );
           resetToIdle();
           s.biteCooldownS = 4.0;
+          const rarityTag = obj.rarity !== 'basic' ? `[${obj.rarity.toUpperCase()}] ` : '';
+          const statTxt =
+            obj.stats.length > 0
+              ? ` (${obj.stats.map((x) => formatLureStatLabel(x)).join(' · ')})`
+              : '';
           showToast(
             isSoft
-              ? `LUCKY FIND! Reeled in 1× lost ${obj.lure.brand} ${obj.lure.name} (${obj.colorName})! Added to your tackle box.`
-              : `LUCKY FIND! Reeled in a lost ${obj.lure.brand} ${obj.lure.name} (${obj.colorName})! Added to your tackle box.`,
+              ? `LUCKY FIND! Reeled in 1× lost ${rarityTag}${obj.lure.brand} ${obj.lure.name} (${obj.colorName})${statTxt}!`
+              : `LUCKY FIND! Reeled in a lost ${rarityTag}${obj.lure.brand} ${obj.lure.name} (${obj.colorName})${statTxt}!`,
             'success',
-            5200
+            5600
           );
         }
       } else if (s.phase === 'fight' && s.hookedFish) {
@@ -3404,10 +3468,13 @@ export default function App() {
           }
           s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
         };
-        const applyLineLoss = (metersOut: number): number => {
+        const applyLineLoss = (
+          metersOut: number
+        ): { lostMeters: number; lossSummary: string } => {
           const curProf = latestPropsRef.current.profile;
           const curRem = latestPropsRef.current.remainingLineM;
           const clampedLoss = Math.min(curRem, Math.max(4, metersOut));
+          let lossSummary = '';
           if (curProf) {
             const braidLoss = consumeBraidLength(
               curProf,
@@ -3415,7 +3482,11 @@ export default function App() {
               ld.braid.id,
               clampedLoss
             );
-            updateProfile(braidLoss.profile);
+            const termLoss = applyTerminalTackleLoss(braidLoss.profile, ld, 'snap');
+            if (termLoss.summaryParts.length > 0) {
+              lossSummary = ` · Lost: ${termLoss.summaryParts.join(', ')}`;
+            }
+            updateProfile(termLoss.profile);
             if (
               (braidLoss.isLowLine || braidLoss.remainingM <= 0) &&
               latestPropsRef.current.activeBraidInstance
@@ -3433,7 +3504,7 @@ export default function App() {
               });
             }
           }
-          return clampedLoss;
+          return { lostMeters: clampedLoss, lossSummary };
         };
         // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm)
         if (
@@ -3779,10 +3850,10 @@ export default function App() {
               const snapProbThisTick = Math.min(0.55, (0.65 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
-                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
+                const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
                 showToast(
-                  `LINE SNAPPED (-${Math.round(lostMeters)}m)! Never reel while pulling the rod up — pause reeling to pump!`,
+                  `LINE SNAPPED (-${Math.round(lostMeters)}m)! Never reel while pulling the rod up — pause reeling to pump!${lossSummary}`,
                   'danger',
                   5400
                 );
@@ -3838,7 +3909,7 @@ export default function App() {
               const snapProbThisTick = Math.min(0.45, (0.45 + overFrac * 3.4) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
-                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
+                const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
                 const tFn = latestPropsRef.current.t;
                 showToast(
@@ -3846,7 +3917,7 @@ export default function App() {
                     fightFactors.isThinLine
                       ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
                       : tFn('toast.lineSnappedSurge')
-                  } (-${Math.round(lostMeters)}m line)`,
+                  } (-${Math.round(lostMeters)}m line)${lossSummary}`,
                   'danger',
                   5400
                 );
@@ -3943,7 +4014,7 @@ export default function App() {
               const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
                 triggerSnapHaptic();
-                const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
+                const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
                 const tFn = latestPropsRef.current.t;
                 showToast(
@@ -3951,7 +4022,7 @@ export default function App() {
                     fightFactors.isThinLine
                       ? tFn('toast.lineSnappedThin', { pe: ld.braid.pe })
                       : tFn('toast.lineSnappedSurge')
-                  } (-${Math.round(lostMeters)}m line)`,
+                  } (-${Math.round(lostMeters)}m line)${lossSummary}`,
                   'danger',
                   5400
                 );
@@ -4093,7 +4164,8 @@ export default function App() {
             }
             // Hook-throw risk if line goes slack during the airborne head-shakes!
             const rodActionHoldPct = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
-            const hookHoldSafe = 1 - Math.min(0.65, ((latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) + rodActionHoldPct) / 100);
+            const rigHoldPct = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
+            const hookHoldSafe = 1 - Math.min(0.65, ((latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) + rodActionHoldPct + rigHoldPct) / 100);
             if (
               (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
               (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
@@ -4243,7 +4315,7 @@ export default function App() {
             triggerSnapHaptic();
             resetToIdle();
             const curProf = latestPropsRef.current.profile;
-            let sinkerNote = '';
+            let extraNote = '';
             if (curProf) {
               const lost = consumeOneLureUnit(
                 curProf,
@@ -4252,10 +4324,10 @@ export default function App() {
                 latestPropsRef.current.activeLureStackKey
               );
               let nextProf = lost.profile;
-              if (ld.lure.supportsRig && ld.weight.grams > 0) {
-                const lostW = consumeOneWeightUnit(nextProf, ld.weight.id);
-                nextProf = lostW.profile;
-                sinkerNote = ` + ${ld.weight.label} sinker (${lostW.remainingQty} left)`;
+              const termLoss = applyTerminalTackleLoss(nextProf, ld, 'pike_cutoff');
+              nextProf = termLoss.profile;
+              if (termLoss.summaryParts.length > 0) {
+                extraNote = ` + ${termLoss.summaryParts.join(' + ')}`;
               }
               updateProfile(nextProf);
               if (lost.remainingQty === 0) {
@@ -4266,9 +4338,9 @@ export default function App() {
               }
             }
             showToast(
-              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${sinkerNote} — use a String (Steel) leader!`,
+              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${extraNote} — use a String (Steel) leader!`,
               'danger',
-              5400
+              5600
             );
             return;
           }
@@ -4277,16 +4349,16 @@ export default function App() {
         // 2. Check braid / leader snap from excessive tension (cushioned by fluorocarbon & soft rod!)
         if (!rpgEnd.braidUnbreakable && s.tensionKg > effectiveLimitKg * 1.03) {
           triggerSnapHaptic();
-          const lostMeters = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
+          const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
           resetToIdle();
           showToast(
             `${
               fightFactors.isThinLine
                 ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
                 : `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`
-            } (-${Math.round(lostMeters)}m line)`,
+            } (-${Math.round(lostMeters)}m line)${lossSummary}`,
             'danger',
-            5000
+            5400
           );
           return;
         }
@@ -4303,7 +4375,8 @@ export default function App() {
             );
             s.effectiveLineOutM = spoolCapM;
             const arborRodActionHold = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
-            const arborHookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + arborRodActionHold) / 100);
+            const arborRigHold = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
+            const arborHookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + arborRodActionHold + arborRigHold) / 100);
             if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
               triggerJigFlickHaptic(0.55, effFightSens);
               s.phase = 'in_water';
@@ -4324,11 +4397,11 @@ export default function App() {
               return;
             }
           } else {
-            applyLineLoss(spoolCapM);
+            const { lossSummary } = applyLineLoss(spoolCapM);
             triggerSnapHaptic();
             resetToIdle();
             showToast(
-              latestPropsRef.current.t('toast.lineSpooled', { dist: Math.round(spoolCapM) }),
+              `${latestPropsRef.current.t('toast.lineSpooled', { dist: Math.round(spoolCapM) })}${lossSummary}`,
               'danger',
               5400
             );
@@ -4386,7 +4459,8 @@ export default function App() {
         // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (reduced by Hook Hold stat & rod action!)
         if (fish.fightElapsedS > 1.2) {
           const rodActionHoldPct = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
-          const hookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + rodActionHoldPct) / 100);
+          const rigHoldPct = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
+          const hookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + rodActionHoldPct + rigHoldPct) / 100);
           let rawThrowRatePerSec: number;
           if (fish.isBursting) {
             // Fish is surging hard against the line — very small chance to throw the hook
@@ -4644,7 +4718,7 @@ export default function App() {
               }
             }
 
-            const updatedProf: PlayerProfile = {
+            let updatedProf: PlayerProfile = {
               ...v15Prof,
               coins: v15Prof.coins + (challengePotMode ? 0 : finalSellFc),
               totalEarnedCoins:
@@ -4671,7 +4745,28 @@ export default function App() {
                 ambushPrey?.species.baseSpecies === 'pike' ? ambushPrey.lengthCm : 0
               ),
             };
+            const termWornMsgs: string[] = [];
+            if (ld.leader.id !== 'none') {
+              const ldDmg =
+                4 + (fish.species.hasRazorTeeth ? 5 : 0) + Math.min(8, Math.round(fish.weightKg * 1.1));
+              const ldWear = damageLeaderDurability(updatedProf, ld.leader.id, ldDmg);
+              updatedProf = ldWear.profile;
+              if (ldWear.wornOut) {
+                termWornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
+              }
+            }
+            if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
+              const rgDmg = 5 + Math.min(7, Math.round(fish.weightKg * 0.9));
+              const rgWear = damageRigDurability(updatedProf, ld.rig.id, rgDmg);
+              updatedProf = rgWear.profile;
+              if (rgWear.wornOut) {
+                termWornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
+              }
+            }
             updateProfile(updatedProf);
+            if (termWornMsgs.length > 0) {
+              showToast(termWornMsgs.join(' · '), 'warn', 3800);
+            }
             if (ctRes.newlyCompletedCount > 0) {
               showToast(`Contract complete! Open Contracts to claim reward.`, 'success', 3800);
             } else if (fpRes.newStamp) {
@@ -6348,7 +6443,11 @@ export default function App() {
             if (inGameReturnReady || activeParty?.status === 'in_game') {
               handleReturnToGame();
             } else {
-              setLakePickerMode('launch');
+              gyroRef.current?.recenter();
+              simRef.current.gyroPitch = 0;
+              simRef.current.gyroRoll = 0;
+              simRef.current.gyroYaw = 0;
+              setScreen('fishing');
             }
           }}
         />

@@ -658,6 +658,20 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'rodAction.pillHookset': 'Hookset +{pct}%',
   'rodAction.pillCast': 'Cast +{pct}%',
   'rodAction.pillHookHold': 'Hook Hold +{pct}%',
+  'shop.buyTermPack': 'Buy ×{n} Pack',
+  'shop.inBag': 'In bag: ×{n}',
+  'info.activeDurability': 'Active Piece Durability',
+  'info.autoReplaceHint': 'Auto-replaces from stock at 0%',
+  'info.packSize': 'Pack Size',
+  'info.stock': 'Stock',
+  'term.shock': 'Shock +{pct}%',
+  'term.snagRes': 'Snag Res. +{pct}%',
+  'term.cast': 'Cast +{pct}%',
+  'term.sens': 'Sens. +{pct}%',
+  'term.hookset': 'Hookset +{pct}%',
+  'term.hookHold': 'Hook Hold +{pct}%',
+  'term.bite': 'Bites +{pct}%',
+  'term.wearRes': 'Durability +{pct}%',
     'v15.inPreset': 'In Preset',
     'v15.locked': 'Locked',
     'v15.lock': 'Lock item',
@@ -1455,6 +1469,20 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'rodAction.pillHookset': 'Подсечка +{pct}%',
   'rodAction.pillCast': 'Заброс +{pct}%',
   'rodAction.pillHookHold': 'Удержание +{pct}%',
+  'shop.buyTermPack': 'Купить ×{n}',
+  'shop.inBag': 'В сумке: ×{n}',
+  'info.activeDurability': 'Прочность активного шт.',
+  'info.autoReplaceHint': 'Автозамена из запаса при 0%',
+  'info.packSize': 'В пачке',
+  'info.stock': 'Запас',
+  'term.shock': 'Аморт. +{pct}%',
+  'term.snagRes': 'Антизацеп +{pct}%',
+  'term.cast': 'Заброс +{pct}%',
+  'term.sens': 'Чуйка +{pct}%',
+  'term.hookset': 'Подсечка +{pct}%',
+  'term.hookHold': 'Удержание +{pct}%',
+  'term.bite': 'Клёв +{pct}%',
+  'term.wearRes': 'Износост. +{pct}%',
     'v15.inPreset': 'В пресете',
     'v15.locked': 'Защищено',
     'v15.lock': 'Заблокировать',
@@ -2252,6 +2280,20 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
   'rodAction.pillHookset': 'დაკავება +{pct}%',
   'rodAction.pillCast': 'გატყორცნა +{pct}%',
   'rodAction.pillHookHold': 'შეკავება +{pct}%',
+  'shop.buyTermPack': 'ყიდვა ×{n}',
+  'shop.inBag': 'ჩანთაში: ×{n}',
+  'info.activeDurability': 'აქტიურის გამძლეობა',
+  'info.autoReplaceHint': '0%-ზე ავტომატურად იცვლება მარაგიდან',
+  'info.packSize': 'შეფუთვაში',
+  'info.stock': 'მარაგი',
+  'term.shock': 'ამორტ. +{pct}%',
+  'term.snagRes': 'ჩაბმისგან +{pct}%',
+  'term.cast': 'გატყორცნა +{pct}%',
+  'term.sens': 'მგრძნ. +{pct}%',
+  'term.hookset': 'დაკავება +{pct}%',
+  'term.hookHold': 'შეკავება +{pct}%',
+  'term.bite': 'ჩაკვრა +{pct}%',
+  'term.wearRes': 'გამძლ. +{pct}%',
     'v15.inPreset': 'პრესეტშია',
     'v15.locked': 'დაცულია',
     'v15.lock': 'დაბლოკვა',
@@ -2598,4 +2640,50 @@ const ROD_ACTION_LABELS: Record<string, Record<AppLang, string>> = {
 
 export function translateRodAction(action: string, lang: AppLang): string {
   return ROD_ACTION_LABELS[action]?.[lang] ?? action;
+}
+
+export function formatLeaderBonuses(
+  ld: {
+    shockCushionBonus?: number;
+    snagResistPct?: number;
+    castBonusPct?: number;
+    sensitivityBonus?: number;
+    hooksetBonusPct?: number;
+    wearResistMult?: number;
+  },
+  t: (key: string, params?: Record<string, string | number>) => string
+): string[] {
+  const out: string[] = [];
+  if (ld.shockCushionBonus) out.push(t('term.shock', { pct: Math.round(ld.shockCushionBonus * 100) }));
+  if (ld.snagResistPct) out.push(t('term.snagRes', { pct: ld.snagResistPct }));
+  if (ld.hooksetBonusPct) out.push(t('term.hookset', { pct: ld.hooksetBonusPct }));
+  if (ld.castBonusPct) out.push(t('term.cast', { pct: ld.castBonusPct }));
+  if (ld.sensitivityBonus) out.push(t('term.sens', { pct: Math.round(ld.sensitivityBonus * 100) }));
+  if (ld.wearResistMult && ld.wearResistMult < 0.85) {
+    out.push(t('term.wearRes', { pct: Math.round((1 - ld.wearResistMult) * 100) }));
+  }
+  return out;
+}
+
+export function formatRigBonuses(
+  rg: {
+    snagResistPct?: number;
+    hooksetBonusPct?: number;
+    hookHoldBonusPct?: number;
+    biteBonusPct?: number;
+    sensitivityBonus?: number;
+    wearResistMult?: number;
+  },
+  t: (key: string, params?: Record<string, string | number>) => string
+): string[] {
+  const out: string[] = [];
+  if (rg.snagResistPct) out.push(t('term.snagRes', { pct: rg.snagResistPct }));
+  if (rg.hooksetBonusPct) out.push(t('term.hookset', { pct: rg.hooksetBonusPct }));
+  if (rg.hookHoldBonusPct) out.push(t('term.hookHold', { pct: rg.hookHoldBonusPct }));
+  if (rg.biteBonusPct) out.push(t('term.bite', { pct: rg.biteBonusPct }));
+  if (rg.sensitivityBonus) out.push(t('term.sens', { pct: Math.round(rg.sensitivityBonus * 100) }));
+  if (rg.wearResistMult && rg.wearResistMult < 0.85) {
+    out.push(t('term.wearRes', { pct: Math.round((1 - rg.wearResistMult) * 100) }));
+  }
+  return out;
 }

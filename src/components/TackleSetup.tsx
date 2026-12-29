@@ -90,10 +90,14 @@ import {
   getBraidInstanceSellRefundFc,
   getFallbackMarketPriceFc,
   getGearInstanceSellRefundFc,
+  getLeaderDurability,
+  getLeaderStockQty,
   getLureStackSellRefundFc,
   getMarketplaceListingFeeFc,
   getOwnedLureStacks,
   getPresetUsedKeys,
+  getRigDurability,
+  getRigStockQty,
   getSellRefundFc,
   getWeightStockQty,
   hasPlayableLoadout,
@@ -126,6 +130,8 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import {
   LANG_OPTIONS,
+  formatLeaderBonuses,
+  formatRigBonuses,
   translateActivityLevel,
   translateLakeName,
   translatePowerClass,
@@ -551,13 +557,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     [profile.ownedBraids]
   );
   const ownedLeaders = useMemo(
-    () => LEADERS.filter((l) => profile.ownedLeaders.includes(l.id)),
-    [profile.ownedLeaders]
+    () => LEADERS.filter((l) => l.id === 'none' || getLeaderStockQty(profile, l.id) > 0),
+    [profile]
   );
   const ownedStacks = useMemo(() => getOwnedLureStacks(profile), [profile]);
   const ownedRigs = useMemo(
-    () => RIGS.filter((r) => profile.ownedRigs.includes(r.id)),
-    [profile.ownedRigs]
+    () => RIGS.filter((r) => r.id === 'direct' || getRigStockQty(profile, r.id) > 0),
+    [profile]
   );
   const ownedWeights = useMemo(
     () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
@@ -2126,7 +2132,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               <div className="chip-grid-2">
                 {ownedLeaders.map((ld) => {
                   const active = ld.id === loadout.leader.id;
-                  const refund = ld.id === 'none' ? 0 : getSellRefundFc('leader', ld.id);
+                  const isInf = ld.id === 'none';
+                  const qty = getLeaderStockQty(profile, ld.id);
+                  const durPct = Math.round(getLeaderDurability(profile, ld.id));
+                  const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+                  const bonusLabels = formatLeaderBonuses(ld, t);
+                  const refund = isInf ? 0 : getSellRefundFc('leader', ld.id);
                   return (
                     <div key={ld.id} className="gear-chip-wrap">
                       <button
@@ -2135,6 +2146,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           {
                             kind: 'leader',
                             spec: ld,
+                            qty: isInf ? undefined : qty,
+                            durability: isInf ? 100 : durPct,
                             active,
                             refundFc: refund,
                             onEquip: () => onChangeLoadout({ ...loadout, leader: ld }),
@@ -2163,6 +2176,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             >
                               {ld.breakKg} kg
                             </span>
+                            <span className={`term-stock-pill ${isInf ? 'inf' : qty <= 1 ? 'low' : ''}`}>
+                              {isInf ? '∞' : `×${qty}`}
+                            </span>
                           </div>
                         </div>
                         <div className="chip-title">{ld.name}</div>
@@ -2172,12 +2188,27 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             : t('setup.pikeBitesMult', { m: ld.stealthFactor.toFixed(2) })}{' '}
                           · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
                         </div>
+                        {bonusLabels.length > 0 && (
+                          <div className="chip-rpg-stats term-bonuses">
+                            {bonusLabels.map((lbl, i) => (
+                              <span key={i} className="mini-stat-chip">{lbl}</span>
+                            ))}
+                          </div>
+                        )}
+                        {!isInf && (
+                          <div className={`term-dur-wrap ${durTier}`}>
+                            <div className="term-dur-track">
+                              <div className="term-dur-fill" style={{ width: `${durPct}%` }} />
+                            </div>
+                            <span className="term-dur-pct">{durPct}%</span>
+                          </div>
+                        )}
                       </button>
                       {refund > 0 && (
                         <button
                           type="button"
                           className="btn-sell-chip"
-                          onClick={() => requestSellItem('leader', ld.id, ld.name, refund)}
+                          onClick={() => requestSellItem('leader', ld.id, `1× ${ld.name}`, refund)}
                         >
                           {t('setup.sellShort', { price: refund })}
                         </button>
@@ -2394,20 +2425,41 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         .filter((r) => r.requiresSoftbait)
                         .map((rg) => {
                           const active = rg.id === loadout.rig.id;
+                          const qty = getRigStockQty(profile, rg.id);
+                          const durPct = Math.round(getRigDurability(profile, rg.id));
+                          const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
                           const refund = getSellRefundFc('rig', rg.id);
                           return (
                             <div key={rg.id} className="gear-chip-wrap">
                               <button
                                 className={`select-chip compact ${active ? 'active' : ''}`}
-                                onClick={() => onChangeLoadout({ ...loadout, rig: rg })}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'rig',
+                                    spec: rg,
+                                    qty,
+                                    durability: durPct,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, rig: rg }),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, rig: rg })
+                                )}
                               >
                                 <div className="chip-title">{rg.name}</div>
+                                <div className="rig-compact-meta">
+                                  <span className="rig-compact-qty">×{qty}</span>
+                                  <span className={`term-dur-pct ${durTier}`}>{durPct}%</span>
+                                </div>
+                                <div className="term-dur-track compact">
+                                  <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
+                                </div>
                               </button>
                               {refund > 0 && (
                                 <button
                                   type="button"
                                   className="btn-sell-chip"
-                                  onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
+                                  onClick={() => requestSellItem('rig', rg.id, `1× ${rg.name}`, refund)}
                                 >
                                   {t('setup.sellShort', { price: refund })}
                                 </button>
@@ -2491,6 +2543,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     .filter((r) => r.requiresSoftbait)
                     .map((rg) => {
                       const active = rg.id === loadout.rig.id;
+                      const qty = getRigStockQty(profile, rg.id);
+                      const durPct = Math.round(getRigDurability(profile, rg.id));
+                      const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+                      const bonusLabels = formatRigBonuses(rg, t);
                       const refund = getSellRefundFc('rig', rg.id);
                       return (
                         <div key={rg.id} className="gear-chip-wrap">
@@ -2500,6 +2556,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               {
                                 kind: 'rig',
                                 spec: rg,
+                                qty,
+                                durability: durPct,
                                 active,
                                 refundFc: refund,
                                 onEquip: () => onChangeLoadout({ ...loadout, rig: rg }),
@@ -2516,15 +2574,33 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 accentColor="#a78bfa"
                                 size="sm"
                               />
-                              <div className="chip-title">{rg.name}</div>
+                              <div className="gear-card-badge-col">
+                                <span className={`term-stock-pill ${qty <= 1 ? 'low' : ''}`}>
+                                  ×{qty}
+                                </span>
+                              </div>
                             </div>
-                            <div className="chip-sub">{rg.description}</div>
+                            <div className="chip-title">{rg.name}</div>
+                            <div className="chip-sub term-desc-clamp">{rg.description}</div>
+                            {bonusLabels.length > 0 && (
+                              <div className="chip-rpg-stats term-bonuses">
+                                {bonusLabels.map((lbl, i) => (
+                                  <span key={i} className="mini-stat-chip">{lbl}</span>
+                                ))}
+                              </div>
+                            )}
+                            <div className={`term-dur-wrap ${durTier}`}>
+                              <div className="term-dur-track">
+                                <div className="term-dur-fill" style={{ width: `${durPct}%` }} />
+                              </div>
+                              <span className="term-dur-pct">{durPct}%</span>
+                            </div>
                           </button>
                           {refund > 0 && (
                             <button
                               type="button"
                               className="btn-sell-chip"
-                              onClick={() => requestSellItem('rig', rg.id, rg.name, refund)}
+                              onClick={() => requestSellItem('rig', rg.id, `1× ${rg.name}`, refund)}
                             >
                               {t('setup.sellShort', { price: refund })}
                             </button>

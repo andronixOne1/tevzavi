@@ -144,6 +144,7 @@ export function computeOversizedSinkerPenalty(
     !lure.supportsRig ||
     lure.category !== 'softbait' ||
     sinkerG <= 0 ||
+    rig.exemptOversizedSinker ||
     rig.id === 'dropshot' ||
     rig.id === 'carolina'
   ) {
@@ -310,6 +311,7 @@ export function evaluateSetup(
   // 4. Max cast distance (capped by remaining line length on the spool!)
   const lengthBonus = 0.72 + (rod.lengthM / 2.4) * 0.34;
   const rawBallisticM = 11.5 + 16.5 * Math.pow(Math.max(0.1, totalWeightG), 0.37);
+  const leaderCastMult = 1 + (leader.castBonusPct ?? 0) / 100;
   const rawDistance =
     rawBallisticM *
     lengthBonus *
@@ -318,7 +320,8 @@ export function evaluateSetup(
     rodCastEfficiency *
     reelCastFactor *
     braidDistanceFactor *
-    effCastDistMult;
+    effCastDistMult *
+    leaderCastMult;
 
   const ballisticMaxM = Math.max(2.5, Math.min(165, rawDistance));
   const cappedBySpoolM =
@@ -361,14 +364,17 @@ export function evaluateSetup(
 
   const braidBreakBoosted = braid.breakKg * (1 + (rpg?.braidKnotStrengthPct ?? 0) / 100);
   const effectiveBreakKg = Number(Math.min(braidBreakBoosted, leader.breakKg).toFixed(2));
-  const fluoroStretchBonus = leader.category === 'fluorocarbon' ? 0.14 : 0;
+  const fluoroStretchBonus =
+    leader.shockCushionBonus ?? (leader.category === 'fluorocarbon' ? 0.14 : 0);
   const rodSoftnessBonus = Math.max(0, 1 - rod.stiffness) * 0.22;
   const shockCushionMultiplier = Number(
     (1 + fluoroStretchBonus + rodSoftnessBonus + actProf.shockCushionBonus + effShockAbsBonus).toFixed(2)
   );
   const effectiveFightBreakKg = Number((effectiveBreakKg * shockCushionMultiplier).toFixed(2));
 
-  // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%) + action feel
+  // Combined haptic sensitivity: rod blank dominates (62%), reel (18%), braid (20%) + action & terminal feel
+  const termSensBonus =
+    (leader.sensitivityBonus ?? 0) + (lure.supportsRig ? rig.sensitivityBonus ?? 0 : 0);
   const tackleSensitivity = Number(
     Math.max(
       0.2,
@@ -376,7 +382,8 @@ export function evaluateSetup(
         1.0,
         (rod.sensitivity * 0.62 + reel.sensitivity * 0.18 + braid.sensitivity * 0.2) *
           (1 + effBiteSensBonus) +
-          actProf.sensitivityBonus
+          actProf.sensitivityBonus +
+          termSensBonus
       )
     ).toFixed(2)
   );
@@ -1245,6 +1252,7 @@ export function evaluateFishBite(
       spSizeWeightFit = Math.max(spSizeWeightFit, 0.85);
     }
 
+    const rigBiteMult = 1 + (lure.supportsRig ? (rig.biteBonusPct ?? 0) / 100 : 0);
     const score =
       sp.abundanceWeight *
       affinity *
@@ -1264,6 +1272,7 @@ export function evaluateFishBite(
       speciesRpgMult *
       topwaterMult *
       oversizedSinker.biteMultiplier *
+      rigBiteMult *
       spBaseBiteRate;
 
     if (score > 0.002) {
@@ -1333,6 +1342,10 @@ export function evaluateHooksetSuccess(
   // Quick reaction during the bite window helps
   hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;
   hookProb += ROD_ACTION_PROFILES[loadout.rod.action].hooksetBonus;
+  hookProb +=
+    ((loadout.leader.hooksetBonusPct ?? 0) +
+      (loadout.lure.supportsRig ? loadout.rig.hooksetBonusPct ?? 0 : 0)) /
+    100;
   hookProb += (rpg?.hooksetPct ?? 0) / 100;
   if (
     (species.baseSpecies === 'pike' ||
