@@ -83,6 +83,8 @@ interface PresetsPanelProps {
   rodInstanceId?: string;
   reelInstanceId?: string;
   braidInstanceId?: string;
+  leaderInstanceId?: string;
+  rigInstanceId?: string;
   lureStackKey?: string;
   activePresetId?: string | null;
   onSavePreset: (preset: TacklePreset) => { ok: boolean; error?: string };
@@ -98,6 +100,8 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
   rodInstanceId,
   reelInstanceId,
   braidInstanceId,
+  leaderInstanceId,
+  rigInstanceId,
   lureStackKey,
   activePresetId,
   onSavePreset,
@@ -182,10 +186,12 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
     braidId: loadout.braid.id,
     braidInstanceId,
     leaderId: loadout.leader.id,
+    leaderInstanceId,
     lureId: loadout.lure.id,
     lureColorId: loadout.lureColorId,
     lureStackKey: lureStackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     rigId: loadout.rig.id,
+    rigInstanceId,
     weightId: loadout.weight.id,
     updatedAt: Date.now(),
   });
@@ -879,33 +885,54 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                     {openSlot === 'leader' && (
                       <div className="preset-slot-drawer">
                         <div className="preset-slot-options">
-                          {ownedLeaders.map((ld) => {
-                            const isNew = isItemNew(profile, 'leader', ld.id);
-                            const lq = getLeaderStockQty(profile, ld.id);
-                            const isInf = ld.id === 'none';
-                            return (
-                            <button
-                              key={ld.id}
-                              type="button"
-                              className={`select-chip compact ${editing.leaderId === ld.id ? 'active' : ''}`}
-                              onClick={() => {
-                                setEditing((cur) => (cur ? { ...cur, leaderId: ld.id } : null));
-                                setOpenSlot(null);
-                              }}
-                            >
-                              <div className="lure-chip-top">
-                                <span className="chip-title">{ld.name}</span>
-                                {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
-                                <span className={`term-stock-pill xs ${isInf ? 'inf' : lq <= 1 ? 'low' : ''}`}>
-                                  {isInf ? '∞' : `×${lq}`}
-                                </span>
-                              </div>
-                              <div className="chip-sub">
-                                {ld.breakKg}kg · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
-                              </div>
-                            </button>
-                            );
-                          })}
+                          {(() => {
+                            const directLd = LEADERS.find((l) => l.id === 'none')!;
+                            const instRows = (profile.leaderInstances ?? [])
+                              .filter((i) => i.qty > 0)
+                              .map((inst) => ({ inst, ld: LEADERS.find((l) => l.id === inst.baseId) }))
+                              .filter((x): x is { inst: NonNullable<typeof profile.leaderInstances>[number]; ld: (typeof LEADERS)[number] } => Boolean(x.ld));
+                            const rows: Array<{ key: string; ld: (typeof LEADERS)[number]; inst?: NonNullable<typeof profile.leaderInstances>[number] }> = [
+                              { key: 'none', ld: directLd },
+                              ...(instRows.length > 0
+                                ? instRows.map((x) => ({ key: x.inst.instanceId, ld: x.ld, inst: x.inst }))
+                                : ownedLeaders.filter((l) => l.id !== 'none').map((ld) => ({ key: ld.id, ld }))),
+                            ];
+                            return rows.map(({ key, ld, inst }) => {
+                              const newKey = inst?.instanceId ?? ld.id;
+                              const isNew = ld.id !== 'none' && isItemNew(profile, 'leader', newKey);
+                              const lq = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
+                              const isInf = ld.id === 'none';
+                              const act = inst && editing.leaderInstanceId
+                                ? editing.leaderInstanceId === inst.instanceId
+                                : editing.leaderId === ld.id && (!inst || !editing.leaderInstanceId);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  className={`select-chip compact ${act ? 'active' : ''} ${inst && inst.rarity !== 'basic' ? `rarity-${inst.rarity}` : ''}`}
+                                  onClick={() => {
+                                    setEditing((cur) =>
+                                      cur ? { ...cur, leaderId: ld.id, leaderInstanceId: inst?.instanceId } : null
+                                    );
+                                    setOpenSlot(null);
+                                  }}
+                                >
+                                  <div className="lure-chip-top">
+                                    <span className="chip-title">
+                                      {inst && inst.rarity !== 'basic' ? rarityDot(inst.rarity) : null} {ld.name}
+                                    </span>
+                                    {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
+                                    <span className={`term-stock-pill xs ${isInf ? 'inf' : lq <= 1 ? 'low' : ''}`}>
+                                      {isInf ? '∞' : `×${lq}`}
+                                    </span>
+                                  </div>
+                                  <div className="chip-sub">
+                                    {ld.breakKg}kg · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
+                                  </div>
+                                </button>
+                              );
+                            });
+                          })()}
                         </div>
                       </div>
                     )}

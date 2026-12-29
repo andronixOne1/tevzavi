@@ -4,6 +4,7 @@ import {
   getLocalizedBraidStat,
   getLocalizedGearStat,
   getLocalizedLureStat,
+  getLocalizedTerminalStat,
 } from '../i18n/bonusTranslations';
 
 export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set';
@@ -1178,6 +1179,9 @@ export interface AggregatedRpgBonuses {
   braidHydroGlide: boolean;
   braidTrophyMagnet: boolean;
   braidDragOverdrive: boolean;
+  // Terminal RPG chase perks
+  leaderCannotLose: boolean;
+  rigCannotLose: boolean;
   // Set bonuses
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
@@ -1246,6 +1250,8 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   braidHydroGlide: false,
   braidTrophyMagnet: false,
   braidDragOverdrive: false,
+  leaderCannotLose: false,
+  rigCannotLose: false,
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
   setFishCoinPct: 0,
@@ -1319,6 +1325,182 @@ export interface OwnedBraidInstance {
   remainingLengthM: number;
   obtainedAt: number;
   source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+}
+
+// ==================== TERMINAL TACKLE (LEADERS & RIGS) RPG SYSTEM ====================
+export type TerminalStatId =
+  | 'term_razor_guard'
+  | 'term_stealth_rig'
+  | 'term_shock_abs'
+  | 'term_snag_resist'
+  | 'term_hookset'
+  | 'term_hook_hold'
+  | 'term_bite_sens'
+  | 'term_cast_dist'
+  | 'term_durability'
+  | 'term_finesse'
+  | 'term_jig_crisp'
+  | 'term_softbait_save'
+  | 'term_attract'
+  | 'term_lucky_salvage'
+  | 'term_bigger_fish'
+  | 'term_pike_hunter'
+  | 'term_big_perch'
+  | 'term_trophy_payout'
+  | 'term_second_chance'
+  | 'term_double_price'
+  | 'term_key_finder'
+  | 'term_indestructible';
+
+export interface TerminalStatDef {
+  id: TerminalStatId;
+  label: string;
+  forKind: 'leader' | 'rig' | 'both';
+  tier: 'standard' | 'rare' | 'chase';
+  minVal: number;
+  maxVal: number;
+  isBoolean?: boolean;
+}
+
+export interface RolledTerminalStat {
+  id: TerminalStatId;
+  value: number;
+}
+
+export interface OwnedTerminalInstance {
+  instanceId: string;
+  baseId: string;
+  kind: 'leader' | 'rig';
+  rarity: ItemRarity;
+  stats: RolledTerminalStat[];
+  qty: number;
+  durability: number;
+  obtainedAt: number;
+  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+}
+
+export const TERMINAL_STAT_DEFS: TerminalStatDef[] = [
+  // Standard pool
+  { id: 'term_razor_guard', label: 'Razor Guard', forKind: 'leader', tier: 'standard', minVal: 10, maxVal: 35 },
+  { id: 'term_stealth_rig', label: 'Ghost Stealth', forKind: 'leader', tier: 'standard', minVal: 12, maxVal: 34 },
+  { id: 'term_shock_abs', label: 'Shock Cushion', forKind: 'leader', tier: 'standard', minVal: 8, maxVal: 24 },
+  { id: 'term_snag_resist', label: 'Snag Shield', forKind: 'both', tier: 'standard', minVal: 10, maxVal: 32 },
+  { id: 'term_hookset', label: 'Hookset Crisp', forKind: 'both', tier: 'standard', minVal: 6, maxVal: 20 },
+  { id: 'term_hook_hold', label: 'Hook Hold', forKind: 'rig', tier: 'standard', minVal: 10, maxVal: 26 },
+  { id: 'term_bite_sens', label: 'Bite Feel', forKind: 'both', tier: 'standard', minVal: 6, maxVal: 20 },
+  { id: 'term_cast_dist', label: 'Cast Distance', forKind: 'both', tier: 'standard', minVal: 5, maxVal: 16 },
+  { id: 'term_durability', label: 'Wear Resist', forKind: 'both', tier: 'standard', minVal: 12, maxVal: 35 },
+  { id: 'term_finesse', label: 'Finesse Glide', forKind: 'rig', tier: 'standard', minVal: 8, maxVal: 22 },
+  { id: 'term_jig_crisp', label: 'Jig Crispness', forKind: 'rig', tier: 'standard', minVal: 8, maxVal: 24 },
+  { id: 'term_softbait_save', label: 'Softbait Save', forKind: 'rig', tier: 'standard', minVal: 15, maxVal: 40 },
+  { id: 'term_attract', label: 'Fish Attract', forKind: 'rig', tier: 'standard', minVal: 8, maxVal: 22 },
+  // Extra-rare pool
+  { id: 'term_lucky_salvage', label: 'Lucky Salvage', forKind: 'both', tier: 'rare', minVal: 12, maxVal: 30 },
+  { id: 'term_bigger_fish', label: 'Bigger Fish', forKind: 'both', tier: 'rare', minVal: 8, maxVal: 20 },
+  { id: 'term_pike_hunter', label: 'Pike Hunter', forKind: 'leader', tier: 'rare', minVal: 12, maxVal: 28 },
+  { id: 'term_big_perch', label: 'Big Perch', forKind: 'leader', tier: 'rare', minVal: 12, maxVal: 28 },
+  { id: 'term_trophy_payout', label: 'Trophy Payout', forKind: 'leader', tier: 'rare', minVal: 10, maxVal: 26 },
+  { id: 'term_second_chance', label: '2nd Strike', forKind: 'rig', tier: 'rare', minVal: 10, maxVal: 24 },
+  { id: 'term_double_price', label: '2× Payout', forKind: 'rig', tier: 'rare', minVal: 8, maxVal: 20 },
+  { id: 'term_key_finder', label: 'Key Finder', forKind: 'rig', tier: 'rare', minVal: 10, maxVal: 25 },
+  // Chase (Unique-only)
+  { id: 'term_indestructible', label: 'Indestructible', forKind: 'both', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
+];
+
+export const TERMINAL_STAT_MAP = new Map<TerminalStatId, TerminalStatDef>(
+  TERMINAL_STAT_DEFS.map((d) => [d.id, d])
+);
+
+export function getTerminalStatDef(id: TerminalStatId): TerminalStatDef | undefined {
+  return TERMINAL_STAT_MAP.get(id);
+}
+
+export function hasTerminalStat(
+  stats: RolledTerminalStat[] | undefined,
+  id: TerminalStatId
+): boolean {
+  return Boolean(stats?.some((s) => s.id === id));
+}
+
+export function getTerminalStatValue(
+  stats: RolledTerminalStat[] | undefined,
+  id: TerminalStatId
+): number {
+  return (stats ?? []).reduce((sum, s) => (s.id === id ? sum + s.value : sum), 0);
+}
+
+export function rollTerminalStatsForRarity(
+  kind: 'leader' | 'rig',
+  rarity: ItemRarity,
+  opts?: { isWireLeader?: boolean }
+): RolledTerminalStat[] {
+  const target = RARITY_META[rarity].targetStats;
+  if (target <= 0) return [];
+
+  const result: RolledTerminalStat[] = [];
+  const used = new Set<TerminalStatId>();
+
+  const matchesKind = (d: TerminalStatDef) =>
+    (d.forKind === 'both' || d.forKind === kind) &&
+    !(opts?.isWireLeader && d.id === 'term_razor_guard');
+
+  const rollVal = (def: TerminalStatDef, rar: ItemRarity): number => {
+    if (def.isBoolean) return 1;
+    const loFrac = rar === 'unique' ? 0.55 : rar === 'rare' ? 0.3 : 0.0;
+    const lo = Math.round(def.minVal + (def.maxVal - def.minVal) * loFrac);
+    return rollInt(Math.min(lo, def.maxVal), def.maxVal);
+  };
+
+  if (rarity === 'unique' && Math.random() < 0.28) {
+    result.push({ id: 'term_indestructible', value: 1 });
+    used.add('term_indestructible');
+  }
+
+  const rarePool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'rare' && matchesKind(d));
+  const shouldIncludeRare =
+    (rarity === 'unique' && result.length < target) ||
+    (rarity === 'rare' && Math.random() < 0.4);
+  if (shouldIncludeRare && rarePool.length > 0 && result.length < target) {
+    const availRare = rarePool.filter((d) => !used.has(d.id));
+    if (availRare.length > 0) {
+      const pick = availRare[Math.floor(Math.random() * availRare.length)];
+      used.add(pick.id);
+      result.push({ id: pick.id, value: rollVal(pick, rarity) });
+    }
+  }
+
+  const stdPool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'standard' && matchesKind(d));
+  while (result.length < target) {
+    const avail = stdPool.filter((d) => !used.has(d.id));
+    if (avail.length === 0) break;
+    const pick = avail[Math.floor(Math.random() * avail.length)];
+    used.add(pick.id);
+    result.push({ id: pick.id, value: rollVal(pick, rarity) });
+  }
+
+  return result;
+}
+
+export function formatTerminalStatLabel(
+  stat: RolledTerminalStat,
+  lang: AppLang = getCurrentLang()
+): string {
+  const def = TERMINAL_STAT_MAP.get(stat.id);
+  const loc = getLocalizedTerminalStat(stat.id, lang);
+  if (!def) return stat.id;
+  if (def.isBoolean) return loc.short;
+  return `+${stat.value}% ${loc.short}`;
+}
+
+export function getTerminalInstanceSellRefundFc(
+  inst: OwnedTerminalInstance,
+  basePackPriceFc: number,
+  packSize: number
+): number {
+  if (basePackPriceFc <= 0) return 0;
+  const perUnit = Math.max(1, Math.floor((basePackPriceFc * 0.2) / Math.max(1, packSize)));
+  const mult = RARITY_META[inst.rarity]?.sellMult ?? 1;
+  return Math.max(1, Math.round(perUnit * mult));
 }
 
 export function getBraidStatDef(id: BraidStatId): BraidStatDef | undefined {
@@ -1827,7 +2009,9 @@ export function computeLoadoutRpgBonuses(
   reelInstance?: OwnedGearInstance | null,
   lureStats?: RolledLureStat[] | null,
   braidInstance?: OwnedBraidInstance | null,
-  lureSetId?: GearSetId | null
+  lureSetId?: GearSetId | null,
+  leaderInstance?: OwnedTerminalInstance | null,
+  rigInstance?: OwnedTerminalInstance | null
 ): AggregatedRpgBonuses {
   const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES, activeSets: [] };
 
@@ -1914,6 +2098,41 @@ export function computeLoadoutRpgBonuses(
         break;
     }
   }
+
+  const applyTerminalStats = (inst?: OwnedTerminalInstance | null) => {
+    if (!inst) return;
+    for (const ts of inst.stats ?? []) {
+      switch (ts.id) {
+        case 'term_razor_guard': b.razorGuardPct += ts.value; break;
+        case 'term_stealth_rig': b.stealthRigPct += ts.value; break;
+        case 'term_shock_abs': b.shockAbsPct += ts.value; break;
+        case 'term_snag_resist': b.snagResistPct += ts.value; break;
+        case 'term_hookset': b.hooksetPct += ts.value; break;
+        case 'term_hook_hold': b.hookHoldPct += ts.value; break;
+        case 'term_bite_sens': b.biteSensPct += ts.value; break;
+        case 'term_cast_dist': b.castDistPct += ts.value; break;
+        case 'term_durability': b.durabilityPct += ts.value; break;
+        case 'term_finesse': b.finessePct += ts.value; break;
+        case 'term_jig_crisp': b.jigCrispPct += ts.value; break;
+        case 'term_softbait_save': b.softbaitSavePct += ts.value; break;
+        case 'term_attract': b.lureAttractPct += ts.value; break;
+        case 'term_lucky_salvage': b.luckySalvagePct += ts.value; break;
+        case 'term_bigger_fish': b.biggerFishPct += ts.value; break;
+        case 'term_pike_hunter': b.pikeHunterPct += ts.value; break;
+        case 'term_big_perch': b.bigPerchPct += ts.value; break;
+        case 'term_trophy_payout': b.trophyPayoutPct += ts.value; break;
+        case 'term_second_chance': b.secondChanceStrikePct += ts.value; break;
+        case 'term_double_price': b.doubleFishPricePct += ts.value; break;
+        case 'term_key_finder': b.keyFinderPct += ts.value; break;
+        case 'term_indestructible':
+          if (inst.kind === 'leader') b.leaderCannotLose = true;
+          else b.rigCannotLose = true;
+          break;
+      }
+    }
+  };
+  applyTerminalStats(leaderInstance);
+  applyTerminalStats(rigInstance);
 
   // Count equipped set pieces across the 4 distinct slots (max 1 per slot; 2x2 mixed sets safe!)
   const setCounts = new Map<GearSetId, number>();

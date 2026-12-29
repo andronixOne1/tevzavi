@@ -123,14 +123,19 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getTerminalInstanceSellRefundFc,
+  getTerminalStatDef,
   getUpgradeCount,
   hasLureStat,
+  hasTerminalStat,
   type AggregatedRpgBonuses,
   type GearSetId,
   type ItemRarity,
+  type OwnedTerminalInstance,
 } from '../data/rpgItems';
 import { useI18n } from '../i18n/I18nContext';
 import {
@@ -197,12 +202,16 @@ interface TackleSetupProps {
   scannerLoading: boolean;
   rodBroken: boolean;
   reelDurability: Record<string, number>;
+  leaderInstanceId?: string;
+  rigInstanceId?: string;
   onChangeLoadout: (
     next: TackleLoadout,
     meta?: {
       rodInstanceId?: string;
       reelInstanceId?: string;
       braidInstanceId?: string;
+      leaderInstanceId?: string;
+      rigInstanceId?: string;
       lureStackKey?: string;
     }
   ) => void;
@@ -328,6 +337,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   rodInstanceId,
   reelInstanceId,
   braidInstanceId,
+  leaderInstanceId,
+  rigInstanceId,
   lureStackKey,
   rpgBonuses,
   remainingLineM,
@@ -447,8 +458,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         }
         setInspectedItem(item);
         const seenId =
-          item.kind === 'rod' || item.kind === 'reel' || item.kind === 'braid'
-            ? item.instance?.instanceId
+          item.kind === 'rod' ||
+          item.kind === 'reel' ||
+          item.kind === 'braid' ||
+          item.kind === 'leader' ||
+          item.kind === 'rig'
+            ? item.instance?.instanceId ?? (item.kind === 'leader' || item.kind === 'rig' ? item.spec.id : undefined)
             : item.kind === 'lure'
             ? item.stack?.stackKey
             : item.spec.id;
@@ -712,9 +727,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         rodInstanceId,
         reelInstanceId,
         braidInstanceId,
+        leaderInstanceId,
+        rigInstanceId,
         lureStackKey,
       }),
-    [profile.presets, loadout, rodInstanceId, reelInstanceId, braidInstanceId, lureStackKey]
+    [profile.presets, loadout, rodInstanceId, reelInstanceId, braidInstanceId, leaderInstanceId, rigInstanceId, lureStackKey]
   );
 
   const lakeCfg = getLakeConfig(lakeId);
@@ -1720,6 +1737,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               rodInstanceId={rodInstanceId}
               reelInstanceId={reelInstanceId}
               braidInstanceId={braidInstanceId}
+              leaderInstanceId={leaderInstanceId}
+              rigInstanceId={rigInstanceId}
               lureStackKey={lureStackKey}
               activePresetId={activePreset?.id ?? null}
               onSavePreset={onSavePreset}
@@ -2299,92 +2318,181 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </span>
               </div>
               <div className="chip-grid-2">
-                {ownedLeaders.map((ld) => {
-                  const active = ld.id === loadout.leader.id;
-                  const isInf = ld.id === 'none';
-                  const qty = getLeaderStockQty(profile, ld.id);
-                  const durPct = Math.round(getLeaderDurability(profile, ld.id));
-                  const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
-                  const bonusLabels = formatLeaderBonuses(ld, t);
-                  const refund = isInf ? 0 : getSellRefundFc('leader', ld.id);
-                  return (
-                    <div key={ld.id} className="gear-chip-wrap">
-                      <button
-                        className={`select-chip ${active ? 'active' : ''}`}
-                        {...makeLongPressProps(
-                          {
-                            kind: 'leader',
-                            spec: ld,
-                            qty: isInf ? undefined : qty,
-                            durability: isInf ? 100 : durPct,
-                            active,
-                            refundFc: refund,
-                            onEquip: () => onChangeLoadout({ ...loadout, leader: ld }),
-                          },
-                          () => onChangeLoadout({ ...loadout, leader: ld })
-                        )}
-                      >
-                        {isItemNew(profile, 'leader', ld.id) && (
-                          <span className="new-item-badge">{t('common.new')}</span>
-                        )}
-                        <div className="gear-card-visual-row">
-                          <ItemThumbnail
-                            item={{ kind: 'leader', spec: ld }}
-                            accentColor={ld.pikeBiteOffChance === 0 ? '#22c55e' : '#38bdf8'}
-                          />
-                          <div className="gear-card-badge-col">
-                            <span
-                              className="rarity-mini-tag"
-                              style={{
-                                color: ld.pikeBiteOffChance === 0 ? '#86efac' : '#7dd3fc',
-                                borderColor:
-                                  ld.pikeBiteOffChance === 0
-                                    ? 'rgba(34,197,94,0.45)'
-                                    : 'rgba(56,189,248,0.45)',
-                              }}
-                            >
-                              {ld.breakKg} kg
-                            </span>
-                            <span className={`term-stock-pill ${isInf ? 'inf' : qty <= 1 ? 'low' : ''}`}>
-                              {isInf ? '∞' : `×${qty}`}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="chip-title">{ld.name}</div>
-                        <div className="chip-sub">
-                          {ld.category === 'string_steel'
-                            ? t('setup.spooksSmall')
-                            : t('setup.pikeBitesMult', { m: ld.stealthFactor.toFixed(2) })}{' '}
-                          · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
-                        </div>
-                        {bonusLabels.length > 0 && (
-                          <div className="chip-rpg-stats term-bonuses">
-                            {bonusLabels.map((lbl, i) => (
-                              <span key={i} className="mini-stat-chip">{lbl}</span>
-                            ))}
-                          </div>
-                        )}
-                        {!isInf && (
-                          <div className={`term-dur-wrap ${durTier}`}>
-                            <div className="term-dur-track">
-                              <div className="term-dur-fill" style={{ width: `${durPct}%` }} />
-                            </div>
-                            <span className="term-dur-pct">{durPct}%</span>
-                          </div>
-                        )}
-                      </button>
-                      {refund > 0 && (
+                {(() => {
+                  const rarRank: Record<ItemRarity, number> = {
+                    basic: 0,
+                    uncommon: 1,
+                    rare: 2,
+                    unique: 3,
+                    set: 4,
+                  };
+                  const directSpec = LEADERS.find((l) => l.id === 'none')!;
+                  const rows: Array<{
+                    key: string;
+                    ld: (typeof LEADERS)[number];
+                    inst?: OwnedTerminalInstance;
+                  }> = [{ key: 'none', ld: directSpec }];
+                  const instRows = (profile.leaderInstances ?? [])
+                    .filter((i) => i.qty > 0)
+                    .map((inst) => ({
+                      key: inst.instanceId,
+                      inst,
+                      ld: LEADERS.find((l) => l.id === inst.baseId),
+                    }))
+                    .filter((x): x is { key: string; inst: OwnedTerminalInstance; ld: (typeof LEADERS)[number] } => Boolean(x.ld))
+                    .sort((a, b) => {
+                      const rd = (rarRank[b.inst.rarity] ?? 0) - (rarRank[a.inst.rarity] ?? 0);
+                      if (rd !== 0) return rd;
+                      return b.ld.breakKg - a.ld.breakKg;
+                    });
+                  if (instRows.length > 0) {
+                    rows.push(...instRows);
+                  } else {
+                    for (const ld of ownedLeaders) {
+                      if (ld.id === 'none') continue;
+                      rows.push({ key: ld.id, ld });
+                    }
+                  }
+                  return rows.map(({ key, ld, inst }) => {
+                    const isInf = ld.id === 'none';
+                    const active = inst && leaderInstanceId
+                      ? inst.instanceId === leaderInstanceId
+                      : ld.id === loadout.leader.id && (!inst || !leaderInstanceId);
+                    const rarity: ItemRarity = inst?.rarity ?? 'basic';
+                    const rm = RARITY_META[rarity] ?? RARITY_META.basic;
+                    const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                    const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
+                    const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
+                    const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+                    const innateLabels = formatLeaderBonuses(ld, t);
+                    const rolledStats = inst?.stats ?? [];
+                    const refund = isInf || isIndest
+                      ? 0
+                      : inst
+                      ? getTerminalInstanceSellRefundFc(inst, ld.priceFc, ld.packSize)
+                      : getSellRefundFc('leader', ld.id);
+                    const newKey = inst?.instanceId ?? ld.id;
+                    return (
+                      <div key={key} className="gear-chip-wrap">
                         <button
-                          type="button"
-                          className="btn-sell-chip"
-                          onClick={() => requestSellItem('leader', ld.id, `1× ${ld.name}`, refund)}
+                          className={`select-chip ${active ? 'active' : ''} rarity-${rarity}`}
+                          style={
+                            active
+                              ? { borderColor: rm.color }
+                              : rarity !== 'basic'
+                              ? { borderColor: rm.borderColor }
+                              : undefined
+                          }
+                          {...makeLongPressProps(
+                            {
+                              kind: 'leader',
+                              spec: ld,
+                              instance: inst,
+                              qty: isInf ? undefined : qty,
+                              durability: isInf ? 100 : durPct,
+                              active,
+                              refundFc: refund,
+                              onEquip: () =>
+                                onChangeLoadout(
+                                  { ...loadout, leader: ld },
+                                  { leaderInstanceId: inst?.instanceId }
+                                ),
+                            },
+                            () =>
+                              onChangeLoadout(
+                                { ...loadout, leader: ld },
+                                { leaderInstanceId: inst?.instanceId }
+                              )
+                          )}
                         >
-                          {t('setup.sellShort', { price: refund })}
+                          {!isInf && isItemNew(profile, 'leader', newKey) && (
+                            <span className="new-item-badge">{t('common.new')}</span>
+                          )}
+                          <div className="gear-card-visual-row">
+                            <ItemThumbnail
+                              item={{ kind: 'leader', spec: ld }}
+                              accentColor={
+                                rarity !== 'basic'
+                                  ? rm.color
+                                  : ld.pikeBiteOffChance === 0
+                                  ? '#22c55e'
+                                  : '#38bdf8'
+                              }
+                            />
+                            <div className="gear-card-badge-col">
+                              {!isInf && (
+                                <span
+                                  className="rarity-mini-tag"
+                                  style={{ color: rm.color, borderColor: rm.borderColor }}
+                                >
+                                  {translateRarity(rarity, lang)}
+                                </span>
+                              )}
+                              <span className={`term-stock-pill ${isInf ? 'inf' : qty <= 1 ? 'low' : ''}`}>
+                                {isInf ? '∞' : `×${qty}`}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="chip-title">{ld.name}</div>
+                          <div className="chip-sub">
+                            {!isInf ? `${ld.breakKg} kg · ` : ''}
+                            {ld.category === 'string_steel'
+                              ? t('setup.spooksSmall')
+                              : t('setup.pikeBitesMult', { m: ld.stealthFactor.toFixed(2) })}{' '}
+                            · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
+                          </div>
+                          {(innateLabels.length > 0 || rolledStats.length > 0) && (
+                            <div className="chip-rpg-stats term-bonuses">
+                              {innateLabels.map((lbl, i) => (
+                                <span key={`in_${i}`} className="mini-stat-chip innate">{lbl}</span>
+                              ))}
+                              {rolledStats.map((st) => {
+                                const def = getTerminalStatDef(st.id);
+                                const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                return (
+                                  <span
+                                    key={st.id}
+                                    className={`mini-stat-chip ${isRare ? 'extra-rare' : ''}`}
+                                  >
+                                    {isRare && <Sparkles size={9} />}
+                                    {formatTerminalStatLabel(st, lang)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {!isInf && (
+                            <div className={`term-dur-wrap ${durTier}`}>
+                              <div className="term-dur-track">
+                                <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
+                              </div>
+                              <span className={`term-dur-pct ${durTier}`}>{isIndest ? '∞' : `${durPct}%`}</span>
+                            </div>
+                          )}
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
+                        {refund > 0 && (
+                          <button
+                            type="button"
+                            className="btn-sell-chip"
+                            onClick={() =>
+                              requestSellItem(
+                                'leader',
+                                ld.id,
+                                `1× ${ld.name}`,
+                                refund,
+                                undefined,
+                                inst?.instanceId,
+                                { rarity, basePriceFc: Math.max(1, Math.floor(ld.priceFc / ld.packSize)) }
+                              )
+                            }
+                          >
+                            {t('setup.sellShort', { price: refund })}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
               </div>
               <p className="card-desc">{translateLeaderDesc(loadout.leader.id, loadout.leader.description, lang)}</p>
             </section>
@@ -2595,35 +2703,86 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     <div className="direct-rig-note">{t('setup.noSoftRigs')}</div>
                   ) : (
                     <div className="chip-grid-3">
-                      {ownedRigs
-                        .filter((r) => r.requiresSoftbait)
-                        .map((rg) => {
-                          const active = rg.id === loadout.rig.id;
-                          const qty = getRigStockQty(profile, rg.id);
-                          const durPct = Math.round(getRigDurability(profile, rg.id));
-                          const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
-                          const refund = getSellRefundFc('rig', rg.id);
+                      {(() => {
+                        const rarRank: Record<ItemRarity, number> = {
+                          basic: 0,
+                          uncommon: 1,
+                          rare: 2,
+                          unique: 3,
+                          set: 4,
+                        };
+                        const instRows = (profile.rigInstances ?? [])
+                          .filter((i) => i.qty > 0)
+                          .map((inst) => ({
+                            key: inst.instanceId,
+                            inst,
+                            rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait),
+                          }))
+                          .filter((x): x is { key: string; inst: OwnedTerminalInstance; rg: (typeof RIGS)[number] } => Boolean(x.rg))
+                          .sort((a, b) => (rarRank[b.inst.rarity] ?? 0) - (rarRank[a.inst.rarity] ?? 0));
+                        const rows: Array<{ key: string; rg: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }> =
+                          instRows.length > 0
+                            ? instRows
+                            : ownedRigs.filter((r) => r.requiresSoftbait).map((rg) => ({ key: rg.id, rg }));
+                        return rows.map(({ key, rg, inst }) => {
+                          const active = inst && rigInstanceId
+                            ? inst.instanceId === rigInstanceId
+                            : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
+                          const rarity: ItemRarity = inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[rarity] ?? RARITY_META.basic;
+                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
+                          const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
+                          const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+                          const refund = isIndest
+                            ? 0
+                            : inst
+                            ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize)
+                            : getSellRefundFc('rig', rg.id);
                           return (
-                            <div key={rg.id} className="gear-chip-wrap">
+                            <div key={key} className="gear-chip-wrap">
                               <button
-                                className={`select-chip compact ${active ? 'active' : ''}`}
+                                className={`select-chip compact ${active ? 'active' : ''} rarity-${rarity}`}
+                                style={
+                                  active
+                                    ? { borderColor: rm.color }
+                                    : rarity !== 'basic'
+                                    ? { borderColor: rm.borderColor }
+                                    : undefined
+                                }
                                 {...makeLongPressProps(
                                   {
                                     kind: 'rig',
                                     spec: rg,
+                                    instance: inst,
                                     qty,
                                     durability: durPct,
                                     active,
                                     refundFc: refund,
-                                    onEquip: () => onChangeLoadout({ ...loadout, rig: rg }),
+                                    onEquip: () =>
+                                      onChangeLoadout(
+                                        { ...loadout, rig: rg },
+                                        { rigInstanceId: inst?.instanceId }
+                                      ),
                                   },
-                                  () => onChangeLoadout({ ...loadout, rig: rg })
+                                  () =>
+                                    onChangeLoadout(
+                                      { ...loadout, rig: rg },
+                                      { rigInstanceId: inst?.instanceId }
+                                    )
                                 )}
                               >
                                 <div className="chip-title">{rg.name}</div>
                                 <div className="rig-compact-meta">
                                   <span className="rig-compact-qty">×{qty}</span>
-                                  <span className={`term-dur-pct ${durTier}`}>{durPct}%</span>
+                                  {inst && inst.stats.length > 0 && (
+                                    <span className="rig-compact-rpg" style={{ color: rm.color }}>
+                                      ✦{inst.stats.length}
+                                    </span>
+                                  )}
+                                  <span className={`term-dur-pct ${durTier}`}>
+                                    {isIndest ? '∞' : `${durPct}%`}
+                                  </span>
                                 </div>
                                 <div className="term-dur-track compact">
                                   <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
@@ -2633,14 +2792,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 <button
                                   type="button"
                                   className="btn-sell-chip"
-                                  onClick={() => requestSellItem('rig', rg.id, `1× ${rg.name}`, refund)}
+                                  onClick={() =>
+                                    requestSellItem(
+                                      'rig',
+                                      rg.id,
+                                      `1× ${rg.name}`,
+                                      refund,
+                                      undefined,
+                                      inst?.instanceId,
+                                      { rarity, basePriceFc: Math.max(1, Math.floor(rg.priceFc / rg.packSize)) }
+                                    )
+                                  }
                                 >
                                   {t('setup.sellShort', { price: refund })}
                                 </button>
                               )}
                             </div>
                           );
-                        })}
+                        });
+                      })()}
                     </div>
                   )}
 
@@ -2713,42 +2883,98 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 </div>
               ) : (
                 <div className="chip-grid-2" style={{ marginBottom: 14 }}>
-                  {ownedRigs
-                    .filter((r) => r.requiresSoftbait)
-                    .map((rg) => {
-                      const active = rg.id === loadout.rig.id;
-                      const qty = getRigStockQty(profile, rg.id);
-                      const durPct = Math.round(getRigDurability(profile, rg.id));
-                      const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
-                      const bonusLabels = formatRigBonuses(rg, t);
-                      const refund = getSellRefundFc('rig', rg.id);
+                  {(() => {
+                    const rarRank: Record<ItemRarity, number> = {
+                      basic: 0,
+                      uncommon: 1,
+                      rare: 2,
+                      unique: 3,
+                      set: 4,
+                    };
+                    const instRows = (profile.rigInstances ?? [])
+                      .filter((i) => i.qty > 0)
+                      .map((inst) => ({
+                        key: inst.instanceId,
+                        inst,
+                        rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait),
+                      }))
+                      .filter((x): x is { key: string; inst: OwnedTerminalInstance; rg: (typeof RIGS)[number] } => Boolean(x.rg))
+                      .sort((a, b) => {
+                        const rd = (rarRank[b.inst.rarity] ?? 0) - (rarRank[a.inst.rarity] ?? 0);
+                        if (rd !== 0) return rd;
+                        return b.rg.priceFc - a.rg.priceFc;
+                      });
+                    const rows: Array<{ key: string; rg: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }> =
+                      instRows.length > 0
+                        ? instRows
+                        : ownedRigs.filter((r) => r.requiresSoftbait).map((rg) => ({ key: rg.id, rg }));
+                    return rows.map(({ key, rg, inst }) => {
+                      const active = inst && rigInstanceId
+                        ? inst.instanceId === rigInstanceId
+                        : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
+                      const rarity: ItemRarity = inst?.rarity ?? 'basic';
+                      const rm = RARITY_META[rarity] ?? RARITY_META.basic;
+                      const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                      const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
+                      const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
+                      const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+                      const innateLabels = formatRigBonuses(rg, t);
+                      const rolledStats = inst?.stats ?? [];
+                      const refund = isIndest
+                        ? 0
+                        : inst
+                        ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize)
+                        : getSellRefundFc('rig', rg.id);
+                      const newKey = inst?.instanceId ?? rg.id;
                       return (
-                        <div key={rg.id} className="gear-chip-wrap">
+                        <div key={key} className="gear-chip-wrap">
                           <button
-                            className={`select-chip ${active ? 'active' : ''}`}
+                            className={`select-chip ${active ? 'active' : ''} rarity-${rarity}`}
+                            style={
+                              active
+                                ? { borderColor: rm.color }
+                                : rarity !== 'basic'
+                                ? { borderColor: rm.borderColor }
+                                : undefined
+                            }
                             {...makeLongPressProps(
                               {
                                 kind: 'rig',
                                 spec: rg,
+                                instance: inst,
                                 qty,
                                 durability: durPct,
                                 active,
                                 refundFc: refund,
-                                onEquip: () => onChangeLoadout({ ...loadout, rig: rg }),
+                                onEquip: () =>
+                                  onChangeLoadout(
+                                    { ...loadout, rig: rg },
+                                    { rigInstanceId: inst?.instanceId }
+                                  ),
                               },
-                              () => onChangeLoadout({ ...loadout, rig: rg })
+                              () =>
+                                onChangeLoadout(
+                                  { ...loadout, rig: rg },
+                                  { rigInstanceId: inst?.instanceId }
+                                )
                             )}
                           >
-                            {isItemNew(profile, 'rig', rg.id) && (
+                            {isItemNew(profile, 'rig', newKey) && (
                               <span className="new-item-badge">{t('common.new')}</span>
                             )}
                             <div className="gear-card-visual-row">
                               <ItemThumbnail
                                 item={{ kind: 'rig', spec: rg }}
-                                accentColor="#a78bfa"
+                                accentColor={rarity !== 'basic' ? rm.color : '#a78bfa'}
                                 size="sm"
                               />
                               <div className="gear-card-badge-col">
+                                <span
+                                  className="rarity-mini-tag"
+                                  style={{ color: rm.color, borderColor: rm.borderColor }}
+                                >
+                                  {translateRarity(rarity, lang)}
+                                </span>
                                 <span className={`term-stock-pill ${qty <= 1 ? 'low' : ''}`}>
                                   ×{qty}
                                 </span>
@@ -2756,32 +2982,56 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             </div>
                             <div className="chip-title">{rg.name}</div>
                             <div className="chip-sub term-desc-clamp">{translateRigDesc(rg.id, rg.description, lang)}</div>
-                            {bonusLabels.length > 0 && (
+                            {(innateLabels.length > 0 || rolledStats.length > 0) && (
                               <div className="chip-rpg-stats term-bonuses">
-                                {bonusLabels.map((lbl, i) => (
-                                  <span key={i} className="mini-stat-chip">{lbl}</span>
+                                {innateLabels.map((lbl, i) => (
+                                  <span key={`in_${i}`} className="mini-stat-chip innate">{lbl}</span>
                                 ))}
+                                {rolledStats.map((st) => {
+                                  const def = getTerminalStatDef(st.id);
+                                  const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                  return (
+                                    <span
+                                      key={st.id}
+                                      className={`mini-stat-chip ${isRare ? 'extra-rare' : ''}`}
+                                    >
+                                      {isRare && <Sparkles size={9} />}
+                                      {formatTerminalStatLabel(st, lang)}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             )}
                             <div className={`term-dur-wrap ${durTier}`}>
                               <div className="term-dur-track">
-                                <div className="term-dur-fill" style={{ width: `${durPct}%` }} />
+                                <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
                               </div>
-                              <span className="term-dur-pct">{durPct}%</span>
+                              <span className={`term-dur-pct ${durTier}`}>{isIndest ? '∞' : `${durPct}%`}</span>
                             </div>
                           </button>
                           {refund > 0 && (
                             <button
                               type="button"
                               className="btn-sell-chip"
-                              onClick={() => requestSellItem('rig', rg.id, `1× ${rg.name}`, refund)}
+                              onClick={() =>
+                                requestSellItem(
+                                  'rig',
+                                  rg.id,
+                                  `1× ${rg.name}`,
+                                  refund,
+                                  undefined,
+                                  inst?.instanceId,
+                                  { rarity, basePriceFc: Math.max(1, Math.floor(rg.priceFc / rg.packSize)) }
+                                )
+                              }
                             >
                               {t('setup.sellShort', { price: refund })}
                             </button>
                           )}
                         </div>
                       );
-                    })}
+                    });
+                  })()}
                 </div>
               )}
 

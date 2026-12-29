@@ -9,16 +9,20 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getTerminalStatDef,
   getUpgradeSlotsForKind,
   hasLureStat,
+  hasTerminalStat,
   type AggregatedRpgBonuses,
   type GearSetId,
   type ItemRarity,
   type OwnedBraidInstance,
   type OwnedGearInstance,
+  type OwnedTerminalInstance,
 } from '../data/rpgItems';
 import type {
   BraidSpec,
@@ -55,6 +59,7 @@ import {
   getLocalizedGearStat,
   getLocalizedLureStat,
   getLocalizedSetBonus,
+  getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 
@@ -95,6 +100,7 @@ export type InspectableInventoryItem =
   | {
       kind: 'leader';
       spec: LeaderSpec;
+      instance?: OwnedTerminalInstance;
       qty?: number;
       durability?: number;
       active: boolean;
@@ -104,6 +110,7 @@ export type InspectableInventoryItem =
   | {
       kind: 'rig';
       spec: RigSpec;
+      instance?: OwnedTerminalInstance;
       qty?: number;
       durability?: number;
       active: boolean;
@@ -143,7 +150,11 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
   const { lang, t } = useI18n();
 
   const rarity: ItemRarity =
-    item.kind === 'rod' || item.kind === 'reel' || item.kind === 'braid'
+    item.kind === 'rod' ||
+    item.kind === 'reel' ||
+    item.kind === 'braid' ||
+    item.kind === 'leader' ||
+    item.kind === 'rig'
       ? item.instance?.rarity ?? 'basic'
       : item.kind === 'lure'
       ? item.stack.rarity ?? 'basic'
@@ -336,11 +347,28 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     );
     if (ld.id !== 'none') {
       specs.push(
-        { label: t('info.stock'), value: `×${item.qty ?? 1}` },
+        { label: t('info.stock'), value: `×${item.qty ?? item.instance?.qty ?? 1}` },
         { label: t('info.packSize'), value: `×${ld.packSize}` }
       );
     } else {
       specs.push({ label: t('info.stock'), value: '∞' });
+    }
+    for (const ts of item.instance?.stats ?? []) {
+      const def = getTerminalStatDef(ts.id);
+      const loc = getLocalizedTerminalStat(ts.id, lang);
+      const tierClass = def?.tier === 'chase' ? 'chase' : def?.tier === 'rare' ? 'rare' : 'std';
+      bonuses.push({
+        key: ts.id,
+        title: def?.isBoolean ? loc.label : `${formatTerminalStatLabel(ts, lang)} — ${loc.label}`,
+        tierLabel:
+          tierClass === 'chase'
+            ? t('info.tierChase')
+            : tierClass === 'rare'
+            ? t('info.tierExtraRare')
+            : t('info.tierStandard'),
+        tierClass,
+        desc: loc.desc,
+      });
     }
   } else if (item.kind === 'rig') {
     const rg = item.spec;
@@ -348,11 +376,28 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     subtitle = t('setup.rigsSinkers');
     if (rg.id !== 'direct') {
       specs.push(
-        { label: t('info.stock'), value: `×${item.qty ?? 1}` },
+        { label: t('info.stock'), value: `×${item.qty ?? item.instance?.qty ?? 1}` },
         { label: t('info.packSize'), value: `×${rg.packSize}` }
       );
     } else {
       specs.push({ label: t('info.stock'), value: '∞' });
+    }
+    for (const ts of item.instance?.stats ?? []) {
+      const def = getTerminalStatDef(ts.id);
+      const loc = getLocalizedTerminalStat(ts.id, lang);
+      const tierClass = def?.tier === 'chase' ? 'chase' : def?.tier === 'rare' ? 'rare' : 'std';
+      bonuses.push({
+        key: ts.id,
+        title: def?.isBoolean ? loc.label : `${formatTerminalStatLabel(ts, lang)} — ${loc.label}`,
+        tierLabel:
+          tierClass === 'chase'
+            ? t('info.tierChase')
+            : tierClass === 'rare'
+            ? t('info.tierExtraRare')
+            : t('info.tierStandard'),
+        tierClass,
+        desc: loc.desc,
+      });
     }
     specs.push({ label: t('info.weight'), value: `${rg.hardwareWeightG} g` });
   } else if (item.kind === 'weight') {
@@ -563,18 +608,21 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
 
           {((item.kind === 'leader' && item.spec.id !== 'none') ||
             (item.kind === 'rig' && item.spec.id !== 'direct')) && (() => {
-            const durPct = Math.round(Math.max(0, Math.min(100, item.durability ?? 100)));
-            const durTier = durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
+            const isIndest = hasTerminalStat(item.instance?.stats, 'term_indestructible');
+            const durPct = isIndest
+              ? 100
+              : Math.round(Math.max(0, Math.min(100, item.durability ?? item.instance?.durability ?? 100)));
+            const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
             return (
               <div className="term-info-dur-card">
                 <div className="term-info-dur-head">
                   <span>{t('info.activeDurability')}</span>
-                  <span className={`term-dur-pct ${durTier}`}>{durPct}%</span>
+                  <span className={`term-dur-pct ${durTier}`}>{isIndest ? '∞' : `${durPct}%`}</span>
                 </div>
                 <div className="term-dur-track lg">
                   <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
                 </div>
-                <span className="term-info-dur-note">{t('info.autoReplaceHint')}</span>
+                {!isIndest && <span className="term-info-dur-note">{t('info.autoReplaceHint')}</span>}
               </div>
             );
           })()}
@@ -593,12 +641,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                 <p className="item-info-desc">{desc}</p>
                 {bonusLabels.length > 0 && (
                   <div className="item-info-section">
-                    <div className="item-info-section-label">
-                      <Sparkles size={11} /> {t('info.bonuses')} ({bonusLabels.length})
-                    </div>
                     <div className="chip-rpg-stats term-shop-bonuses">
                       {bonusLabels.map((lbl, idx) => (
-                        <span key={idx} className="mini-stat-chip">{lbl}</span>
+                        <span key={idx} className="mini-stat-chip innate">{lbl}</span>
                       ))}
                     </div>
                   </div>
@@ -610,7 +655,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
           {(item.kind === 'rod' ||
             item.kind === 'reel' ||
             item.kind === 'braid' ||
-            item.kind === 'lure') && (
+            item.kind === 'lure' ||
+            item.kind === 'leader' ||
+            item.kind === 'rig') && (
             <div className="item-info-section">
               <div className="item-info-section-label">
                 <Sparkles size={11} /> {t('info.bonuses')} ({bonuses.length})

@@ -40,6 +40,7 @@ import {
   type AggregatedRpgBonuses,
   type OwnedBraidInstance,
   type OwnedGearInstance,
+  type OwnedTerminalInstance,
 } from '../data/rpgItems';
 import type { OwnedLureStack } from '../engine/economy';
 import { LURES, RODS, type FishingSpot, type TackleLoadout } from '../data/tackle';
@@ -114,6 +115,8 @@ export interface FishingHudProps {
   activeRodInstance?: OwnedGearInstance | null;
   activeReelInstance?: OwnedGearInstance | null;
   activeBraidInstance?: OwnedBraidInstance | null;
+  activeLeaderInstance?: OwnedTerminalInstance | null;
+  activeRigInstance?: OwnedTerminalInstance | null;
   activeLureStack?: OwnedLureStack | null;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
@@ -290,6 +293,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   activeRodInstance = null,
   activeReelInstance = null,
   activeBraidInstance = null,
+  activeLeaderInstance = null,
+  activeRigInstance = null,
   activeLureStack = null,
   graphicsQuality,
   onChangeGraphicsQuality,
@@ -797,6 +802,8 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           rodInstance={activeRodInstance}
           reelInstance={activeReelInstance}
           braidInstance={activeBraidInstance}
+          leaderInstance={activeLeaderInstance}
+          rigInstance={activeRigInstance}
           lureStack={activeLureStack}
           onClose={() => setShowBuffsModal(false)}
         />

@@ -2587,3 +2587,58 @@
     animation: none !important;
   }
 }
+
+/* ==================== RPG LEADER & RIG INSTANCES ==================== */
+
+/* Visual separation: innate model traits (muted slate) vs rolled RPG bonuses (cyan/gold) */
+.mini-stat-chip.innate,
+.rpg-stat-chip.innate {
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+}
+
+/* Indestructible durability bar state (gold infinite fill) */
+.term-dur-wrap.indestructible .term-dur-fill,
+.term-dur-fill.indestructible {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+.term-dur-wrap.indestructible .term-dur-pct,
+.term-dur-pct.indestructible {
+  color: var(--amber-bright);
+}
+
+/* Compact inline Rig rolled-stat count indicator (Lures tab .chip-grid-3) */
+.rig-compact-rpg {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.54rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Lootbox bonus terminal card (2-row stack for rarity pill + rolled RPG chips) */
+.loot-bonus-terminal-chip {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+}
+.loot-bonus-terminal-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.loot-bonus-terminal-top strong {
+  overflow-wrap: break-word;
+}
+
+/* ActiveBuffsModal left title flex guard for long KA/RU terminal names */
+.buff-gear-head > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}

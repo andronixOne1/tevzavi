@@ -3,6 +3,7 @@ import type {
   GearSetId,
   GearStatId,
   LureStatId,
+  TerminalStatId,
   UpgradePartOption,
 } from '../data/rpgItems';
 import type { AppLang } from './translations';
@@ -1413,6 +1414,124 @@ export function getLocalizedLureStat(id: LureStatId, lang: AppLang): LocalizedSt
 
 export function getLocalizedBraidStat(id: BraidStatId, lang: AppLang): LocalizedStatEntry {
   const rec = BRAID_STAT_I18N[id];
+  return rec?.[lang] ?? rec?.en ?? { label: id, short: id, desc: '' };
+}
+
+const TERMINAL_STAT_I18N: Record<TerminalStatId, Record<AppLang, LocalizedStatEntry>> = {
+  term_razor_guard: {
+    en: { label: 'Razor Guard', short: 'Razor Guard', desc: 'Reduces pike bite-off chance.' },
+    ru: { label: 'Защита от среза', short: 'Анти-срез', desc: 'Снижает шанс среза щукой.' },
+    ka: { label: 'კბილდაცვა', short: 'კბილდაც.', desc: 'ამცირებს ქარიყლაპიას გადაჭრას.' },
+  },
+  term_stealth_rig: {
+    en: { label: 'Ghost Stealth', short: 'Stealth', desc: 'Reduces fish spooking from thick leaders.' },
+    ru: { label: 'Скрытность', short: 'Скрытн.', desc: 'Меньше пугает осторожную рыбу.' },
+    ka: { label: 'შეუმჩნევლობა', short: 'შეუმჩნ.', desc: 'ნაკლებად აფრთხობს თევზს.' },
+  },
+  term_shock_abs: {
+    en: { label: 'Shock Cushion', short: 'Cushion', desc: 'Absorbs sudden headshakes during fights.' },
+    ru: { label: 'Амортизация', short: 'Амортиз.', desc: 'Гасит резкие рывки рыбы.' },
+    ka: { label: 'ამორტიზაცია', short: 'ამორტიზ.', desc: 'არბილებს თევზის უეცარ ბიძგებს.' },
+  },
+  term_snag_resist: {
+    en: { label: 'Snag Shield', short: 'Snag Resist', desc: 'Reduces bottom and weed snag chance.' },
+    ru: { label: 'Антизацеп', short: 'Зацеп', desc: 'Снижает риск зацепа.' },
+    ka: { label: 'ჩაკეტვის დაცვა', short: 'ჩაკეტ.', desc: 'ამცირებს ფსკერზე ჩაკეტვას.' },
+  },
+  term_hookset: {
+    en: { label: 'Hookset Crisp', short: 'Hookset', desc: 'Boosts clean hookset chance on strikes.' },
+    ru: { label: 'Подсечка', short: 'Подсеч.', desc: 'Повышает шанс успешной подсечки.' },
+    ka: { label: 'ამოკვრა', short: 'ამოკვ.', desc: 'ზრდის ზუსტი ამოკვრის შანსს.' },
+  },
+  term_hook_hold: {
+    en: { label: 'Hook Hold', short: 'Hook Hold', desc: 'Reduces thrown hooks during jumps and fights.' },
+    ru: { label: 'Удержание крючка', short: 'Удерж.', desc: 'Меньше сходов на вываживании.' },
+    ka: { label: 'ნემსკავის ჭერა', short: 'ჭერა', desc: 'ამცირებს თევზის გაქცევას.' },
+  },
+  term_bite_sens: {
+    en: { label: 'Bite Feel', short: 'Sens.', desc: 'Sharper bite and bottom-tap sensitivity.' },
+    ru: { label: 'Чувствительность', short: 'Чувств.', desc: 'Лучше чувствуются поклёвки и дно.' },
+    ka: { label: 'მგრძნობელობა', short: 'მგრძნ.', desc: 'უკეთესი კენკვის შეგრძნება.' },
+  },
+  term_cast_dist: {
+    en: { label: 'Cast Distance', short: 'Cast', desc: 'Adds extra casting range.' },
+    ru: { label: 'Дальность заброса', short: 'Заброс', desc: 'Увеличивает дальность заброса.' },
+    ka: { label: 'გასროლა', short: 'გასრ.', desc: 'ზრდის გასროლის მანძილს.' },
+  },
+  term_durability: {
+    en: { label: 'Wear Resist', short: 'Durab.', desc: 'Slows leader and rig durability wear.' },
+    ru: { label: 'Износостойкость', short: 'Износ', desc: 'Замедляет износ оснастки.' },
+    ka: { label: 'ცვეთამედეგობა', short: 'ცვეთა', desc: 'ანელებს გამძლეობის ცვეთას.' },
+  },
+  term_finesse: {
+    en: { label: 'Finesse Glide', short: 'Finesse', desc: 'Boosts bites from passive and shy fish.' },
+    ru: { label: 'Финнес-игра', short: 'Финнес', desc: 'Больше поклёвок пассивной рыбы.' },
+    ka: { label: 'ფინესი', short: 'ფინეს.', desc: 'მეტი კენკვა პასიური თევზისგან.' },
+  },
+  term_jig_crisp: {
+    en: { label: 'Jig Crispness', short: 'Jig Crisp', desc: 'Improves jig hop response and control.' },
+    ru: { label: 'Чёткость джига', short: 'Джиг', desc: 'Более чёткий отбой и подрыв.' },
+    ka: { label: 'ჯიგის სიზუსტე', short: 'ჯიგი', desc: 'უფრო მკვეთრი ჯიგის ანიმაცია.' },
+  },
+  term_softbait_save: {
+    en: { label: 'Softbait Save', short: 'Soft Save', desc: 'Chance not to lose softbait durability on catch.' },
+    ru: { label: 'Сохран. силикона', short: 'Сил. сейв', desc: 'Шанс сберечь силикон при поимке.' },
+    ka: { label: 'სილიკონის დაცვა', short: 'სილ.დაც.', desc: 'შანსი არ დაკარგო სილიკონი.' },
+  },
+  term_attract: {
+    en: { label: 'Fish Attract', short: 'Attract', desc: 'Increases overall bite frequency.' },
+    ru: { label: 'Привлекательность', short: 'Привл.', desc: 'Чаще провоцирует поклёвки.' },
+    ka: { label: 'მიმზიდველობა', short: 'მიმზ.', desc: 'ზრდის კენკვის სიხშირეს.' },
+  },
+  term_lucky_salvage: {
+    en: { label: 'Lucky Salvage', short: 'Salvage', desc: 'Chance to save lure & terminal gear on snag.' },
+    ru: { label: 'Шанс спасения', short: 'Спас.', desc: 'Шанс спасти снасть при зацепе.' },
+    ka: { label: 'გადარჩენა', short: 'გადარჩ.', desc: 'შანსი გადაარჩინო სატყუარა.' },
+  },
+  term_bigger_fish: {
+    en: { label: 'Bigger Fish', short: 'Big Fish', desc: 'Biases hooked fish toward larger sizes.' },
+    ru: { label: 'Крупная рыба', short: 'Крупн.', desc: 'Чаще клюёт рыба покрупнее.' },
+    ka: { label: 'დიდი თევზი', short: 'დიდი', desc: 'მეტი შანსი დიდ ეგზემპლარზე.' },
+  },
+  term_pike_hunter: {
+    en: { label: 'Pike Hunter', short: 'Pike', desc: 'Increases pike bite rate.' },
+    ru: { label: 'Охотник на щуку', short: 'Щука', desc: 'Чаще клюёт щука.' },
+    ka: { label: 'ქარიყლაპია', short: 'ქარ.', desc: 'ზრდის ქარიყლაპიას კენკვას.' },
+  },
+  term_big_perch: {
+    en: { label: 'Big Perch', short: 'Big Perch', desc: 'Increases big perch bite rate.' },
+    ru: { label: 'Крупный окунь', short: 'Кр. окунь', desc: 'Чаще клюёт крупный окунь.' },
+    ka: { label: 'დიდი ქორჭილა', short: 'დ.ქორჭ.', desc: 'ზრდის დიდი ქორჭილას კენკვას.' },
+  },
+  term_trophy_payout: {
+    en: { label: 'Trophy Payout', short: 'Trophy FC', desc: 'Bonus FishCoins for trophy catches.' },
+    ru: { label: 'Трофейные FC', short: 'Троф. FC', desc: 'Бонус FC за трофейный улов.' },
+    ka: { label: 'ტროფეის FC', short: 'ტროფ. FC', desc: 'დამატებითი FC ტროფეებზე.' },
+  },
+  term_second_chance: {
+    en: { label: '2nd Strike', short: '2nd Strike', desc: 'Chance fish re-strikes after a miss.' },
+    ru: { label: 'Повторная атака', short: '2-й шанс', desc: 'Шанс повторной поклёвки.' },
+    ka: { label: 'მე-2 შანსი', short: 'მე-2 შან.', desc: 'განმეორებითი კენკვის შანსი.' },
+  },
+  term_double_price: {
+    en: { label: '2× Payout', short: '2× FC', desc: 'Chance for double FishCoins on catch.' },
+    ru: { label: '2× цена рыбы', short: '2× FC', desc: 'Шанс двойной награды FC.' },
+    ka: { label: '2× ფასი', short: '2× FC', desc: 'ორმაგი FC-ის შანსი.' },
+  },
+  term_key_finder: {
+    en: { label: 'Key Finder', short: 'Keys', desc: 'Increases chance to find lootbox keys.' },
+    ru: { label: 'Поиск ключей', short: 'Ключи', desc: 'Выше шанс найти ключи.' },
+    ka: { label: 'გასაღებები', short: 'გასაღ.', desc: 'მეტი შანსი გასაღების პოვნაზე.' },
+  },
+  term_indestructible: {
+    en: { label: 'Indestructible', short: 'Indestructible', desc: 'Never wears out or breaks on snags/cutoffs.' },
+    ru: { label: 'Неразрушимый', short: 'Нетеряемый', desc: 'Не изнашивается и не теряется.' },
+    ka: { label: 'უკარგავი', short: 'უკარგავი', desc: 'არ ცვდება და არ იკარგება.' },
+  },
+};
+
+export function getLocalizedTerminalStat(id: TerminalStatId, lang: AppLang): LocalizedStatEntry {
+  const rec = TERMINAL_STAT_I18N[id];
   return rec?.[lang] ?? rec?.en ?? { label: id, short: id, desc: '' };
 }
 

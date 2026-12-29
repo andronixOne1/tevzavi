@@ -65,10 +65,12 @@ export interface TacklePreset {
   braidId: string;
   braidInstanceId?: string;
   leaderId: string;
+  leaderInstanceId?: string;
   lureId: string;
   lureColorId: string;
   lureStackKey?: string;
   rigId?: string;
+  rigInstanceId?: string;
   weightId?: string;
   updatedAt: number;
 }
@@ -96,6 +98,8 @@ export function findMatchingPreset(
     rodInstanceId?: string;
     reelInstanceId?: string;
     braidInstanceId?: string;
+    leaderInstanceId?: string;
+    rigInstanceId?: string;
     lureStackKey?: string;
   }
 ): TacklePreset | null {
@@ -109,11 +113,16 @@ export function findMatchingPreset(
     const braidMatch = p.braidInstanceId
       ? p.braidInstanceId === ids.braidInstanceId
       : p.braidId === loadout.braid.id;
-    const leaderMatch = p.leaderId === loadout.leader.id;
+    const leaderMatch = p.leaderInstanceId
+      ? p.leaderInstanceId === ids.leaderInstanceId
+      : p.leaderId === loadout.leader.id;
+    const rigMatch = p.rigInstanceId
+      ? p.rigInstanceId === ids.rigInstanceId
+      : true;
     const lureMatch = p.lureStackKey
       ? p.lureStackKey === ids.lureStackKey
       : p.lureId === loadout.lure.id && p.lureColorId === loadout.lureColorId;
-    if (rodMatch && reelMatch && braidMatch && leaderMatch && lureMatch) {
+    if (rodMatch && reelMatch && braidMatch && leaderMatch && rigMatch && lureMatch) {
       return p;
     }
   }

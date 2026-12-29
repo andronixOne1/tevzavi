@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.20';
+export const APP_VERSION = '1.6.21';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.21',
+    date: 'Dec 29, 2026',
+    title: 'RPG Leaders & Rigs (Separate Cards, Rarities & Rolled Bonuses)',
+    highlights: [
+      'Leaders and Rigs are now full RPG item instances with Uncommon, Rare, and Unique rarities, 1–3 randomly rolled bonus stats (including the Unique Indestructible chase perk!), and separate inventory cards for every lootbox drop.',
+      'Automatic lossless migration splits previously stacked extra crate packs into brand-new Rare & Unique RPG Leader/Rig cards with rolled bonuses so every player keeps 100% of their dropped packs.',
+      'Upgraded Tackle Setup, Lootbox reveals, Item Info 3D modal, Active Buffs modal, and Presets to show rarity borders, innate vs rolled stat chips, and indestructible durability bars across EN/RU/KA.',
+    ],
+  },
   {
     version: '1.6.20',
     date: 'Dec 29, 2026',

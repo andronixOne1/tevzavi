@@ -17,9 +17,11 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getTerminalStatDef,
   type LootboxCrateId,
   type PlaystyleLootboxSpec,
 } from '../data/rpgItems';
@@ -551,15 +553,54 @@ export function LootboxPage({
                 </div>
               )}
 
-              {reward.bonusTerminal && (
-                <div className="loot-bonus-terminal-chip">
-                  <Anchor size={12} strokeWidth={2.1} className="text-cyan" />
-                  <span>{t('lb.bonusTerminal')}:</span>
-                  <strong>
-                    +{reward.bonusTerminal.qty}× {reward.bonusTerminal.name}
-                  </strong>
-                </div>
-              )}
+              {reward.bonusTerminal && (() => {
+                const term = reward.bonusTerminal;
+                const rMeta = RARITY_META[term.rarity] ?? RARITY_META.basic;
+                return (
+                  <div
+                    className={`loot-bonus-terminal-chip rarity-${term.rarity}`}
+                    style={
+                      term.rarity !== 'basic'
+                        ? { borderColor: rMeta.borderColor, background: rMeta.bgTint }
+                        : undefined
+                    }
+                  >
+                    <div className="loot-bonus-terminal-top">
+                      <Anchor size={12} strokeWidth={2.1} style={{ color: rMeta.color, flexShrink: 0 }} />
+                      <span
+                        className={`rarity-pill rarity-${term.rarity}`}
+                        style={{
+                          color: rMeta.color,
+                          borderColor: rMeta.borderColor,
+                          background: rMeta.bgTint,
+                        }}
+                      >
+                        {translateRarity(term.rarity, lang)}
+                      </span>
+                      <strong>
+                        +{term.qty}× {term.name}
+                      </strong>
+                    </div>
+                    {term.stats && term.stats.length > 0 && (
+                      <div className="rpg-stat-chips center">
+                        {term.stats.map((st) => {
+                          const def = getTerminalStatDef(st.id);
+                          const isSpecial = def?.tier === 'chase' || def?.tier === 'rare';
+                          return (
+                            <span
+                              key={st.id}
+                              className={`rpg-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
+                            >
+                              {isSpecial ? <Sparkles size={9} /> : null}
+                              {formatTerminalStatLabel(st, lang)}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {reward.bonusBraid && (() => {
                 const bonusBraidSetId =

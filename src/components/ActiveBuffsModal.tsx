@@ -17,9 +17,11 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getTerminalStatDef,
   getUpgradeSlotsForKind,
   type AggregatedRpgBonuses,
   type BraidStatId,
@@ -29,6 +31,7 @@ import {
   type LureStatId,
   type OwnedBraidInstance,
   type OwnedGearInstance,
+  type OwnedTerminalInstance,
 } from '../data/rpgItems';
 import type { TackleLoadout } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
@@ -46,6 +49,7 @@ import {
   getLocalizedGearStat,
   getLocalizedLureStat,
   getLocalizedSetBonus,
+  getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 
@@ -163,6 +167,8 @@ function countActiveTraits(b: AggregatedRpgBonuses): number {
   if (b.lureTroutAsp2x) n++;
   if (b.setAllWeatherTopwater) n++;
   if (b.setDeepNocturnalEdge) n++;
+  if (b.leaderCannotLose) n++;
+  if (b.rigCannotLose) n++;
   return n;
 }
 
@@ -191,6 +197,8 @@ export interface ActiveBuffsModalProps {
   rodInstance?: OwnedGearInstance | null;
   reelInstance?: OwnedGearInstance | null;
   braidInstance?: OwnedBraidInstance | null;
+  leaderInstance?: OwnedTerminalInstance | null;
+  rigInstance?: OwnedTerminalInstance | null;
   lureStack?: OwnedLureStack | null;
   onClose: () => void;
 }
@@ -215,6 +223,8 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
   rodInstance,
   reelInstance,
   braidInstance,
+  leaderInstance,
+  rigInstance,
   lureStack,
   onClose,
 }) => {
@@ -293,6 +303,24 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         title: t('buffs.setNocturnalTitle'),
         desc: t('buffs.setNocturnalDesc'),
         srcLabel: t('buffs.srcSet'),
+      });
+    }
+    if (rpgBonuses.leaderCannotLose) {
+      const loc = getLocalizedTerminalStat('term_indestructible', lang);
+      out.push({
+        key: 'leader_indestructible',
+        title: loc.label,
+        desc: loc.desc,
+        srcLabel: t('buffs.srcLeader'),
+      });
+    }
+    if (rpgBonuses.rigCannotLose) {
+      const loc = getLocalizedTerminalStat('term_indestructible', lang);
+      out.push({
+        key: 'rig_indestructible',
+        title: loc.label,
+        desc: loc.desc,
+        srcLabel: t('buffs.srcRig'),
       });
     }
 
@@ -464,39 +492,59 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
       },
     ];
     if (loadout.leader.id !== 'none') {
+      const ldRarity: ItemRarity = leaderInstance?.rarity ?? 'basic';
+      const rolledChips = (leaderInstance?.stats ?? []).map((st) => {
+        const tier = getTerminalStatDef(st.id)?.tier;
+        return {
+          key: `ldr_rpg_${st.id}`,
+          label: formatTerminalStatLabel(st, lang),
+          rare: tier === 'chase' || tier === 'rare',
+        };
+      });
+      const innateChips = formatLeaderBonuses(loadout.leader, t).map((lbl, i) => ({
+        key: `ld_${i}`,
+        label: lbl,
+        rare: false,
+      }));
       slots.push({
         key: 'leader',
         kicker: t('buffs.srcLeader'),
         name: loadout.leader.name,
-        rarity: 'uncommon',
+        rarity: ldRarity,
         setId: undefined,
-        chips: formatLeaderBonuses(loadout.leader, t).map((lbl, i) => ({
-          key: `ld_${i}`,
-          label: lbl,
-          rare: false,
-        })),
+        chips: [...innateChips, ...rolledChips],
         upgrades: [],
-        badgeOverride: t('buffs.terminalTag'),
+        badgeOverride: ldRarity === 'basic' ? t('buffs.terminalTag') : undefined,
       });
     }
     if (loadout.lure.supportsRig && loadout.rig.id !== 'direct') {
+      const rgRarity: ItemRarity = rigInstance?.rarity ?? 'basic';
+      const rolledChips = (rigInstance?.stats ?? []).map((st) => {
+        const tier = getTerminalStatDef(st.id)?.tier;
+        return {
+          key: `rig_rpg_${st.id}`,
+          label: formatTerminalStatLabel(st, lang),
+          rare: tier === 'chase' || tier === 'rare',
+        };
+      });
+      const innateChips = formatRigBonuses(loadout.rig, t).map((lbl, i) => ({
+        key: `rg_${i}`,
+        label: lbl,
+        rare: false,
+      }));
       slots.push({
         key: 'rig',
         kicker: t('buffs.srcRig'),
         name: loadout.rig.name,
-        rarity: 'uncommon',
+        rarity: rgRarity,
         setId: undefined,
-        chips: formatRigBonuses(loadout.rig, t).map((lbl, i) => ({
-          key: `rg_${i}`,
-          label: lbl,
-          rare: false,
-        })),
+        chips: [...innateChips, ...rolledChips],
         upgrades: [],
-        badgeOverride: t('buffs.terminalTag'),
+        badgeOverride: rgRarity === 'basic' ? t('buffs.terminalTag') : undefined,
       });
     }
     return slots;
-  }, [loadout, rodInstance, reelInstance, braidInstance, lureStack, lang, t]);
+  }, [loadout, rodInstance, reelInstance, braidInstance, leaderInstance, rigInstance, lureStack, lang, t]);
 
   const subtitle =
     summary.totalBuffCount === 0

@@ -250,8 +250,10 @@ import {
   getBraidInstanceById,
   getBraidRefillCostFc,
   getGearInstanceById,
+  getLeaderInstanceById,
   getOwnedLureStacks,
   getRecordSellBonusPct,
+  getRigInstanceById,
   getWeightStockQty,
   hasPlayableLoadout,
   isLoadoutRiggedToFish,
@@ -502,6 +504,18 @@ export default function App() {
     const migrated = ensureWeightStockMigrated(saved).profile;
     return migrated.lastLoadout?.braidInstanceId ?? migrated.braidInstances?.[0]?.instanceId;
   });
+  const [leaderInstanceId, setLeaderInstanceId] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.leaderInstanceId;
+  });
+  const [rigInstanceId, setRigInstanceId] = useState<string | undefined>(() => {
+    const saved = loadLocalProfile();
+    if (!saved) return undefined;
+    const migrated = ensureWeightStockMigrated(saved).profile;
+    return migrated.lastLoadout?.rigInstanceId;
+  });
   const [lureStackKey, setLureStackKey] = useState<string | undefined>(() => {
     const saved = loadLocalProfile();
     if (!saved) return undefined;
@@ -663,6 +677,16 @@ export default function App() {
     return getBraidInstanceById(profile, braidInstanceId, loadout.braid.id) ?? null;
   }, [profile, braidInstanceId, loadout.braid.id]);
 
+  const activeLeaderInstance = useMemo(() => {
+    if (!profile || loadout.leader.id === 'none') return null;
+    return getLeaderInstanceById(profile, leaderInstanceId, loadout.leader.id) ?? null;
+  }, [profile, leaderInstanceId, loadout.leader.id]);
+
+  const activeRigInstance = useMemo(() => {
+    if (!profile || loadout.rig.id === 'direct') return null;
+    return getRigInstanceById(profile, rigInstanceId, loadout.rig.id) ?? null;
+  }, [profile, rigInstanceId, loadout.rig.id]);
+
   const remainingLineM = activeBraidInstance?.remainingLengthM ?? loadout.braid.spoolLengthM;
 
   const activePreset = useMemo(
@@ -671,6 +695,8 @@ export default function App() {
         rodInstanceId: activeRodInstance?.instanceId,
         reelInstanceId: activeReelInstance?.instanceId,
         braidInstanceId: activeBraidInstance?.instanceId,
+        leaderInstanceId: activeLeaderInstance?.instanceId,
+        rigInstanceId: activeRigInstance?.instanceId,
         lureStackKey: activeLureStackObj?.stackKey,
       }),
     [
@@ -679,6 +705,8 @@ export default function App() {
       activeRodInstance?.instanceId,
       activeReelInstance?.instanceId,
       activeBraidInstance?.instanceId,
+      activeLeaderInstance?.instanceId,
+      activeRigInstance?.instanceId,
       activeLureStackObj?.stackKey,
     ]
   );
@@ -689,7 +717,9 @@ export default function App() {
       activeReelInstance,
       activeLureStackObj?.stats,
       activeBraidInstance,
-      activeLureStackObj?.setId
+      activeLureStackObj?.setId,
+      activeLeaderInstance,
+      loadout.lure.supportsRig ? activeRigInstance : null
     );
     const mastery = computeFishpediaMasteryBonuses(profile?.fishpedia).bonuses;
     const merged = { ...base };
@@ -702,7 +732,16 @@ export default function App() {
       }
     }
     return merged;
-  }, [activeRodInstance, activeReelInstance, activeLureStackObj, activeBraidInstance, profile?.fishpedia]);
+  }, [
+    activeRodInstance,
+    activeReelInstance,
+    activeLureStackObj,
+    activeBraidInstance,
+    activeLeaderInstance,
+    activeRigInstance,
+    loadout.lure.supportsRig,
+    profile?.fishpedia,
+  ]);
 
   const physics = useMemo(
     () => evaluateSetup(loadout, activity, rpgBonuses, remainingLineM),
@@ -821,6 +860,8 @@ export default function App() {
     activeRodInstance,
     activeReelInstance,
     activeBraidInstance,
+    activeLeaderInstance,
+    activeRigInstance,
     remainingLineM,
     activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
@@ -865,6 +906,8 @@ export default function App() {
     activeRodInstance,
     activeReelInstance,
     activeBraidInstance,
+    activeLeaderInstance,
+    activeRigInstance,
     remainingLineM,
     activeLureStackKey: activeLureStackObj?.stackKey ?? makeLureStackKey(loadout.lure.id, loadout.lureColorId),
     dragPercent,
@@ -945,6 +988,8 @@ export default function App() {
       setRodInstanceId(resolved.rodInstanceId);
       setReelInstanceId(resolved.reelInstanceId);
       setBraidInstanceId(resolved.braidInstanceId);
+      setLeaderInstanceId(resolved.leaderInstanceId);
+      setRigInstanceId(resolved.rigInstanceId);
       setLureStackKey(resolved.lureStackKey);
       setLoadout(resolved.loadout);
       if (resolved.loadout.rod.id !== loadout.rod.id) setRodBroken(false);
@@ -954,6 +999,8 @@ export default function App() {
           rodInstanceId: resolved.rodInstanceId,
           reelInstanceId: resolved.reelInstanceId,
           braidInstanceId: resolved.braidInstanceId,
+          leaderInstanceId: resolved.leaderInstanceId,
+          rigInstanceId: resolved.rigInstanceId,
           lureStackKey: resolved.lureStackKey,
         }),
         updatedAt: Date.now(),
@@ -1019,6 +1066,8 @@ export default function App() {
             setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
             setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
             setBraidInstanceId(recovered.lastLoadout?.braidInstanceId ?? recovered.braidInstances?.[0]?.instanceId);
+            setLeaderInstanceId(recovered.lastLoadout?.leaderInstanceId);
+            setRigInstanceId(recovered.lastLoadout?.rigInstanceId);
             setLureStackKey(recovered.lastLoadout?.lureStackKey);
             const boundLake = resolveValidLakeId(recovered.lastLakeId);
             const boundSpot = getLakeConfig(boundLake).presetSpots[0];
@@ -1064,6 +1113,8 @@ export default function App() {
         setRodInstanceId(workingLocal.lastLoadout?.rodInstanceId ?? workingLocal.rodInstances?.[0]?.instanceId);
         setReelInstanceId(workingLocal.lastLoadout?.reelInstanceId ?? workingLocal.reelInstances?.[0]?.instanceId);
         setBraidInstanceId(workingLocal.lastLoadout?.braidInstanceId ?? workingLocal.braidInstances?.[0]?.instanceId);
+        setLeaderInstanceId(workingLocal.lastLoadout?.leaderInstanceId);
+        setRigInstanceId(workingLocal.lastLoadout?.rigInstanceId);
         setLureStackKey(workingLocal.lastLoadout?.lureStackKey);
         setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
         syncProfileToCloud(workingLocal);
@@ -1093,6 +1144,8 @@ export default function App() {
             setRodInstanceId(recovered.lastLoadout?.rodInstanceId ?? recovered.rodInstances?.[0]?.instanceId);
             setReelInstanceId(recovered.lastLoadout?.reelInstanceId ?? recovered.reelInstances?.[0]?.instanceId);
             setBraidInstanceId(recovered.lastLoadout?.braidInstanceId ?? recovered.braidInstances?.[0]?.instanceId);
+            setLeaderInstanceId(recovered.lastLoadout?.leaderInstanceId);
+            setRigInstanceId(recovered.lastLoadout?.rigInstanceId);
             setLureStackKey(recovered.lastLoadout?.lureStackKey);
             setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
             if (mustSync || recoveredChanged) {
@@ -1376,7 +1429,10 @@ export default function App() {
         latestPropsRef.current.activeLureStackKey
       );
       let nextProf = lost.protected ? curProf : lost.profile;
-      const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+      const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag', {
+        leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+        rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+      });
       nextProf = termLoss.profile;
       updateProfile(nextProf);
       const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
@@ -1789,7 +1845,10 @@ export default function App() {
         const curProf = latestPropsRef.current.profile;
         let extraNote = '';
         if (curProf) {
-          const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap');
+          const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap', {
+            leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+            rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+          });
           updateProfile(termLoss.profile);
           if (termLoss.summaryParts.length > 0) {
             extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
@@ -3200,7 +3259,10 @@ export default function App() {
                 });
               }
               if (salvaged) {
-                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag', {
+        leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+        rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+      });
                 nextProf = termLoss.profile;
                 updateProfile(nextProf);
                 const extraNote = termLoss.summaryParts.length > 0 ? ` Lost: ${termLoss.summaryParts.join(', ')}.` : '';
@@ -3217,7 +3279,10 @@ export default function App() {
                   latestPropsRef.current.activeLureStackKey
                 );
                 nextProf = lost.protected ? nextProf : lost.profile;
-                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag');
+                const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag', {
+        leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+        rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+      });
                 nextProf = termLoss.profile;
                 updateProfile(nextProf);
                 const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
@@ -3280,12 +3345,22 @@ export default function App() {
               nextSnagProf = addLootboxKeys(nextSnagProf, 1);
             }
             if (ld.leader.id !== 'none') {
-              const ldWear = damageLeaderDurability(nextSnagProf, ld.leader.id, 6);
+              const ldWear = damageLeaderDurability(
+                nextSnagProf,
+                ld.leader.id,
+                6,
+                latestPropsRef.current.activeLeaderInstance?.instanceId
+              );
               nextSnagProf = ldWear.profile;
               if (ldWear.wornOut) wornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
             }
             if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
-              const rgWear = damageRigDurability(nextSnagProf, ld.rig.id, 8);
+              const rgWear = damageRigDurability(
+                nextSnagProf,
+                ld.rig.id,
+                8,
+                latestPropsRef.current.activeRigInstance?.instanceId
+              );
               nextSnagProf = rgWear.profile;
               if (rgWear.wornOut) wornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
             }
@@ -3409,7 +3484,10 @@ export default function App() {
           const curProf = latestPropsRef.current.profile;
           let extraNote = '';
           if (curProf) {
-            const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap');
+            const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap', {
+            leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+            rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+          });
             updateProfile(termLoss.profile);
             if (termLoss.summaryParts.length > 0) {
               extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
@@ -3498,7 +3576,10 @@ export default function App() {
               ld.braid.id,
               clampedLoss
             );
-            const termLoss = applyTerminalTackleLoss(braidLoss.profile, ld, 'snap');
+            const termLoss = applyTerminalTackleLoss(braidLoss.profile, ld, 'snap', {
+              leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+              rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+            });
             if (termLoss.summaryParts.length > 0) {
               lossSummary = ` · Lost: ${termLoss.summaryParts.join(', ')}`;
             }
@@ -4340,7 +4421,10 @@ export default function App() {
                 latestPropsRef.current.activeLureStackKey
               );
               let nextProf = lost.profile;
-              const termLoss = applyTerminalTackleLoss(nextProf, ld, 'pike_cutoff');
+              const termLoss = applyTerminalTackleLoss(nextProf, ld, 'pike_cutoff', {
+                leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+                rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+              });
               nextProf = termLoss.profile;
               if (termLoss.summaryParts.length > 0) {
                 extraNote = ` + ${termLoss.summaryParts.join(' + ')}`;
@@ -4765,7 +4849,12 @@ export default function App() {
             if (ld.leader.id !== 'none') {
               const ldDmg =
                 4 + (fish.species.hasRazorTeeth ? 5 : 0) + Math.min(8, Math.round(fish.weightKg * 1.1));
-              const ldWear = damageLeaderDurability(updatedProf, ld.leader.id, ldDmg);
+              const ldWear = damageLeaderDurability(
+                updatedProf,
+                ld.leader.id,
+                ldDmg,
+                latestPropsRef.current.activeLeaderInstance?.instanceId
+              );
               updatedProf = ldWear.profile;
               if (ldWear.wornOut) {
                 termWornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
@@ -4773,7 +4862,12 @@ export default function App() {
             }
             if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
               const rgDmg = 5 + Math.min(7, Math.round(fish.weightKg * 0.9));
-              const rgWear = damageRigDurability(updatedProf, ld.rig.id, rgDmg);
+              const rgWear = damageRigDurability(
+                updatedProf,
+                ld.rig.id,
+                rgDmg,
+                latestPropsRef.current.activeRigInstance?.instanceId
+              );
               updatedProf = rgWear.profile;
               if (rgWear.wornOut) {
                 termWornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
@@ -6358,6 +6452,8 @@ export default function App() {
           rodInstanceId={activeRodInstance?.instanceId}
           reelInstanceId={activeReelInstance?.instanceId}
           braidInstanceId={activeBraidInstance?.instanceId}
+          leaderInstanceId={activeLeaderInstance?.instanceId}
+          rigInstanceId={activeRigInstance?.instanceId}
           lureStackKey={activeLureStackObj?.stackKey}
           rpgBonuses={rpgBonuses}
           remainingLineM={remainingLineM}
@@ -6385,10 +6481,26 @@ export default function App() {
               (next.braid.id === loadout.braid.id
                 ? activeBraidInstance?.instanceId
                 : getBraidInstanceById(profile, undefined, next.braid.id)?.instanceId);
+            const nextLeaderInstId =
+              next.leader.id === 'none'
+                ? undefined
+                : meta?.leaderInstanceId ??
+                  (next.leader.id === loadout.leader.id
+                    ? activeLeaderInstance?.instanceId
+                    : getLeaderInstanceById(profile, undefined, next.leader.id)?.instanceId);
+            const nextRigInstId =
+              next.rig.id === 'direct'
+                ? undefined
+                : meta?.rigInstanceId ??
+                  (next.rig.id === loadout.rig.id
+                    ? activeRigInstance?.instanceId
+                    : getRigInstanceById(profile, undefined, next.rig.id)?.instanceId);
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
             if (nextRodInstId !== rodInstanceId) setRodInstanceId(nextRodInstId);
             if (nextReelInstId !== reelInstanceId) setReelInstanceId(nextReelInstId);
             if (nextBraidInstId !== braidInstanceId) setBraidInstanceId(nextBraidInstId);
+            if (nextLeaderInstId !== leaderInstanceId) setLeaderInstanceId(nextLeaderInstId);
+            if (nextRigInstId !== rigInstanceId) setRigInstanceId(nextRigInstId);
             if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
             setLoadout(next);
             if (next.rod.id !== loadout.rod.id) setRodBroken(false);
@@ -6396,9 +6508,9 @@ export default function App() {
             if (nextRodInstId) seenKeys.push(makeNewItemKey('rod', nextRodInstId));
             if (nextReelInstId) seenKeys.push(makeNewItemKey('reel', nextReelInstId));
             if (nextBraidInstId) seenKeys.push(makeNewItemKey('braid', nextBraidInstId));
+            if (nextLeaderInstId) seenKeys.push(makeNewItemKey('leader', nextLeaderInstId));
+            if (nextRigInstId) seenKeys.push(makeNewItemKey('rig', nextRigInstId));
             if (nextLureKey) seenKeys.push(makeNewItemKey('lure', nextLureKey));
-            if (next.leader.id !== loadout.leader.id) seenKeys.push(makeNewItemKey('leader', next.leader.id));
-            if (next.rig.id !== loadout.rig.id) seenKeys.push(makeNewItemKey('rig', next.rig.id));
             if (next.weight.id !== loadout.weight.id) seenKeys.push(makeNewItemKey('weight', next.weight.id));
             const clearedProfile = clearNewItemKeys(profile, seenKeys);
             updateProfile({
@@ -6407,6 +6519,8 @@ export default function App() {
                 rodInstanceId: nextRodInstId,
                 reelInstanceId: nextReelInstId,
                 braidInstanceId: nextBraidInstId,
+                leaderInstanceId: nextLeaderInstId,
+                rigInstanceId: nextRigInstId,
                 lureStackKey: nextLureKey,
               }),
               updatedAt: Date.now(),
@@ -6718,6 +6832,8 @@ export default function App() {
         activeRodInstance={activeRodInstance}
         activeReelInstance={activeReelInstance}
         activeBraidInstance={activeBraidInstance}
+        activeLeaderInstance={activeLeaderInstance}
+        activeRigInstance={loadout.lure.supportsRig ? activeRigInstance : null}
         activeLureStack={activeLureStackObj}
         onOpenPresetsPage={() => {
           setInGameReturnReady(true);
