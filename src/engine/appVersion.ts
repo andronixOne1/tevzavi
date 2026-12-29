@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.14';
+export const APP_VERSION = '1.6.15';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.15',
+    date: 'Dec 29, 2026',
+    title: 'Test-Scaled Rod Blank Thickness & Guide Ring Sizes',
+    highlights: [
+      'Lower-test rods (Nano / UL / Light) now render with physically thinner blanks and smaller, tighter-hugging guide rings, scaling smoothly up to the full default thickness and ring size on 80g+ Heavy / XH rods.',
+      'Matched the exact same blank & guide ring scaling inside 3D inventory previews and item thumbnails.',
+    ],
+  },
   {
     version: '1.6.14',
     date: 'Dec 29, 2026',

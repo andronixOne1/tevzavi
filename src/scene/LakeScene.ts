@@ -4046,10 +4046,16 @@ if (uwWeedWp.y > -0.06) {
     omega: number;
     zeta: number;
     oscPower: number;
+    blankScale: number;
+    guideScale: number;
   } {
     const testNorm = Math.max(
       0,
       Math.min(1, Math.log10(Math.max(1, rod.maxTestG)) / Math.log10(110))
+    );
+    const dimNorm = Math.max(
+      0,
+      Math.min(1, Math.log10(Math.max(1, rod.maxTestG)) / Math.log10(80))
     );
     const act: RodActionId = rod.action ?? 'moderate_fast';
     const actionFlex = LakeScene.BLANK_ACTION_FLEX[act] ?? 0.68;
@@ -4058,7 +4064,9 @@ if (uwWeedWp.y > -0.06) {
     const omega = (LakeScene.BLANK_OMEGA_BASE[act] ?? 28.0) * (0.86 + testNorm * 0.38);
     const zeta = Math.min(0.74, (LakeScene.BLANK_ZETA_BASE[act] ?? 0.32) + testNorm * 0.14);
     const oscPower = LakeScene.BLANK_OSC_POWER[act] ?? 1.9;
-    return { compliance, omega, zeta, oscPower };
+    const blankScale = 0.44 + dimNorm * 0.56;
+    const guideScale = 0.46 + dimNorm * 0.54;
+    return { compliance, omega, zeta, oscPower, blankScale, guideScale };
   }
 
   private updateRodGeometry(
@@ -4079,7 +4087,9 @@ if (uwWeedWp.y > -0.06) {
     blankOscY = 0,
     blankOscX = 0,
     blankOscVelY = 0,
-    oscPower = 1.9
+    oscPower = 1.9,
+    blankScale = 1.0,
+    guideScale = 1.0
   ): THREE.Vector3 {
     const visualLen = Math.max(1.3, Math.min(2.75, lengthM)) * 0.92;
     const segLen = visualLen / this.rodSegments;
@@ -4169,7 +4179,7 @@ if (uwWeedWp.y > -0.06) {
       const upRef = Math.abs(this._rodT.dot(this._rodRef)) > 0.92 ? this._rodAltRef : this._rodRef;
       this._rodN.crossVectors(upRef, this._rodT).normalize();
       this._rodB.crossVectors(this._rodT, this._rodN).normalize();
-      const radius = 0.0068 * (1.15 * (1 - t) + 0.28 * t);
+      const radius = Math.max(0.0011, 0.0068 * blankScale * (1.15 * (1 - t) + 0.28 * t));
 
       if (t >= 0.81) {
         this._rodRingCol.copy(this._rodTipCol);
@@ -4210,8 +4220,9 @@ if (uwWeedWp.y > -0.06) {
         continue;
       }
       this.rodGuides[i].visible = true;
+      this.rodGuides[i].scale.setScalar(guideScale);
       curve.getPointAt(gt, guidePos);
-      const drop = 0.022 - i * 0.0022;
+      const drop = (0.022 - i * 0.0022) * guideScale;
       this.rodGuides[i].position.set(guidePos.x, guidePos.y - drop, guidePos.z);
     }
 
@@ -5150,7 +5161,9 @@ if (uwWeedWp.y > -0.06) {
         this.blankOscY,
         this.blankOscX,
         this.blankOscVelY,
-        blankProf.oscPower
+        blankProf.oscPower,
+        blankProf.blankScale,
+        blankProf.guideScale
       );
 
       this.anglerGroup.updateMatrixWorld(true);

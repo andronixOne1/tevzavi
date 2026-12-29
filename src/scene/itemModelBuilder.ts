@@ -140,9 +140,16 @@ export function buildItem3DGroup(
       content.add(fbHandle);
     }
 
+    const dimNorm = Math.max(
+      0,
+      Math.min(1, Math.log10(Math.max(1, item.spec.maxTestG)) / Math.log10(80))
+    );
+    const blankScale = 0.44 + dimNorm * 0.56;
+    const guideScale = 0.46 + dimNorm * 0.54;
+
     const blankLen = 1.68;
     const blank = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0028, 0.0105, blankLen, 10),
+      new THREE.CylinderGeometry(0.0028 * blankScale, 0.0105 * blankScale, blankLen, 10),
       new THREE.MeshStandardMaterial({ color: vis.blankHex, metalness: 0.42, roughness: 0.28 })
     );
     blank.rotation.x = Math.PI / 2;
@@ -151,7 +158,7 @@ export function buildItem3DGroup(
 
     const tipLen = 0.24;
     const tip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0025, 0.004, tipLen, 8),
+      new THREE.CylinderGeometry(0.0025 * blankScale, 0.004 * blankScale, tipLen, 8),
       new THREE.MeshStandardMaterial({
         color: vis.accentHex,
         emissive: vis.accentHex,
@@ -191,12 +198,18 @@ export function buildItem3DGroup(
     });
     const guideZ = [-0.28, -0.58, -0.88, -1.18, -1.44, -1.67];
     guideZ.forEach((gz, i) => {
-      const r = Math.max(0.006, 0.02 - i * 0.0026);
-      const legH = Math.max(0.008, 0.032 - i * 0.0044);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.003, legH, 0.005), guideMat);
-      foot.position.set(0, -legH / 2 - 0.004, gz);
+      const r = Math.max(0.006, 0.02 - i * 0.0026) * guideScale;
+      const legH = Math.max(0.008, 0.032 - i * 0.0044) * guideScale;
+      const foot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.003 * guideScale, legH, 0.005 * guideScale),
+        guideMat
+      );
+      foot.position.set(0, -legH / 2 - 0.004 * blankScale, gz);
       content.add(foot);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0018, 7, 16), guideMat);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.0018 * guideScale, 7, 16),
+        guideMat
+      );
       ring.position.set(0, -legH - r * 0.6, gz);
       content.add(ring);
     });
