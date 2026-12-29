@@ -687,6 +687,8 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     const mergedNewKeys = Array.from(new Set([...cleanedKeys, ...freshNewKeys]));
     working = {
       ...syncTerminalFieldsFromInstances(working, nextLeaderInsts, nextRigInsts),
+      weightStock: {},
+      ownedWeights: ['w_0'],
       newItemKeys: mergedNewKeys,
       terminalRpgVersion: TERMINAL_RPG_VERSION,
       updatedAt: now,
@@ -2658,7 +2660,7 @@ export function getLeaderInstanceById(
   if (!profile?.leaderInstances?.length) return undefined;
   if (instanceId) {
     const exact = profile.leaderInstances.find((i) => i.instanceId === instanceId && i.qty > 0);
-    if (exact) return exact;
+    if (exact && (!fallbackBaseId || exact.baseId === fallbackBaseId)) return exact;
   }
   if (fallbackBaseId && fallbackBaseId !== 'none') {
     const matches = profile.leaderInstances
@@ -2677,7 +2679,7 @@ export function getRigInstanceById(
   if (!profile?.rigInstances?.length) return undefined;
   if (instanceId) {
     const exact = profile.rigInstances.find((i) => i.instanceId === instanceId && i.qty > 0);
-    if (exact) return exact;
+    if (exact && (!fallbackBaseId || exact.baseId === fallbackBaseId)) return exact;
   }
   if (fallbackBaseId && fallbackBaseId !== 'direct') {
     const matches = profile.rigInstances
@@ -3179,12 +3181,10 @@ export function computeBundleRemainingCost(
   if (getLeaderStockQty(profile, bundle.leaderId) <= 0) {
     cost += LEADERS.find((l) => l.id === bundle.leaderId)?.priceFc ?? 0;
   }
-  if (getRigStockQty(profile, bundle.rigId) <= 0) {
-    cost += RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
-  }
+  const bundleRigPrice = RIGS.find((r) => r.id === bundle.rigId)?.priceFc ?? 0;
   for (const wid of bundle.weightIds) {
     if (getRigStockQtyForWeight(profile, bundle.rigId, wid) <= 0) {
-      cost += WEIGHTS.find((w) => w.id === wid)?.priceFc ?? 0;
+      cost += bundleRigPrice;
     }
   }
   for (const l of bundle.lures) {
@@ -3292,6 +3292,10 @@ export function purchaseStarterBundle(
         (i) => i.baseId === bundle.rigId && i.weightId === primaryWeightId && i.qty > 0
       ) ?? next.rigInstances?.find((i) => i.baseId === bundle.rigId && i.qty > 0)
     : undefined;
+  const primaryLeaderInst =
+    bundle.leaderId !== 'none'
+      ? getLeaderInstanceById(next, undefined, bundle.leaderId)
+      : undefined;
   const lastLoadout: SavedLoadoutIds = {
     rodId: bundle.rodId,
     rodInstanceId,
@@ -3301,6 +3305,7 @@ export function purchaseStarterBundle(
     braidId: bundle.braidId,
     braidInstanceId,
     leaderId: bundle.leaderId,
+    leaderInstanceId: primaryLeaderInst?.instanceId,
     lureId: firstLure.lureId,
     lureColorId: firstLure.colorId,
     lureStackKey: makeLureStackKey(firstLure.lureId, firstLure.colorId),
@@ -3360,6 +3365,9 @@ export function sellOwnedItem(
     if (lure.priceFc <= 0) return { profile, refundFc: 0, error: 'Free items cannot be sold.' };
     const col = colorId ?? lure.defaultColorId;
     const key = instanceOrStackKey || makeLureStackKey(id, col);
+    if (isItemLocked(profile, 'lure', key)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const stack = profile.ownedLures[key];
     if (!stack || stack.qty <= 0) return { profile, refundFc: 0, error: 'Item not owned.' };
     const refundFc = getLureStackSellRefundFc(stack, lure);
@@ -3368,6 +3376,7 @@ export function sellOwnedItem(
       profile: {
         ...res.profile,
         coins: res.profile.coins + refundFc,
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc,
@@ -3375,6 +3384,9 @@ export function sellOwnedItem(
   }
 
   if (kind === 'rod') {
+    if (isItemLocked(profile, 'rod', instanceOrStackKey ?? id)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const instances = [...(profile.rodInstances ?? [])];
     const idx = instanceOrStackKey
       ? instances.findIndex((i) => i.instanceId === instanceOrStackKey)
@@ -3392,10 +3404,14 @@ export function sellOwnedItem(
           coins: profile.coins + refundFc,
           ownedRods,
           rodInstances: instances,
+          marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
           updatedAt: Date.now(),
         },
         refundFc,
       };
+    }
+    if (instanceOrStackKey) {
+      return { profile, refundFc: 0, error: 'Item already sold or not found.' };
     }
     if (!profile.ownedRods.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
     const refundFc = getSellRefundFc(kind, id);
@@ -3405,6 +3421,7 @@ export function sellOwnedItem(
         ...profile,
         coins: profile.coins + refundFc,
         ownedRods: profile.ownedRods.filter((x) => x !== id),
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc,
@@ -3412,6 +3429,9 @@ export function sellOwnedItem(
   }
 
   if (kind === 'reel') {
+    if (isItemLocked(profile, 'reel', instanceOrStackKey ?? id)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const instances = [...(profile.reelInstances ?? [])];
     const idx = instanceOrStackKey
       ? instances.findIndex((i) => i.instanceId === instanceOrStackKey)
@@ -3429,10 +3449,14 @@ export function sellOwnedItem(
           coins: profile.coins + refundFc,
           ownedReels,
           reelInstances: instances,
+          marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
           updatedAt: Date.now(),
         },
         refundFc,
       };
+    }
+    if (instanceOrStackKey) {
+      return { profile, refundFc: 0, error: 'Item already sold or not found.' };
     }
     if (!profile.ownedReels.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
     const refundFc = getSellRefundFc(kind, id);
@@ -3442,6 +3466,7 @@ export function sellOwnedItem(
         ...profile,
         coins: profile.coins + refundFc,
         ownedReels: profile.ownedReels.filter((x) => x !== id),
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc,
@@ -3453,6 +3478,9 @@ export function sellOwnedItem(
     return { profile, refundFc: 0, error: 'Free starter items cannot be sold.' };
   }
   if (kind === 'braid') {
+    if (isItemLocked(profile, 'braid', instanceOrStackKey ?? id)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const instances = [...(profile.braidInstances ?? [])];
     const idx = instanceOrStackKey
       ? instances.findIndex((b) => b.instanceId === instanceOrStackKey)
@@ -3477,12 +3505,16 @@ export function sellOwnedItem(
         refundFc,
       };
     }
+    if (instanceOrStackKey) {
+      return { profile, refundFc: 0, error: 'Item already sold or not found.' };
+    }
     if (!profile.ownedBraids.includes(id)) return { profile, refundFc: 0, error: 'Not owned.' };
     return {
       profile: {
         ...profile,
         coins: profile.coins + refundFc,
         ownedBraids: profile.ownedBraids.filter((x) => x !== id),
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc,
@@ -3492,19 +3524,25 @@ export function sellOwnedItem(
     if (id === 'none' || getLeaderStockQty(profile, id) <= 0) {
       return { profile, refundFc: 0, error: 'No leaders of this type to sell.' };
     }
-    const inst = getLeaderInstanceById(profile, instanceOrStackKey, id);
-    const ldSpec = LEADERS.find((x) => x.id === id);
+    const inst = instanceOrStackKey
+      ? profile.leaderInstances?.find((i) => i.instanceId === instanceOrStackKey && i.qty > 0)
+      : getLeaderInstanceById(profile, undefined, id);
+    if (instanceOrStackKey && !inst) {
+      return { profile, refundFc: 0, error: 'Leader already sold or not found.' };
+    }
+    const ldSpec = LEADERS.find((x) => x.id === (inst?.baseId ?? id));
     const actualRefund = inst && ldSpec
       ? getTerminalInstanceSellRefundFc(inst, ldSpec.priceFc, ldSpec.packSize ?? LEADER_PACK_SIZE)
       : refundFc;
     if (inst && hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, refundFc: 0, error: 'Indestructible leader cannot be sold.' };
     }
-    const res = consumeOneLeaderUnit(profile, id, inst?.instanceId);
+    const res = consumeOneLeaderUnit(profile, inst?.baseId ?? id, inst?.instanceId);
     return {
       profile: {
         ...res.profile,
         coins: res.profile.coins + actualRefund,
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc: actualRefund,
@@ -3514,19 +3552,25 @@ export function sellOwnedItem(
     if (id === 'direct' || getRigStockQty(profile, id) <= 0) {
       return { profile, refundFc: 0, error: 'No rigs of this type to sell.' };
     }
-    const inst = getRigInstanceById(profile, instanceOrStackKey, id);
-    const rgSpec = RIGS.find((x) => x.id === id);
+    const inst = instanceOrStackKey
+      ? profile.rigInstances?.find((i) => i.instanceId === instanceOrStackKey && i.qty > 0)
+      : getRigInstanceById(profile, undefined, id);
+    if (instanceOrStackKey && !inst) {
+      return { profile, refundFc: 0, error: 'Rig already sold or not found.' };
+    }
+    const rgSpec = RIGS.find((x) => x.id === (inst?.baseId ?? id));
     const actualRefund = inst && rgSpec
       ? getTerminalInstanceSellRefundFc(inst, rgSpec.priceFc, rgSpec.packSize ?? RIG_PACK_SIZE)
       : refundFc;
     if (inst && hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, refundFc: 0, error: 'Indestructible rig cannot be sold.' };
     }
-    const res = consumeOneRigUnit(profile, id, inst?.instanceId);
+    const res = consumeOneRigUnit(profile, inst?.baseId ?? id, inst?.instanceId);
     return {
       profile: {
         ...res.profile,
         coins: res.profile.coins + actualRefund,
+        marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
       refundFc: actualRefund,
@@ -3541,6 +3585,7 @@ export function sellOwnedItem(
     profile: {
       ...res.profile,
       coins: res.profile.coins + refundFc,
+      marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
       updatedAt: Date.now(),
     },
     refundFc,
@@ -3616,7 +3661,11 @@ export function createStarterProfile(name: string): PlayerProfile {
     newItemKeys: [],
     rodInstances: [],
     reelInstances: [],
+    braidInstances: [],
+    leaderInstances: [],
+    rigInstances: [],
     rpgProfileVersion: RPG_PROFILE_VERSION,
+    terminalRpgVersion: TERMINAL_RPG_VERSION,
     bestPerchKg: 0,
     bestPerchCm: 0,
     bestPikeKg: 0,
@@ -4047,6 +4096,9 @@ export function removeItemForMarketplaceListing(
   if (!lure) return { profile, feeFc, error: 'Lure specification not found.' };
   const colId = params.colorId ?? lure.defaultColorId;
   const key = params.instanceOrStackKey || makeLureStackKey(params.baseId, colId);
+  if (isItemLocked(profile, 'lure', key)) {
+    return { profile, feeFc, error: 'This item is locked. Unlock it first.' };
+  }
   const stack = profile.ownedLures[key];
   if (!stack || stack.qty <= 0) {
     return { profile, feeFc, error: 'Lure is no longer in your inventory.' };
@@ -4820,36 +4872,45 @@ export function resolveOwnedLoadout(
   const lureColorId = chosenStack ? chosenStack.colorId : lure.defaultColorId;
 
   const hasRig = (rId: string) => rId === 'direct' || getRigStockQty(profile, rId) > 0;
-  let rig =
-    (hasRig(current.rig.id) && RIGS.find((r) => r.id === current.rig.id)) ||
-    RIGS.find((r) => hasRig(r.id) && (lure.supportsRig ? r.requiresSoftbait : !r.requiresSoftbait)) ||
-    RIGS[0];
-
-  if (!lure.supportsRig) {
-    rig = RIGS[0];
-  } else if (!rig.requiresSoftbait) {
-    const ownedSoftRig = RIGS.find((r) => r.requiresSoftbait && hasRig(r.id));
-    if (ownedSoftRig) rig = ownedSoftRig;
-  }
-
-  const rigInst =
-    lure.supportsRig && rig.id !== 'direct'
-      ? getRigInstanceById(profile, preferredRigInstanceId, rig.id)
+  let rig = RIGS[0];
+  let rigInst: OwnedTerminalInstance | undefined;
+  let weight = WEIGHTS[0];
+  if (lure.supportsRig) {
+    const ownedSoftInsts = (profile.rigInstances ?? []).filter(
+      (i) => i.qty > 0 && RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+    );
+    const exactRigInst = preferredRigInstanceId
+      ? ownedSoftInsts.find((i) => i.instanceId === preferredRigInstanceId)
       : undefined;
-  const builtInWeight = rigInst?.weightId
-    ? WEIGHTS.find((w) => w.id === rigInst.weightId)
-    : undefined;
-  const ownedNonZeroWeights = WEIGHTS.filter(
-    (w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0
-  );
-  const weight = lure.supportsRig
-    ? builtInWeight ??
-      ((current.weight.grams > 0 &&
-        getWeightStockQty(profile, current.weight.id) > 0 &&
-        WEIGHTS.find((w) => w.id === current.weight.id)) ||
-      ownedNonZeroWeights[0] ||
-      WEIGHTS[0])
-    : WEIGHTS[0];
+    if (exactRigInst) {
+      rigInst = exactRigInst;
+    } else if (ownedSoftInsts.length > 0) {
+      const targetG = current.weight.grams > 0 ? current.weight.grams : 5;
+      const rodMaxG = rod.maxTestG;
+      const fitsRod = ownedSoftInsts.filter((i) => (i.weightG ?? 0) <= rodMaxG);
+      const pool = fitsRod.length > 0 ? fitsRod : ownedSoftInsts;
+      rigInst = [...pool].sort((a, b) => {
+        const dA = Math.abs((a.weightG ?? 5) - targetG);
+        const dB = Math.abs((b.weightG ?? 5) - targetG);
+        if (dA !== dB) return dA - dB;
+        const sameA = a.baseId === current.rig.id ? 0 : 1;
+        const sameB = b.baseId === current.rig.id ? 0 : 1;
+        if (sameA !== sameB) return sameA - sameB;
+        return (RARITY_RANK_TERM[b.rarity] ?? 0) - (RARITY_RANK_TERM[a.rarity] ?? 0);
+      })[0];
+    }
+    if (rigInst) {
+      rig = RIGS.find((r) => r.id === rigInst!.baseId && r.requiresSoftbait) ?? RIGS[0];
+      const builtInWeight = rigInst.weightId
+        ? WEIGHTS.find((w) => w.id === rigInst!.weightId && w.grams > 0)
+        : undefined;
+      weight = builtInWeight ?? WEIGHTS[0];
+    } else {
+      const ownedSoftRig = RIGS.find((r) => r.requiresSoftbait && hasRig(r.id));
+      rig = ownedSoftRig ?? RIGS[0];
+      weight = WEIGHTS[0];
+    }
+  }
 
   return {
     ...current,
@@ -4922,8 +4983,8 @@ export function deleteTacklePreset(
 export function inspectPresetMissingSlots(
   profile: PlayerProfile,
   preset: TacklePreset
-): Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'> {
-  const missing: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'> = [];
+): Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure' | 'rig'> {
+  const missing: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure' | 'rig'> = [];
   const hasRod = preset.rodInstanceId
     ? Boolean(profile.rodInstances?.some((i) => i.instanceId === preset.rodInstanceId))
     : profile.ownedRods.includes(preset.rodId);
@@ -4939,14 +5000,36 @@ export function inspectPresetMissingSlots(
     : profile.ownedBraids.includes(preset.braidId);
   if (!hasBraid) missing.push('braid');
 
-  if (preset.leaderId !== 'none' && getLeaderStockQty(profile, preset.leaderId) <= 0) {
-    missing.push('leader');
+  if (preset.leaderId !== 'none') {
+    const hasLeader = preset.leaderInstanceId
+      ? Boolean(
+          profile.leaderInstances?.some(
+            (i) => i.instanceId === preset.leaderInstanceId && i.qty > 0
+          )
+        )
+      : getLeaderStockQty(profile, preset.leaderId) > 0;
+    if (!hasLeader) missing.push('leader');
   }
 
   const stack =
     (preset.lureStackKey ? profile.ownedLures[preset.lureStackKey] : undefined) ??
     profile.ownedLures[makeLureStackKey(preset.lureId, preset.lureColorId)];
   if (!stack || stack.qty <= 0) missing.push('lure');
+
+  const lureSpec = LURES.find((l) => l.id === preset.lureId);
+  if (lureSpec?.supportsRig) {
+    const ownedSoftInsts = (profile.rigInstances ?? []).filter(
+      (i) => i.qty > 0 && RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+    );
+    const hasRig = preset.rigInstanceId
+      ? ownedSoftInsts.some((i) => i.instanceId === preset.rigInstanceId)
+      : ownedSoftInsts.some(
+          (i) =>
+            (!preset.rigId || preset.rigId === 'direct' || i.baseId === preset.rigId) &&
+            (!preset.weightId || preset.weightId === 'w_0' || i.weightId === preset.weightId)
+        ) || ownedSoftInsts.length > 0;
+    if (!hasRig) missing.push('rig');
+  }
 
   return missing;
 }
@@ -4963,7 +5046,7 @@ export function resolvePresetToLoadout(
   leaderInstanceId?: string;
   rigInstanceId?: string;
   lureStackKey?: string;
-  missingSlots: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure'>;
+  missingSlots: Array<'rod' | 'reel' | 'braid' | 'leader' | 'lure' | 'rig'>;
 } {
   const missingSlots = inspectPresetMissingSlots(profile, preset);
 
@@ -5008,7 +5091,9 @@ export function resolvePresetToLoadout(
   const leader =
     ((preset.leaderId === 'none' || getLeaderStockQty(profile, preset.leaderId) > 0) &&
       LEADERS.find((l) => l.id === (leaderInst?.baseId ?? preset.leaderId))) ||
-    fallback.leader;
+    (fallback.leader.id === 'none' || getLeaderStockQty(profile, fallback.leader.id) > 0
+      ? fallback.leader
+      : LEADERS[0]);
 
   const exactStack =
     (preset.lureStackKey ? profile.ownedLures[preset.lureStackKey] : undefined) ??
@@ -5054,15 +5139,9 @@ export function resolvePresetToLoadout(
     }
     const rigWeightId = rigInst?.weightId;
     const builtInW = rigWeightId
-      ? WEIGHTS.find((w) => w.id === rigWeightId)
+      ? WEIGHTS.find((w) => w.id === rigWeightId && w.grams > 0)
       : undefined;
-    const ownedW = WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0);
-    weight =
-      builtInW ??
-      ((preset.weightId && ownedW.find((w) => w.id === preset.weightId)) ||
-      (fallback.weight.grams > 0 && ownedW.find((w) => w.id === fallback.weight.id)) ||
-      ownedW[0] ||
-      WEIGHTS[0]);
+    weight = builtInW ?? WEIGHTS[0];
   }
 
   return {

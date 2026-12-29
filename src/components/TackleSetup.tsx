@@ -535,6 +535,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       investedUpgradeFc?: number;
     }
   ) => {
+    if (
+      (kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure') &&
+      isItemLocked(profile, kind, instanceOrStackKey ?? id)
+    ) {
+      return;
+    }
     const canList = kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure';
     if (refundFc <= 0 && !canList) return;
     setSellMode('choice');

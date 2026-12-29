@@ -254,7 +254,7 @@ import {
   getOwnedLureStacks,
   getRecordSellBonusPct,
   getRigInstanceById,
-  getWeightStockQty,
+  getRigStockQty,
   hasPlayableLoadout,
   isLoadoutRiggedToFish,
   LOW_LINE_THRESHOLD_M,
@@ -436,14 +436,18 @@ export default function App() {
     lureName: string;
     hasOtherLures: boolean;
   } | null>(null);
-  const [profile, setProfile] = useState<PlayerProfile | null>(() => {
+  const initialMigratedProfileRef = useRef<PlayerProfile | null | undefined>(undefined);
+  if (initialMigratedProfileRef.current === undefined) {
     const local = loadLocalProfile();
-    return local ? ensureWeightStockMigrated(local).profile : null;
-  });
-  const [showNameModal, setShowNameModal] = useState<boolean>(() => !loadLocalProfile());
+    initialMigratedProfileRef.current = local ? ensureWeightStockMigrated(local).profile : null;
+  }
+  const initialMigratedProfile = initialMigratedProfileRef.current;
+
+  const [profile, setProfile] = useState<PlayerProfile | null>(initialMigratedProfile);
+  const [showNameModal, setShowNameModal] = useState<boolean>(() => !initialMigratedProfile);
   const [nameSubmitBusy, setNameSubmitBusy] = useState(false);
   const [nameSubmitError, setNameSubmitError] = useState<string | null>(null);
-  const [checkingDeviceAccount, setCheckingDeviceAccount] = useState<boolean>(() => !loadLocalProfile());
+  const [checkingDeviceAccount, setCheckingDeviceAccount] = useState<boolean>(() => !initialMigratedProfile);
   const [updateReq, setUpdateReq] = useState<UpdateRequirement | null>(null);
   const deviceIdRef = useRef<string | null>(null);
   const [showShop, setShowShop] = useState(false);
@@ -486,42 +490,24 @@ export default function App() {
   const [gyroError, setGyroError] = useState<string | null>(null);
   const [screen, setScreen] = useState<'setup' | 'fishing' | 'customize' | 'lootbox'>('setup');
   const [customizeInitialKind, setCustomizeInitialKind] = useState<'rod' | 'reel'>('rod');
-  const [rodInstanceId, setRodInstanceId] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.rodInstanceId ?? migrated.rodInstances?.[0]?.instanceId;
-  });
-  const [reelInstanceId, setReelInstanceId] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.reelInstanceId ?? migrated.reelInstances?.[0]?.instanceId;
-  });
-  const [braidInstanceId, setBraidInstanceId] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.braidInstanceId ?? migrated.braidInstances?.[0]?.instanceId;
-  });
-  const [leaderInstanceId, setLeaderInstanceId] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.leaderInstanceId;
-  });
-  const [rigInstanceId, setRigInstanceId] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.rigInstanceId;
-  });
-  const [lureStackKey, setLureStackKey] = useState<string | undefined>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return undefined;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return migrated.lastLoadout?.lureStackKey;
-  });
+  const [rodInstanceId, setRodInstanceId] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.rodInstanceId ?? initialMigratedProfile?.rodInstances?.[0]?.instanceId
+  );
+  const [reelInstanceId, setReelInstanceId] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.reelInstanceId ?? initialMigratedProfile?.reelInstances?.[0]?.instanceId
+  );
+  const [braidInstanceId, setBraidInstanceId] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.braidInstanceId ?? initialMigratedProfile?.braidInstances?.[0]?.instanceId
+  );
+  const [leaderInstanceId, setLeaderInstanceId] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.leaderInstanceId
+  );
+  const [rigInstanceId, setRigInstanceId] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.rigInstanceId
+  );
+  const [lureStackKey, setLureStackKey] = useState<string | undefined>(
+    () => initialMigratedProfile?.lastLoadout?.lureStackKey
+  );
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() =>
     getSavedGraphicsQuality()
   );
@@ -533,12 +519,11 @@ export default function App() {
     saveGraphicsQuality(q);
     sceneRef.current?.setGraphicsQuality(q);
   }, []);
-  const [loadout, setLoadout] = useState<TackleLoadout>(() => {
-    const saved = loadLocalProfile();
-    if (!saved) return INITIAL_LOADOUT;
-    const migrated = ensureWeightStockMigrated(saved).profile;
-    return applySavedLoadoutIds(migrated, INITIAL_LOADOUT, migrated.lastLoadout);
-  });
+  const [loadout, setLoadout] = useState<TackleLoadout>(() =>
+    initialMigratedProfile
+      ? applySavedLoadoutIds(initialMigratedProfile, INITIAL_LOADOUT, initialMigratedProfile.lastLoadout)
+      : INITIAL_LOADOUT
+  );
   const [recordRank, setRecordRank] = useState<1 | 2 | 3 | null>(null);
   const recordRankRef = useRef<1 | 2 | 3 | null>(null);
   recordRankRef.current = recordRank;
@@ -646,7 +631,7 @@ export default function App() {
     if (!profile) return null;
     const exact = getGearInstanceById(profile, 'rod', rodInstanceId);
     if (exact && exact.baseId === loadout.rod.id) return exact;
-    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4 };
     const matches = (profile.rodInstances ?? [])
       .filter((i) => i.baseId === loadout.rod.id)
       .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
@@ -657,7 +642,7 @@ export default function App() {
     if (!profile) return null;
     const exact = getGearInstanceById(profile, 'reel', reelInstanceId);
     if (exact && exact.baseId === loadout.reel.id) return exact;
-    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4 };
     const matches = (profile.reelInstances ?? [])
       .filter((i) => i.baseId === loadout.reel.id)
       .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
@@ -666,10 +651,24 @@ export default function App() {
 
   const activeLureStackObj = useMemo(() => {
     if (!profile) return null;
-    if (lureStackKey && profile.ownedLures[lureStackKey]?.qty > 0) {
-      return profile.ownedLures[lureStackKey];
+    if (lureStackKey) {
+      const exact = profile.ownedLures[lureStackKey];
+      if (
+        exact &&
+        exact.qty > 0 &&
+        exact.lureId === loadout.lure.id &&
+        exact.colorId === loadout.lureColorId
+      ) {
+        return exact;
+      }
     }
-    return profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)] ?? null;
+    const basic = profile.ownedLures[makeLureStackKey(loadout.lure.id, loadout.lureColorId)];
+    if (basic && basic.qty > 0) return basic;
+    return (
+      Object.values(profile.ownedLures).find(
+        (st) => st.qty > 0 && st.lureId === loadout.lure.id && st.colorId === loadout.lureColorId
+      ) ?? null
+    );
   }, [profile, lureStackKey, loadout.lure.id, loadout.lureColorId]);
 
   const activeBraidInstance = useMemo(() => {
@@ -925,7 +924,38 @@ export default function App() {
       next.lastLoadout?.lureStackKey ?? latestPropsRef.current.activeLureStackKey;
     const preferredRigInstId =
       next.lastLoadout?.rigInstanceId ?? latestPropsRef.current.activeRigInstance?.instanceId;
-    setLoadout((cur) => resolveOwnedLoadout(next, cur, preferredLureKey, preferredRigInstId));
+    setLoadout((cur) => {
+      const resolved = resolveOwnedLoadout(next, cur, preferredLureKey, preferredRigInstId);
+      if (resolved.lure.supportsRig && resolved.rig.id !== 'direct') {
+        const matchedRig =
+          (preferredRigInstId
+            ? next.rigInstances?.find(
+                (i) => i.instanceId === preferredRigInstId && i.baseId === resolved.rig.id && i.qty > 0
+              )
+            : undefined) ??
+          next.rigInstances?.find(
+            (i) =>
+              i.baseId === resolved.rig.id &&
+              i.weightG === resolved.weight.grams &&
+              i.qty > 0
+          );
+        if (matchedRig && matchedRig.instanceId !== preferredRigInstId) {
+          setRigInstanceId(matchedRig.instanceId);
+        }
+      } else if (!resolved.lure.supportsRig && preferredRigInstId) {
+        setRigInstanceId(undefined);
+      }
+      if (preferredLureKey) {
+        const curSt = next.ownedLures[preferredLureKey];
+        if (!curSt || curSt.qty <= 0) {
+          const nextSt = Object.values(next.ownedLures).find(
+            (s) => s.qty > 0 && s.lureId === resolved.lure.id && s.colorId === resolved.lureColorId
+          );
+          if (nextSt?.stackKey) setLureStackKey(nextSt.stackKey);
+        }
+      }
+      return resolved;
+    });
     syncProfileToCloud(next);
   }, []);
 
@@ -1119,25 +1149,37 @@ export default function App() {
         setRigInstanceId(workingLocal.lastLoadout?.rigInstanceId);
         setLureStackKey(workingLocal.lastLoadout?.lureStackKey);
         setLoadout((cur) => applySavedLoadoutIds(workingLocal, cur, workingLocal.lastLoadout));
-        syncProfileToCloud(workingLocal);
       }
       loadProfileFromCloud(local.playerId)
         .then((cloud) => {
           if (!active) return;
           let chosen = workingLocal;
           let usedCloud = false;
-          let mustSync = false;
+          let mustSync = needsSync;
           if (cloud) {
-            const cloudMig = ensureWeightStockMigrated({
-              ...cloud,
-              deviceId,
-              nameLower: cloud.name.trim().toLowerCase(),
-            });
-            if (cloud.updatedAt > local.updatedAt || cloudMig.migrated) {
+            const cloudRev = cloud.marketplaceRevision ?? 0;
+            const localRev = workingLocal.marketplaceRevision ?? 0;
+            const cloudIsNewer =
+              cloudRev > localRev ||
+              (cloudRev === localRev && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0));
+            if (cloudIsNewer) {
+              const cloudMig = ensureWeightStockMigrated({
+                ...cloud,
+                deviceId,
+                nameLower: cloud.name.trim().toLowerCase(),
+              });
               chosen = cloudMig.profile;
               usedCloud = true;
               mustSync = cloudMig.migrated || cloud.deviceId !== deviceId;
+            } else if (
+              (cloud.terminalRpgVersion ?? 0) < (workingLocal.terminalRpgVersion ?? 0) ||
+              (cloud.updatedAt ?? 0) < (workingLocal.updatedAt ?? 0) ||
+              cloud.deviceId !== deviceId
+            ) {
+              mustSync = true;
             }
+          } else {
+            mustSync = true;
           }
           const recovered = applyPendingCatchRecovery(chosen);
           const recoveredChanged = recovered !== chosen;
@@ -1150,9 +1192,9 @@ export default function App() {
             setRigInstanceId(recovered.lastLoadout?.rigInstanceId);
             setLureStackKey(recovered.lastLoadout?.lureStackKey);
             setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
-            if (mustSync || recoveredChanged) {
-              syncProfileToCloud(recovered);
-            }
+          }
+          if (mustSync || recoveredChanged) {
+            syncProfileToCloud(recovered);
           }
         })
         .catch(() => {
@@ -1161,6 +1203,8 @@ export default function App() {
           if (recovered !== workingLocal) {
             setProfile(recovered);
             syncProfileToCloud(recovered);
+          } else if (needsSync) {
+            syncProfileToCloud(workingLocal);
           }
         })
         .finally(() => {
@@ -1277,6 +1321,8 @@ export default function App() {
     s.lastLureVibMs = 0;
     s.fightLookYawOffsetRad = 0;
     s.fightLookPitchOffsetRad = 0;
+    s.moveForward = 0;
+    s.moveStrafe = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -1550,12 +1596,13 @@ export default function App() {
         s.wasOnBottom = false;
         s.splashPulse = Math.max(s.splashPulse, 0.85);
         playTopwaterPopSfx();
-        const fxT = -Math.sin(s.castGyroYaw);
-        const fzT = -Math.cos(s.castGyroYaw);
-        const spA = spotAnchorRef.current;
+        const spWtd = latestPropsRef.current.spot;
+        const wtdYaw = spWtd.facingYaw + s.aimYawOffsetRad + s.castGyroYaw;
+        const fxT = -Math.sin(wtdYaw);
+        const fzT = -Math.cos(wtdYaw);
         sceneRef.current?.spawnTopwaterSplash(
-          spA.x + fxT * s.lureDistanceM,
-          spA.z + fzT * s.lureDistanceM,
+          spWtd.x + fxT * s.lureDistanceM,
+          spWtd.z + fzT * s.lureDistanceM,
           0.75 + strength * 0.45
         );
         const cueId = ++techniqueSeqRef.current;
@@ -1750,6 +1797,7 @@ export default function App() {
       rodBroken: broken,
       reelDurability: rDur,
       loadout: ld,
+      physics: ph,
       spot: sp,
     } = latestPropsRef.current;
     if (broken || (rDur[ld.reel.id] ?? 100) <= 0) return;
@@ -1770,9 +1818,13 @@ export default function App() {
         }
         const rigStatus = isLoadoutRiggedToFish(ld);
         if (!rigStatus.ok) {
-          showToast(rigStatus.reason ?? 'Equip a softbait rig and sinker first!', 'warn', 2600);
+          showToast(rigStatus.reason ?? 'Equip a weighted softbait rig first!', 'warn', 2600);
           return;
         }
+      }
+      if (latestPropsRef.current.remainingLineM < 4 || ph.maxCastDistanceM < 3.5) {
+        showToast('Out of braided line! Refill your spool in Shop → Lines.', 'warn', 2600);
+        return;
       }
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
       const waterAhead = getMaxWaterDistanceAlongRay(
@@ -1785,6 +1837,8 @@ export default function App() {
         showToast(`Turn toward ${getLakeConfig(latestPropsRef.current.lakeId).shortName} water to cast!`, 'warn', 2000);
         return;
       }
+      s.moveForward = 0;
+      s.moveStrafe = 0;
       s.primaryHeld = true;
       s.phase = 'aiming';
       s.crosshairDistanceM = Math.min(4, waterAhead);
@@ -1847,13 +1901,40 @@ export default function App() {
         const curProf = latestPropsRef.current.profile;
         let extraNote = '';
         if (curProf) {
-          const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap', {
+          const braidLoss = consumeBraidLength(
+            curProf,
+            latestPropsRef.current.activeBraidInstance?.instanceId,
+            ld.braid.id,
+            Math.min(18, latestPropsRef.current.remainingLineM)
+          );
+          let nextProf = braidLoss.profile;
+          const rpgCast = latestPropsRef.current.rpgBonuses;
+          if (!rpgCast.lureCannotLose) {
+            const lostLure = consumeOneLureUnit(
+              nextProf,
+              ld.lure.id,
+              ld.lureColorId,
+              latestPropsRef.current.activeLureStackKey
+            );
+            nextProf = lostLure.profile;
+            if (lostLure.remainingQty === 0) {
+              setOutOfLurePrompt({
+                lureName: ld.lure.name,
+                hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+              });
+            }
+          }
+          const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snap', {
             leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
             rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
           });
           updateProfile(termLoss.profile);
-          if (termLoss.summaryParts.length > 0) {
-            extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
+          const parts = [
+            ...(rpgCast.lureCannotLose ? [] : [ld.lure.name]),
+            ...termLoss.summaryParts,
+          ];
+          if (parts.length > 0) {
+            extraNote = ` Lost: ${parts.join(', ')}.`;
           }
         }
         showToast(
@@ -2737,14 +2818,18 @@ export default function App() {
       let wobblingHardbaitNow = false;
 
       if (s.phase === 'aiming') {
-        const oscSpeed = Math.max(14, maxAllowedCast * 0.85);
-        s.crosshairDistanceM += s.crosshairDir * oscSpeed * dt;
-        if (s.crosshairDistanceM >= maxAllowedCast) {
-          s.crosshairDistanceM = maxAllowedCast;
-          s.crosshairDir = -1;
-        } else if (s.crosshairDistanceM <= 3.0) {
-          s.crosshairDistanceM = 3.0;
-          s.crosshairDir = 1;
+        if (maxAllowedCast <= 3.0) {
+          s.crosshairDistanceM = Math.max(0, maxAllowedCast);
+        } else {
+          const oscSpeed = Math.max(14, maxAllowedCast * 0.85);
+          s.crosshairDistanceM += s.crosshairDir * oscSpeed * dt;
+          if (s.crosshairDistanceM >= maxAllowedCast) {
+            s.crosshairDistanceM = maxAllowedCast;
+            s.crosshairDir = -1;
+          } else if (s.crosshairDistanceM <= 3.0) {
+            s.crosshairDistanceM = 3.0;
+            s.crosshairDir = 1;
+          }
         }
         s.rodPitchImpulse = 0.45; // backswing while holding cast
         s.rodBendLoad = Math.min(0.45, ph.totalWeightG / (ld.rod.maxTestG * 1.4));
@@ -3367,6 +3452,20 @@ export default function App() {
               if (rgWear.wornOut) wornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
             }
             updateProfile(nextSnagProf);
+            const stillHasSoftRig =
+              !ld.lure.supportsRig ||
+              (nextSnagProf.rigInstances ?? []).some(
+                (i) => i.qty > 0 && RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+              );
+            if (!stillHasSoftRig) {
+              resetToIdle();
+              showToast(
+                `${wornMsgs.length > 0 ? wornMsgs.join(' · ') + ' — ' : ''}Out of softbait rigs! Buy a weighted rig in Shop → Rigs.`,
+                'warn',
+                4200
+              );
+              return;
+            }
           }
           if (wornMsgs.length > 0) {
             showToast(wornMsgs.join(' · '), 'warn', 3400);
@@ -3486,13 +3585,41 @@ export default function App() {
           const curProf = latestPropsRef.current.profile;
           let extraNote = '';
           if (curProf) {
-            const termLoss = applyTerminalTackleLoss(curProf, ld, 'snap', {
-            leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
-            rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
-          });
+            const lineDist = Math.hypot(obj.distanceM, obj.depthM);
+            const braidLoss = consumeBraidLength(
+              curProf,
+              latestPropsRef.current.activeBraidInstance?.instanceId,
+              ld.braid.id,
+              Math.min(latestPropsRef.current.remainingLineM, Math.max(4, lineDist))
+            );
+            let nextProf = braidLoss.profile;
+            const rpgObj = latestPropsRef.current.rpgBonuses;
+            if (!rpgObj.lureCannotLose) {
+              const lostLure = consumeOneLureUnit(
+                nextProf,
+                ld.lure.id,
+                ld.lureColorId,
+                latestPropsRef.current.activeLureStackKey
+              );
+              nextProf = lostLure.profile;
+              if (lostLure.remainingQty === 0) {
+                setOutOfLurePrompt({
+                  lureName: ld.lure.name,
+                  hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+                });
+              }
+            }
+            const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snap', {
+              leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
+              rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
+            });
             updateProfile(termLoss.profile);
-            if (termLoss.summaryParts.length > 0) {
-              extraNote = ` Lost: ${termLoss.summaryParts.join(', ')}.`;
+            const parts = [
+              ...(rpgObj.lureCannotLose ? [] : [ld.lure.name]),
+              ...termLoss.summaryParts,
+            ];
+            if (parts.length > 0) {
+              extraNote = ` Lost: ${parts.join(', ')}.`;
             }
           }
           showToast(`Line snapped before landing the snagged object!${extraNote}`, 'danger', 4200);
@@ -3578,12 +3705,33 @@ export default function App() {
               ld.braid.id,
               clampedLoss
             );
-            const termLoss = applyTerminalTackleLoss(braidLoss.profile, ld, 'snap', {
+            let nextProf = braidLoss.profile;
+            const rpgSnap = latestPropsRef.current.rpgBonuses;
+            if (!rpgSnap.lureCannotLose) {
+              const lostLure = consumeOneLureUnit(
+                nextProf,
+                ld.lure.id,
+                ld.lureColorId,
+                latestPropsRef.current.activeLureStackKey
+              );
+              nextProf = lostLure.profile;
+              if (lostLure.remainingQty === 0) {
+                setOutOfLurePrompt({
+                  lureName: ld.lure.name,
+                  hasOtherLures: getOwnedLureStacks(nextProf).length > 0,
+                });
+              }
+            }
+            const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snap', {
               leaderInstanceId: latestPropsRef.current.activeLeaderInstance?.instanceId,
               rigInstanceId: latestPropsRef.current.activeRigInstance?.instanceId,
             });
-            if (termLoss.summaryParts.length > 0) {
-              lossSummary = ` · Lost: ${termLoss.summaryParts.join(', ')}`;
+            const parts = [
+              ...(rpgSnap.lureCannotLose ? [] : [ld.lure.name]),
+              ...termLoss.summaryParts,
+            ];
+            if (parts.length > 0) {
+              lossSummary = ` · Lost: ${parts.join(', ')}`;
             }
             updateProfile(termLoss.profile);
             if (
@@ -3614,13 +3762,13 @@ export default function App() {
           fish.fightElapsedS >= 1.1 &&
           fish.distanceM >= 4.5
         ) {
-          fish.ambushChecked = true;
           const ambushed = rollPredatorAmbush(
             fish,
             activeLakeId,
             scSnap,
             scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
           );
+          fish.ambushChecked = true;
           if (ambushed) {
             ambushed.distanceM = Math.min(maxFightRay, ambushed.distanceM);
             s.hookedFish = ambushed;
@@ -4141,7 +4289,12 @@ export default function App() {
           const targetTension = Math.min(pumpCap, pumpRaw);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.5);
 
-          if (!rpgFight.braidUnbreakable && pumpIntoBurstThin && s.tensionKg > effectiveLimitKg * 0.88) {
+          if (
+            !rpgFight.braidUnbreakable &&
+            fish.fightElapsedS >= 2.2 &&
+            pumpIntoBurstThin &&
+            s.tensionKg > effectiveLimitKg * 0.88
+          ) {
             s.overloadDurationS += dt * (0.7 + Math.min(0.6, fightFactors.underGunned * 0.25));
             const pumpGraceS = Math.max(0.32, 0.58 * ph.shockCushionMultiplier);
             if (s.overloadDurationS > pumpGraceS) {
@@ -4168,20 +4321,32 @@ export default function App() {
             s.overloadDurationS = Math.max(0, s.overloadDurationS - dt * 1.6);
           }
 
-          const pumpStateMult = fish.isFatigued ? 2.5 : fish.isBursting ? 0.35 : 1.35;
-          const rodLeverage = 0.78 + (ld.rod.lengthM / 2.4) * 0.42;
-          const capacityFactor = Math.max(
-            0.32,
-            1.3 - fish.pullForceKg / Math.max(0.6, ph.effectiveFightBreakKg * 1.15)
-          );
-          const pumpGainMs =
-            s.rodLiftPower *
-            pumpStateMult *
-            rodLeverage *
-            capacityFactor *
-            fightFactors.controlMult;
-          fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
-          s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
+          const dragCanHold = fish.isFatigued
+            ? dragKg * 1.35 >= fish.pullForceKg
+            : dragKg * 1.08 >= fish.pullForceKg;
+          if (dragCanHold) {
+            const pumpStateMult = fish.isFatigued ? 2.5 : fish.isBursting ? 0.35 : 1.35;
+            const rodLeverage = 0.78 + (ld.rod.lengthM / 2.4) * 0.42;
+            const capacityFactor = Math.max(
+              0.32,
+              1.3 - fish.pullForceKg / Math.max(0.6, ph.effectiveFightBreakKg * 1.15)
+            );
+            const pumpGainMs =
+              s.rodLiftPower *
+              pumpStateMult *
+              rodLeverage *
+              capacityFactor *
+              fightFactors.controlMult;
+            fish.distanceM = Math.max(0, fish.distanceM - pumpGainMs * dt);
+            s.effectiveLineOutM = Math.hypot(fish.distanceM, fish.depthM);
+          } else {
+            // Drag slips under a fish stronger than current drag — tilting up alone cannot winch a tank!
+            const peelSpeed = Math.min(
+              5.2,
+              Math.max(0.25, (fish.pullForceKg - dragKg) * 0.45 * fightFactors.peelSpeedMult)
+            );
+            peelFishOut(peelSpeed);
+          }
           fish.stamina = Math.max(
             0.05,
             fish.stamina -
@@ -4324,10 +4489,12 @@ export default function App() {
               (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
               (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
               ((!reeling && !isPullingRod) ||
-                s.tensionKg < Math.min(0.22, Math.max(0.06, fish.pullForceKg * 0.45))) &&
+                (reeling &&
+                  dragKg < Math.min(0.35, fish.pullForceKg * 0.15) &&
+                  s.tensionKg < Math.min(0.22, Math.max(0.05, fish.pullForceKg * 0.45)))) &&
               Math.random() < (isTrout ? 0.38 : 0.32) * hookHoldSafe * dt
             ) {
-              triggerSplashHaptic(0.95);
+              triggerSplashHaptic(Math.max(15, Math.min(80, fish.weightKg * 18)));
               resetToIdle();
               showToast(
                 isTrout
@@ -4344,7 +4511,7 @@ export default function App() {
                 ? 2.8 + Math.random() * 2.4
                 : 7.5 + Math.random() * 5.0;
               s.splashPulse = 1.0;
-              triggerSplashHaptic(0.92);
+              triggerSplashHaptic(Math.max(15, Math.min(80, fish.weightKg * 18)));
             }
           } else {
             fish.candleCooldownS = Math.max(
@@ -4365,7 +4532,7 @@ export default function App() {
               fish.candleTimer = candleDur;
               fish.depthM = 0.04;
               s.splashPulse = 1.0;
-              triggerSplashHaptic(1.0);
+              triggerSplashHaptic(Math.max(15, Math.min(80, fish.weightKg * 18)));
               triggerFishHeadShakeHaptic(spId, fish.weightKg, 1.0);
               showToast(
                 isTrout
@@ -4505,8 +4672,13 @@ export default function App() {
           }
         }
 
-        // 2. Check braid / leader snap from excessive tension (cushioned by fluorocarbon & soft rod!)
-        if (!rpgEnd.braidUnbreakable && s.tensionKg > effectiveLimitKg * 1.03) {
+        // 2. Check braid / leader snap from excessive tension (respects hookset grace & shock cushion!)
+        if (
+          !rpgEnd.braidUnbreakable &&
+          fish.fightElapsedS >= 2.2 &&
+          s.tensionKg > effectiveLimitKg * 1.03 &&
+          s.overloadDurationS > Math.max(0.35, 0.55 * ph.shockCushionMultiplier)
+        ) {
           triggerSnapHaptic();
           const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
           resetToIdle();
@@ -4724,8 +4896,13 @@ export default function App() {
                 preySizeCategory
               )
             : 0;
+          const preyIsTrophyOrBig = preySizeCategory === 'trophy' || preySizeCategory === 'big';
+          const preyTrophyMult =
+            preyIsTrophyOrBig && rpgEnd.trophyPayoutPct > 0
+              ? 1 + rpgEnd.trophyPayoutPct / 100
+              : 1;
           const preySellPriceFc = ambushPrey
-            ? Math.round(preyBaseSellFc * (doubled ? 2 : 1))
+            ? Math.round(preyBaseSellFc * preyTrophyMult * setCoinMult * (doubled ? 2 : 1))
             : 0;
           const totalSellPriceFc = sellPriceFc + preySellPriceFc;
           const rec: CatchRecord = {
@@ -4826,9 +5003,19 @@ export default function App() {
               sizeCategory,
               lureName: ld.lure.name,
             });
+            const fpFinal = ambushPrey
+              ? recordCatchInFishpedia(fpRes.nextState, {
+                  lakeId: activeLakeId,
+                  baseSpecies: ambushPrey.species.baseSpecies,
+                  lengthCm: ambushPrey.lengthCm,
+                  weightKg: ambushPrey.weightKg,
+                  sizeCategory: preySizeCategory ?? getFishSizeCategory(ambushPrey.species.id, ambushPrey.lengthCm),
+                  lureName: ld.lure.name,
+                })
+              : fpRes;
             let v15Prof: PlayerProfile = {
               ...dropRes.profile,
-              fishpedia: fpRes.nextState,
+              fishpedia: fpFinal.nextState,
             };
             const isTopwaterCatch =
               ld.lure.category === 'hardbait' && (ld.lure.targetRunDepthM ?? 1) <= 0.2;
@@ -4860,6 +5047,19 @@ export default function App() {
               earnedFc: challengePotMode ? 0 : finalSellFc,
             });
             v15Prof = ctRes.profile;
+            if (ambushPrey) {
+              const ctPreyRes = advanceContractsOnCatch(v15Prof, {
+                lakeId: activeLakeId,
+                baseSpecies: ambushPrey.species.baseSpecies,
+                sizeCategory: preySizeCategory ?? getFishSizeCategory(ambushPrey.species.id, ambushPrey.lengthCm),
+                isTopwater: isTopwaterCatch,
+                isNight: isNightCatch,
+                isMormyshing: isMormyshCatch,
+                rodMaxTestG: ld.rod.maxTestG,
+                earnedFc: 0,
+              });
+              v15Prof = ctPreyRes.profile;
+            }
 
             if (
               evNow.inWindow &&
@@ -5301,6 +5501,13 @@ export default function App() {
         return;
       }
       playPurchaseSfx();
+      setRodInstanceId(res.lastLoadout.rodInstanceId);
+      setReelInstanceId(res.lastLoadout.reelInstanceId);
+      setBraidInstanceId(res.lastLoadout.braidInstanceId);
+      setLeaderInstanceId(res.lastLoadout.leaderInstanceId);
+      setRigInstanceId(res.lastLoadout.rigInstanceId);
+      setLureStackKey(res.lastLoadout.lureStackKey);
+      setRodBroken(false);
       updateProfile(res.profile);
       setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
       setShowShop(false);
@@ -5398,6 +5605,8 @@ export default function App() {
       let nextRodInstId = rodInstanceId;
       let nextReelInstId = reelInstanceId;
       let nextBraidInstId = braidInstanceId;
+      let nextLeaderInstId = leaderInstanceId;
+      let nextRigInstId = rigInstanceId;
       let nextLureKey = lureStackKey;
       const equippedNames: string[] = [];
 
@@ -5407,6 +5616,7 @@ export default function App() {
           nextLoadout = { ...nextLoadout, rod };
           nextRodInstId = reward.instance.instanceId;
           setRodInstanceId(nextRodInstId);
+          setRodBroken(false);
           equippedNames.push(rod.name);
         }
       } else if (reward.kind === 'reel' && reward.instance) {
@@ -5431,6 +5641,10 @@ export default function App() {
           nextLoadout = { ...nextLoadout, lure, lureColorId: reward.lureColorId };
           nextLureKey = reward.lureStackKey;
           setLureStackKey(nextLureKey);
+          if (!lure.supportsRig) {
+            nextRigInstId = undefined;
+            setRigInstanceId(undefined);
+          }
           equippedNames.push(lure.name);
         }
       }
@@ -5455,11 +5669,35 @@ export default function App() {
           };
           nextLureKey = reward.bonusLure.lureStackKey;
           setLureStackKey(nextLureKey);
+          if (!bLure.supportsRig) {
+            nextRigInstId = undefined;
+            setRigInstanceId(undefined);
+          }
           equippedNames.push(bLure.name);
         }
       }
 
-      const resolved = resolveOwnedLoadout(profile, nextLoadout, nextLureKey);
+      const resolved = resolveOwnedLoadout(profile, nextLoadout, nextLureKey, nextRigInstId);
+      if (resolved.lure.supportsRig && resolved.rig.id !== 'direct') {
+        const matchedRig =
+          (nextRigInstId
+            ? profile.rigInstances?.find(
+                (i) => i.instanceId === nextRigInstId && i.baseId === resolved.rig.id && i.qty > 0
+              )
+            : undefined) ??
+          profile.rigInstances?.find(
+            (i) => i.baseId === resolved.rig.id && i.weightG === resolved.weight.grams && i.qty > 0
+          );
+        nextRigInstId = matchedRig?.instanceId;
+        setRigInstanceId(nextRigInstId);
+      } else {
+        nextRigInstId = undefined;
+        setRigInstanceId(undefined);
+      }
+      if (resolved.leader.id === 'none') {
+        nextLeaderInstId = undefined;
+        setLeaderInstanceId(undefined);
+      }
       setLoadout(resolved);
       const seenKeys: string[] = [];
       if (reward.kind === 'rod' && reward.instance) seenKeys.push(makeNewItemKey('rod', reward.instance.instanceId));
@@ -5475,6 +5713,8 @@ export default function App() {
           rodInstanceId: nextRodInstId,
           reelInstanceId: nextReelInstId,
           braidInstanceId: nextBraidInstId,
+          leaderInstanceId: nextLeaderInstId,
+          rigInstanceId: nextRigInstId,
           lureStackKey: nextLureKey,
         }),
         updatedAt: Date.now(),
@@ -5486,7 +5726,7 @@ export default function App() {
         2600
       );
     },
-    [profile, loadout, rodInstanceId, reelInstanceId, braidInstanceId, lureStackKey, updateProfile, showToast]
+    [profile, loadout, rodInstanceId, reelInstanceId, braidInstanceId, leaderInstanceId, rigInstanceId, lureStackKey, updateProfile, showToast]
   );
 
   const handledShowcaseRef = useRef<CaughtFishDetails | null>(null);
@@ -5852,7 +6092,7 @@ export default function App() {
       setMarketplaceBusy(true);
       try {
         await awaitPendingProfileSync(3500);
-        await syncProfileToCloud(profile);
+        await syncProfileToCloud(profile, { immediate: true });
         const listingId = generateListingId();
         const res = await createMarketplaceListingAtomic({
           listingId,
@@ -5895,7 +6135,7 @@ export default function App() {
       setMarketplaceBusy(true);
       try {
         await awaitPendingProfileSync(3500);
-        await syncProfileToCloud(profile);
+        await syncProfileToCloud(profile, { immediate: true });
         const res = await buyMarketplaceListingAtomic({
           listingId: listing.id,
           buyerId: profile.playerId,
@@ -5964,7 +6204,7 @@ export default function App() {
       setMarketplaceBusy(true);
       try {
         await awaitPendingProfileSync(3500);
-        await syncProfileToCloud(profile);
+        await syncProfileToCloud(profile, { immediate: true });
         const offerId = generateTradeOfferId();
         const res = await createTradeOfferAtomic({
           offerId,
@@ -5999,7 +6239,7 @@ export default function App() {
       setMarketplaceBusy(true);
       try {
         await awaitPendingProfileSync(3500);
-        await syncProfileToCloud(profile);
+        await syncProfileToCloud(profile, { immediate: true });
         const res = await acceptTradeOfferAtomic({
           offerId: offer.id,
           listingId: offer.listingId,
@@ -6274,6 +6514,9 @@ export default function App() {
           setProfile(restored);
           setRodInstanceId(restored.lastLoadout?.rodInstanceId ?? restored.rodInstances?.[0]?.instanceId);
           setReelInstanceId(restored.lastLoadout?.reelInstanceId ?? restored.reelInstances?.[0]?.instanceId);
+          setBraidInstanceId(restored.lastLoadout?.braidInstanceId ?? restored.braidInstances?.[0]?.instanceId);
+          setLeaderInstanceId(restored.lastLoadout?.leaderInstanceId);
+          setRigInstanceId(restored.lastLoadout?.rigInstanceId);
           setLureStackKey(restored.lastLoadout?.lureStackKey);
           const restoredLake = resolveValidLakeId(restored.lastLakeId);
           const restoredSpot = getLakeConfig(restoredLake).presetSpots[0];
@@ -6379,18 +6622,45 @@ export default function App() {
                 const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);
                 const rod = inst && RODS.find((r) => r.id === inst.baseId);
                 if (rod) {
+                  const nextLd = { ...loadout, rod };
                   setRodInstanceId(instanceId);
-                  setLoadout((cur) => ({ ...cur, rod }));
-                  handleMarkItemSeen('rod', instanceId);
+                  setRodBroken(false);
+                  setLoadout(nextLd);
+                  const cleared = clearNewItemKeys(profile, [makeNewItemKey('rod', instanceId)]);
+                  updateProfile({
+                    ...cleared,
+                    lastLoadout: extractLoadoutIds(nextLd, {
+                      rodInstanceId: instanceId,
+                      reelInstanceId: activeReelInstance?.instanceId,
+                      braidInstanceId: activeBraidInstance?.instanceId,
+                      leaderInstanceId: activeLeaderInstance?.instanceId,
+                      rigInstanceId: activeRigInstance?.instanceId,
+                      lureStackKey: activeLureStackObj?.stackKey,
+                    }),
+                    updatedAt: Date.now(),
+                  });
                   showToast(`Equipped ${rod.name}!`, 'success', 2000);
                 }
               } else {
                 const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
                 const reel = inst && REELS.find((r) => r.id === inst.baseId);
                 if (reel) {
+                  const nextLd = { ...loadout, reel };
                   setReelInstanceId(instanceId);
-                  setLoadout((cur) => ({ ...cur, reel }));
-                  handleMarkItemSeen('reel', instanceId);
+                  setLoadout(nextLd);
+                  const cleared = clearNewItemKeys(profile, [makeNewItemKey('reel', instanceId)]);
+                  updateProfile({
+                    ...cleared,
+                    lastLoadout: extractLoadoutIds(nextLd, {
+                      rodInstanceId: activeRodInstance?.instanceId,
+                      reelInstanceId: instanceId,
+                      braidInstanceId: activeBraidInstance?.instanceId,
+                      leaderInstanceId: activeLeaderInstance?.instanceId,
+                      rigInstanceId: activeRigInstance?.instanceId,
+                      lureStackKey: activeLureStackObj?.stackKey,
+                    }),
+                    updatedAt: Date.now(),
+                  });
                   showToast(`Equipped ${reel.name}!`, 'success', 2000);
                 }
               }
@@ -6526,7 +6796,7 @@ export default function App() {
           rpgBonuses={rpgBonuses}
           remainingLineM={remainingLineM}
           onChangeLoadout={(next, meta) => {
-            const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3 };
+            const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4 };
             const pickBestGearId = (kind: 'rod' | 'reel', baseId: string) => {
               const list = kind === 'rod' ? profile.rodInstances : profile.reelInstances;
               return (list ?? [])
@@ -6842,8 +7112,8 @@ export default function App() {
         lureQty={activeLureStack?.qty ?? 0}
         lureDurabilityPct={activeLureStack?.durability ?? 100}
         sinkerQty={
-          loadout.lure.supportsRig && loadout.weight.grams > 0
-            ? getWeightStockQty(profile, loadout.weight.id)
+          loadout.lure.supportsRig && loadout.rig.id !== 'direct'
+            ? activeRigInstance?.qty ?? getRigStockQty(profile, loadout.rig.id)
             : 0
         }
         crosshairDistanceM={hudState.crosshairDistanceM}

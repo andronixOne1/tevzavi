@@ -1743,8 +1743,8 @@ export function rollPredatorAmbush(
     eligible.reduce((sum, e) => sum + (scanner?.speciesActivity[e.id] ?? 45), 0) /
     eligible.length;
   const ambushChance = Math.max(
-    0.015,
-    Math.min(0.032, 0.022 * (0.75 + (avgAct / 100) * 0.6))
+    0.025,
+    Math.min(0.05, 0.036 * (0.75 + (avgAct / 100) * 0.6))
   );
   if (Math.random() >= ambushChance) return null;
 

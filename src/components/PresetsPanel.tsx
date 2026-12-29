@@ -1050,7 +1050,14 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     <button
                                       key={inst.instanceId}
                                       type="button"
-                                      className={`tab-btn ${editing.rigInstanceId === inst.instanceId ? 'active' : ''}`}
+                                      className={`tab-btn ${
+                                        (editing.rigInstanceId
+                                          ? editing.rigInstanceId === inst.instanceId
+                                          : editing.rigId === rg.id &&
+                                            (!editing.weightId || editing.weightId === inst.weightId))
+                                          ? 'active'
+                                          : ''
+                                      }`}
                                       onClick={() =>
                                         setEditing((cur) =>
                                           cur

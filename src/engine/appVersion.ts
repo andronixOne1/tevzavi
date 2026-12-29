@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.27';
+export const APP_VERSION = '1.6.28';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.28',
+    date: 'Dec 30, 2026',
+    title: 'Ambush Double-Catch Fix & Full Stability Audit (21 Fixes)',
+    highlights: [
+      'Fixed the predator ambush double-catch bug where fish.ambushChecked was set before rolling, causing a 0% ambush rate! Chance tuned to 2.5–5.0% on eligible catches, with full Fishpedia, Contracts, and trophy/set coin credit for the prey fish.',
+      'Fixed cloud sync race & migration overwrite risk, enforced item locks on instant-sell and marketplace lure listings, fixed stale-ID sell/refund edge cases, and bumped marketplaceRevision on every sell.',
+      'Fixed instance ID tracking across starter bundles, lootbox equips, account restore, presets, and Customize equips; cleared legacy loose sinker stock on v3 migration; added weight-safe rig fallback and live HUD rig quantity.',
+      'Fixed unconditional 1.03× snap bypassing the 2.2s hookset grace, tilt-up zero-peel winch exploit, candle-jump false slack, 0m braid aiming strobe, stuck Walk D-pad / REEL button deadlock, Walk-the-Dog splash coords, candle splash haptics, snap lure/braid consumption, and iOS double-tap guard regressions.',
+    ],
+  },
   {
     version: '1.6.27',
     date: 'Dec 30, 2026',

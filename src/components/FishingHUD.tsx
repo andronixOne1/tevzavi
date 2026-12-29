@@ -513,6 +513,25 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
+  const primaryDisabled =
+    gearDisabled ||
+    phase === 'casting' ||
+    Boolean(challengeCountdownSec && challengeCountdownSec > 0);
+
+  // Release any held CAST/REEL pointer immediately if the button becomes disabled mid-hold
+  React.useEffect(() => {
+    if (!primaryDisabled || reelPointerIdRef.current === null) return;
+    reelPointerIdRef.current = null;
+    castCancelledRef.current = false;
+    cancelZoneStartMsRef.current = null;
+    setCastCancelSlide(0);
+    setInCastCancelZone(false);
+    setCastCancelProgress(0);
+    setFightBoost(0);
+    setIsReelSliding(false);
+    onFightReelBoostChange?.(0);
+    onPrimaryUp();
+  }, [primaryDisabled, onFightReelBoostChange, onPrimaryUp]);
 
   // Compute SVG coordinates for the compact water-column side view using LIVE unified bathymetry
   const maxViewDist = Math.max(25, physics.maxCastDistanceM + 6);
@@ -1391,6 +1410,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <div className="drag-pill-wrap">
             <button
               type="button"
+              data-pointer-action="true"
               className={`hud-btn glass drag-pill-btn ${showDragDrawer ? 'active-sky' : ''}`}
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -1487,6 +1507,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 <button
                   key={spd}
                   type="button"
+                  data-pointer-action="true"
                   className={`spd-btn ${retrieveSpeed === spd ? 'active' : ''}`}
                   onPointerDown={(e) => {
                     e.preventDefault();
@@ -1549,11 +1570,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                   ? { transform: `translateY(${-Math.round(castCancelSlide * CAST_CANCEL_TRAVEL_PX)}px)` }
                   : undefined
               }
-              disabled={
-                gearDisabled ||
-                phase === 'casting' ||
-                Boolean(challengeCountdownSec && challengeCountdownSec > 0)
-              }
+              disabled={primaryDisabled}
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
