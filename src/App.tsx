@@ -5573,9 +5573,30 @@ export default function App() {
   const handleJoinTimedEvent = useCallback(
     async (def: TimedEventDef) => {
       if (!profile) return;
+      if (def.lakeId !== lakeId) {
+        handleChangeLake(def.lakeId);
+      }
+      if (screen !== 'fishing') {
+        const playable = hasPlayableLoadout(profile);
+        const rigStatus = isLoadoutRiggedToFish(loadout);
+        if (playable.ready && rigStatus.ok) {
+          gyroRef.current?.recenter();
+          simRef.current.gyroPitch = 0;
+          simRef.current.gyroRoll = 0;
+          simRef.current.gyroYaw = 0;
+          setScreen('fishing');
+        } else {
+          showToast(
+            rigStatus.ok
+              ? 'Equip a rod, reel, braid, and lure first!'
+              : (rigStatus.reason ?? 'Equip a softbait rig and sinker first!'),
+            'warn',
+            3200
+          );
+        }
+      }
       const res = await joinTimedEventAtomic(def, profile.playerId, profile.name);
       if (res.ok) {
-        if (def.lakeId !== lakeId) handleChangeLake(def.lakeId);
         showToast(
           `Joined LIVE Event! (${res.count} ${res.count === 1 ? 'angler' : 'anglers'})`,
           'success',
@@ -5583,7 +5604,7 @@ export default function App() {
         );
       }
     },
-    [profile, lakeId, handleChangeLake, showToast]
+    [profile, lakeId, screen, loadout, handleChangeLake, showToast]
   );
 
   // Marketplace live unclaimed-sales + trade offer listeners + crash/call resume recovery
@@ -6559,6 +6580,7 @@ export default function App() {
               eventDoc={activeEventDoc}
               myPlayerId={profile.playerId}
               currentLakeId={lakeId}
+              isInGame={false}
               onJoinAndGo={handleJoinTimedEvent}
               onClaimPrizes={() => checkAndClaimTimedEventPrizes(true)}
               onClose={() => setShowTimedEvents(false)}
@@ -6935,6 +6957,7 @@ export default function App() {
             eventDoc={activeEventDoc}
             myPlayerId={profile.playerId}
             currentLakeId={lakeId}
+            isInGame={true}
             onJoinAndGo={handleJoinTimedEvent}
             onClaimPrizes={() => checkAndClaimTimedEventPrizes(true)}
             onClose={() => setShowTimedEvents(false)}

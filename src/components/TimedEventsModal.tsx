@@ -17,6 +17,7 @@ interface TimedEventsModalProps {
   eventDoc: TimedEventDoc | null;
   myPlayerId: string;
   currentLakeId: LakeId;
+  isInGame?: boolean;
   onJoinAndGo: (def: TimedEventDef) => void;
   onClaimPrizes?: () => void;
   onClose: () => void;
@@ -26,6 +27,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
   eventDoc,
   myPlayerId,
   currentLakeId,
+  isInGame = false,
   onJoinAndGo,
   onClaimPrizes,
   onClose,
@@ -126,7 +128,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
                 )}
               </div>
 
-              {joined && currentLakeId === current.lakeId ? (
+              {joined && currentLakeId === current.lakeId && isInGame ? (
                 <div
                   className="v15-prot-pill equipped"
                   style={{ width: '100%', justifyContent: 'center', minHeight: 38, fontSize: '0.72rem' }}
