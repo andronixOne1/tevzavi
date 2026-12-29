@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.23';
+export const APP_VERSION = '1.6.24';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.24',
+    date: 'Dec 29, 2026',
+    title: 'Sharper Inventory Search & Rounded Focus Ring',
+    highlights: [
+      'Removed item and stat descriptions from inventory search criteria so queries match strictly against names, brands, specs, rarities, colors, set names & bonuses, upgrades, and stat labels.',
+      'Fixed the square focus outline inside the rounded inventory search bar — the purple focus stroke now cleanly hugs the pill border.',
+    ],
+  },
   {
     version: '1.6.23',
     date: 'Dec 29, 2026',

@@ -32,10 +32,8 @@ import {
   formatLeaderBonuses,
   formatRigBonuses,
   translateLeaderCategory,
-  translateLeaderDesc,
   translatePowerClass,
   translateRarity,
-  translateRigDesc,
   translateRodAction,
   type AppLang,
 } from '../i18n/translations';
@@ -135,10 +133,8 @@ function collectGearStatsText(inst: OwnedGearInstance | undefined, lang: AppLang
       formatStatLabel(st, 'en'),
       loc.label,
       loc.short,
-      loc.desc,
       def?.label ?? '',
       def?.shortLabel ?? '',
-      def?.description ?? '',
       st.id.replace(/_/g, ' ')
     );
   }
@@ -224,7 +220,6 @@ export function buildBraidSearchMeta(
       formatBraidStatLabel(bs, 'en'),
       loc.label,
       loc.short,
-      loc.desc,
       def?.label ?? '',
       bs.id.replace(/_/g, ' ')
     );
@@ -267,7 +262,6 @@ export function buildLeaderSearchMeta(
       formatTerminalStatLabel(ts, 'en'),
       loc.label,
       loc.short,
-      loc.desc,
       def?.label ?? '',
       ts.id.replace(/_/g, ' ')
     );
@@ -277,8 +271,6 @@ export function buildLeaderSearchMeta(
     spec.category.replace(/_/g, ' '),
     translateLeaderCategory(spec.category, lang),
     `${spec.breakKg}kg`,
-    spec.description,
-    translateLeaderDesc(spec.id, spec.description, lang),
     spec.pikeBiteOffChance === 0 ? 'pike proof bite proof' : '',
     rar,
     RARITY_META[rar]?.label ?? '',
@@ -308,10 +300,8 @@ export function buildLureSearchMeta(
       formatLureStatLabel(ls, 'en'),
       loc.label,
       loc.short,
-      loc.desc,
       def?.label ?? '',
       def?.shortLabel ?? '',
-      def?.description ?? '',
       ls.id.replace(/_/g, ' ')
     );
   }
@@ -325,7 +315,6 @@ export function buildLureSearchMeta(
     `${spec.lengthMm}mm`,
     col.name,
     col.shortName,
-    spec.description,
     rar,
     RARITY_META[rar]?.label ?? '',
     translateRarity(rar, lang),
@@ -356,7 +345,6 @@ export function buildRigSearchMeta(
       formatTerminalStatLabel(ts, 'en'),
       loc.label,
       loc.short,
-      loc.desc,
       def?.label ?? '',
       ts.id.replace(/_/g, ' ')
     );
@@ -364,8 +352,6 @@ export function buildRigSearchMeta(
   const parts = [
     spec.name,
     inst?.weightG && inst.weightG > 0 ? `${inst.weightG}g` : '',
-    spec.description,
-    translateRigDesc(spec.id, spec.description, lang),
     rar,
     RARITY_META[rar]?.label ?? '',
     translateRarity(rar, lang),
