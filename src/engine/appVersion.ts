@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.22';
+export const APP_VERSION = '1.6.23';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.23',
+    date: 'Dec 29, 2026',
+    title: 'General Inventory Search (Names, Stats, Sets & Weights)',
+    highlights: [
+      'Added a cross-category search bar in the inventory that searches item names, brands, rolled RPG stats, innate traits, set names & set bonuses, upgrades, colors, rod actions, and weights in EN/RU/KA.',
+      'Searching terms like "gold" surfaces every rod, reel, braid, lure, rig, or set item carrying a Goldfish bonus with glowing amber highlights showing why each item matched.',
+      'Tap any search result to equip it directly without clearing the search so you can assemble full themed loadouts in seconds.',
+    ],
+  },
   {
     version: '1.6.22',
     date: 'Dec 29, 2026',

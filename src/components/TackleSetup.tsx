@@ -27,6 +27,7 @@ import {
   Radio,
   RefreshCw,
   ScrollText,
+  Search,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -191,6 +192,18 @@ import {
   type RodSortState,
 } from '../data/lureSort';
 import { BraidSortBar, LureSortBar, ReelSortBar, RigSortBar, RodSortBar } from './LureSortBar';
+import {
+  buildBraidSearchMeta,
+  buildLeaderSearchMeta,
+  buildLureSearchMeta,
+  buildReelSearchMeta,
+  buildRigSearchMeta,
+  buildRodSearchMeta,
+  buildWeightSearchText,
+  matchesAllTokens,
+  normalizeSearchTokens,
+  textMatchesAnyToken,
+} from '../utils/inventorySearch';
 
 type InventoryFolder = 'rods' | 'reels' | 'lines' | 'leaders' | 'lures' | 'sinkers' | 'presets' | 'lake';
 
@@ -390,6 +403,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     saveRigSortState(next);
   };
   const [rigTypeFilter, setRigTypeFilter] = useState<string>('all');
+  const [invQuery, setInvQuery] = useState<string>('');
+  const searchTokens = useMemo(() => normalizeSearchTokens(invQuery), [invQuery]);
+  const isSearching =
+    searchTokens.length > 0 && activeFolder !== 'presets' && activeFolder !== 'lake';
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
   const [showMarketHint, setShowMarketHint] = useState(() =>
@@ -682,10 +699,126 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       : profile.rigInstances?.find((i) => i.baseId === loadout.rig.id && i.qty > 0);
     return inst?.weightG && inst.weightG > 0 ? inst.weightG : 0;
   }, [loadout.lure.supportsRig, loadout.rig.id, rigInstanceId, profile.rigInstances]);
+
   const ownedWeights = useMemo(
     () => WEIGHTS.filter((w) => w.grams > 0 && getWeightStockQty(profile, w.id) > 0),
     [profile]
   );
+
+  const searchResults = useMemo(() => {
+    if (!isSearching) {
+      return {
+        rods: [] as Array<{ key: string; spec: (typeof RODS)[number]; inst?: NonNullable<PlayerProfile['rodInstances']>[number]; matchedSetLabel?: string }>,
+        reels: [] as Array<{ key: string; spec: (typeof REELS)[number]; inst?: NonNullable<PlayerProfile['reelInstances']>[number]; matchedSetLabel?: string }>,
+        braids: [] as Array<{ key: string; spec: (typeof BRAIDS)[number]; inst?: NonNullable<PlayerProfile['braidInstances']>[number]; matchedSetLabel?: string }>,
+        leaders: [] as Array<{ key: string; spec: (typeof LEADERS)[number]; inst?: OwnedTerminalInstance }>,
+        lures: [] as Array<{ key: string; spec: (typeof LURES)[number]; stack: ReturnType<typeof getOwnedLureStacks>[number]; matchedSetLabel?: string }>,
+        rigs: [] as Array<{ key: string; spec: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }>,
+        weights: [] as Array<(typeof WEIGHTS)[number]>,
+      };
+    }
+    const rodRows = (profile.rodInstances && profile.rodInstances.length > 0
+      ? profile.rodInstances
+          .map((inst) => ({ key: inst.instanceId, inst, spec: RODS.find((x) => x.id === inst.baseId) }))
+          .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['rodInstances']>[number]; spec: (typeof RODS)[number] } => Boolean(x.spec))
+      : ownedRods.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .map((row) => ({ ...row, meta: buildRodSearchMeta(row.spec, row.inst, lang, searchTokens) }))
+      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
+
+    const reelRows = (profile.reelInstances && profile.reelInstances.length > 0
+      ? profile.reelInstances
+          .map((inst) => ({ key: inst.instanceId, inst, spec: REELS.find((x) => x.id === inst.baseId) }))
+          .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['reelInstances']>[number]; spec: (typeof REELS)[number] } => Boolean(x.spec))
+      : ownedReels.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .map((row) => ({ ...row, meta: buildReelSearchMeta(row.spec, row.inst, lang, searchTokens) }))
+      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
+
+    const braidRows = (profile.braidInstances && profile.braidInstances.length > 0
+      ? profile.braidInstances
+          .map((inst) => ({ key: inst.instanceId, inst, spec: BRAIDS.find((x) => x.id === inst.baseId) }))
+          .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['braidInstances']>[number]; spec: (typeof BRAIDS)[number] } => Boolean(x.spec))
+      : ownedBraids.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .map((row) => ({ ...row, meta: buildBraidSearchMeta(row.spec, row.inst, lang, searchTokens) }))
+      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
+
+    const directLeader = LEADERS.find((l) => l.id === 'none')!;
+    const leaderInstRows = (profile.leaderInstances ?? [])
+      .filter((i) => i.qty > 0)
+      .map((inst) => ({ key: inst.instanceId, inst, spec: LEADERS.find((l) => l.id === inst.baseId) }))
+      .filter((x): x is { key: string; inst: OwnedTerminalInstance; spec: (typeof LEADERS)[number] } => Boolean(x.spec));
+    const allLeaderRows: Array<{ key: string; spec: (typeof LEADERS)[number]; inst?: OwnedTerminalInstance }> = [
+      { key: 'none', spec: directLeader },
+      ...(leaderInstRows.length > 0
+        ? leaderInstRows
+        : ownedLeaders.filter((l) => l.id !== 'none').map((spec) => ({ key: spec.id, spec }))),
+    ];
+    const leaderRows = allLeaderRows.filter((row) =>
+      matchesAllTokens(buildLeaderSearchMeta(row.spec, row.inst, lang, t).text, searchTokens)
+    );
+
+    const lureRows = ownedStacks
+      .map((stack) => ({
+        key: stack.stackKey || makeLureStackKey(stack.lureId, stack.colorId),
+        stack,
+        spec: LURES.find((l) => l.id === stack.lureId),
+      }))
+      .filter((x): x is { key: string; stack: ReturnType<typeof getOwnedLureStacks>[number]; spec: (typeof LURES)[number] } => Boolean(x.spec))
+      .map((row) => ({ ...row, meta: buildLureSearchMeta(row.spec, row.stack, lang, searchTokens) }))
+      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .map(({ key, spec, stack, meta }) => ({ key, spec, stack, matchedSetLabel: meta.matchedSetLabel }));
+
+    const rigRows = ownedRigRows
+      .map((row) => ({
+        key: row.key,
+        spec: row.rg,
+        inst: row.inst,
+        meta: buildRigSearchMeta(row.rg, row.inst, lang, t),
+      }))
+      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .map(({ key, spec, inst }) => ({ key, spec, inst }));
+
+    const weightRows = ownedWeights.filter((w) =>
+      matchesAllTokens(buildWeightSearchText(w), searchTokens)
+    );
+
+    return {
+      rods: rodRows,
+      reels: reelRows,
+      braids: braidRows,
+      leaders: leaderRows,
+      lures: lureRows,
+      rigs: rigRows,
+      weights: weightRows,
+    };
+  }, [
+    isSearching,
+    searchTokens,
+    profile.rodInstances,
+    profile.reelInstances,
+    profile.braidInstances,
+    profile.leaderInstances,
+    ownedRods,
+    ownedReels,
+    ownedBraids,
+    ownedLeaders,
+    ownedStacks,
+    ownedRigRows,
+    ownedWeights,
+    lang,
+    t,
+  ]);
+
+  const totalSearchHits =
+    searchResults.rods.length +
+    searchResults.reels.length +
+    searchResults.braids.length +
+    searchResults.leaders.length +
+    searchResults.lures.length +
+    searchResults.rigs.length +
+    searchResults.weights.length;
 
   const filteredOwnedStacks = useMemo(
     () =>
@@ -1790,7 +1923,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   role="tab"
                   aria-selected={activeFolder === f.id}
                   className={`folder-tab ${activeFolder === f.id ? 'active' : ''}`}
-                  onClick={() => setActiveFolder(f.id)}
+                  onClick={() => {
+                    setInvQuery('');
+                    setActiveFolder(f.id);
+                  }}
                 >
                   <span className="folder-tab-icon">
                     <Icon size={20} />
@@ -1804,6 +1940,38 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </div>
 
+          {/* GENERAL INVENTORY SEARCH (NAMES, STATS, SETS, UPGRADES & WEIGHTS) */}
+          {activeFolder !== 'lake' && activeFolder !== 'presets' && (
+            <div className={`inv-search-wrap ${invQuery.trim() ? 'has-query' : ''}`}>
+              <Search size={14} strokeWidth={2} className="inv-search-ico" aria-hidden="true" />
+              <input
+                type="search"
+                className="inv-search-input"
+                value={invQuery}
+                onChange={(e) => setInvQuery(e.target.value)}
+                placeholder={t('setup.searchPlaceholder')}
+                aria-label={t('setup.searchLabel')}
+                enterKeyHint="search"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+              />
+              {invQuery.trim().length > 0 && (
+                <div className="inv-search-right">
+                  <span className="inv-search-count">{totalSearchHits}</span>
+                  <button
+                    type="button"
+                    className="inv-search-clear"
+                    onClick={() => setInvQuery('')}
+                    aria-label={t('setup.clearSearch')}
+                  >
+                    <X size={13} strokeWidth={2.3} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* LONG PRESS HINT STRIP */}
           {activeFolder !== 'lake' && activeFolder !== 'presets' && (
             <div className="inventory-longpress-hint">
@@ -1812,6 +1980,527 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           )}
 
+          {/* UNIFIED CROSS-CATEGORY SEARCH RESULTS */}
+          {isSearching && (
+            <section className="card inv-search-results-card">
+              <div className="card-head inv-search-head">
+                <h2>
+                  <Search size={14} className="inline-mr" />
+                  {t('setup.searchResults')}
+                  <span className="inv-search-query-tag">“{invQuery.trim()}”</span>
+                </h2>
+                <button
+                  type="button"
+                  className="btn-ghost inv-search-reset-btn"
+                  onClick={() => setInvQuery('')}
+                >
+                  {t('mkt.clear')}
+                </button>
+              </div>
+
+              {totalSearchHits === 0 ? (
+                <div className="empty-folder-box">
+                  <Search size={22} strokeWidth={1.8} />
+                  <p>{t('setup.searchEmpty', { q: invQuery.trim() })}</p>
+                  <button type="button" className="btn-shop" onClick={() => setInvQuery('')}>
+                    {t('setup.clearSearch')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {searchResults.rods.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleRodIcon size={14} /> {t('setup.tabRods')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.rods.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.rods.map(({ key, spec: r, inst, matchedSetLabel }) => {
+                          const active = inst && rodInstanceId ? inst.instanceId === rodInstanceId : r.id === loadout.rod.id;
+                          const effRarity: ItemRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[effRarity];
+                          const refund = inst ? getGearInstanceSellRefundFc(inst, r.priceFc) : getSellRefundFc('rod', r.id);
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                                style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : effRarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'rod',
+                                    spec: r,
+                                    instance: inst,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, rod: r }, inst ? { rodInstanceId: inst.instanceId } : undefined),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, rod: r }, inst ? { rodInstanceId: inst.instanceId } : undefined)
+                                )}
+                              >
+                                {inst && isItemNew(profile, 'rod', inst.instanceId) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'rod', spec: r }} accentColor={rm.color} />
+                                  <div className="gear-card-badge-col">
+                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
+                                      {translateRarity(effRarity, lang)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">{r.brand} {r.name}</div>
+                                <div className="chip-sub">{r.minTestG}–{r.maxTestG}g · {ROD_ACTION_SHORT[r.action]}</div>
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
+                                  <div className="chip-rpg-stats">
+                                    {matchedSetLabel && (
+                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                    )}
+                                    {(inst?.stats ?? []).map((st) => {
+                                      const lbl = formatStatLabel(st, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
+                                      const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
+                                      return (
+                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.reels.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleReelIcon size={14} /> {t('setup.tabReels')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.reels.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.reels.map(({ key, spec: r, inst, matchedSetLabel }) => {
+                          const active = inst && reelInstanceId ? inst.instanceId === reelInstanceId : r.id === loadout.reel.id;
+                          const effRarity: ItemRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[effRarity];
+                          const hpPct = Math.round(reelDurability[r.id] ?? 100);
+                          const refund = inst ? getGearInstanceSellRefundFc(inst, r.priceFc) : getSellRefundFc('reel', r.id);
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                                style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : effRarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'reel',
+                                    spec: r,
+                                    instance: inst,
+                                    hpPct,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, reel: r }, inst ? { reelInstanceId: inst.instanceId } : undefined),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, reel: r }, inst ? { reelInstanceId: inst.instanceId } : undefined)
+                                )}
+                              >
+                                {inst && isItemNew(profile, 'reel', inst.instanceId) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'reel', spec: r }} accentColor={rm.color} />
+                                  <div className="gear-card-badge-col">
+                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
+                                      {translateRarity(effRarity, lang)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">{r.brand} {r.name}</div>
+                                <div className="chip-sub">{r.size} · {r.maxDragKg} kg</div>
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
+                                  <div className="chip-rpg-stats">
+                                    {matchedSetLabel && (
+                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                    )}
+                                    {(inst?.stats ?? []).map((st) => {
+                                      const lbl = formatStatLabel(st, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
+                                      const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
+                                      return (
+                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.braids.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleBraidIcon size={14} /> {t('setup.tabLines')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.braids.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.braids.map(({ key, spec: b, inst, matchedSetLabel }) => {
+                          const active = inst && braidInstanceId ? inst.instanceId === braidInstanceId : b.id === loadout.braid.id;
+                          const effRarity: ItemRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[effRarity];
+                          const refund = inst ? getBraidInstanceSellRefundFc(inst, b.priceFc) : getSellRefundFc('braid', b.id);
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                                style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : effRarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'braid',
+                                    spec: b,
+                                    instance: inst,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, braid: b }, inst ? { braidInstanceId: inst.instanceId } : undefined),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, braid: b }, inst ? { braidInstanceId: inst.instanceId } : undefined)
+                                )}
+                              >
+                                {inst && isItemNew(profile, 'braid', inst.instanceId) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'braid', spec: b }} accentColor={rm.color} />
+                                  <div className="gear-card-badge-col">
+                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
+                                      {translateRarity(effRarity, lang)}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">{b.brand} {b.label}</div>
+                                <div className="chip-sub">PE #{b.pe} · {b.breakKg} kg</div>
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
+                                  <div className="chip-rpg-stats">
+                                    {matchedSetLabel && (
+                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                    )}
+                                    {(inst?.stats ?? []).map((st) => {
+                                      const lbl = formatBraidStatLabel(st, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatBraidStatLabel(st, 'en'), searchTokens);
+                                      const def = getBraidStatDef(st.id);
+                                      const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                      return (
+                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.leaders.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleLeaderIcon size={14} /> {t('setup.tabLeaders')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.leaders.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.leaders.map(({ key, spec: ld, inst }) => {
+                          const isInf = ld.id === 'none';
+                          const active = inst && leaderInstanceId ? inst.instanceId === leaderInstanceId : ld.id === loadout.leader.id && (!inst || !leaderInstanceId);
+                          const rarity: ItemRarity = inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[rarity] ?? RARITY_META.basic;
+                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
+                          const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
+                          const innate = formatLeaderBonuses(ld, t);
+                          const refund = isInf || isIndest ? 0 : inst ? getTerminalInstanceSellRefundFc(inst, ld.priceFc, ld.packSize) : getSellRefundFc('leader', ld.id);
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${rarity}`}
+                                style={active ? { borderColor: rm.color } : rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'leader',
+                                    spec: ld,
+                                    instance: inst,
+                                    qty: isInf ? undefined : qty,
+                                    durability: isInf ? 100 : durPct,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, leader: ld }, { leaderInstanceId: inst?.instanceId }),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, leader: ld }, { leaderInstanceId: inst?.instanceId })
+                                )}
+                              >
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'leader', spec: ld }} accentColor={rm.color} />
+                                  <div className="gear-card-badge-col">
+                                    {!isInf && (
+                                      <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
+                                        {translateRarity(rarity, lang)}
+                                      </span>
+                                    )}
+                                    <span className={`term-stock-pill ${isInf ? 'inf' : ''}`}>{isInf ? '∞' : `×${qty}`}</span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">{ld.name}</div>
+                                <div className="chip-sub">{!isInf ? `${ld.breakKg} kg · ` : ''}{t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}</div>
+                                {(innate.length > 0 || (inst?.stats?.length ?? 0) > 0) && (
+                                  <div className="chip-rpg-stats term-bonuses">
+                                    {innate.map((lbl, i) => (
+                                      <span key={`in_${i}`} className={`mini-stat-chip innate ${textMatchesAnyToken(lbl, searchTokens) ? 'search-hit' : ''}`}>{lbl}</span>
+                                    ))}
+                                    {(inst?.stats ?? []).map((st) => {
+                                      const lbl = formatTerminalStatLabel(st, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatTerminalStatLabel(st, 'en'), searchTokens);
+                                      const def = getTerminalStatDef(st.id);
+                                      const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                      return (
+                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {isRare && <Sparkles size={9} />}
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.lures.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleLureIcon size={14} /> {t('setup.tabLures')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.lures.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.lures.map(({ key, spec: lure, stack, matchedSetLabel }) => {
+                          const active = lureStackKey ? key === lureStackKey : lure.id === loadout.lure.id && stack.colorId === loadout.lureColorId;
+                          const col = getLureColorById(stack.colorId, lure.category);
+                          const effRarity: ItemRarity = stack.setId ? 'set' : stack.rarity ?? 'basic';
+                          const rm = RARITY_META[effRarity];
+                          const refund = getLureStackSellRefundFc(stack, lure);
+                          const equipLure = () => {
+                            const nextRig = lure.supportsRig
+                              ? loadout.rig.requiresSoftbait
+                                ? loadout.rig
+                                : ownedRigs.find((r) => r.requiresSoftbait) ?? RIGS[0]
+                              : RIGS[0];
+                            const nextWeight = lure.supportsRig
+                              ? loadout.weight.grams > 0
+                                ? loadout.weight
+                                : ownedWeights[0] ?? WEIGHTS[0]
+                              : WEIGHTS[0];
+                            setLureTab(lure.category);
+                            onChangeLoadout(
+                              { ...loadout, lure, lureColorId: stack.colorId, rig: nextRig, weight: nextWeight },
+                              { lureStackKey: key }
+                            );
+                          };
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${effRarity}`}
+                                style={effRarity === 'set' ? undefined : active ? { borderColor: rm.color } : effRarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  { kind: 'lure', spec: lure, stack, active, refundFc: refund, onEquip: equipLure },
+                                  equipLure
+                                )}
+                              >
+                                {isItemNew(profile, 'lure', key) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'lure', spec: lure, colorId: stack.colorId }} accentColor={rm.color} />
+                                  <div className="gear-card-badge-col">
+                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
+                                      {translateRarity(effRarity, lang)}
+                                    </span>
+                                    <span className="term-stock-pill">×{stack.qty}</span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">{lure.name}</div>
+                                <div className="chip-sub">{col.shortName} · {lure.weightG}g · {lure.lengthMm}mm</div>
+                                {((stack.stats?.length ?? 0) > 0 || matchedSetLabel) && (
+                                  <div className="chip-rpg-stats">
+                                    {matchedSetLabel && (
+                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                    )}
+                                    {(stack.stats ?? []).map((ls) => {
+                                      const lbl = formatLureStatLabel(ls, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatLureStatLabel(ls, 'en'), searchTokens);
+                                      const isChase = Boolean(getLureStatDef(ls.id)?.isChase);
+                                      return (
+                                        <span key={ls.id} className={`mini-stat-chip ${isChase ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {isChase && <Sparkles size={9} />}
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.rigs.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <TackleSinkerIcon size={14} /> {t('setup.sinkerRigType')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.rigs.length}</span>
+                      </div>
+                      <div className="chip-grid-2">
+                        {searchResults.rigs.map(({ key, spec: rg, inst }) => {
+                          const active = inst && rigInstanceId ? inst.instanceId === rigInstanceId : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
+                          const rarity: ItemRarity = inst?.rarity ?? 'basic';
+                          const rm = RARITY_META[rarity] ?? RARITY_META.basic;
+                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
+                          const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
+                          const innate = formatRigBonuses(rg, t);
+                          const refund = isIndest ? 0 : inst ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize) : getSellRefundFc('rig', rg.id);
+                          return (
+                            <div key={key} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip ${active ? 'active' : ''} rarity-${rarity}`}
+                                style={active ? { borderColor: rm.color } : rarity !== 'basic' ? { borderColor: rm.borderColor } : undefined}
+                                {...makeLongPressProps(
+                                  {
+                                    kind: 'rig',
+                                    spec: rg,
+                                    instance: inst,
+                                    qty,
+                                    durability: durPct,
+                                    active,
+                                    refundFc: refund,
+                                    onEquip: () => onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId }),
+                                  },
+                                  () => onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId })
+                                )}
+                              >
+                                <div className="gear-card-visual-row">
+                                  <ItemThumbnail item={{ kind: 'rig', spec: rg }} accentColor={rarity !== 'basic' ? rm.color : '#a78bfa'} size="sm" />
+                                  <div className="gear-card-badge-col">
+                                    <span className="rarity-mini-tag" style={{ color: rm.color, borderColor: rm.borderColor }}>
+                                      {translateRarity(rarity, lang)}
+                                    </span>
+                                    <span className="term-stock-pill">×{qty}</span>
+                                  </div>
+                                </div>
+                                <div className="chip-title">
+                                  {inst?.weightG && inst.weightG > 0 && <span className="rig-wt-tag">{inst.weightG}g</span>}
+                                  {rg.name}
+                                </div>
+                                {(innate.length > 0 || (inst?.stats?.length ?? 0) > 0) && (
+                                  <div className="chip-rpg-stats term-bonuses">
+                                    {innate.map((lbl, i) => (
+                                      <span key={`in_${i}`} className={`mini-stat-chip innate ${textMatchesAnyToken(lbl, searchTokens) ? 'search-hit' : ''}`}>{lbl}</span>
+                                    ))}
+                                    {(inst?.stats ?? []).map((st) => {
+                                      const lbl = formatTerminalStatLabel(st, lang);
+                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatTerminalStatLabel(st, 'en'), searchTokens);
+                                      const def = getTerminalStatDef(st.id);
+                                      const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                      return (
+                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {isRare && <Sparkles size={9} />}
+                                          {lbl}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {searchResults.weights.length > 0 && (
+                    <div className="inv-search-group">
+                      <div className="inv-search-group-head">
+                        <span className="inv-search-group-title">
+                          <Anchor size={13} /> {t('setup.sinkerWeights')}
+                        </span>
+                        <span className="inv-search-group-count">{searchResults.weights.length}</span>
+                      </div>
+                      <div className="chip-grid-4">
+                        {searchResults.weights.map((w) => {
+                          const qty = getWeightStockQty(profile, w.id);
+                          const active = w.id === loadout.weight.id;
+                          const refund = getSellRefundFc('weight', w.id);
+                          return (
+                            <div key={w.id} className="gear-chip-wrap">
+                              <button
+                                type="button"
+                                className={`select-chip compact ${active ? 'active' : ''}`}
+                                {...makeLongPressProps(
+                                  { kind: 'weight', spec: w, qty, active, refundFc: refund, onEquip: () => onChangeLoadout({ ...loadout, weight: w }) },
+                                  () => onChangeLoadout({ ...loadout, weight: w })
+                                )}
+                              >
+                                <ItemThumbnail item={{ kind: 'weight', spec: w }} accentColor="#94a3b8" size="sm" />
+                                <div className="chip-title">{w.label}</div>
+                                <div className="chip-sub">×{qty}</div>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
+          {!isSearching && (
+            <>
           {/* TACKLE PRESETS */}
           {activeFolder === 'presets' && onSavePreset && onDeletePreset && onApplyPreset && (
             <PresetsPanel
@@ -3201,6 +3890,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
               )}
               <p className="card-desc">{t('setup.sinkersDesc')}</p>
             </section>
+          )}
+            </>
           )}
 
           {/* MULTI-LAKE & SPOT PICKER */}
