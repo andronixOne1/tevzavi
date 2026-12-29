@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.25';
+export const APP_VERSION = '1.6.26';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.26',
+    date: 'Dec 30, 2026',
+    title: 'Size-Realistic Fish Fights & Trophy Tank Drag-Peeling',
+    highlights: [
+      'Removed artificial drag-based tension floors and the 0.4 m/s pause-peel minimum so small fish (like a 25 cm pike) no longer generate multi-kg phantom tension or peel heavy drag.',
+      'Smaller fish now burst more often with brief, light darts and tire quickly when pressured; pike and brown trout candle jumps now require realistic minimum sizes (42 cm / 28 cm).',
+      'Big & trophy fish (especially 65–110 cm zander, pike, carp & catfish) now burst less frequently but maintain massive steady tank resistance and steadily peel drag even between bursts.',
+    ],
+  },
   {
     version: '1.6.25',
     date: 'Dec 30, 2026',

@@ -1420,6 +1420,8 @@ export interface LineFishFightFactors {
   controlMult: number;
   burstShockMult: number;
   burstDurationMult: number;
+  burstFreqMult: number;
+  steadyTankMult: number;
   fatigueWindowMult: number;
   fatigueResistanceKg: number;
   peelSpeedMult: number;
@@ -1452,15 +1454,17 @@ export function computeLineFishFightFactors(
   const effectiveFightMassKg =
     fishWeightKg <= 5
       ? fishWeightKg
-      : 5 + Math.pow(fishWeightKg - 5, 0.45) * 1.78;
+      : 5 + Math.pow(fishWeightKg - 5, 0.48) * 1.92;
 
   // Larger fish (especially 70+ cm) pack stronger hydro-thrust & tail power without runaway scaling
   const sizePowerMult =
-    fishLengthCm <= 45
-      ? 1.0
-      : fishLengthCm <= 70
-      ? 1.0 + ((fishLengthCm - 45) / 25) * 0.16
-      : Math.min(1.38, 1.16 + Math.pow(fishLengthCm - 70, 0.66) * 0.0085);
+    fishLengthCm <= 32
+      ? 0.78 + ((Math.max(12, fishLengthCm) - 12) / 20) * 0.14
+      : fishLengthCm <= 50
+      ? 0.92 + ((fishLengthCm - 32) / 18) * 0.12
+      : fishLengthCm <= 75
+      ? 1.04 + ((fishLengthCm - 50) / 25) * 0.18
+      : Math.min(1.48, 1.22 + Math.pow(fishLengthCm - 75, 0.65) * 0.011);
 
   // Hydro-mass floor so lean 70+ cm fish (pike, zander) always pack real burst muscle
   const minSizeBasePullKg =
@@ -1470,11 +1474,28 @@ export function computeLineFishFightFactors(
 
   // Bigger fish have deeper endurance, while thin lines stay meaningfully punishing on 70+ cm fish
   const sizeEnduranceDiv =
-    1 +
-    Math.min(1.95, Math.max(0, fishLengthCm - 32) / 42) +
-    Math.pow(Math.max(0, fishLengthCm - 75) / 58, 0.9) * 0.56;
+    fishLengthCm < 35
+      ? 0.68 + (Math.max(10, fishLengthCm) / 35) * 0.32
+      : 1 +
+        Math.min(2.05, (fishLengthCm - 35) / 40) +
+        Math.pow(Math.max(0, fishLengthCm - 75) / 55, 0.92) * 0.62;
   const thinLineTireDiv = 1 + Math.min(1.65, underGunned * 0.36);
   const staminaDrainScale = 1 / (sizeEnduranceDiv * thinLineTireDiv);
+
+  // Smaller fish burst more often with brief darts; trophy fish burst less often and pull like a tank
+  const burstFreqMult =
+    fishLengthCm <= 38
+      ? 1.45
+      : fishLengthCm <= 70
+      ? 1.45 - ((fishLengthCm - 38) / 32) * 0.55
+      : Math.max(0.52, 0.9 - ((fishLengthCm - 70) / 70) * 0.38);
+
+  const steadyTankMult =
+    fishLengthCm <= 40
+      ? 0.72
+      : fishLengthCm <= 70
+      ? 0.72 + ((fishLengthCm - 40) / 30) * 0.33
+      : Math.min(1.32, 1.05 + ((fishLengthCm - 70) / 70) * 0.27);
 
   // Gain speed & rod pump leverage drop when line is too thin for the fish
   const controlMult = 1 / (1 + Math.min(1.25, underGunned * 0.24));
@@ -1483,17 +1504,27 @@ export function computeLineFishFightFactors(
   const burstShockMult = 1 + Math.min(0.95, underGunned * 0.34);
 
   // Big fish burst longer and recover from fatigue faster when you cannot turn their head
-  const burstDurationMult =
-    (1 + Math.min(0.32, Math.max(0, fishLengthCm - 60) * 0.007)) *
-    (1 + Math.min(0.22, underGunned * 0.085));
+  const sizeBurstDur =
+    fishLengthCm <= 40
+      ? 0.45 + (Math.max(0, fishLengthCm - 15) / 25) * 0.25
+      : fishLengthCm <= 65
+      ? 0.7 + ((fishLengthCm - 40) / 25) * 0.3
+      : 1 + Math.min(0.45, (fishLengthCm - 65) * 0.0085);
+  const burstDurationMult = sizeBurstDur * (1 + Math.min(0.22, underGunned * 0.085));
   const fatigueWindowMult = Math.max(0.68, 1 - Math.min(0.24, underGunned * 0.085));
 
   // Even when fatigued, large fish have dead-weight water resistance (prevents instant winching on UL lines)
   const fatigueResistanceKg =
     effectiveFightMassKg * 0.26 + Math.min(7.5, Math.max(0, fishLengthCm - 60) * 0.032);
 
-  // Stronger runs when fish overpowers low drag on thin line
-  const peelSpeedMult = 1 + Math.min(0.55, underGunned * 0.2);
+  // Stronger runs when fish overpowers low drag on thin line; tiny fish barely peel drag
+  const sizePeelScale =
+    fishWeightKg < 1.2
+      ? 0.42 + (Math.max(0.05, fishWeightKg) / 1.2) * 0.48
+      : fishLengthCm >= 70
+      ? Math.min(1.25, 1.0 + ((fishLengthCm - 70) / 80) * 0.25)
+      : 0.9 + ((fishLengthCm - 40) / 30) * 0.1;
+  const peelSpeedMult = (1 + Math.min(0.55, underGunned * 0.2)) * sizePeelScale;
 
   return {
     recommendedPe,
@@ -1506,6 +1537,8 @@ export function computeLineFishFightFactors(
     controlMult,
     burstShockMult,
     burstDurationMult,
+    burstFreqMult,
+    steadyTankMult,
     fatigueWindowMult,
     fatigueResistanceKg,
     peelSpeedMult,
