@@ -279,6 +279,13 @@ let pendingProfilePayload: PlayerProfile | null = null;
 let lastSyncedCriticalKey: string | null = null;
 
 function makeCriticalProfileKey(p: PlayerProfile): string {
+  const presetsKey = (p.presets ?? []).map((pr) => `${pr.id}:${pr.updatedAt}`).join(',');
+  const contractsClaimed = [
+    ...(p.contracts?.daily ?? []).map((c) => (c.claimed ? '1' : '0')),
+    p.contracts?.weekly?.claimed ? '1' : '0',
+    p.contracts?.dailyBonusClaimed ? '1' : '0',
+    p.contracts?.grandSlamClaimed ? '1' : '0',
+  ].join('');
   return [
     p.playerId,
     p.ownerUid ?? '',
@@ -286,6 +293,15 @@ function makeCriticalProfileKey(p: PlayerProfile): string {
     p.lootboxKeys ?? 0,
     p.totalCatches ?? 0,
     p.marketplaceRevision ?? 0,
+    (p.rodInstances ?? []).length,
+    (p.reelInstances ?? []).length,
+    (p.braidInstances ?? []).length,
+    (p.rigInstances ?? []).length,
+    (p.leaderInstances ?? []).length,
+    Object.keys(p.ownedLures ?? {}).length,
+    p.fishpedia?.claimedMilestones?.length ?? 0,
+    contractsClaimed,
+    presetsKey,
   ].join('|');
 }
 

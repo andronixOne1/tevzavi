@@ -40,6 +40,15 @@ export class GyroController {
   private smoothPitchRad = 0;
   private smoothRollRad = 0;
   private latestPitchRateDegS = 0;
+  private gravX = 0;
+  private gravY = 0;
+  private gravZ = 0;
+  private gravInit = false;
+  private lastValidRotMs = 0;
+  private prevOrientTimeMs = 0;
+  private prevPitchRad = 0;
+  private prevRollRad = 0;
+  private prevYawRad = 0;
 
   constructor(callbacks: GyroCallbacks) {
     this.callbacks = callbacks;
@@ -65,11 +74,35 @@ export class GyroController {
         // Pitch/roll-weighted magnitude so delicate wrist trembles register without false yaw-turn triggers
         microGyroMag = Math.hypot(pitchRate, Math.abs(rollRate) * 0.8, Math.abs(yawRate) * 0.45);
         lateral = Math.max(-1, Math.min(1, (yawRate + rollRate * 0.5) / 160));
+        if (gyroMag > 5) {
+          this.lastValidRotMs = now;
+        }
       }
 
       let accMag = 0;
       if (acc && (acc.x !== null || acc.y !== null || acc.z !== null)) {
         accMag = Math.hypot(acc.x ?? 0, acc.y ?? 0, acc.z ?? 0);
+      }
+      // Android fallback: when e.acceleration is null/zero, high-pass filter accelerationIncludingGravity
+      if (accMag <= 0.05) {
+        const accG = e.accelerationIncludingGravity;
+        if (accG && accG.x !== null && accG.y !== null && accG.z !== null) {
+          const ax = accG.x;
+          const ay = accG.y;
+          const az = accG.z;
+          if (!this.gravInit) {
+            this.gravX = ax;
+            this.gravY = ay;
+            this.gravZ = az;
+            this.gravInit = true;
+          } else {
+            const alpha = 0.82;
+            this.gravX = alpha * this.gravX + (1 - alpha) * ax;
+            this.gravY = alpha * this.gravY + (1 - alpha) * ay;
+            this.gravZ = alpha * this.gravZ + (1 - alpha) * az;
+            accMag = Math.hypot(ax - this.gravX, ay - this.gravY, az - this.gravZ);
+          }
+        }
       }
 
       // Standard rod flicks AND delicate micro-twitches (mormyshing trembles)
@@ -143,6 +176,40 @@ export class GyroController {
       const targetPitchRad = Math.max(-0.55, Math.min(0.82, this.relEuler.x));
       const targetYawRad = this.relEuler.y;
       const targetRollRad = Math.max(-0.65, Math.min(0.65, -this.relEuler.z));
+
+      // Orientation-delta flick fallback for Android devices where rotationRate is missing or reported in rad/s
+      const now = performance.now();
+      if (this.prevOrientTimeMs > 0) {
+        const dtS = Math.max(0.008, Math.min(0.12, (now - this.prevOrientTimeMs) / 1000));
+        if (now - this.lastValidRotMs > 500) {
+          const dPitchDegS = (Math.abs(targetPitchRad - this.prevPitchRad) / dtS) * (180 / Math.PI);
+          const dRollDegS = (Math.abs(targetRollRad - this.prevRollRad) / dtS) * (180 / Math.PI);
+          const rawDYaw = ((targetYawRad - this.prevYawRad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const dYawDegS = (Math.abs(rawDYaw) / dtS) * (180 / Math.PI);
+          const orientGyroMag = Math.hypot(dPitchDegS, dYawDegS * 0.85, dRollDegS * 0.55);
+          const orientMicroMag = Math.hypot(dPitchDegS, dRollDegS * 0.8, dYawDegS * 0.45);
+          const lateral = Math.max(-1, Math.min(1, ((rawDYaw / dtS) * (180 / Math.PI) + dRollDegS * 0.5) / 160));
+          if (orientGyroMag > 65 && now - this.lastStandardFlickMs > 180) {
+            this.lastStandardFlickMs = now;
+            this.lastMicroTwitchMs = now;
+            const strength = Math.min(1.5, Math.max(orientGyroMag / 225, 0.42));
+            const isHardStrike = orientGyroMag > 195 || dPitchDegS > 175;
+            this.callbacks.onJigImpulse(strength, lateral, isHardStrike, false);
+          } else if (
+            orientMicroMag > 30 &&
+            now - this.lastMicroTwitchMs > 125 &&
+            now - this.lastStandardFlickMs > 180
+          ) {
+            this.lastMicroTwitchMs = now;
+            const strength = Math.max(0.16, Math.min(0.42, orientMicroMag / 145));
+            this.callbacks.onJigImpulse(strength, lateral, false, true);
+          }
+        }
+      }
+      this.prevOrientTimeMs = now;
+      this.prevPitchRad = targetPitchRad;
+      this.prevRollRad = targetRollRad;
+      this.prevYawRad = targetYawRad;
 
       // Hand-shake dampening: tiny micro-tremors (< 1.5 deg) are strongly filtered out,
       // while intentional turns/tilts glide smoothly. Shortest-angle wrap for yaw (±π).
@@ -285,6 +352,8 @@ export class GyroController {
   public disable(): void {
     if (!this.active) return;
     this.active = false;
+    this.gravInit = false;
+    this.prevOrientTimeMs = 0;
     window.removeEventListener('devicemotion', this.motionHandler, true);
     window.removeEventListener('deviceorientation', this.orientHandler, true);
   }
@@ -296,6 +365,8 @@ export class GyroController {
     this.smoothYawRad = 0;
     this.smoothPitchRad = 0;
     this.smoothRollRad = 0;
+    this.gravInit = false;
+    this.prevOrientTimeMs = 0;
   }
 
   public isEnabled(): boolean {

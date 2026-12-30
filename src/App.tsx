@@ -1195,9 +1195,13 @@ export default function App() {
           if (cloud) {
             const cloudRev = cloud.marketplaceRevision ?? 0;
             const localRev = workingLocal.marketplaceRevision ?? 0;
+            const cloudCatches = cloud.totalCatches ?? 0;
+            const localCatches = workingLocal.totalCatches ?? 0;
             const cloudIsNewer =
               cloudRev > localRev ||
-              (cloudRev === localRev && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0));
+              (cloudRev === localRev &&
+                (cloudCatches > localCatches ||
+                  (cloudCatches === localCatches && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0))));
             if (cloudIsNewer) {
               const cloudMig = ensureWeightStockMigrated({
                 ...cloud,
@@ -1208,6 +1212,8 @@ export default function App() {
               usedCloud = true;
               mustSync = cloudMig.migrated || cloud.deviceId !== deviceId;
             } else if (
+              localCatches > cloudCatches ||
+              (workingLocal.presets?.length ?? 0) > (cloud.presets?.length ?? 0) ||
               (cloud.terminalRpgVersion ?? 0) < (workingLocal.terminalRpgVersion ?? 0) ||
               (cloud.setReworkVersion ?? 0) < (workingLocal.setReworkVersion ?? 0) ||
               (cloud.updatedAt ?? 0) < (workingLocal.updatedAt ?? 0) ||
@@ -1231,7 +1237,7 @@ export default function App() {
             setLoadout((cur) => applySavedLoadoutIds(recovered, cur, recovered.lastLoadout));
           }
           if (mustSync || recoveredChanged) {
-            syncProfileToCloud(recovered);
+            syncProfileToCloud(recovered, { immediate: true });
           }
         })
         .catch(() => {
@@ -3021,17 +3027,16 @@ export default function App() {
               Math.hypot(horizDist, rodTipHeightM + s.lureDepthM);
             const isMormyshCreep = isMormyshGearNow && retSpd === 1;
             const hydroLift = isMormyshCreep
-              ? 0.04
+              ? 0.03
               : ld.lure.category === 'spoon'
-              ? 0.14
+              ? 0.09
               : ld.lure.category === 'hardbait'
-              ? 0.11
-              : 0.08;
-            const upwardVel = retrieveMs * (lineSin * (isMormyshCreep ? 0.45 : 0.85) + hydroLift);
-            const dynamicGravity =
-              ph.sinkRateMs > 0 ? Math.pow(ph.sinkRateMs, 0.78) * 0.34 : ph.sinkRateMs;
+              ? 0.08
+              : 0.045;
+            const upwardVel = retrieveMs * (lineSin * (isMormyshCreep ? 0.38 : 0.52) + hydroLift);
+            const dynamicGravity = ph.sinkRateMs > 0 ? ph.sinkRateMs * 0.62 : ph.sinkRateMs;
             const effectiveGravity = isMormyshCreep
-              ? Math.max(dynamicGravity, ph.sinkRateMs * 0.55)
+              ? Math.max(dynamicGravity, ph.sinkRateMs * 0.65)
               : dynamicGravity;
             const targetVelY = Math.max(-0.65, Math.min(0.75, upwardVel - effectiveGravity));
             s.lureVelY += (targetVelY - s.lureVelY) * Math.min(1, dt * 5.5);
@@ -7039,7 +7044,7 @@ export default function App() {
                     ? activeLeaderInstance?.instanceId
                     : getLeaderInstanceById(profile, undefined, next.leader.id)?.instanceId);
             const nextRigInstId =
-              next.rig.id === 'direct'
+              !next.lure.supportsRig || next.rig.id === 'direct'
                 ? undefined
                 : meta?.rigInstanceId ??
                   (next.rig.id === loadout.rig.id
@@ -7052,7 +7057,9 @@ export default function App() {
               next.lure.supportsRig && nextRigInst?.weightId
                 ? WEIGHTS.find((w) => w.id === nextRigInst.weightId)
                 : undefined;
-            const resolvedNext = builtInRigW
+            const resolvedNext = !next.lure.supportsRig
+              ? { ...next, rig: RIGS[0], weight: WEIGHTS[0] }
+              : builtInRigW
               ? { ...next, weight: builtInRigW }
               : next;
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;

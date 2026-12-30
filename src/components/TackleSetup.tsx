@@ -2430,9 +2430,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     durability: durPct,
                                     active,
                                     refundFc: refund,
-                                    onEquip: () => onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId }),
+                                    onEquip: () => {
+                                      if (!loadout.lure.supportsRig) return;
+                                      onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId });
+                                    },
                                   },
-                                  () => onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId })
+                                  () => {
+                                    if (!loadout.lure.supportsRig) return;
+                                    onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId });
+                                  }
                                 )}
                               >
                                 <div className="gear-card-visual-row">
@@ -3697,17 +3703,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 durability: durPct,
                                 active,
                                 refundFc: batchRefund,
-                                onEquip: () =>
+                                onEquip: () => {
+                                  if (!loadout.lure.supportsRig) return;
                                   onChangeLoadout(
                                     { ...loadout, rig: rg },
                                     { rigInstanceId: inst?.instanceId }
-                                  ),
+                                  );
+                                },
                               },
-                              () =>
+                              () => {
+                                if (!loadout.lure.supportsRig) return;
                                 onChangeLoadout(
                                   { ...loadout, rig: rg },
                                   { rigInstanceId: inst?.instanceId }
-                                )
+                                );
+                              }
                             )}
                           >
                             {isItemNew(profile, 'rig', newKey) && (

@@ -10,11 +10,11 @@ service cloud.firestore {
         && data.coins >= 0
         && data.coins <= 5000000
         && data.updatedAt is number
-        && (!('lootboxKeys' in data) || (data.lootboxKeys is number && data.lootboxKeys >= 0 && data.lootboxKeys <= 500))
-        && (!('rodInstances' in data) || (data.rodInstances is list && data.rodInstances.size() <= 80))
-        && (!('reelInstances' in data) || (data.reelInstances is list && data.reelInstances.size() <= 80))
-        && (!('braidInstances' in data) || (data.braidInstances is list && data.braidInstances.size() <= 80))
-        && (!('presets' in data) || (data.presets is list && data.presets.size() <= 5));
+        && (!('lootboxKeys' in data) || (data.lootboxKeys is number && data.lootboxKeys >= 0 && data.lootboxKeys <= 1000))
+        && (!('rodInstances' in data) || (data.rodInstances is list && data.rodInstances.size() <= 250))
+        && (!('reelInstances' in data) || (data.reelInstances is list && data.reelInstances.size() <= 250))
+        && (!('braidInstances' in data) || (data.braidInstances is list && data.braidInstances.size() <= 250))
+        && (!('presets' in data) || (data.presets is list && data.presets.size() <= 10));
     }
 
     match /players/{playerId} {
@@ -35,12 +35,12 @@ service cloud.firestore {
         && (request.resource.data.coins - resource.data.coins <= 5000000)
         && (!('lootboxKeys' in request.resource.data)
           || !('lootboxKeys' in resource.data)
-          || (request.resource.data.lootboxKeys - resource.data.lootboxKeys <= 30))
+          || (request.resource.data.lootboxKeys - resource.data.lootboxKeys <= 200))
         && (!('totalCatches' in request.resource.data)
           || !('totalCatches' in resource.data)
           || (request.resource.data.totalCatches is number
             && request.resource.data.totalCatches >= resource.data.totalCatches
-            && request.resource.data.totalCatches - resource.data.totalCatches <= 5));
+            && request.resource.data.totalCatches - resource.data.totalCatches <= 500));
     }
 
     match /leaderboard/{entryId} {

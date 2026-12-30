@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.3';
+export const APP_VERSION = '1.7.4';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,18 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.4',
+    date: 'Dec 30, 2026',
+    title: 'Cloud Sync Cutoff Fix, Retrieve Depth Physics & Android Gyro Flick Fallback',
+    highlights: [
+      'Fixed a Firestore security-rule delta cap (totalCatches <= 5) that silently blocked cloud sync after offline/retry gaps, raised instance caps to 250, and made preset & reward claims sync immediately to the cloud.',
+      'Hardened cloud-vs-local profile tie-breaking so opening the app on a second phone never overwrites unsynced catches or presets from another device.',
+      'Rebalanced sinking retrieve physics so weighted rigs (5g–20g+) and spoons hold realistic mid/deep depth instead of climbing straight to the surface on 3000–4000 reels.',
+      'Added Android flick-detection fallbacks (high-pass accelerationIncludingGravity + orientation-delta angular velocity) when e.acceleration or rotationRate is missing.',
+      'Blocked equipping softbait rigs onto spoons/hardbaits so loadouts never store invalid rig/weight combinations.',
+    ],
+  },
   {
     version: '1.7.3',
     date: 'Dec 30, 2026',
