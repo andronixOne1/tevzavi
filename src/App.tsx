@@ -251,6 +251,8 @@ import {
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
   evaluateSnagEvent,
+  rollSnagSeverity,
+  type SnagSeverity,
   extractLoadoutIds,
   getBraidInstanceById,
   getBraidRefillCostFc,
@@ -609,6 +611,7 @@ export default function App() {
     spotZ: number;
     snagProgress: number;
     snagOverloadPct: number;
+    snagSeverity: SnagSeverity | null;
     activeTechnique: FishingTechniqueInfo | null;
     goldenRingLive: boolean;
     goldenRingTimeLeftS: number;
@@ -632,6 +635,7 @@ export default function App() {
       spotZ: initSpot.z,
       snagProgress: 0,
       snagOverloadPct: 0,
+      snagSeverity: null,
       activeTechnique: null,
       goldenRingLive: false,
       goldenRingTimeLeftS: 0,
@@ -844,6 +848,7 @@ export default function App() {
     snagOverloadS: 0,
     snagGraceS: 0,
     snagReason: null as 'reeds' | 'bottom' | null,
+    snagSeverity: null as SnagSeverity | null,
     lastSnagLootMs: 0,
     lastSnagPullMs: 0,
     swipePointerId: null as number | null,
@@ -1344,6 +1349,7 @@ export default function App() {
     s.hookedFish = null;
     s.hookedFoundLure = null;
     s.snagReason = null;
+    s.snagSeverity = null;
     s.tipBiteDip = 0;
     s.rodBendLoad = 0;
     s.rodLateralLoad = 0;
@@ -1564,11 +1570,35 @@ export default function App() {
       }
       if (s.phase === 'snagged') {
         if (isMicroTwitch) return;
-        // Active snag struggle: gyro rod pops build freeing progress!
-        const weedlessBonus = ld.rig.id === 'texas' ? 0.08 : 0;
-        const strengthBonus = Math.min(0.08, ld.braid.breakKg * 0.008);
-        const popGain = 0.14 + strength * 0.12 + weedlessBonus + strengthBonus;
-        s.snagProgress = Math.min(1, s.snagProgress + popGain);
+        // Active snag struggle: gyro rod pops build freeing progress based on snag severity!
+        const rpgSnag = latestPropsRef.current.rpgBonuses;
+        const sev = s.snagSeverity ?? 'stubborn';
+        const canBreakDeadlock = rpgSnag.braidUnbreakable || rpgSnag.snagFreePct >= 15;
+        const freeSpeedMult = 1 + rpgSnag.snagFreePct / 100;
+        const overloadResistMult = Math.max(
+          0.62,
+          1 - rpgSnag.snagFreePct * 0.006 - (rpgSnag.shockAbsPct ?? 0) * 0.003
+        );
+        const braidFactor = Math.max(0.72, Math.min(1.28, 0.72 + ld.braid.breakKg * 0.035));
+        const weedlessBonus = ld.lure.supportsRig && ld.rig.id === 'texas' ? 0.06 : 0;
+
+        if (sev === 'light') {
+          const popGain = (0.18 + strength * 0.12 + weedlessBonus) * freeSpeedMult;
+          s.snagProgress = Math.min(1, s.snagProgress + popGain);
+          s.snagOverloadS += 0.07 * overloadResistMult;
+        } else if (sev === 'stubborn') {
+          const popGain = (0.11 + strength * 0.08 + weedlessBonus) * freeSpeedMult * braidFactor;
+          s.snagProgress = Math.min(1, s.snagProgress + popGain);
+          s.snagOverloadS += 0.28 * overloadResistMult;
+        } else if (canBreakDeadlock) {
+          const popGain = (0.10 + strength * 0.07 + weedlessBonus) * freeSpeedMult * braidFactor;
+          s.snagProgress = Math.min(1, s.snagProgress + popGain);
+          s.snagOverloadS += 0.30 * overloadResistMult;
+        } else {
+          // Dead Snag without Un-Snag (15%+) or Unbreakable — jammed hard!
+          s.snagProgress = Math.min(0.22, s.snagProgress + 0.06);
+          s.snagOverloadS += 0.42;
+        }
         s.rodPitchImpulse = Math.min(0.95, 0.45 * strength);
         s.rodBendLoad = Math.min(0.98, s.rodBendLoad + 0.16);
         s.rodFlickSeq += 1;
@@ -3004,6 +3034,8 @@ export default function App() {
           ) {
             s.phase = 'snagged';
             s.snagReason = 'reeds';
+            const sev = rollSnagSeverity(ld, 'reeds', latestPropsRef.current.rpgBonuses);
+            s.snagSeverity = sev;
             playSnagThudSfx();
             s.primaryHeld = false;
             s.snagProgress = 0;
@@ -3011,11 +3043,30 @@ export default function App() {
             s.rodBendLoad = 0.72;
             s.tensionKg = Math.min(ph.effectiveBreakKg * 0.65, 2.2);
             triggerBottomTapHaptic(18, ph.tackleSensitivity, true);
-            showToast(
-              'SNAG IN THE REEDS! Your cast landed in the reedbed — pop the rod & pulse REEL to free it!',
-              'warn',
-              4000
-            );
+            if (sev === 'deadlock') {
+              const canBreak =
+                latestPropsRef.current.rpgBonuses.braidUnbreakable ||
+                latestPropsRef.current.rpgBonuses.snagFreePct >= 15;
+              showToast(
+                canBreak
+                  ? 'DEAD SNAG! Wedged solid — your Un-Snag / Unbreakable bonus lets you pry it free!'
+                  : 'DEAD SNAG! Wedged solid — needs Un-Snag (15%+) or Unbreakable to free. Cut Line or risk snapping!',
+                canBreak ? 'warn' : 'danger',
+                canBreak ? 4400 : 4800
+              );
+            } else if (sev === 'light') {
+              showToast(
+                'LIGHT SNAG! Pop the rod or pulse REEL to free your lure.',
+                'warn',
+                3600
+              );
+            } else {
+              showToast(
+                'HEAVY SNAG! Pulse carefully and rest between pulls so the line does not snap!',
+                'warn',
+                4000
+              );
+            }
           } else {
             s.phase = 'in_water';
           }
@@ -3261,6 +3312,12 @@ export default function App() {
           if (snagRes.snagged) {
             s.phase = 'snagged';
             s.snagReason = snagRes.reason;
+            const sev = rollSnagSeverity(
+              ld,
+              snagRes.reason ?? 'bottom',
+              latestPropsRef.current.rpgBonuses
+            );
+            s.snagSeverity = sev;
             playSnagThudSfx();
             s.primaryHeld = false;
             s.snagProgress = 0;
@@ -3268,13 +3325,30 @@ export default function App() {
             s.rodBendLoad = 0.72;
             s.tensionKg = Math.min(ph.effectiveBreakKg * 0.65, 2.2);
             triggerBottomTapHaptic(18, ph.tackleSensitivity, true);
-            showToast(
-              snagRes.reason === 'reeds'
-                ? 'SNAG IN THE REEDS! Pop the rod with your phone & pulse REEL to pull free!'
-                : 'SNAG! Pop the rod with your phone & pulse REEL to free your lure!',
-              'warn',
-              3800
-            );
+            if (sev === 'deadlock') {
+              const canBreak =
+                latestPropsRef.current.rpgBonuses.braidUnbreakable ||
+                latestPropsRef.current.rpgBonuses.snagFreePct >= 15;
+              showToast(
+                canBreak
+                  ? 'DEAD SNAG! Wedged solid — your Un-Snag / Unbreakable bonus lets you pry it free!'
+                  : 'DEAD SNAG! Wedged solid — needs Un-Snag (15%+) or Unbreakable to free. Cut Line or risk snapping!',
+                canBreak ? 'warn' : 'danger',
+                canBreak ? 4400 : 4800
+              );
+            } else if (sev === 'light') {
+              showToast(
+                'LIGHT SNAG! Pop the rod or pulse REEL to free your lure.',
+                'warn',
+                3600
+              );
+            } else {
+              showToast(
+                'HEAVY SNAG! Pulse carefully and rest between pulls so the line does not snap!',
+                'warn',
+                4000
+              );
+            }
           } else if (
             // 2) Reduced water retrieve chance to hook a lost lure (0.0014 -> 0.00055, boosted by Treasure Magnet)
             isReeling &&
@@ -3440,34 +3514,116 @@ export default function App() {
         const pullingRod = s.rodLiftPower > 0.28 || now - s.lastSnagPullMs < 420;
         const reelingSnag = s.primaryHeld;
         const rpgSnag = latestPropsRef.current.rpgBonuses;
+        const sev = s.snagSeverity ?? 'stubborn';
+        const canBreakDeadlock = rpgSnag.braidUnbreakable || rpgSnag.snagFreePct >= 15;
+        const maxProgress = sev === 'deadlock' && !canBreakDeadlock ? 0.22 : 1.0;
         const freeSpeedMult = 1 + rpgSnag.snagFreePct / 100;
+        const overloadResistMult = Math.max(
+          0.62,
+          1 - rpgSnag.snagFreePct * 0.006 - (rpgSnag.shockAbsPct ?? 0) * 0.003
+        );
+        const braidFactor = Math.max(0.72, Math.min(1.28, 0.72 + ld.braid.breakKg * 0.035));
 
-        if (reelingSnag && pullingRod) {
-          // Over-tensioned: builds overload fast while also pushing progress slightly
-          s.snagOverloadS += dt * 1.15;
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.14 * freeSpeedMult);
-          s.tensionKg = Math.min(
-            ph.effectiveFightBreakKg * 1.18,
-            ph.effectiveFightBreakKg * (0.72 + (s.snagOverloadS / 1.15) * 0.45)
-          );
-          s.rodBendLoad = Math.min(1.15, 0.88 + Math.sin(now * 0.025) * 0.08);
-        } else if (reelingSnag) {
-          // Controlled reeling builds moderate freeing tension
-          s.snagOverloadS += dt * 0.28;
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.24 * freeSpeedMult);
-          s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.82, 1.4 + s.snagProgress * 2.1);
-          s.rodBendLoad = 0.78 + Math.sin(now * 0.012) * 0.05;
-        } else if (pullingRod) {
-          // Gyro rod pull alone pops free safely
-          s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.65);
-          s.snagProgress = Math.min(1, s.snagProgress + dt * 0.18 * freeSpeedMult);
-          s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.72, 1.1 + s.rodLiftPower * 1.6);
-          s.rodBendLoad = 0.72 + Math.sin(now * 0.01) * 0.05;
+        if (sev === 'light') {
+          if (reelingSnag && pullingRod) {
+            s.snagOverloadS += dt * 0.95 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.16 * freeSpeedMult);
+            s.tensionKg = Math.min(
+              ph.effectiveFightBreakKg * 1.12,
+              ph.effectiveFightBreakKg * (0.66 + (s.snagOverloadS / 1.15) * 0.42)
+            );
+            s.rodBendLoad = Math.min(1.1, 0.82 + Math.sin(now * 0.022) * 0.07);
+          } else if (reelingSnag) {
+            s.snagOverloadS += dt * 0.20 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.28 * freeSpeedMult);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.78, 1.2 + s.snagProgress * 1.9);
+            s.rodBendLoad = 0.72 + Math.sin(now * 0.012) * 0.05;
+          } else if (pullingRod) {
+            s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.55);
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.22 * freeSpeedMult);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.68, 1.0 + s.rodLiftPower * 1.5);
+            s.rodBendLoad = 0.68 + Math.sin(now * 0.01) * 0.04;
+          } else {
+            s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 1.05);
+            s.tensionKg += (0.55 - s.tensionKg) * Math.min(1, dt * 5);
+            s.rodBendLoad = 0.52 + Math.sin(now * 0.005) * 0.03;
+          }
+        } else if (sev === 'stubborn') {
+          if (reelingSnag && pullingRod) {
+            s.snagOverloadS += dt * 1.45 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.12 * freeSpeedMult);
+            s.tensionKg = Math.min(
+              ph.effectiveFightBreakKg * 1.2,
+              ph.effectiveFightBreakKg * (0.76 + (s.snagOverloadS / 1.15) * 0.45)
+            );
+            s.rodBendLoad = Math.min(1.16, 0.90 + Math.sin(now * 0.026) * 0.08);
+          } else if (reelingSnag) {
+            s.snagOverloadS += dt * 0.58 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.16 * freeSpeedMult * braidFactor);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.88, 1.6 + s.snagProgress * 2.2);
+            s.rodBendLoad = 0.82 + Math.sin(now * 0.014) * 0.05;
+          } else if (pullingRod) {
+            s.snagOverloadS += dt * 0.24 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.11 * freeSpeedMult * braidFactor);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.78, 1.2 + s.rodLiftPower * 1.8);
+            s.rodBendLoad = 0.76 + Math.sin(now * 0.011) * 0.05;
+          } else {
+            s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.72);
+            s.snagProgress = Math.max(0, s.snagProgress - dt * 0.055);
+            s.tensionKg += (0.65 - s.tensionKg) * Math.min(1, dt * 5);
+            s.rodBendLoad = 0.58 + Math.sin(now * 0.005) * 0.03;
+          }
+        } else if (canBreakDeadlock) {
+          if (reelingSnag && pullingRod) {
+            s.snagOverloadS += dt * 1.45 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.11 * freeSpeedMult);
+            s.tensionKg = Math.min(
+              ph.effectiveFightBreakKg * 1.2,
+              ph.effectiveFightBreakKg * (0.78 + (s.snagOverloadS / 1.15) * 0.45)
+            );
+            s.rodBendLoad = Math.min(1.18, 0.92 + Math.sin(now * 0.026) * 0.08);
+          } else if (reelingSnag) {
+            s.snagOverloadS += dt * 0.64 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.14 * freeSpeedMult * braidFactor);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.9, 1.7 + s.snagProgress * 2.3);
+            s.rodBendLoad = 0.84 + Math.sin(now * 0.015) * 0.06;
+          } else if (pullingRod) {
+            s.snagOverloadS += dt * 0.30 * overloadResistMult;
+            s.snagProgress = Math.min(maxProgress, s.snagProgress + dt * 0.10 * freeSpeedMult * braidFactor);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.8, 1.3 + s.rodLiftPower * 1.9);
+            s.rodBendLoad = 0.78 + Math.sin(now * 0.011) * 0.05;
+          } else {
+            s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.68);
+            s.snagProgress = Math.max(0, s.snagProgress - dt * 0.06);
+            s.tensionKg += (0.7 - s.tensionKg) * Math.min(1, dt * 5);
+            s.rodBendLoad = 0.60 + Math.sin(now * 0.005) * 0.03;
+          }
         } else {
-          // Resting cools overload risk slowly
-          s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.9);
-          s.tensionKg += (0.6 - s.tensionKg) * Math.min(1, dt * 5);
-          s.rodBendLoad = 0.56 + Math.sin(now * 0.005) * 0.03;
+          // Dead Snag without Un-Snag (15%+) or Unbreakable — jammed hard, high snap risk!
+          if (reelingSnag && pullingRod) {
+            s.snagOverloadS += dt * 1.65;
+            s.snagProgress = Math.min(0.22, s.snagProgress + dt * 0.06);
+            s.tensionKg = Math.min(
+              ph.effectiveFightBreakKg * 1.24,
+              ph.effectiveFightBreakKg * (0.84 + (s.snagOverloadS / 1.15) * 0.42)
+            );
+            s.rodBendLoad = Math.min(1.2, 0.95 + Math.sin(now * 0.03) * 0.09);
+          } else if (reelingSnag) {
+            s.snagOverloadS += dt * 0.82;
+            s.snagProgress = Math.min(0.22, s.snagProgress + dt * 0.08);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.98, 2.0 + s.snagProgress * 3.0);
+            s.rodBendLoad = 0.88 + Math.sin(now * 0.018) * 0.07;
+          } else if (pullingRod) {
+            s.snagOverloadS += dt * 0.52;
+            s.snagProgress = Math.min(0.22, s.snagProgress + dt * 0.06);
+            s.tensionKg = Math.min(ph.effectiveFightBreakKg * 0.9, 1.5 + s.rodLiftPower * 2.1);
+            s.rodBendLoad = 0.82 + Math.sin(now * 0.014) * 0.06;
+          } else {
+            s.snagOverloadS = Math.max(0, s.snagOverloadS - dt * 0.55);
+            s.snagProgress = Math.max(0, s.snagProgress - dt * 0.08);
+            s.tensionKg += (0.75 - s.tensionKg) * Math.min(1, dt * 5);
+            s.rodBendLoad = 0.62 + Math.sin(now * 0.005) * 0.03;
+          }
         }
         lineSlack = reelingSnag || pullingRod ? 0 : 0.18;
 
@@ -3475,8 +3631,14 @@ export default function App() {
           if (rpgSnag.braidUnbreakable) {
             // Unbreakable line resists snag overload — cools overload and nudges progress!
             s.snagOverloadS = 0.55;
-            s.snagProgress = Math.min(1, s.snagProgress + 0.18);
-            showToast('Unbreakable Line held strong against the snag!', 'success', 2200);
+            s.snagProgress = Math.min(1, s.snagProgress + (sev === 'deadlock' ? 0.24 : 0.18));
+            showToast(
+              sev === 'deadlock'
+                ? 'Unbreakable Line pried the dead snag!'
+                : 'Unbreakable Line held strong against the snag!',
+              'success',
+              2200
+            );
           } else {
             triggerSnapHaptic();
             const lostMeters = Math.max(4, s.lureDistanceM);
@@ -3565,18 +3727,22 @@ export default function App() {
 
         if (s.snagProgress >= 1.0) {
           const clearedReason = s.snagReason;
+          const clearedSeverity = s.snagSeverity;
           s.snagProgress = 0;
           s.snagOverloadS = 0;
           s.snagGraceS = 2.2;
           s.snagReason = null;
+          s.snagSeverity = null;
           s.rodBendLoad = 0.15;
           s.biteCooldownS = 2.5;
           // Anti-farm cooldown: reed snags NEVER drop keys and rarely drop a lost lure;
           // catching bigger fish is the primary way to earn Lootbox Keys & upgraded lures!
           const snagLootOffCooldown = now - s.lastSnagLootMs >= 90_000;
           const isReedSnag = clearedReason === 'reeds';
-          const lureFindRate = isReedSnag ? 0.008 : 0.015;
-          const keyFindRate = isReedSnag ? 0 : 0.01;
+          const sevLootMult =
+            clearedSeverity === 'deadlock' ? 1.5 : clearedSeverity === 'light' ? 0.8 : 1.0;
+          const lureFindRate = (isReedSnag ? 0.008 : 0.015) * sevLootMult;
+          const keyFindRate = (isReedSnag ? 0 : 0.01) * sevLootMult;
           const foundBonusLure =
             snagLootOffCooldown &&
             Math.random() < lureFindRate * (1 + rpgSnag.treasureMagnetPct / 100);
@@ -5708,6 +5874,7 @@ export default function App() {
             spotZ: sp.z,
             snagProgress: s.snagProgress,
             snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
+            snagSeverity: s.snagSeverity,
             activeTechnique,
             goldenRingLive: s.goldenRingActive,
             goldenRingTimeLeftS: s.goldenRingActive ? Math.max(0, s.goldenRingTimerS) : 0,
@@ -7434,6 +7601,7 @@ export default function App() {
         onChangeGraphicsQuality={handleChangeGraphicsQuality}
         snagProgress={hudState.snagProgress}
         snagOverloadPct={hudState.snagOverloadPct}
+        snagSeverity={hudState.snagSeverity}
         onCutSnag={handleCutSnag}
         onTeleportSpot={handleTeleportSpot}
         onRecenterGyro={handleRecenterGyro}

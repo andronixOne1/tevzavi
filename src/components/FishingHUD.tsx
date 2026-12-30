@@ -43,7 +43,7 @@ import {
   type OwnedGearInstance,
   type OwnedTerminalInstance,
 } from '../data/rpgItems';
-import type { OwnedLureStack } from '../engine/economy';
+import type { OwnedLureStack, SnagSeverity } from '../engine/economy';
 import { LURES, RODS, type FishingSpot, type TackleLoadout } from '../data/tackle';
 import { getPresetIconDef, type TacklePreset } from '../data/presets';
 import { PresetIconGlyph } from './PresetIconGlyph';
@@ -123,6 +123,7 @@ export interface FishingHudProps {
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   snagProgress: number;
   snagOverloadPct: number;
+  snagSeverity?: SnagSeverity | null;
   onCutSnag: () => void;
   onTeleportSpot: (spot: FishingSpot) => void;
   onRecenterGyro: () => void;
@@ -308,6 +309,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onChangeGraphicsQuality,
   snagProgress,
   snagOverloadPct,
+  snagSeverity = null,
   onCutSnag,
   onTeleportSpot,
   onRecenterGyro,
@@ -1021,47 +1023,80 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       )}
 
       {/* ACTIVE SNAG STRUGGLE LOOP */}
-      {phase === 'snagged' && (
-        <div className="snag-alert snag-struggle">
-          <div className="snag-head">
-            <Anchor size={15} />
-            <span>{t('hud.snagAlert')}</span>
-            <button className="btn-snag-cut" onClick={onCutSnag}>
-              <Scissors size={11} /> {t('hud.cutLine')}
-            </button>
-          </div>
-          <div className="snag-bars">
-            <div className="snag-bar-group">
-              <div className="tension-row">
-                <span>{t('hud.freeingProgress')}</span>
-                <span>{Math.round(snagProgress * 100)}%</span>
+      {phase === 'snagged' && (() => {
+        const sev = snagSeverity ?? 'stubborn';
+        const canBreakDeadlock =
+          effectiveRpgBonuses.braidUnbreakable || effectiveRpgBonuses.snagFreePct >= 15;
+        const isDeadlockJammed = sev === 'deadlock' && !canBreakDeadlock;
+        const sevLabel =
+          sev === 'light'
+            ? t('hud.snagLight')
+            : sev === 'deadlock'
+            ? t('hud.snagDeadlock')
+            : t('hud.snagStubborn');
+        const salvagePct = Math.round(effectiveRpgBonuses.luckySalvagePct);
+        return (
+          <div className={`snag-alert snag-struggle sev-${sev}`}>
+            <div className="snag-head">
+              <Anchor size={15} className="snag-icon" />
+              <div className="snag-head-copy">
+                <span className={`snag-sev-badge sev-${sev}`}>{sevLabel}</span>
+                <span className="snag-head-title">{t('hud.snagAlert')}</span>
               </div>
-              <div className="bar-track thin">
-                <div
-                  className="bar-fill ok"
-                  style={{ width: `${Math.round(snagProgress * 100)}%` }}
-                />
+              <button type="button" className="btn-snag-cut" onClick={onCutSnag}>
+                <Scissors size={11} /> {t('hud.cutLine')}
+              </button>
+            </div>
+            <div className="snag-bars">
+              <div className="snag-bar-group">
+                <div className="tension-row">
+                  <span>{t('hud.freeingProgress')}</span>
+                  <span className={isDeadlockJammed ? 'snag-jammed-text' : ''}>
+                    {isDeadlockJammed ? t('hud.snagJammedLabel') : `${Math.round(snagProgress * 100)}%`}
+                  </span>
+                </div>
+                <div className="bar-track thin">
+                  <div
+                    className={`bar-fill ${isDeadlockJammed ? 'jammed' : 'ok'}`}
+                    style={{ width: `${isDeadlockJammed ? 100 : Math.round(snagProgress * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="snag-bar-group">
+                <div className="tension-row">
+                  <span>{t('hud.overloadRisk')}</span>
+                  <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
+                    {Math.round(snagOverloadPct)}%
+                  </span>
+                </div>
+                <div className="bar-track thin">
+                  <div
+                    className={`bar-fill ${
+                      snagOverloadPct > 70 ? 'danger' : snagOverloadPct > 35 ? 'warn' : 'ok'
+                    }`}
+                    style={{ width: `${Math.round(snagOverloadPct)}%` }}
+                  />
+                </div>
               </div>
             </div>
-            <div className="snag-bar-group">
-              <div className="tension-row">
-                <span>{t('hud.overloadRisk')}</span>
-                <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
-                  {Math.round(snagOverloadPct)}%
-                </span>
+            {(sev === 'deadlock' || sev === 'stubborn') && (
+              <div className={`snag-hint ${isDeadlockJammed ? 'is-danger' : ''}`}>
+                {sev === 'deadlock'
+                  ? isDeadlockJammed
+                    ? t('hud.snagDeadlockLocked')
+                    : t('hud.snagDeadlockBonus')
+                  : t('hud.snagStubbornHint')}
+                {isDeadlockJammed && salvagePct > 0 && (
+                  <span className="snag-salvage-note">
+                    {' '}
+                    {t('hud.snagSalvageHint', { pct: salvagePct })}
+                  </span>
+                )}
               </div>
-              <div className="bar-track thin">
-                <div
-                  className={`bar-fill ${
-                    snagOverloadPct > 70 ? 'danger' : snagOverloadPct > 35 ? 'warn' : 'ok'
-                  }`}
-                  style={{ width: `${Math.round(snagOverloadPct)}%` }}
-                />
-              </div>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* BROKEN GEAR OVERLAY */}
       {gearDisabled && (

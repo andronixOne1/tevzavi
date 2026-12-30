@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.8';
+export const APP_VERSION = '1.7.9';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.9',
+    date: 'Dec 30, 2026',
+    title: '3-Tier Snag Severity System (Bonus-Only Dead Snags)',
+    highlights: [
+      'Snags now roll one of three severities: Light Snag (easy recovery), Heavy Snag (faster overload & progress slips when resting — pulse carefully!), and Dead Snag (wedged solid).',
+      'Dead Snags cannot be pulled free on plain/no-bonus gear (progress locks at Jammed) — you need 15%+ Un-Snag bonus or Unbreakable Line to pry them free, otherwise Cut Line or risk snapping (Lucky Salvage / Indestructible lures still protect on snap).',
+      'Weedless Texas rigs, Snag Resistance, and heavier braids lower Dead Snag odds and improve recovery; clearing harder snags scales bonus loot rates (still cooldown-gated).',
+      'Updated the in-game Snag HUD card with severity badges, jammed hazard bar, escape guidance, full EN/RU/KA translations, and small-display (320px–390px) UI/UX polish.',
+    ],
+  },
   {
     version: '1.7.8',
     date: 'Dec 30, 2026',

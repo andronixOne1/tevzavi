@@ -5136,6 +5136,45 @@ export function applySoftbaitHitWear(
   };
 }
 
+export type SnagSeverity = 'light' | 'stubborn' | 'deadlock';
+
+/**
+ * Rolls snag severity based on snag reason, lure/rig type, and snag resistance bonuses.
+ */
+export function rollSnagSeverity(
+  loadout: TackleLoadout,
+  reason: 'reeds' | 'bottom',
+  rpgBonuses?: AggregatedRpgBonuses
+): SnagSeverity {
+  let light = reason === 'reeds' ? 0.44 : 0.34;
+  let deadlock = reason === 'reeds' ? 0.16 : 0.22;
+
+  if (loadout.lure.category === 'hardbait' || loadout.lure.category === 'spoon') {
+    deadlock += 0.07;
+    light -= 0.07;
+  }
+  if (loadout.lure.supportsRig && loadout.rig.id === 'texas') {
+    deadlock -= 0.09;
+    light += 0.09;
+  }
+
+  const totalResist =
+    (rpgBonuses?.snagResistPct ?? 0) +
+    (rpgBonuses?.lureSnagGuardPct ?? 0) +
+    (loadout.leader.snagResistPct ?? 0);
+  const shift = Math.min(0.10, totalResist * 0.0012);
+  deadlock -= shift;
+  light += shift * 0.8;
+
+  deadlock = Math.max(0.08, Math.min(0.35, deadlock));
+  light = Math.max(0.18, Math.min(0.62, light));
+
+  const r = Math.random();
+  if (r < light) return 'light';
+  if (r < light + (1 - light - deadlock)) return 'stubborn';
+  return 'deadlock';
+}
+
 /**
  * Evaluates immediate snag chance when a cast lure splashes down directly inside a reed bed.
  */

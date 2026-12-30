@@ -208,17 +208,17 @@ export const GEAR_STAT_I18N: Record<GearStatId, Record<AppLang, LocalizedStatEnt
     en: {
       label: 'Snag Free Power',
       short: 'Un-Snag',
-      desc: 'Increases your chance to pop a snagged lure free without losing it.',
+      desc: 'Speeds up freeing snags and reduces overload. At 15%+ total, unlocks freeing Dead Snags.',
     },
     ru: {
       label: 'Мощность отцепа',
       short: 'Вырыв',
-      desc: 'Повышает шанс освободить застрявшую приманку без обрыва.',
+      desc: 'Ускоряет освобождение и снижает риск обрыва. При 15%+ позволяет вырывать мёртвые зацепы.',
     },
     ka: {
       label: 'ჩაჭედვიდან გამოხსნა',
       short: 'გამოხსნა',
-      desc: 'ზრდის ჩაჭედილი სატყუარის დაუკარგავად გამოხსნის შანსს.',
+      desc: 'აჩქარებს ჩაჭედვის გამოხსნას და ამცირებს გაწყვეტის რისკს. 15%+ ბონუსით ხსნის მკვდარ ჩაჭედვასაც.',
     },
   },
   drag_smoothness: {
@@ -947,17 +947,17 @@ export const BRAID_STAT_I18N: Record<BraidStatId, Record<AppLang, LocalizedStatE
     en: {
       label: 'Unbreakable Line',
       short: 'Unbreakable',
-      desc: 'This braid cannot snap from tension overload or casts (watch spool-outs!).',
+      desc: 'Cannot snap from tension overload or casts, and can pry Dead Snags free (watch spool-outs!).',
     },
     ru: {
       label: 'Неразрывный шнур',
       short: 'Неразрывн.',
-      desc: 'Шнур невозможно порвать перегрузом натяжения (следите за размоткой шпули!).',
+      desc: 'Не рвётся от перегруза и позволяет вырывать мёртвые зацепы (следите за размоткой шпули!).',
     },
     ka: {
       label: 'უწყვეტი ძუა',
       short: 'უწყვეტი',
-      desc: 'ძუა არ წყდება ზედმეტი დაჭიმულობისას (ყურადღება მიაქციეთ ბაბინის ამოწურვას!).',
+      desc: 'არ წყდება ზედმეტი დაჭიმულობისას და შეუძლია მკვდარი ჩაჭედვის გამოხსნაც (ყურადღება მიაქციეთ ბაბინის ამოწურვას!).',
     },
   },
   braid_infinite_spool: {
