@@ -10,6 +10,8 @@ import {
   getLakeConfig,
   getLakeDepthFor,
   isInsideLakeFor,
+  isInsideReedBedFor,
+  signedDistanceToLakeShore,
   type LakeId,
 } from '../data/lakesRegistry';
 import { evaluateLureColorMultiplier } from '../data/lureColors';
@@ -619,6 +621,16 @@ export function detectFishingTechnique(
  * (Small Perch, Big Perch, Small Pike, Big Pike, Zander), integrating live scanner activity,
  * school abundance, and finesse rules for lazy/inactive fish.
  */
+export function getEffectiveShoreDistanceM(
+  lakeId: LakeId,
+  lureX: number,
+  lureZ: number,
+  castDistanceM: number
+): number {
+  const polyDist = signedDistanceToLakeShore(lakeId, lureX, lureZ);
+  return polyDist > 0.2 ? Math.min(castDistanceM, polyDist) : castDistanceM;
+}
+
 export function evaluateFishBite(
   loadout: TackleLoadout,
   physics: SetupPhysicsReport,
@@ -845,6 +857,13 @@ export function evaluateFishBite(
 
   const sinkerG = lure.supportsRig ? loadout.weight.grams : 0;
   const oversizedSinker = computeOversizedSinkerPenalty(lure, rig, sinkerG);
+  const effectiveShoreDistM = getEffectiveShoreDistanceM(
+    lakeId,
+    lureX,
+    lureZ,
+    distanceFromShoreM
+  );
+  const reedInfo = isInsideReedBedFor(lakeId, lureX, lureZ);
 
   for (const id of speciesList) {
     if (id === 'goldfish') continue;
@@ -1308,6 +1327,78 @@ export function evaluateFishBite(
       (id === 'large_pike' || id === 'zander' || id === 'wels_catfish')
         ? 1.12
         : 1.0;
+
+    // Shore-distance distribution: smaller/juvenile fish stay closer to shore,
+    // while bigger/wary species favor offshore waters and only cruise close occasionally.
+    const d = Math.max(2.2, effectiveShoreDistM);
+    let shoreDistanceMult = 1.0;
+    if (
+      id === 'small_perch' ||
+      id === 'small_pike' ||
+      id === 'common_roach' ||
+      id === 'crucian_carp' ||
+      id === 'european_chub'
+    ) {
+      if (d <= 12) {
+        shoreDistanceMult = 1.28 - ((d - 2.2) / 9.8) * 0.16;
+      } else if (d <= 28) {
+        shoreDistanceMult = 1.12 - ((d - 12) / 16) * 0.34;
+      } else {
+        shoreDistanceMult = Math.max(0.48, 0.78 - ((d - 28) / 30) * 0.30);
+      }
+    } else if (id === 'tench') {
+      if (d < 5) {
+        shoreDistanceMult = 0.72;
+      } else if (d <= 25) {
+        shoreDistanceMult = reedInfo.inReeds ? 1.24 : 1.14;
+      } else {
+        shoreDistanceMult = Math.max(0.68, 1.14 - ((d - 25) / 35) * 0.46);
+      }
+    } else if (id === 'big_perch' || id === 'brown_trout') {
+      if (d <= 10) {
+        shoreDistanceMult = 0.48 + ((d - 2.2) / 7.8) * 0.24;
+        if (reedInfo.inReeds || isNocturnalActive) {
+          shoreDistanceMult = Math.min(0.92, shoreDistanceMult + 0.18);
+        }
+      } else if (d <= 25) {
+        shoreDistanceMult = 0.72 + ((d - 10) / 15) * 0.40;
+      } else {
+        shoreDistanceMult = Math.min(1.30, 1.12 + ((d - 25) / 30) * 0.18);
+      }
+    } else if (
+      id === 'large_pike' ||
+      id === 'zander' ||
+      id === 'wels_catfish' ||
+      id === 'common_carp' ||
+      id === 'grass_carp' ||
+      id === 'asp'
+    ) {
+      if (d <= 10) {
+        shoreDistanceMult = 0.22 + ((d - 2.2) / 7.8) * 0.23;
+        if (
+          isNocturnalActive &&
+          (id === 'zander' || id === 'wels_catfish' || id === 'common_carp' || id === 'large_pike')
+        ) {
+          shoreDistanceMult += 0.18;
+        }
+        if (
+          reedInfo.inReeds &&
+          (id === 'large_pike' || id === 'grass_carp' || id === 'common_carp')
+        ) {
+          shoreDistanceMult += 0.20;
+        }
+        if (rpg?.braidStealthFinesse) {
+          shoreDistanceMult = Math.min(0.72, shoreDistanceMult * 1.10);
+        } else {
+          shoreDistanceMult = Math.min(0.72, shoreDistanceMult);
+        }
+      } else if (d <= 26) {
+        shoreDistanceMult = 0.45 + ((d - 10) / 16) * 0.55;
+      } else {
+        shoreDistanceMult = Math.min(1.48, 1.00 + ((d - 26) / 40) * 0.48);
+      }
+    }
+
     const score =
       sp.abundanceWeight *
       affinity *
@@ -1329,6 +1420,7 @@ export function evaluateFishBite(
       oversizedSinker.biteMultiplier *
       rigBiteMult *
       bigBaitRigMult *
+      shoreDistanceMult *
       spBaseBiteRate;
 
     if (score > 0.002) {
@@ -1588,9 +1680,10 @@ export function createHookedFish(
   depthM: number,
   rpg?: AggregatedRpgBonuses,
   maxDepthCapM: number = MAX_LAKE_DEPTH_M,
-  forceTrophy = false
+  forceTrophy = false,
+  shoreDistM?: number
 ): HookedFish {
-  // 3-tier size category roll (small / big / trophy), scaled strongly by lure size, depth & RPG bigger-fish stats
+  // 3-tier size category roll (small / big / trophy), scaled strongly by lure size, depth, shore distance & RPG bigger-fish stats
   const tiers = FISH_SIZE_TIERS[species.id];
   const minPrefMm = Math.max(15, species.preferredLureMm[0]);
   const maxPrefMm = Math.max(minPrefMm + 20, species.preferredLureMm[1]);
@@ -1599,6 +1692,23 @@ export function createHookedFish(
     Math.min(1.25, (lureLengthMm - minPrefMm) / (maxPrefMm - minPrefMm))
   );
   const depthRatio = Math.max(0, Math.min(1, depthM / Math.max(4, maxDepthCapM)));
+  const effShoreM = Math.max(2, shoreDistM ?? distanceM);
+  const refOffshoreM =
+    species.id === 'small_perch' ||
+    species.id === 'common_roach' ||
+    species.id === 'crucian_carp' ||
+    species.id === 'tench' ||
+    species.id === 'european_chub'
+      ? 24
+      : species.id === 'big_perch' ||
+        species.id === 'small_pike' ||
+        species.id === 'brown_trout'
+      ? 34
+      : 46;
+  const shoreDistRatio = Math.max(
+    0,
+    Math.min(1.25, (effShoreM - 3) / Math.max(12, refOffshoreM - 3))
+  );
   const rpgBigBoost = Math.max(
     0,
     Math.min(0.85, ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) / 100)
@@ -1626,7 +1736,8 @@ export function createHookedFish(
       w:
         tiers.small.baseShare *
         Math.max(0.24, 1.24 - lureSizePos * 0.84) *
-        Math.max(0.55, 1 - rpgBigBoost * 0.35),
+        Math.max(0.55, 1 - rpgBigBoost * 0.35) *
+        Math.max(0.50, 1.65 - shoreDistRatio * 1.05),
     });
   }
   if (tiers.big) {
@@ -1641,6 +1752,7 @@ export function createHookedFish(
           2.3,
           (0.72 + lureSizePos * 0.88) * (1 + depthRatio * 0.12 + rpgBigBoost * 0.45)
         ) *
+        (0.36 + Math.min(1.15, shoreDistRatio * 0.98)) *
         (hasSpeciesBig2x && tiers.small ? 1.65 : 1.0),
     });
   }
@@ -1657,6 +1769,7 @@ export function createHookedFish(
           (0.62 + Math.pow(lureSizePos, 1.25) * 1.48) *
             (1 + depthRatio * 0.16 + rpgBigBoost * 0.72)
         ) *
+        (0.18 + Math.pow(shoreDistRatio, 1.2) * 1.38) *
         (hasSpeciesBig2x ? 2.0 : 1.0),
     });
   }
@@ -1679,6 +1792,12 @@ export function createHookedFish(
     }
   }
 
+  const shoreExpAdj =
+    shoreDistRatio < 0.35
+      ? ((0.35 - shoreDistRatio) / 0.35) * 0.36
+      : shoreDistRatio > 0.60
+      ? -Math.min(0.24, ((shoreDistRatio - 0.60) / 0.65) * 0.24)
+      : 0;
   const tierRoll = Math.pow(
     Math.random(),
     Math.max(
@@ -1686,7 +1805,8 @@ export function createHookedFish(
       chosen.exp -
         Math.min(0.45, rpgBigBoost * 0.32) -
         Math.min(0.26, lureSizePos * 0.22) -
-        (hasSpeciesBig2x ? 0.22 : 0)
+        (hasSpeciesBig2x ? 0.22 : 0) +
+        shoreExpAdj
     )
   );
   const lengthCm = Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));

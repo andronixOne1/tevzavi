@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.2';
+export const APP_VERSION = '1.7.3';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.3',
+    date: 'Dec 30, 2026',
+    title: 'Realistic Shore-Distance Fish Distribution & Sizing',
+    highlights: [
+      'Smaller and juvenile fish (Small Perch, Small Pike, Roach, Crucian Carp, Chub) now statistically favor waters closer to shore.',
+      'Bigger species (Large Pike, Zander, Wels Catfish, Common & Grass Carp, Asp) now prefer offshore water and only patrol close to shore occasionally — with higher nearshore chances at night or inside reed beds.',
+      'Specimen size tiers (small / big / trophy) and within-tier lengths now scale with true distance from the nearest shoreline (using shoreline polygon distance so casting parallel along the bank still reads as nearshore).',
+      'Myths & Golden Ring guaranteed Trophy casts remain unaffected.',
+    ],
+  },
   {
     version: '1.7.2',
     date: 'Dec 30, 2026',

@@ -32,6 +32,7 @@ import {
   evaluateFishBite,
   evaluateHooksetSuccess,
   evaluateSetup,
+  getEffectiveShoreDistanceM,
   getLakeDepth,
   isInsideLake,
   rollPredatorAmbush,
@@ -3313,6 +3314,12 @@ export default function App() {
               if (wasGoldenCast) s.goldenCastActive = false;
               s.phase = 'bite';
               s.biteSpecies = struck;
+              const biteShoreDistM = getEffectiveShoreDistanceM(
+                activeLakeId,
+                lureWorldX,
+                lureWorldZ,
+                s.lureDistanceM
+              );
               const pendingFish = createHookedFish(
                 struck,
                 ld.lure.lengthMm,
@@ -3320,7 +3327,8 @@ export default function App() {
                 Math.max(0.1, s.lureDepthM),
                 rpgCur,
                 scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId),
-                wasGoldenCast
+                wasGoldenCast,
+                biteShoreDistM
               );
               s.pendingBiteFish = pendingFish;
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
