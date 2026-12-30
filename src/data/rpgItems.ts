@@ -1006,6 +1006,8 @@ export interface UpgradeSlotDef<T extends GearUpgradeSlotId = GearUpgradeSlotId>
 }
 
 export const MAX_ITEM_UPGRADES = 5;
+export const MAX_TEMPER_LEVEL = 3;
+export const MASTERWORK_STAT_BONUS_PCT = 15;
 export const UPGRADE_RARITY_PROMOTE_CHANCE = 0.2;
 
 export const ROD_UPGRADE_SLOTS: UpgradeSlotDef<RodUpgradeSlotId>[] = [
@@ -1145,6 +1147,8 @@ export interface OwnedGearInstance {
   upgrades: Record<string, string>;
   /** Total FC invested in upgrades (20% refunded on instant sell) */
   investedUpgradeFc: number;
+  /** Duplicate-fusion temper rank (0..3); boosts all rolled stats */
+  temperLevel?: number;
   obtainedAt: number;
   source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
 }
@@ -1757,14 +1761,50 @@ export function getUpgradeCount(instance?: OwnedGearInstance | null): number {
   return Object.keys(instance.upgrades).length;
 }
 
+export function getEffectiveGearRarity(
+  inst: Pick<OwnedGearInstance, 'rarity' | 'setId'>
+): ItemRarity {
+  return inst.setId ? 'set' : inst.rarity ?? 'basic';
+}
+
 /**
  * Escalating upgrade FC cost based on item base price and current upgrade count (0..4).
  */
 export function getUpgradeCostFc(basePriceFc: number, currentUpgradeCount: number): number {
   const clampedCount = Math.max(0, Math.min(MAX_ITEM_UPGRADES - 1, currentUpgradeCount));
-  const floorBase = Math.max(120, Math.round(basePriceFc * 0.22));
-  const mults = [0.65, 1.05, 1.65, 2.55, 3.85];
-  return Math.max(85, Math.round(floorBase * (mults[clampedCount] ?? 1)));
+  const floorBase = Math.max(55, Math.min(320, Math.round(basePriceFc * 0.08)));
+  const mults = [0.6, 0.85, 1.15, 1.5, 1.9];
+  return Math.max(40, Math.round(floorBase * (mults[clampedCount] ?? 1)));
+}
+
+export function getStatRerollCostFc(rarity: ItemRarity): number {
+  if (rarity === 'uncommon') return 140;
+  if (rarity === 'rare') return 220;
+  if (rarity === 'unique' || rarity === 'set') return 320;
+  return 180;
+}
+
+export function getDuplicateFuseCostFc(
+  rarity: ItemRarity,
+  currentTemperLevel: number
+): number {
+  const idx = Math.max(0, Math.min(MAX_TEMPER_LEVEL - 1, currentTemperLevel));
+  if (rarity === 'uncommon') return [120, 220, 350][idx];
+  if (rarity === 'rare') return [200, 360, 550][idx];
+  if (rarity === 'unique' || rarity === 'set') return [300, 500, 750][idx];
+  return [150, 260, 400][idx];
+}
+
+export function getTemperStatStep(
+  statId: GearStatId,
+  currentValue: number
+): { nextValue: number; gain: number; maxCap: number } {
+  const def = getGearStatDef(statId);
+  const maxCap = Math.round((def?.maxPct ?? 25) * 1.75);
+  const avg = def ? (def.minPct + def.maxPct) * 0.5 : currentValue;
+  const rawGain = Math.max(2, Math.round(avg * 0.22));
+  const nextValue = Math.min(maxCap, currentValue + rawGain);
+  return { nextValue, gain: Math.max(0, nextValue - currentValue), maxCap };
 }
 
 export function getUpgradeSlotsForKind(kind: 'rod' | 'reel'): UpgradeSlotDef[] {
@@ -2132,9 +2172,14 @@ export function computeLoadoutRpgBonuses(
 
   const addInstance = (inst?: OwnedGearInstance | null) => {
     if (!inst) return;
+    const isMasterwork = getUpgradeCount(inst) >= MAX_ITEM_UPGRADES;
     for (const st of inst.stats ?? []) {
+      const effectiveVal = isMasterwork
+        ? Math.max(st.value + 1, Math.round(st.value * (1 + MASTERWORK_STAT_BONUS_PCT / 100)))
+        : st.value;
+      const effectiveStat: RolledStat = { id: st.id, value: effectiveVal };
       for (let i = 0; i < gearStatMult; i++) {
-        applyGearStatToBonuses(b, st);
+        applyGearStatToBonuses(b, effectiveStat);
       }
     }
     const slots = getUpgradeSlotsForKind(inst.kind);

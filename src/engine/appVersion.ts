@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.9';
+export const APP_VERSION = '1.8.0';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,19 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.8.0',
+    date: 'Dec 30, 2026',
+    title: 'Workshop Overhaul: Duplicate Fusion, Stat Reroll, Masterwork 5/5 & Zenaq Naming Fix',
+    highlights: [
+      'Fixed the Workshop rod/reel selector strip collapsing to a sliver — added flex-shrink guards so all rods and reels stay cleanly browsable and tappable.',
+      'Slashed Workshop FC part upgrade costs (~4–5× cheaper) and added a 5/5 Masterwork Bonus (+15% to all rolled stats on fully fitted rods & reels).',
+      'Added Tap-to-Reroll: select any rolled stat on Uncommon/Rare/Unique/Set gear and reroll it for FC while preserving its tier and temper rank.',
+      'Added Duplicate Fusion / Tempering (★1 → ★2 → ★3): sacrifice 1 unlocked, unequipped duplicate of the same model & rarity to permanently boost all rolled stats (refunds 50% of donor upgrade FC and retargets presets safely).',
+      'Fixed Zenaq rod naming duplicating the brand name (Zenaq Zenaq Snipe S76X → Zenaq Snipe S76X across all variants).',
+      'Full EN/RU/KA translations and ui-ux-designer small-display (320px–390px) review polish.',
+    ],
+  },
   {
     version: '1.7.9',
     date: 'Dec 30, 2026',

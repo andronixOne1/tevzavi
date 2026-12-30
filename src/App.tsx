@@ -251,6 +251,8 @@ import {
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
   evaluateSnagEvent,
+  fuseGearDuplicate,
+  rerollGearInstanceStat,
   rollSnagSeverity,
   type SnagSeverity,
   extractLoadoutIds,
@@ -5965,6 +5967,37 @@ export default function App() {
     [profile, showToast, updateProfile]
   );
 
+  const handleRerollGearStat = useCallback(
+    (kind: 'rod' | 'reel', instanceId: string, statIndex: number) => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const res = rerollGearInstanceStat(profile, kind, instanceId, statIndex);
+      if (res.error) return { ok: false, error: res.error };
+      updateProfile(res.profile);
+      triggerJigFlickHaptic(0.6, 0.9);
+      return { ok: true, newStat: res.newStat, costFc: res.costFc };
+    },
+    [profile, updateProfile]
+  );
+
+  const handleFuseGearDuplicate = useCallback(
+    (kind: 'rod' | 'reel', targetInstanceId: string, donorInstanceId: string) => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const equippedId =
+        kind === 'rod' ? activeRodInstance?.instanceId : activeReelInstance?.instanceId;
+      const res = fuseGearDuplicate(profile, kind, targetInstanceId, donorInstanceId, equippedId);
+      if (res.error) return { ok: false, error: res.error };
+      updateProfile(res.profile);
+      triggerCatchHaptic();
+      return {
+        ok: true,
+        newTemperLevel: res.newTemperLevel,
+        refundFc: res.refundFc,
+        costFc: res.costFc,
+      };
+    },
+    [activeReelInstance?.instanceId, activeRodInstance?.instanceId, profile, updateProfile]
+  );
+
   const handleBuyKeys = useCallback(
     (packId: string): { ok: boolean; error?: string; addedKeys?: number } => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
@@ -7064,6 +7097,8 @@ export default function App() {
             equippedRodInstanceId={activeRodInstance?.instanceId}
             equippedReelInstanceId={activeReelInstance?.instanceId}
             onUpgrade={handleUpgradeGear}
+            onRerollStat={handleRerollGearStat}
+            onFuseDuplicate={handleFuseGearDuplicate}
             onEquipInstance={(kind, instanceId) => {
               if (kind === 'rod') {
                 const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);

@@ -1403,7 +1403,7 @@ const BASE_RODS: Omit<RodSpec, 'action'>[] = [
     powerClass: 'medium_light',
     powerLabel: 'Medium Light',
     brand: 'Zenaq',
-    name: 'Zenaq Snipe S76X',
+    name: 'Snipe S76X',
     shopSource: 'Digitaka',
     priceJpy: 66000,
     priceFc: jpyToFc(66000),
@@ -1716,7 +1716,13 @@ function buildExtraRodVariants(baseRods: Omit<RodSpec, 'action'>[]): Omit<RodSpe
       {
         ...base,
         id: e.id,
-        name: `${base.modelGroup.replace(`${base.brand} `, '')} ${e.suffix}`,
+        name: (() => {
+          const groupWithoutBrand =
+            base.modelGroup === base.brand
+              ? ''
+              : base.modelGroup.replace(`${base.brand} `, '');
+          return groupWithoutBrand ? `${groupWithoutBrand} ${e.suffix}` : e.suffix;
+        })(),
         variantLabel: `${e.lengthM.toFixed(2)}m · ${fmtTest(e.minTestG, e.maxTestG)} (${shortP})`,
         powerClass: e.powerClass,
         powerLabel: e.powerLabel,

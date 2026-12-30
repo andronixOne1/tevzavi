@@ -2641,6 +2641,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                           {upCount}/{MAX_ITEM_UPGRADES}
                                         </span>
                                       )}
+                                      {inst && (inst.temperLevel ?? 0) > 0 && (
+                                        <span className="temper-mini-tag">
+                                          ★{inst.temperLevel}
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                   <div className="chip-title">
@@ -2839,6 +2844,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       {upCount > 0 && (
                                         <span className="upgrade-mini-tag">
                                           {upCount}/{MAX_ITEM_UPGRADES}
+                                        </span>
+                                      )}
+                                      {inst && (inst.temperLevel ?? 0) > 0 && (
+                                        <span className="temper-mini-tag">
+                                          ★{inst.temperLevel}
                                         </span>
                                       )}
                                     </div>

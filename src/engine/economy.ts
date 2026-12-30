@@ -26,18 +26,26 @@ import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
 import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
+  EXTRA_RARE_GEAR_STATS,
   GEAR_SETS,
   LEGACY_GEAR_SET_MIGRATION,
   LOOTBOX_SET_PITY_THRESHOLD,
   MAX_ITEM_UPGRADES,
+  MAX_TEMPER_LEVEL,
   MYTHIC_RIG_STAT_IDS,
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
+  STANDARD_GEAR_STATS,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
   getBraidEffectiveMaxLengthM,
+  getDuplicateFuseCostFc,
+  getEffectiveGearRarity,
   getGearSetDef,
+  getGearStatDef,
   getSetsForTier,
+  getStatRerollCostFc,
+  getTemperStatStep,
   getTerminalInstanceSellRefundFc,
   getTerminalStatValue,
   getUpgradeCostFc,
@@ -1387,6 +1395,151 @@ export function applyGearUpgrade(
     newRarity: promoted ? nextRarity : undefined,
     newStat,
   };
+}
+
+export function rerollGearInstanceStat(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel',
+  instanceId: string,
+  statIndex: number
+): { profile: PlayerProfile; costFc: number; newStat?: RolledStat; error?: string } {
+  const list =
+    kind === 'rod'
+      ? [...(profile.rodInstances ?? [])]
+      : [...(profile.reelInstances ?? [])];
+  const idx = list.findIndex((i) => i.instanceId === instanceId);
+  if (idx < 0) {
+    return { profile, costFc: 0, error: 'Item instance not found.' };
+  }
+  const inst = list[idx];
+  const effRarity = getEffectiveGearRarity(inst);
+  if (effRarity === 'basic' || !inst.stats || statIndex < 0 || statIndex >= inst.stats.length) {
+    return { profile, costFc: 0, error: 'No rerollable stat selected.' };
+  }
+  const costFc = getStatRerollCostFc(effRarity);
+  if (profile.coins < costFc) {
+    return {
+      profile,
+      costFc,
+      error: `Need ${costFc.toLocaleString()} FC (you have ${profile.coins.toLocaleString()} FC).`,
+    };
+  }
+  const oldStat = inst.stats[statIndex];
+  const oldDef = getGearStatDef(oldStat.id);
+  const poolSource =
+    oldDef?.tier === 'extra_rare' ? EXTRA_RARE_GEAR_STATS : STANDARD_GEAR_STATS;
+  const usedIds = new Set(inst.stats.map((s) => s.id));
+  const candidates = poolSource.filter((d) => !usedIds.has(d.id));
+  if (candidates.length === 0) {
+    return { profile, costFc: 0, error: 'No alternative stats available to roll.' };
+  }
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  let rolledVal = Math.floor(
+    picked.minPct + Math.random() * (picked.maxPct - picked.minPct + 1)
+  );
+  const temperLvl = Math.max(0, Math.min(MAX_TEMPER_LEVEL, inst.temperLevel ?? 0));
+  for (let t = 0; t < temperLvl; t++) {
+    rolledVal = getTemperStatStep(picked.id, rolledVal).nextValue;
+  }
+  const newStat: RolledStat = { id: picked.id, value: rolledVal };
+  const nextStats = [...inst.stats];
+  nextStats[statIndex] = newStat;
+  list[idx] = { ...inst, stats: nextStats };
+
+  const nextProfile: PlayerProfile =
+    kind === 'rod'
+      ? { ...profile, coins: profile.coins - costFc, rodInstances: list, updatedAt: Date.now() }
+      : { ...profile, coins: profile.coins - costFc, reelInstances: list, updatedAt: Date.now() };
+  return { profile: nextProfile, costFc, newStat };
+}
+
+export function fuseGearDuplicate(
+  profile: PlayerProfile,
+  kind: 'rod' | 'reel',
+  targetInstanceId: string,
+  donorInstanceId: string,
+  equippedInstanceId?: string
+): {
+  profile: PlayerProfile;
+  costFc: number;
+  refundFc: number;
+  newTemperLevel?: number;
+  error?: string;
+} {
+  const list =
+    kind === 'rod'
+      ? [...(profile.rodInstances ?? [])]
+      : [...(profile.reelInstances ?? [])];
+  const tIdx = list.findIndex((i) => i.instanceId === targetInstanceId);
+  const dIdx = list.findIndex((i) => i.instanceId === donorInstanceId);
+  if (tIdx < 0 || dIdx < 0 || targetInstanceId === donorInstanceId) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Duplicate item not found.' };
+  }
+  if (donorInstanceId === equippedInstanceId) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Cannot consume an equipped item.' };
+  }
+  if (isItemLocked(profile, kind, donorInstanceId)) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Cannot consume a locked item.' };
+  }
+  const target = list[tIdx];
+  const donor = list[dIdx];
+  const targetRarity = getEffectiveGearRarity(target);
+  const donorRarity = getEffectiveGearRarity(donor);
+  if (target.baseId !== donor.baseId || targetRarity !== donorRarity) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Requires same model and same rarity.' };
+  }
+  if (targetRarity === 'basic' || (target.stats?.length ?? 0) === 0) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Item has no stats to fuse.' };
+  }
+  const curTemper = Math.max(0, target.temperLevel ?? 0);
+  if (curTemper >= MAX_TEMPER_LEVEL) {
+    return { profile, costFc: 0, refundFc: 0, error: 'Already at max temper rank (★3/3).' };
+  }
+  const costFc = getDuplicateFuseCostFc(targetRarity, curTemper);
+  if (profile.coins < costFc) {
+    return {
+      profile,
+      costFc,
+      refundFc: 0,
+      error: `Need ${costFc.toLocaleString()} FC (you have ${profile.coins.toLocaleString()} FC).`,
+    };
+  }
+  const refundFc = Math.round((donor.investedUpgradeFc ?? 0) * 0.5);
+  const nextStats: RolledStat[] = target.stats.map((st) => ({
+    id: st.id,
+    value: getTemperStatStep(st.id, st.value).nextValue,
+  }));
+  const newTemperLevel = curTemper + 1;
+  list[tIdx] = { ...target, stats: nextStats, temperLevel: newTemperLevel };
+  const nextList = list.filter((i) => i.instanceId !== donorInstanceId);
+
+  const donorKey = `${kind}:${donorInstanceId}`;
+  const nextNewKeys = profile.newItemKeys?.filter((k) => k !== donorKey);
+  const nextLockedKeys = profile.lockedItemKeys?.filter((k) => k !== donorKey);
+  const nextPresets = profile.presets?.map((p) => {
+    if (kind === 'rod' && p.rodInstanceId === donorInstanceId) {
+      return { ...p, rodInstanceId: targetInstanceId };
+    }
+    if (kind === 'reel' && p.reelInstanceId === donorInstanceId) {
+      return { ...p, reelInstanceId: targetInstanceId };
+    }
+    return p;
+  });
+
+  const baseUpdated: PlayerProfile = {
+    ...profile,
+    coins: Math.max(0, profile.coins - costFc + refundFc),
+    newItemKeys: nextNewKeys,
+    lockedItemKeys: nextLockedKeys,
+    presets: nextPresets,
+    updatedAt: Date.now(),
+  };
+  const nextProfile: PlayerProfile =
+    kind === 'rod'
+      ? { ...baseUpdated, rodInstances: nextList }
+      : { ...baseUpdated, reelInstances: nextList };
+
+  return { profile: nextProfile, costFc, refundFc, newTemperLevel };
 }
 
 export interface LootboxBonusLure {

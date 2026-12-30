@@ -207,6 +207,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       },
       { label: t('info.rarity'), value: translateRarity(rarity, lang), accent: rMeta.color }
     );
+    if ((item.instance?.temperLevel ?? 0) > 0) {
+      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/3`, accent: '#fbbf24' });
+    }
     for (const st of item.instance?.stats ?? []) {
       const def = getGearStatDef(st.id);
       const loc = getLocalizedGearStat(st.id, lang);
@@ -242,6 +245,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
         deltaPos: sensDelta > 0,
       }
     );
+    if ((item.instance?.temperLevel ?? 0) > 0) {
+      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/3`, accent: '#fbbf24' });
+    }
     for (const st of item.instance?.stats ?? []) {
       const def = getGearStatDef(st.id);
       const loc = getLocalizedGearStat(st.id, lang);
