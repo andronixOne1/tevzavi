@@ -178,19 +178,6 @@ export function buildItem3DGroup(
     seat.position.set(0, 0, 0.04);
     content.add(seat);
 
-    const rarityBand = new THREE.Mesh(
-      new THREE.TorusGeometry(0.0175, 0.0032, 8, 22),
-      new THREE.MeshStandardMaterial({
-        color: accent,
-        emissive: accent,
-        emissiveIntensity: 0.72,
-        metalness: 0.75,
-        roughness: 0.22,
-      })
-    );
-    rarityBand.position.set(0, 0, -0.015);
-    content.add(rarityBand);
-
     const guideMat = new THREE.MeshStandardMaterial({
       color: vis.guideHex,
       metalness: 0.88,
@@ -239,27 +226,6 @@ export function buildItem3DGroup(
       spool.rotation.x = Math.PI / 2;
       content.add(spool);
     }
-    const boxPre = new THREE.Box3().setFromObject(content);
-    const sizePre = new THREE.Vector3();
-    const centerPre = new THREE.Vector3();
-    boxPre.getSize(sizePre);
-    boxPre.getCenter(centerPre);
-    const haloR = Math.max(0.1, Math.max(sizePre.x, sizePre.y, sizePre.z) * 0.64);
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(haloR, haloR * 0.018, 10, 48),
-      new THREE.MeshStandardMaterial({
-        color: accent,
-        emissive: accent,
-        emissiveIntensity: 0.65,
-        transparent: true,
-        opacity: 0.5,
-        roughness: 0.25,
-        metalness: 0.7,
-      })
-    );
-    halo.position.copy(centerPre);
-    content.add(halo);
-
     content.rotation.set(0.12, -0.58, 0);
     normalizeAndCenterGroup(content, 1.42);
     return content;

@@ -1,6 +1,5 @@
 import { LISI_MAX_DEPTH_M, LISI_PRESET_SPOTS, LISI_WORLD_HALF_X } from './lisiMap';
 import {
-  RARITY_META,
   findUpgradeOption,
   type OwnedGearInstance,
 } from './rpgItems';
@@ -6296,7 +6295,6 @@ export interface RodVisualProfile {
   guideHex: string;
   blankRoughness: number;
   blankMetalness: number;
-  rarityRingHex: string | null;
 }
 
 export interface ReelVisualProfile {
@@ -6307,7 +6305,6 @@ export interface ReelVisualProfile {
   braidHex: string;
   bodyMetalness: number;
   bodyRoughness: number;
-  rarityRingHex: string | null;
 }
 
 const VISUAL_STYLE_HEX: Record<string, string> = {
@@ -6382,9 +6379,6 @@ export function getRodVisualProfile(
     else if (oRingOpt) guideHex = VISUAL_STYLE_HEX[oRingOpt.visualStyle] ?? guideHex;
   }
 
-  const rarityRingHex =
-    instance && instance.rarity !== 'basic' ? RARITY_META[instance.rarity].color : null;
-
   return {
     blankHex,
     accentHex,
@@ -6393,7 +6387,6 @@ export function getRodVisualProfile(
     guideHex,
     blankRoughness: rod.tier === 'flagship' ? 0.24 : 0.42,
     blankMetalness: rod.tier === 'flagship' ? 0.65 : 0.35,
-    rarityRingHex,
   };
 }
 
@@ -6467,9 +6460,6 @@ export function getReelVisualProfile(
     if (handleOpt && handleOpt.visualStyle === 'crimson') bodyHex = '#2a1215';
   }
 
-  const rarityRingHex =
-    instance && instance.rarity !== 'basic' ? RARITY_META[instance.rarity].color : null;
-
   return {
     bodyHex,
     spoolHex,
@@ -6478,6 +6468,5 @@ export function getReelVisualProfile(
     braidHex,
     bodyMetalness: reel.tier === 'flagship' ? 0.82 : reel.tier === 'mid' ? 0.68 : 0.45,
     bodyRoughness: reel.tier === 'flagship' ? 0.2 : 0.34,
-    rarityRingHex,
   };
 }

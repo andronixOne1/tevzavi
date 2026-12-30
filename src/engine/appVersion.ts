@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.30';
+export const APP_VERSION = '1.6.31';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,14 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.31',
+    date: 'Dec 30, 2026',
+    title: 'Removed Floating Rarity Rings on 3D Rods & Reels',
+    highlights: [
+      'Removed the glowing pink/purple/gold rarity halo rings around equipped rods and reels in-game and in 3D item previews for a cleaner, realistic look.',
+    ],
+  },
   {
     version: '1.6.30',
     date: 'Dec 30, 2026',

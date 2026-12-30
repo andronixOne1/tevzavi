@@ -906,7 +906,6 @@ export class LakeScene {
   private rodForeGrip!: THREE.Mesh;
   private rodReelSeat!: THREE.Mesh;
   private rodGuideMat!: THREE.MeshStandardMaterial;
-  private rodRarityRing!: THREE.Mesh;
   private rodBlankMesh: THREE.Mesh;
   private rodGuides: THREE.Mesh[] = [];
   private rodTipAnchor: THREE.Object3D;
@@ -1261,14 +1260,6 @@ export class LakeScene {
     this.rodButtAccent.rotation.x = Math.PI / 2;
     this.rodButtAccent.position.set(0, 0, -0.17);
     this.rodPivot.add(this.rodButtAccent);
-
-    this.rodRarityRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.012, 0.0018, 8, 18),
-      new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#f59e0b', emissiveIntensity: 0.45, metalness: 0.75, roughness: 0.22 })
-    );
-    this.rodRarityRing.position.set(0, 0, -0.095);
-    this.rodRarityRing.visible = false;
-    this.rodPivot.add(this.rodRarityRing);
 
     this.reelGroup = new THREE.Group();
     this.reelGroup.position.set(0, -0.055, -0.02);
@@ -1664,20 +1655,6 @@ export class LakeScene {
         this.reelGroup.add(glbReel);
         this.reelRotorPivot = null;
         this.reelHandlePivot = null;
-        if (visual?.rarityRingHex) {
-          const rarityHalo = new THREE.Mesh(
-            new THREE.TorusGeometry(0.0275 * scale, 0.0018 * scale, 8, 18),
-            new THREE.MeshStandardMaterial({
-              color: visual.rarityRingHex,
-              emissive: visual.rarityRingHex,
-              emissiveIntensity: 0.5,
-              metalness: 0.78,
-              roughness: 0.2,
-            })
-          );
-          rarityHalo.position.set(0, -0.015, -0.024 * scale);
-          this.reelGroup.add(rarityHalo);
-        }
         return;
       }
     }
@@ -1727,21 +1704,6 @@ export class LakeScene {
       accentMat
     );
     ratioRing.position.set(0, -0.01, -0.007 * scale);
-
-    if (visual?.rarityRingHex) {
-      const rarityHalo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.0275 * scale, 0.0018 * scale, 8, 18),
-        new THREE.MeshStandardMaterial({
-          color: visual.rarityRingHex,
-          emissive: visual.rarityRingHex,
-          emissiveIntensity: 0.5,
-          metalness: 0.78,
-          roughness: 0.2,
-        })
-      );
-      rarityHalo.position.set(0, -0.01, -0.024 * scale);
-      this.reelGroup.add(rarityHalo);
-    }
 
     const rotorPivot = new THREE.Group();
     rotorPivot.position.set(0, -0.01, -0.022 * scale);
@@ -4806,14 +4768,6 @@ if (uwWeedWp.y > -0.06) {
         const bm = this.rodBlankMesh.material as THREE.MeshStandardMaterial;
         bm.roughness = rv.blankRoughness;
         bm.metalness = rv.blankMetalness;
-        if (rv.rarityRingHex) {
-          this.rodRarityRing.visible = true;
-          const rm = this.rodRarityRing.material as THREE.MeshStandardMaterial;
-          rm.color.set(rv.rarityRingHex);
-          rm.emissive.set(rv.rarityRingHex);
-        } else {
-          this.rodRarityRing.visible = false;
-        }
         this.currentRodColor = rodVisKey;
       }
 
