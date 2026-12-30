@@ -136,6 +136,7 @@ export interface PartyDoc {
   members: Record<string, PartyMember>;
   lastCatch: PartyCatchEvent | null;
   challenge: PartyChallenge | null;
+  lastKicked?: { playerId: string; kickedAt: number } | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -389,6 +390,7 @@ function normalizePartyDoc(id: string, data: Record<string, unknown>): PartyDoc 
     members: (data.members as Record<string, PartyMember>) ?? {},
     lastCatch: (data.lastCatch as PartyCatchEvent | null) ?? null,
     challenge: (data.challenge as PartyChallenge | null) ?? null,
+    lastKicked: (data.lastKicked as { playerId: string; kickedAt: number } | null) ?? null,
   };
 }
 
@@ -1353,6 +1355,67 @@ export async function respondToPartyInvite(
     await updateDoc(doc(db, INVITES_COLLECTION, inviteId), { status });
   } catch (err) {
     console.warn('[Party] respondToPartyInvite skipped:', err);
+  }
+}
+
+export async function kickPartyMember(
+  partyId: string,
+  leaderId: string,
+  targetPlayerId: string
+): Promise<{
+  ok: boolean;
+  kickedName?: string;
+  code?: 'CHALLENGE_ACTIVE' | 'NOT_LEADER' | 'NOT_FOUND';
+  error?: string;
+}> {
+  const ref = doc(db, PARTIES_COLLECTION, partyId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        return { ok: false, code: 'NOT_FOUND' as const, error: 'Party no longer exists.' };
+      }
+      const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
+      if (party.leaderId !== leaderId) {
+        return {
+          ok: false,
+          code: 'NOT_LEADER' as const,
+          error: 'Only the party leader can kick members.',
+        };
+      }
+      if (targetPlayerId === leaderId) {
+        return { ok: false, error: 'You cannot kick yourself.' };
+      }
+      if (!party.memberIds.includes(targetPlayerId)) {
+        return {
+          ok: false,
+          code: 'NOT_FOUND' as const,
+          error: 'Player is no longer in the party.',
+        };
+      }
+      if (isChallengeBlockingJoin(party)) {
+        return {
+          ok: false,
+          code: 'CHALLENGE_ACTIVE' as const,
+          error: 'Cannot kick a member while a challenge is ongoing.',
+        };
+      }
+      const targetMember = party.members[targetPlayerId];
+      const nextMemberIds = party.memberIds.filter((id) => id !== targetPlayerId);
+      const nextMembers: Record<string, PartyMember> = { ...party.members };
+      delete nextMembers[targetPlayerId];
+      const now = Date.now();
+      tx.update(ref, {
+        memberIds: nextMemberIds,
+        members: nextMembers,
+        lastKicked: { playerId: targetPlayerId, kickedAt: now },
+        updatedAt: now,
+      });
+      return { ok: true, kickedName: targetMember?.name ?? 'Angler' };
+    });
+  } catch (err) {
+    console.error('[Party] kickPartyMember error:', err);
+    return { ok: false, error: 'Could not kick member right now.' };
   }
 }
 

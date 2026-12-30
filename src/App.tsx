@@ -191,6 +191,7 @@ import {
   findActivePartyForPlayer,
   findPartyByCode,
   joinParty,
+  kickPartyMember,
   leaveParty,
   markPlayerOffline,
   proposeChallenge,
@@ -2170,6 +2171,27 @@ export default function App() {
         showToast('Party was disbanded.', 'info', 2600);
         return;
       }
+      const myPid = latestPropsRef.current.profile?.playerId;
+      if (myPid && !party.memberIds.includes(myPid)) {
+        skipAutoReconnectPartyRef.current = true;
+        setActiveParty(null);
+        setActivePartyId(null);
+        autoJoinedPartyRef.current = null;
+        setShowPartyModal(false);
+        setShowChallengeCreate(false);
+        window.setTimeout(() => {
+          skipAutoReconnectPartyRef.current = false;
+        }, 4000);
+        const wasKicked = party.lastKicked?.playerId === myPid;
+        showToast(
+          wasKicked
+            ? latestPropsRef.current.t('party.kickedNotice', { party: party.name })
+            : latestPropsRef.current.t('party.removedNotice', { party: party.name }),
+          'warn',
+          4200
+        );
+        return;
+      }
       setActiveParty(party);
     });
     return () => unsub();
@@ -2436,6 +2458,29 @@ export default function App() {
     }, 4000);
     showToast('Party disbanded.', 'info', 2600);
   }, [activePartyId, profile, showToast]);
+
+  const handleKickPartyMember = useCallback(
+    async (targetPlayerId: string, targetName: string) => {
+      if (!activePartyId || !profile) return;
+      const res = await kickPartyMember(activePartyId, profile.playerId, targetPlayerId);
+      if (!res.ok) {
+        showToast(
+          res.code === 'CHALLENGE_ACTIVE'
+            ? t('party.kickBlockedChallenge')
+            : res.error ?? t('party.kickFailed'),
+          'danger',
+          3200
+        );
+        return;
+      }
+      showToast(
+        t('party.kickedMemberToast', { name: res.kickedName ?? targetName }),
+        'info',
+        2800
+      );
+    },
+    [activePartyId, profile, showToast, t]
+  );
 
   const handleReturnToGame = useCallback(() => {
     if (activeParty?.status === 'in_game' && lakeId !== activeParty.lakeId) {
@@ -7296,6 +7341,7 @@ export default function App() {
               onJoinByCode={handleJoinPartyByCode}
               onLeaveParty={handleLeaveParty}
               onDisbandParty={handleDisbandParty}
+              onKickMember={handleKickPartyMember}
               onChangePartyLake={handleChangePartyLake}
               onStartSession={handleStartPartySession}
               onOpenChallengeCreator={() => setShowChallengeCreate(true)}
@@ -7475,6 +7521,7 @@ export default function App() {
             onJoinByCode={handleJoinPartyByCode}
             onLeaveParty={handleLeaveParty}
             onDisbandParty={handleDisbandParty}
+            onKickMember={handleKickPartyMember}
             onChangePartyLake={handleChangePartyLake}
             onStartSession={handleStartPartySession}
             onOpenChallengeCreator={() => setShowChallengeCreate(true)}

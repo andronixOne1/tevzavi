@@ -4095,7 +4095,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 
 .party-roster-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 @media (max-width: 400px) {
@@ -4108,6 +4108,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
   padding: 9px 10px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border-hair);
@@ -4122,10 +4123,120 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   flex-shrink: 0;
 }
 .party-slot-dot.sm { width: 13px; height: 13px; border-width: 2px; }
-.party-slot-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.party-slot-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .party-slot-name-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .party-slot-info strong { font-size: 0.74rem; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party-slot-info span { font-size: 0.62rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-slot-card.kick-selected {
+  border-color: rgba(244, 63, 94, 0.72);
+  background: rgba(244, 63, 94, 0.08);
+}
+.party-kick-icon-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(244, 63, 94, 0.34);
+  background: rgba(244, 63, 94, 0.09);
+  color: #fda4af;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.party-kick-icon-btn:hover:not(:disabled),
+.party-kick-icon-btn:active:not(:disabled),
+.party-kick-icon-btn.active {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(244, 63, 94, 0.78);
+  color: #ffe4e6;
+}
+.party-kick-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  border-color: var(--border-hair);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+}
+.party-kick-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.11);
+}
+.party-kick-confirm-text {
+  flex: 1 1 150px;
+  min-width: 0;
+  font-size: clamp(0.72rem, 2.8vw, 0.78rem);
+  font-weight: 600;
+  color: #ffe4e6;
+  overflow-wrap: anywhere;
+}
+.party-kick-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.party-kick-icon-btn:focus-visible,
+.party-kick-cancel-btn:focus-visible,
+.party-kick-confirm-btn:focus-visible {
+  outline: 2px solid #fda4af;
+  outline-offset: 2px;
+}
+.party-kick-confirm-btn svg {
+  flex-shrink: 0;
+}
+@media (max-width: 400px) {
+  .party-kick-confirm-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .party-kick-cancel-btn,
+  .party-kick-confirm-btn {
+    flex: 1 1 0;
+    min-height: 38px;
+  }
+}
+.party-kick-cancel-btn,
+.party-kick-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: var(--r-sm);
+  font-size: 0.73rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.party-kick-cancel-btn {
+  border: 1px solid var(--border-hair);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+.party-kick-confirm-btn {
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  background: #e11d48;
+  color: #fff1f2;
+}
+.party-kick-cancel-btn:disabled,
+.party-kick-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .party-leader-chip {
   display: inline-flex;
   align-items: center;

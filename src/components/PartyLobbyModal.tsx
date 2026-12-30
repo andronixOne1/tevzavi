@@ -12,6 +12,7 @@ import {
   Search,
   Swords,
   Trash2,
+  UserMinus,
   UserPlus,
   Users,
   X,
@@ -47,6 +48,7 @@ interface PartyLobbyModalProps {
   onJoinByCode: (code: string, password: string) => Promise<string | null>;
   onLeaveParty: () => Promise<void>;
   onDisbandParty: () => Promise<void>;
+  onKickMember?: (targetPlayerId: string, targetName: string) => Promise<void>;
   onChangePartyLake: (lakeId: LakeId) => Promise<void>;
   onStartSession: (lakeId: LakeId) => Promise<void>;
   onOpenChallengeCreator: () => void;
@@ -72,6 +74,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   onJoinByCode,
   onLeaveParty,
   onDisbandParty,
+  onKickMember,
   onChangePartyLake,
   onStartSession,
   onOpenChallengeCreator,
@@ -98,6 +101,10 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmLeaveForfeit, setConfirmLeaveForfeit] = useState(false);
   const [confirmDisband, setConfirmDisband] = useState(false);
+  const [confirmKickMember, setConfirmKickMember] = useState<{
+    playerId: string;
+    name: string;
+  } | null>(null);
 
   // Invite Player panel state (ALL hooks declared unconditionally before any early return!)
   const [showInvitePanel, setShowInvitePanel] = useState(false);
@@ -107,6 +114,17 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const [inviteNotice, setInviteNotice] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!confirmKickMember) return;
+    if (
+      !activeParty ||
+      isChallengeBlockingJoin(activeParty) ||
+      !activeParty.memberIds.includes(confirmKickMember.playerId)
+    ) {
+      setConfirmKickMember(null);
+    }
+  }, [activeParty, confirmKickMember]);
 
   useEffect(() => {
     if (!activeParty || !showInvitePanel) return;
@@ -127,6 +145,17 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
     const iv = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(iv);
   }, [showInvitePanel]);
+
+  useEffect(() => {
+    if (!confirmKickMember) return;
+    if (
+      !activeParty ||
+      isChallengeBlockingJoin(activeParty) ||
+      !activeParty.memberIds.includes(confirmKickMember.playerId)
+    ) {
+      setConfirmKickMember(null);
+    }
+  }, [activeParty, confirmKickMember]);
 
   useEffect(() => {
     if (!activeParty || !showInvitePanel) return;
@@ -328,10 +357,12 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               }
               const isMe = member.playerId === profile.playerId;
               const isSlotLeader = member.playerId === activeParty.leaderId;
+              const canShowKick = isLeader && !isMe && !isSlotLeader && Boolean(onKickMember);
+              const isKickSelected = confirmKickMember?.playerId === member.playerId;
               return (
                 <div
                   key={member.playerId}
-                  className={`party-slot-card filled ${isMe ? 'is-me' : ''}`}
+                  className={`party-slot-card filled ${isMe ? 'is-me' : ''} ${isKickSelected ? 'kick-selected' : ''}`}
                   style={{ borderColor: isMe ? scheme.badgeColor : undefined }}
                 >
                   <span
@@ -357,10 +388,73 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                       {scheme.name} · {member.spotLabel}
                     </span>
                   </div>
+                  {canShowKick && (
+                    <button
+                      type="button"
+                      className={`party-kick-icon-btn ${isKickSelected ? 'active' : ''}`}
+                      disabled={busy || isChallengeBlocking}
+                      title={
+                        isChallengeBlocking
+                          ? t('party.kickBlockedChallenge')
+                          : t('party.kickBtn')
+                      }
+                      aria-label={
+                        isChallengeBlocking
+                          ? t('party.kickBlockedChallenge')
+                          : t('party.kickAria', { name: member.name })
+                      }
+                      onClick={() =>
+                        setConfirmKickMember(
+                          isKickSelected
+                            ? null
+                            : { playerId: member.playerId, name: member.name }
+                        )
+                      }
+                    >
+                      <UserMinus size={14} strokeWidth={2} />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
+
+          {confirmKickMember && isLeader && !isChallengeBlocking && onKickMember && (
+            <div
+              className="party-kick-confirm-bar"
+              role="alertdialog"
+              aria-label={t('party.kickBtn')}
+              aria-live="polite"
+            >
+              <span className="party-kick-confirm-text">
+                {t('party.kickConfirmMsg', { name: confirmKickMember.name })}
+              </span>
+              <div className="party-kick-confirm-actions">
+                <button
+                  type="button"
+                  className="party-kick-cancel-btn"
+                  disabled={busy}
+                  onClick={() => setConfirmKickMember(null)}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="party-kick-confirm-btn"
+                  disabled={busy}
+                  onClick={async () => {
+                    const target = confirmKickMember;
+                    setBusy(true);
+                    await onKickMember(target.playerId, target.name);
+                    setBusy(false);
+                    setConfirmKickMember(null);
+                  }}
+                >
+                  <UserMinus size={13} strokeWidth={2} /> {t('party.kickConfirmBtn')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {activeParty.memberIds.length < PARTY_MAX_MEMBERS && !isChallengeBlocking && (
             <>
