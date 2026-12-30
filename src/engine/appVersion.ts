@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.8.1',
+    date: 'Dec 30, 2026',
+    title: 'Per-Crate 10-Open Lootbox Pity & +50% Workshop Pricing',
+    highlights: [
+      'Each Playstyle Lootbox now tracks its own independent Set Item pity counter (cannot build pity on cheaper Wildcard crates to cash out on specialized vaults).',
+      'Raised the guaranteed Set Item pity threshold to 10 opens per crate (with a clean 10-segment progress bar reviewed for 320px–390px EN/RU/KA displays).',
+      'Increased all Workshop FC costs by +50% (part upgrades, Tap-to-Reroll, and Duplicate Fusion / Tempering) to keep progression balanced.',
+    ],
+  },
   {
     version: '1.8.0',
     date: 'Dec 30, 2026',

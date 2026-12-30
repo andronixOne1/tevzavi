@@ -26,6 +26,7 @@ import {
   type PlaystyleLootboxSpec,
 } from '../data/rpgItems';
 import {
+  getCrateSetPityCount,
   LOOTBOX_KEY_PACKS,
   type LootboxBonusLure,
   type LootboxReward,
@@ -67,8 +68,8 @@ export function LootboxPage({
   const touchStartXRef = useRef<number | null>(null);
 
   const keys = profile.lootboxKeys ?? 0;
-  const pityCount = Math.max(0, profile.lootboxSetPity ?? 0);
   const activeCrate: PlaystyleLootboxSpec = PLAYSTYLE_LOOTBOXES[activeIdx] ?? PLAYSTYLE_LOOTBOXES[0];
+  const pityCount = getCrateSetPityCount(profile, activeCrate.id);
 
   const selectCrate = (nextIdx: number) => {
     if (openingCrate) return;

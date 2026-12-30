@@ -1772,16 +1772,16 @@ export function getEffectiveGearRarity(
  */
 export function getUpgradeCostFc(basePriceFc: number, currentUpgradeCount: number): number {
   const clampedCount = Math.max(0, Math.min(MAX_ITEM_UPGRADES - 1, currentUpgradeCount));
-  const floorBase = Math.max(55, Math.min(320, Math.round(basePriceFc * 0.08)));
+  const floorBase = Math.max(85, Math.min(480, Math.round(basePriceFc * 0.12)));
   const mults = [0.6, 0.85, 1.15, 1.5, 1.9];
-  return Math.max(40, Math.round(floorBase * (mults[clampedCount] ?? 1)));
+  return Math.max(60, Math.round(floorBase * (mults[clampedCount] ?? 1)));
 }
 
 export function getStatRerollCostFc(rarity: ItemRarity): number {
-  if (rarity === 'uncommon') return 140;
-  if (rarity === 'rare') return 220;
-  if (rarity === 'unique' || rarity === 'set') return 320;
-  return 180;
+  if (rarity === 'uncommon') return 210;
+  if (rarity === 'rare') return 330;
+  if (rarity === 'unique' || rarity === 'set') return 480;
+  return 270;
 }
 
 export function getDuplicateFuseCostFc(
@@ -1789,10 +1789,10 @@ export function getDuplicateFuseCostFc(
   currentTemperLevel: number
 ): number {
   const idx = Math.max(0, Math.min(MAX_TEMPER_LEVEL - 1, currentTemperLevel));
-  if (rarity === 'uncommon') return [120, 220, 350][idx];
-  if (rarity === 'rare') return [200, 360, 550][idx];
-  if (rarity === 'unique' || rarity === 'set') return [300, 500, 750][idx];
-  return [150, 260, 400][idx];
+  if (rarity === 'uncommon') return [180, 330, 525][idx];
+  if (rarity === 'rare') return [300, 540, 825][idx];
+  if (rarity === 'unique' || rarity === 'set') return [450, 750, 1125][idx];
+  return [225, 390, 600][idx];
 }
 
 export function getTemperStatStep(
@@ -2607,7 +2607,7 @@ export function rollRarityFromLootbox(tierId: LootboxTierId): ItemRarity {
   return lastNonZero;
 }
 
-export const LOOTBOX_SET_PITY_THRESHOLD = 4;
+export const LOOTBOX_SET_PITY_THRESHOLD = 10;
 
 export type LootboxCrateId = 'finesse' | 'predator' | 'tackle_master' | 'wildcard';
 

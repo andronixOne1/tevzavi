@@ -179,8 +179,10 @@ export interface PlayerProfile {
   ownedLures: Record<string, OwnedLureStack>;
   /** RPG itemization fields */
   lootboxKeys?: number;
-  /** Pity counter (0..threshold-1) for guaranteed Set item inside Playstyle Lootboxes */
+  /** Legacy shared pity counter (kept for migration compatibility) */
   lootboxSetPity?: number;
+  /** Independent per-crate Set item pity counters (0..threshold-1) */
+  lootboxSetPityByCrate?: Partial<Record<LootboxCrateId, number>>;
   /** Monotonically incremented on every atomic marketplace or instant-sell mutation */
   marketplaceRevision?: number;
   /** Locked item keys protected against sell, list, and trade */
@@ -1880,9 +1882,19 @@ function rollCrateBonusTerminal(
   };
 }
 
+export function getCrateSetPityCount(
+  profile: PlayerProfile | null | undefined,
+  crateId: LootboxCrateId
+): number {
+  return Math.max(
+    0,
+    Math.min(LOOTBOX_SET_PITY_THRESHOLD - 1, profile?.lootboxSetPityByCrate?.[crateId] ?? 0)
+  );
+}
+
 /**
  * Opens a Playstyle Lootbox with equalized key pricing (5 keys specialized, 3 keys wildcard)
- * and a guaranteed Set Item Pity Timer (every 4th crate without a Set item guarantees one!).
+ * and an independent per-crate guaranteed Set Item Pity Timer (every 10th crate without a Set item!).
  */
 export function openLootbox(
   profile: PlayerProfile,
@@ -1898,7 +1910,7 @@ export function openLootbox(
     };
   }
 
-  const curPity = Math.max(0, profile.lootboxSetPity ?? 0);
+  const curPity = getCrateSetPityCount(profile, crateId);
   const pityGuaranteed = curPity >= LOOTBOX_SET_PITY_THRESHOLD - 1;
   const tierWeights =
     crateId === 'wildcard'
@@ -2122,10 +2134,15 @@ export function openLootbox(
     bonusTerminal = termRes.bonusTerminal;
   }
 
-  const nextPity = anySetDropped ? 0 : Math.min(LOOTBOX_SET_PITY_THRESHOLD - 1, curPity + 1);
+  const nextPity = anySetDropped
+    ? 0
+    : Math.min(LOOTBOX_SET_PITY_THRESHOLD - 1, curPity + 1);
   working = {
     ...working,
-    lootboxSetPity: nextPity,
+    lootboxSetPityByCrate: {
+      ...(working.lootboxSetPityByCrate ?? {}),
+      [crateId]: nextPity,
+    },
   };
 
   return {
