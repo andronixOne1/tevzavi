@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   LOOTBOX_SET_PITY_THRESHOLD,
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
@@ -145,7 +145,7 @@ export function LootboxPage({
   const affordable = keys >= activeCrate.keyCost && !openingCrate;
 
   const renderBonusLureCard = (bonus: LootboxBonusLure, labelText: string) => {
-    const bonusLureSet = bonus.setId ? GEAR_SETS[bonus.setId] : undefined;
+    const bonusLureSet = getGearSetDef(bonus.setId);
     return (
       <div
         className={`loot-bonus-lure-box rarity-${bonus.rarity}`}
@@ -446,7 +446,7 @@ export function LootboxPage({
               {(() => {
                 const primarySetId =
                   reward.setId ?? reward.instance?.setId ?? reward.braidInstance?.setId;
-                const primarySet = primarySetId ? GEAR_SETS[primarySetId] : undefined;
+                const primarySet = getGearSetDef(primarySetId);
                 return (
               <div className="loot-reward-top">
                 <span
@@ -605,9 +605,7 @@ export function LootboxPage({
               {reward.bonusBraid && (() => {
                 const bonusBraidSetId =
                   reward.bonusBraid.setId ?? reward.bonusBraid.braidInstance?.setId;
-                const bonusBraidSet = bonusBraidSetId
-                  ? GEAR_SETS[bonusBraidSetId]
-                  : undefined;
+                const bonusBraidSet = getGearSetDef(bonusBraidSetId);
                 return (
                 <div
                   className={`loot-bonus-lure-box rarity-${reward.bonusBraid.rarity}`}

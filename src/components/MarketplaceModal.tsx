@@ -33,7 +33,7 @@ import {
 } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   RARITY_META,
   formatBraidStatLabel,
   formatLureStatLabel,
@@ -95,7 +95,7 @@ interface ListableInventoryItem {
   itemName: string;
   subtitle: string;
   rarity: ItemRarity;
-  setId?: keyof typeof GEAR_SETS;
+  setId?: string;
   qty: number;
   suggestedPriceFc: number;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
@@ -443,7 +443,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       if (kindFilter !== 'all' && l.kind !== kindFilter) return false;
       if (rarityFilter !== 'all' && l.rarity !== rarityFilter) return false;
       if (!q) return true;
-      const setName = l.setId ? GEAR_SETS[l.setId]?.name.toLowerCase() ?? '' : '';
+      const setName = getGearSetDef(l.setId)?.name.toLowerCase() ?? '';
       return (
         l.itemName.toLowerCase().includes(q) ||
         l.subtitle.toLowerCase().includes(q) ||
@@ -608,7 +608,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
       if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
       if (!q) return true;
-      const setName = item.setId ? GEAR_SETS[item.setId]?.name.toLowerCase() ?? '' : '';
+      const setName = getGearSetDef(item.setId)?.name.toLowerCase() ?? '';
       return (
         item.itemName.toLowerCase().includes(q) ||
         item.subtitle.toLowerCase().includes(q) ||
@@ -682,7 +682,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     const isMine = listing.sellerId === profile.playerId;
     const isTradeOnly = Boolean(listing.tradeOnly) || listing.priceFc <= 0;
     const canAfford = !isTradeOnly && profile.coins >= listing.priceFc;
-    const setDef = listing.setId ? GEAR_SETS[listing.setId] : undefined;
+    const setDef = getGearSetDef(listing.setId);
     const visualSpec = buildVisualSpecFromSnapshot(listing);
     const isSellerHistory = mode === 'history' && listing.sellerId === profile.playerId;
     const isBuyerHistory = mode === 'history' && listing.buyerId === profile.playerId;
@@ -1160,7 +1160,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                     list.map((offer) => {
                       const tSnap = offer.listingSnapshot;
                       const tMeta = RARITY_META[tSnap.rarity ?? 'basic'] ?? RARITY_META.basic;
-                      const tSet = tSnap.setId ? GEAR_SETS[tSnap.setId] : undefined;
+                      const tSet = getGearSetDef(tSnap.setId);
                       const isIn = offersSubtab === 'incoming';
                       const isPending = offer.status === 'pending';
                       const isActing = actingId === offer.id;
@@ -1239,7 +1239,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                             {offer.offeredItems.map((it, idx) => {
                               const iEffRarity = it.setId ? 'set' : it.rarity ?? 'basic';
                               const iMeta = RARITY_META[iEffRarity] ?? RARITY_META.basic;
-                              const iSet = it.setId ? GEAR_SETS[it.setId] : undefined;
+                              const iSet = getGearSetDef(it.setId);
                               const upgCount = Object.keys(it.upgrades ?? {}).length;
                               const dsVal = it.directSellFc ?? getSnapshotDirectSellFc(it);
                               return (
@@ -1381,7 +1381,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
               filteredSellItems.map((item) => {
                 const effRarity = item.setId ? 'set' : item.rarity ?? 'basic';
                 const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
-                const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
+                const setDef = getGearSetDef(item.setId);
                 return (
                   <div
                     key={item.key}

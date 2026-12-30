@@ -1214,7 +1214,8 @@ export function evaluateFishBite(
       }
     }
 
-    const liveActMult = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;
+    const liveActMultRaw = 0.04 + Math.pow(liveSpScore / 100, 1.55) * 1.18;
+    const liveActMult = rpg?.setStormBreaker ? Math.max(liveActMultRaw, 0.55) : liveActMultRaw;
 
     // Hidden spatial habitat zones (live scanner cloud when available)
     const habitatZoneMult = getHiddenHabitatMultiplierFor(lakeId, lureX, lureZ, id, scanner);
@@ -1238,9 +1239,15 @@ export function evaluateFishBite(
       (id === 'wels_catfish' && rpg?.lureBigCatfish2x ? 2.0 : 1.0) *
       ((sp.baseSpecies === 'brown_trout' || sp.baseSpecies === 'asp') && rpg?.lureTroutAsp2x
         ? 2.0
-        : 1.0);
-    // Cap so mixed 2x2 set combos (e.g. +100% Perch + +100% Big Perch) never overflow 2.5x
-    const uniqueLureSpeciesMult = Math.min(2.5, rawUniqueLureSpeciesMult);
+        : 1.0) *
+      ((id === 'common_carp' || id === 'grass_carp') && rpg?.setCarp25x ? 2.5 : 1.0) *
+      ((id === 'tench' || id === 'crucian_carp' || id === 'european_chub') && rpg?.setMarshSpecies25x
+        ? 2.5
+        : 1.0) *
+      (sp.baseSpecies === 'brown_trout' && rpg?.setBrownTrout25x ? 2.5 : 1.0) *
+      (sp.baseSpecies === 'asp' && rpg?.setAsp25x ? 2.5 : 1.0);
+    // Cap so mixed 2x2 set combos never overflow 3.0x while allowing full 2.5x specialist sets
+    const uniqueLureSpeciesMult = Math.min(3.0, rawUniqueLureSpeciesMult);
     const nocturnalSetBoost =
       rpg?.setDeepNocturnalEdge &&
       isNocturnalActive &&
@@ -1260,18 +1267,29 @@ export function evaluateFishBite(
 
     const topwaterMult =
       isTopwaterHardbait && isSurfaceStriker(id)
-        ? topwaterWeatherMult * topwaterShallowMult * topwaterActionMult
+        ? topwaterWeatherMult *
+          topwaterShallowMult *
+          topwaterActionMult *
+          (rpg?.setTopwaterMastery ? 1.5 : 1.0)
         : 1.0;
 
     // Nocturnal predators (Zander & Wels Catfish) ignore daytime passive-perch penalties
-    // when they are actively hunting at night!
+    // when they are actively hunting at night! Storm Breaker negates bad weather/passive penalties.
     const isNocturnalHunting =
       (id === 'zander' || id === 'wels_catfish') && isNocturnalActive && liveSpScore >= 58;
-    const spBaseBiteRate = isNocturnalHunting
+    const isBadWeather =
+      weatherCond === 'rain' || weatherCond === 'storm' || (scanner?.windSpeedKmh ?? 0) >= 18;
+    const rawSpBaseBiteRate = isNocturnalHunting
       ? Math.max(act.baseBiteRate, FISH_ACTIVITY_LEVELS.neutral.baseBiteRate)
       : act.baseBiteRate;
+    const spBaseBiteRate = rpg?.setStormBreaker
+      ? Math.max(rawSpBaseBiteRate, FISH_ACTIVITY_LEVELS.neutral.baseBiteRate) * (isBadWeather ? 1.18 : 1.0)
+      : rawSpBaseBiteRate;
     let spSizeWeightFit =
       isNocturnalHunting && activity === 'passive' ? 0.8 : activitySizeWeightFit;
+    if (rpg?.setStormBreaker && activity === 'passive') {
+      spSizeWeightFit = Math.max(spSizeWeightFit, 0.85);
+    }
     if (sp.baseSpecies === 'pike' && lure.category === 'softbait' && activity === 'passive') {
       spSizeWeightFit = Math.max(spSizeWeightFit, lure.lengthMm >= 120 ? 1.15 : 0.96);
     } else if (
@@ -1347,6 +1365,9 @@ export function evaluateHooksetSuccess(
   remainingWindowFrac: number,
   rpg?: AggregatedRpgBonuses
 ): { hooked: boolean; missMessage: string; secondChance?: boolean } {
+  if (rpg?.setZeroMissStrike) {
+    return { hooked: true, missMessage: '' };
+  }
   const spScore = scanner ? scanner.speciesActivity[species.id] : 50;
   const lureMm = loadout.lure.lengthMm;
   const isTwoHalfOrBigger = lureMm >= 62; // 2.5" = 63.5mm (covers 2.5" 62mm+ baits)
@@ -1587,7 +1608,12 @@ export function createHookedFish(
       (species.id === 'large_pike' && rpg?.lureBigPike2x) ||
       (species.id === 'big_perch' && rpg?.lureBigPerch2x) ||
       (species.id === 'wels_catfish' && rpg?.lureBigCatfish2x) ||
-      ((species.id === 'brown_trout' || species.id === 'asp') && rpg?.lureTroutAsp2x)
+      ((species.id === 'brown_trout' || species.id === 'asp') && rpg?.lureTroutAsp2x) ||
+      ((species.id === 'common_carp' || species.id === 'grass_carp') && rpg?.setCarp25x) ||
+      ((species.id === 'tench' || species.id === 'crucian_carp' || species.id === 'european_chub') &&
+        rpg?.setMarshSpecies25x) ||
+      (species.id === 'brown_trout' && rpg?.setBrownTrout25x) ||
+      (species.id === 'asp' && rpg?.setAsp25x)
   );
 
   const weightedTiers: Array<{ cat: FishSizeCategory; min: number; max: number; exp: number; w: number }> = [];
@@ -1734,13 +1760,15 @@ export function rollPredatorAmbush(
   prey: HookedFish,
   lakeId: LakeId,
   scanner: LisiScannerSnapshot | null,
-  maxDepthCapM: number = MAX_LAKE_DEPTH_M
+  maxDepthCapM: number = MAX_LAKE_DEPTH_M,
+  rpg?: AggregatedRpgBonuses
 ): HookedFish | null {
+  const maxPreyCm = rpg?.setAmbushMaster ? 55 : 45;
   if (
     prey.ambushPrey ||
     prey.ambushChecked ||
     prey.species.id === 'goldfish' ||
-    prey.lengthCm > 45 ||
+    prey.lengthCm > maxPreyCm ||
     prey.distanceM < 4.5
   ) {
     return null;
@@ -1764,10 +1792,13 @@ export function rollPredatorAmbush(
   const avgAct =
     eligible.reduce((sum, e) => sum + (scanner?.speciesActivity[e.id] ?? 45), 0) /
     eligible.length;
-  const ambushChance = Math.max(
+  const baseAmbushChance = Math.max(
     0.025,
     Math.min(0.05, 0.036 * (0.75 + (avgAct / 100) * 0.6))
   );
+  const ambushChance = rpg?.setAmbushMaster
+    ? Math.min(0.18, baseAmbushChance * 3.0)
+    : baseAmbushChance;
   if (Math.random() >= ambushChance) return null;
 
   // Weighted pick favoring higher live scanner activity
@@ -1789,7 +1820,9 @@ export function rollPredatorAmbush(
   const predSp = FISH_SPECIES[pickedId];
   const loLen = Math.max(predSp.minLengthCm, minPredLen);
   const hiLen = Math.max(loLen, predSp.maxLengthCm);
-  const roll = Math.pow(Math.random(), 2.45);
+  const roll = rpg?.setAmbushApex
+    ? Math.min(1, Math.pow(Math.random(), 1.45) * 0.85 + 0.15)
+    : Math.pow(Math.random(), 2.45);
   const predLengthCm = Number((loLen + (hiLen - loLen) * roll).toFixed(1));
   const lenFrac =
     (predLengthCm - predSp.minLengthCm) / Math.max(1, predSp.maxLengthCm - predSp.minLengthCm);

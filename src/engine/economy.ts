@@ -27,6 +27,7 @@ import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
   GEAR_SETS,
+  LEGACY_GEAR_SET_MIGRATION,
   LOOTBOX_SET_PITY_THRESHOLD,
   MAX_ITEM_UPGRADES,
   MYTHIC_RIG_STAT_IDS,
@@ -35,6 +36,7 @@ import {
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
   getBraidEffectiveMaxLengthM,
+  getGearSetDef,
   getSetsForTier,
   getTerminalInstanceSellRefundFc,
   getTerminalStatValue,
@@ -44,6 +46,7 @@ import {
   hasTerminalStat,
   isMythicRigInstance,
   makeInstanceId,
+  resolveGearSetId,
   rollAdditionalStandardStat,
   rollBraidStatsForRarity,
   rollGearStatsForRarity,
@@ -80,6 +83,7 @@ export const RIG_PACK_SIZE = 5;
 export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
 export const TERMINAL_RPG_VERSION = 4;
+export const SET_REWORK_VERSION = 1;
 export const MYTHIC_GOLDEN_RING_TARGET_CATCHES = 35;
 export const REMOVED_RIG_REMAP: Record<string, RigId> = {
   ned_rig: 'dropshot',
@@ -183,6 +187,7 @@ export interface PlayerProfile {
   reelInstances?: OwnedGearInstance[];
   braidInstances?: OwnedBraidInstance[];
   rpgProfileVersion?: number;
+  setReworkVersion?: number;
   presets?: TacklePreset[];
   bestPerchKg: number;
   bestPerchCm: number;
@@ -778,7 +783,78 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     termRpgMigrated = true;
   }
 
-  return { profile: working, migrated: anyMigrated || rpgRes.migrated || termRpgMigrated };
+  // Lossless Gear Set rework migration (v1.7.2): remap legacy set IDs in place without touching instanceIds, stats, upgrades, or quantities
+  let setReworkMigrated = false;
+  const hasLegacySetId =
+    (working.rodInstances ?? []).some((i) => i.setId && i.setId in LEGACY_GEAR_SET_MIGRATION) ||
+    (working.reelInstances ?? []).some((i) => i.setId && i.setId in LEGACY_GEAR_SET_MIGRATION) ||
+    (working.braidInstances ?? []).some((i) => i.setId && i.setId in LEGACY_GEAR_SET_MIGRATION) ||
+    Object.values(working.ownedLures ?? {}).some(
+      (st) => st.setId && st.setId in LEGACY_GEAR_SET_MIGRATION
+    );
+  if ((working.setReworkVersion ?? 0) < SET_REWORK_VERSION || hasLegacySetId) {
+    const remapSet = (raw?: string): GearSetId | undefined =>
+      raw ? resolveGearSetId(raw) : undefined;
+    const nextRods = (working.rodInstances ?? []).map((inst) => {
+      if (!inst.setId) return inst;
+      const mapped = remapSet(inst.setId);
+      if (mapped === inst.setId) return inst;
+      if (mapped) return { ...inst, setId: mapped };
+      const rest = { ...inst };
+      delete rest.setId;
+      return rest;
+    });
+    const nextReels = (working.reelInstances ?? []).map((inst) => {
+      if (!inst.setId) return inst;
+      const mapped = remapSet(inst.setId);
+      if (mapped === inst.setId) return inst;
+      if (mapped) return { ...inst, setId: mapped };
+      const rest = { ...inst };
+      delete rest.setId;
+      return rest;
+    });
+    const nextBraids = (working.braidInstances ?? []).map((inst) => {
+      if (!inst.setId) return inst;
+      const mapped = remapSet(inst.setId);
+      if (mapped === inst.setId) return inst;
+      if (mapped) return { ...inst, setId: mapped };
+      const rest = { ...inst };
+      delete rest.setId;
+      return rest;
+    });
+    const nextLures: Record<string, OwnedLureStack> = {};
+    for (const [k, st] of Object.entries(working.ownedLures ?? {})) {
+      if (!st.setId) {
+        nextLures[k] = st;
+        continue;
+      }
+      const mapped = remapSet(st.setId);
+      if (mapped === st.setId) {
+        nextLures[k] = st;
+      } else if (mapped) {
+        nextLures[k] = { ...st, setId: mapped };
+      } else {
+        const rest = { ...st };
+        delete rest.setId;
+        nextLures[k] = rest;
+      }
+    }
+    working = {
+      ...working,
+      rodInstances: nextRods,
+      reelInstances: nextReels,
+      braidInstances: nextBraids,
+      ownedLures: nextLures,
+      setReworkVersion: SET_REWORK_VERSION,
+      updatedAt: Date.now(),
+    };
+    setReworkMigrated = true;
+  }
+
+  return {
+    profile: working,
+    migrated: anyMigrated || rpgRes.migrated || termRpgMigrated || setReworkMigrated,
+  };
 }
 
 export function addGearInstance(
@@ -2129,22 +2205,25 @@ const FINESSE_SPECIES = new Set<FishSpeciesId>([
 const FINESSE_SET_IDS = new Set<GearSetId>([
   'set_nano_grandmaster',
   'set_perch_monarch',
-  'set_mormish_whisperer',
-  'set_lisi_perch',
-  'set_reed_stalker',
+  'set_marsh_tench',
+  'set_tournament_blitz',
+  'set_storm_breaker',
   'set_evergreen_sovereign',
-  'set_treasure_diver',
+  'set_mythic_seeker',
   'set_stream_trout',
   'set_silver_torpedo',
+  'set_gilded_fortune',
 ]);
 
 const HEAVY_SET_IDS = new Set<GearSetId>([
   'set_apex_leviathan',
-  'set_surface_predator',
+  'set_ambush_stalker',
+  'set_carp_sovereign',
   'set_zephyr_overlord',
   'set_abyssal_zander',
   'set_topwater_phantom',
   'set_apex_surface',
+  'set_mythic_seeker',
 ]);
 
 export function computeGiantFishDropCount(lengthCm: number, weightKg: number): number {
@@ -2415,7 +2494,8 @@ function rollGiantFishAdditionalDrops(
   const extraCount = rpgBonuses?.mythicDoubleRewards
     ? Math.max(1, Math.min(3, Math.ceil(baseCount * 0.5)))
     : 0;
-  const count = baseCount + extraCount;
+  const setExtra = rpgBonuses?.setExtraSpecimenDrop ? 1 : 0;
+  const count = baseCount + extraCount + setExtra;
 
   const giantScore = (baseCount - 1) / (GIANT_DROP_MAX_COUNT - 1);
   const rawSetChance = 0.08 + giantScore * 0.14;
@@ -2456,9 +2536,11 @@ function rollSpecimenTrophyDrops(
       )
     : 0.5;
   const baseCount = trophyFrac >= 0.85 ? 3 : trophyFrac >= 0.5 ? 2 : 1;
-  const count = rpgBonuses?.mythicDoubleRewards
-    ? baseCount + Math.max(1, Math.min(3, Math.ceil(baseCount * 0.5)))
-    : baseCount;
+  const setExtra = rpgBonuses?.setExtraSpecimenDrop ? 1 : 0;
+  const count =
+    (rpgBonuses?.mythicDoubleRewards
+      ? baseCount + Math.max(1, Math.min(3, Math.ceil(baseCount * 0.5)))
+      : baseCount) + setExtra;
   const isFinesse = FINESSE_SPECIES.has(speciesId);
   const isHeavy =
     speciesId === 'large_pike' ||
@@ -2480,7 +2562,8 @@ function rollMythicRigDrop(
   profile: PlayerProfile,
   speciesId: FishSpeciesId,
   lengthCm: number,
-  sizeCategory: FishSizeCategory
+  sizeCategory: FishSizeCategory,
+  rpgBonuses?: AggregatedRpgBonuses
 ): {
   profile: PlayerProfile;
   mythicRigDrop?: CatchDropOutcome['mythicRigDrop'];
@@ -2511,12 +2594,13 @@ function rollMythicRigDrop(
   );
 
   // Guaranteed Mythic drop on top 3% species record-breakers; scaling chance across trophy band
-  const dropChance =
+  const rawDropChance =
     lenFrac >= 0.97
       ? 1.0
       : trophyFrac >= 0.75
       ? 0.08 + ((lenFrac - 0.75) / Math.max(0.05, 0.22)) * 0.37
       : 0.025 + trophyFrac * 0.045;
+  const dropChance = rawDropChance * (rpgBonuses?.setMythicSeeker2x ? 2.0 : 1.0);
   if (Math.random() >= Math.min(1, Math.max(0.025, dropChance))) {
     return { profile };
   }
@@ -2733,7 +2817,7 @@ export function rollCatchLootDrops(
       ? rollSpecimenTrophyDrops(working, speciesId, lengthCm, tier, rpgBonuses)
       : { profile: working, drops: [] };
   working = specimenRes.profile;
-  const mythicRes = rollMythicRigDrop(working, speciesId, lengthCm, tier);
+  const mythicRes = rollMythicRigDrop(working, speciesId, lengthCm, tier, rpgBonuses);
   working = mythicRes.profile;
 
   return {
@@ -3903,6 +3987,7 @@ export function createStarterProfile(name: string): PlayerProfile {
     rigInstances: [],
     rpgProfileVersion: RPG_PROFILE_VERSION,
     terminalRpgVersion: TERMINAL_RPG_VERSION,
+    setReworkVersion: SET_REWORK_VERSION,
     bestPerchKg: 0,
     bestPerchCm: 0,
     bestPikeKg: 0,
@@ -4264,7 +4349,7 @@ export function removeItemForMarketplaceListing(
     if (!spec) return { profile, feeFc, error: 'Gear specification not found.' };
     list.splice(idx, 1);
     const ownedIds = Array.from(new Set(list.map((i) => i.baseId)));
-    const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+    const setMeta = getGearSetDef(inst.setId);
     const nextProfile: PlayerProfile =
       params.kind === 'rod'
         ? {
@@ -4316,7 +4401,7 @@ export function removeItemForMarketplaceListing(
     if (!spec) return { profile, feeFc, error: 'Braid specification not found.' };
     list.splice(idx, 1);
     const ownedBraids = Array.from(new Set(list.map((b) => b.baseId)));
-    const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+    const setMeta = getGearSetDef(inst.setId);
     return {
       profile: {
         ...profile,
@@ -4453,7 +4538,7 @@ export function removeItemForMarketplaceListing(
   } else {
     nextLures[key] = { ...stack, qty: stack.qty - 1 };
   }
-  const setMeta = stack.setId ? GEAR_SETS[stack.setId] : undefined;
+  const setMeta = getGearSetDef(stack.setId);
   return {
     profile: {
       ...profile,
@@ -4512,7 +4597,7 @@ export function addMarketplaceItemToProfile(
     }
     working = addGearInstance(working, listing.kind, listing.baseId, {
       rarity: listing.rarity,
-      setId: listing.setId,
+      setId: resolveGearSetId(listing.setId),
       stats: listing.stats as RolledStat[],
       upgrades: listing.upgrades,
       investedUpgradeFc: listing.investedUpgradeFc,
@@ -4527,7 +4612,7 @@ export function addMarketplaceItemToProfile(
     }
     working = addBraidInstance(working, listing.baseId, {
       rarity: listing.rarity,
-      setId: listing.setId,
+      setId: resolveGearSetId(listing.setId),
       stats: listing.stats as RolledBraidStat[],
       maxLengthM: listing.maxLengthM,
       remainingLengthM: listing.remainingLengthM,
@@ -4580,7 +4665,7 @@ export function addMarketplaceItemToProfile(
         Math.max(1, listing.qty),
         listing.rarity,
         listing.stats as RolledLureStat[],
-        listing.setId,
+        resolveGearSetId(listing.setId),
         detKey,
         markNew
       ).profile;
@@ -4701,7 +4786,7 @@ export function removeItemsForTradeOffer(
         pick.kind === 'rod'
           ? { ...working, ownedRods: ownedIds, rodInstances: list }
           : { ...working, ownedReels: ownedIds, reelInstances: list };
-      const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+      const setMeta = getGearSetDef(inst.setId);
       snapshots.push({
         kind: pick.kind,
         baseId: inst.baseId,
@@ -4737,7 +4822,7 @@ export function removeItemsForTradeOffer(
         ownedBraids: Array.from(new Set(list.map((b) => b.baseId))),
         braidInstances: list,
       };
-      const setMeta = inst.setId ? GEAR_SETS[inst.setId] : undefined;
+      const setMeta = getGearSetDef(inst.setId);
       snapshots.push({
         kind: 'braid',
         baseId: inst.baseId,
@@ -4835,7 +4920,7 @@ export function removeItemsForTradeOffer(
         nextLures[key] = { ...stack, qty: stack.qty - 1 };
       }
       working = { ...working, ownedLures: nextLures };
-      const setMeta = stack.setId ? GEAR_SETS[stack.setId] : undefined;
+      const setMeta = getGearSetDef(stack.setId);
       snapshots.push({
         kind: 'lure',
         baseId: lure.id,

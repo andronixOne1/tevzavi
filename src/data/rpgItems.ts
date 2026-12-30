@@ -10,12 +10,12 @@ import {
 export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set' | 'mythic';
 
 export type GearSetId =
-  | 'set_lisi_perch'
-  | 'set_reed_stalker'
-  | 'set_mormish_whisperer'
-  | 'set_night_sentinel'
-  | 'set_surface_predator'
-  | 'set_treasure_diver'
+  | 'set_tournament_blitz'
+  | 'set_storm_breaker'
+  | 'set_marsh_tench'
+  | 'set_carp_sovereign'
+  | 'set_ambush_stalker'
+  | 'set_mythic_seeker'
   | 'set_evergreen_sovereign'
   | 'set_apex_leviathan'
   | 'set_zephyr_overlord'
@@ -47,101 +47,101 @@ export interface GearSetDef {
 
 export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
   // === BUDGET SETS ===
-  set_lisi_perch: {
-    id: 'set_lisi_perch',
+  set_tournament_blitz: {
+    id: 'set_tournament_blitz',
     tier: 'budget',
-    name: 'Lisi Perch Hunter',
-    shortName: 'Lisi Perch',
+    name: 'Tournament Blitz',
+    shortName: 'Blitz',
     accentColor: '#5eead4',
     rodGroups: ['Favorite Blue Bird'],
     reelGroups: ['Daiwa Legalis LT'],
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['Keitech Swing Impact'],
     bonusLabels: {
-      two: '+100% Perch (2×) & +35% Softbait Save',
-      three: '+30% Snag Resist & +25% Hookset',
-      four: '+35% FishCoins + +25% Finesse & +20% Light Cast',
+      two: '+45% Fish Activity & +35% Hookset',
+      three: 'Zero Short-Strike Misses & +45% Fish Fatigue',
+      four: '+40% FishCoins + +30% 2× Payout & +35% Softbait Save',
     },
   },
-  set_reed_stalker: {
-    id: 'set_reed_stalker',
+  set_storm_breaker: {
+    id: 'set_storm_breaker',
     tier: 'budget',
-    name: 'Reed Stalker',
-    shortName: 'Reed Stalker',
+    name: 'Storm Breaker',
+    shortName: 'Storm',
     accentColor: '#34d399',
     rodGroups: ['Favorite X1'],
     reelGroups: ['Daiwa Ninja LT'],
     braidIds: ['sh_pitbull4_04', 'sh_pitbull4_08'],
     lureGroups: ['Jackall Chubby Popper', 'Jackall Chubby', 'Reins Aji Ringer Worm'],
     bonusLabels: {
-      two: '+100% Whitefish (2×) & +35% Big Perch',
-      three: 'Ghost Stealth & +40% Snag Resist',
-      four: 'All-Weather Topwater Edge + +20% Bite Sensitivity & +25% 2× Payout',
+      two: 'Storm Immunity (Negates Bad Weather/Passive) & +50% All-Weather',
+      three: 'Chameleon Coat & +40% Snag Resist',
+      four: '+35% Bite Sensitivity + +30% Cast Distance & +35% FishCoins',
     },
   },
-  set_mormish_whisperer: {
-    id: 'set_mormish_whisperer',
+  set_marsh_tench: {
+    id: 'set_marsh_tench',
     tier: 'budget',
-    name: 'Mormish Whisperer',
-    shortName: 'Mormish',
-    accentColor: '#c4b5fd',
+    name: 'Marsh Botanist',
+    shortName: 'Marsh',
+    accentColor: '#a3e635',
     rodGroups: ['Crazy Fish Optimus Nano'],
     reelGroups: ['Daiwa Crossfire LT'],
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['M.T. Baits Nano Larva'],
     bonusLabels: {
-      two: '+100% Whitefish (2×) & +30% Light Cast',
-      three: 'Ghost Stealth & +35% Softbait Save',
-      four: '+35% Hook Hold + +25% Shock Cushion & +30% FishCoins',
+      two: '+150% Tench, Crucian & Chub (2.5×) & +30% Light Cast',
+      three: 'Ghost Stealth & +40% Snag Resist',
+      four: 'Hydro-Glide (+22% Finesse) + +35% Trophy FC & +25% Goldfish Sense',
     },
   },
   // === MID-RANGE SETS ===
-  set_night_sentinel: {
-    id: 'set_night_sentinel',
+  set_carp_sovereign: {
+    id: 'set_carp_sovereign',
     tier: 'mid',
-    name: 'Night Sentinel',
-    shortName: 'Night Sent.',
-    accentColor: '#818cf8',
+    name: 'Carp Sovereign',
+    shortName: 'Carp Sov.',
+    accentColor: '#eab308',
     rodGroups: ['Shimano Zodias', 'Favorite Creed'],
     reelGroups: ['Shimano Ultegra'],
     braidIds: ['ygk_upgrade_10'],
-    lureGroups: ['Fox Rage Zander Pro Shad'],
+    lureGroups: ['Fox Rage Zander Pro Shad', 'Keitech Swing Impact'],
     bonusLabels: {
-      two: '+100% Big Zander (2×) & +25% Jig Crispness',
-      three: 'Deep Nocturnal Edge (+25% Night & Sink) & +25% Hookset',
-      four: 'Ghost Stealth + +35% Snag Resist & +35% Softbait Save',
+      two: '+150% Carp & Grass Carp (2.5×) & +35% Shock Cushion',
+      three: 'Drag Overdrive (+30% Fatigue) & +35% Hook Hold',
+      four: 'Unbreakable Line + +40% Trophy FC & +25% Bigger Fish',
     },
   },
-  set_surface_predator: {
-    id: 'set_surface_predator',
+  set_ambush_stalker: {
+    id: 'set_ambush_stalker',
     tier: 'mid',
-    name: 'Surface Predator',
-    shortName: 'Surface Pred.',
-    accentColor: '#f0abfc',
+    name: 'Ambush Stalker',
+    shortName: 'Ambush',
+    accentColor: '#f43f5e',
     rodGroups: ['Favorite Shard'],
     reelGroups: ['Shimano Stradic'],
     braidIds: ['ygk_upgrade_20'],
     lureGroups: ['Jackall Bonnie'],
     bonusLabels: {
-      two: '+100% Big Pike (2×) & +35% Snag Resist',
-      three: 'Chameleon Coat & +30% Hookset',
-      four: 'Drag Overdrive (+30% Fatigue) + +35% Razor Guard & +25% 2× Payout',
+      two: '3× Ambush Double-Catch Rate (≤55cm Prey) & +35% Razor Guard',
+      three: 'Apex Ambush (+35% Larger Predator, Never Lets Go) & Chameleon',
+      four: '2× Ambush Catch Payout + Indestructible Lure & +30% 2nd Strike',
     },
   },
-  set_treasure_diver: {
-    id: 'set_treasure_diver',
+  set_mythic_seeker: {
+    id: 'set_mythic_seeker',
     tier: 'mid',
-    name: 'Treasure Diver',
-    shortName: 'Treasure',
-    accentColor: '#fda4af',
+    name: 'Mythic Seeker',
+    shortName: 'Mythic',
+    accentColor: '#fb7185',
     rodGroups: ['Crazy Fish Arion'],
     reelGroups: ['Shimano Vanford'],
     braidIds: ['ygk_upgrade_06'],
     lureGroups: ['Jackall TN Vib'],
     bonusLabels: {
-      two: '+55% Treasure Magnet & +40% Lucky Salvage',
-      three: '+40% Snag Free & +35% Snag Resist',
-      four: 'Indestructible Lure + +35% FishCoins & +25% Deep Runner',
+      two: '2× Mythic Rig Drop Rate & +25% Bigger Fish',
+      three: '+1 Bonus Specimen/Giant Drop & Ignores Rod Weight Limit',
+      four: 'Trophy Resonance (+30% Size & +35% Trophy FC) & +30% Key Finder',
     },
   },
   // === FLAGSHIP SETS ===
@@ -220,9 +220,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_bornrush_10'],
     lureGroups: ['Megabass Giant Dog-X', 'Duo Realis Popper'],
     bonusLabels: {
-      two: '+65% Pike Bite & +55% Razor Guard',
-      three: 'Indestructible Lure',
-      four: '+35% 2nd Strike + All-Weather Topwater Edge & +20% Trophy FC',
+      two: '+50% Surface Strike (All Topwater Species) & +55% Razor Guard',
+      three: 'Indestructible Lure & All-Weather Topwater Edge',
+      four: '+45% 2nd Strike + Chameleon Coat & +30% Trophy FC',
     },
   },
   set_nano_grandmaster: {
@@ -300,9 +300,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_upgrade_06'],
     lureGroups: ['Smith Pure Spoon', 'Smith D-Contact', 'Jackall Tricoroll'],
     bonusLabels: {
-      two: '+100% Brown Trout & Asp (2×) & +20% Hook Hold',
-      three: 'Ghost Stealth',
-      four: 'Chameleon Coat + +35% Trophy FC & +15% Goldfish Sense',
+      two: '+150% Brown Trout (2.5×) & Candle-Jump Anchor (No Jump Throws)',
+      three: 'Ghost Stealth & +30% Hook Hold',
+      four: 'Chameleon Coat + +40% Trophy FC & +20% Goldfish Sense',
     },
   },
   set_silver_torpedo: {
@@ -316,12 +316,32 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_bornrush_05'],
     lureGroups: ['Smith Towadi', 'Jackall Bonnie', 'Smith Pure Spoon', 'Veduta Grace Area'],
     bonusLabels: {
-      two: '+100% Brown Trout & Asp (2×) & +20% Cast Distance',
-      three: 'Hydro-Glide (+20% Finesse, +20% Jig Crisp) & +25% Hook Hold',
+      two: '+150% Asp (2.5×) & +30% Cast Distance',
+      three: 'Hydro-Glide (+22% Finesse, +22% Jig) & +25% Hook Hold',
       four: 'All-Weather Topwater Edge + +35% 2nd Strike & +25% Goldfish Rate',
     },
   },
 };
+
+export const LEGACY_GEAR_SET_MIGRATION: Record<string, GearSetId> = {
+  set_night_sentinel: 'set_carp_sovereign',
+  set_surface_predator: 'set_ambush_stalker',
+  set_treasure_diver: 'set_mythic_seeker',
+  set_lisi_perch: 'set_tournament_blitz',
+  set_mormish_whisperer: 'set_marsh_tench',
+  set_reed_stalker: 'set_storm_breaker',
+};
+
+export function resolveGearSetId(raw?: string | null): GearSetId | undefined {
+  if (!raw) return undefined;
+  const mapped = LEGACY_GEAR_SET_MIGRATION[raw] ?? raw;
+  return mapped in GEAR_SETS ? (mapped as GearSetId) : undefined;
+}
+
+export function getGearSetDef(raw?: string | null): GearSetDef | undefined {
+  const id = resolveGearSetId(raw);
+  return id ? GEAR_SETS[id] : undefined;
+}
 
 export const ALL_GEAR_SET_IDS: GearSetId[] = Object.keys(GEAR_SETS) as GearSetId[];
 
@@ -1206,6 +1226,19 @@ export interface AggregatedRpgBonuses {
   // Set bonuses
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
+  setCarp25x: boolean;
+  setMarshSpecies25x: boolean;
+  setBrownTrout25x: boolean;
+  setAsp25x: boolean;
+  setCandleAnchor: boolean;
+  setTopwaterMastery: boolean;
+  setAmbushMaster: boolean;
+  setAmbushApex: boolean;
+  setAmbushDoublePayout: boolean;
+  setMythicSeeker2x: boolean;
+  setExtraSpecimenDrop: boolean;
+  setZeroMissStrike: boolean;
+  setStormBreaker: boolean;
   setFishCoinPct: number;
   // Mastery & Collector bonuses
   goldfishEncounterPct: number;
@@ -1283,6 +1316,19 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   mythicKeySurge: false,
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
+  setCarp25x: false,
+  setMarshSpecies25x: false,
+  setBrownTrout25x: false,
+  setAsp25x: false,
+  setCandleAnchor: false,
+  setTopwaterMastery: false,
+  setAmbushMaster: false,
+  setAmbushApex: false,
+  setAmbushDoublePayout: false,
+  setMythicSeeker2x: false,
+  setExtraSpecimenDrop: false,
+  setZeroMissStrike: false,
+  setStormBreaker: false,
   setFishCoinPct: 0,
   goldfishEncounterPct: 0,
   workshopPromotePct: 0,
@@ -2243,9 +2289,10 @@ export function computeLoadoutRpgBonuses(
 
   // Count equipped set pieces across the 4 distinct slots (max 1 per slot; 2x2 mixed sets safe!)
   const setCounts = new Map<GearSetId, number>();
-  const countSlotSet = (sid?: GearSetId | null) => {
-    if (!sid || !GEAR_SETS[sid]) return;
-    setCounts.set(sid, (setCounts.get(sid) ?? 0) + 1);
+  const countSlotSet = (sid?: GearSetId | string | null) => {
+    const resolved = resolveGearSetId(sid);
+    if (!resolved) return;
+    setCounts.set(resolved, (setCounts.get(resolved) ?? 0) + 1);
   };
   countSlotSet(rodInstance?.setId);
   countSlotSet(reelInstance?.setId);
@@ -2257,85 +2304,87 @@ export function computeLoadoutRpgBonuses(
     if (count < 2) continue;
 
     switch (setId) {
-      case 'set_lisi_perch':
-        b.lurePerch2x = true;
-        b.softbaitSavePct += 35;
+      case 'set_tournament_blitz':
+        b.fishActivityPct += 45;
+        b.hooksetPct += 35;
         if (count >= 3) {
-          b.snagResistPct += 30;
-          b.hooksetPct += 25;
+          b.setZeroMissStrike = true;
+          b.fatiguePct += 45;
         }
         if (count >= 4) {
-          b.setFishCoinPct += 35;
-          b.finessePct += 25;
-          b.lightCastPct += 20;
+          b.setFishCoinPct += 40;
+          b.doubleFishPricePct += 30;
+          b.softbaitSavePct += 35;
         }
         break;
-      case 'set_reed_stalker':
-        b.lureWhitefish2x = true;
-        b.bigPerchPct += 35;
+      case 'set_storm_breaker':
+        b.setStormBreaker = true;
+        b.allWeatherEdgePct += 50;
+        if (count >= 3) {
+          b.lureChameleon = true;
+          b.snagResistPct += 40;
+        }
+        if (count >= 4) {
+          b.biteSensPct += 35;
+          b.castDistPct += 30;
+          b.setFishCoinPct += 35;
+        }
+        break;
+      case 'set_marsh_tench':
+        b.setMarshSpecies25x = true;
+        b.lightCastPct += 30;
         if (count >= 3) {
           b.braidStealthFinesse = true;
           b.snagResistPct += 40;
         }
         if (count >= 4) {
-          b.setAllWeatherTopwater = true;
-          b.biteSensPct += 20;
-          b.doubleFishPricePct += 25;
+          b.braidHydroGlide = true;
+          b.finessePct += 22;
+          b.jigCrispPct += 20;
+          b.trophyPayoutPct += 35;
+          b.goldfishEncounterPct += 25;
         }
         break;
-      case 'set_mormish_whisperer':
-        b.lureWhitefish2x = true;
-        b.lightCastPct += 30;
+      case 'set_carp_sovereign':
+        b.setCarp25x = true;
+        b.shockAbsPct += 35;
         if (count >= 3) {
-          b.braidStealthFinesse = true;
-          b.softbaitSavePct += 35;
-        }
-        if (count >= 4) {
-          b.hookHoldPct += 35;
-          b.shockAbsPct += 25;
-          b.setFishCoinPct += 30;
-        }
-        break;
-      case 'set_night_sentinel':
-        b.lureBigZander2x = true;
-        b.jigCrispPct += 25;
-        if (count >= 3) {
-          b.setDeepNocturnalEdge = true;
-          b.lureDeepRunnerPct += 25;
-          b.hooksetPct += 25;
-        }
-        if (count >= 4) {
-          b.braidStealthFinesse = true;
-          b.snagResistPct += 35;
-          b.softbaitSavePct += 35;
-        }
-        break;
-      case 'set_surface_predator':
-        b.lureBigPike2x = true;
-        b.snagResistPct += 35;
-        if (count >= 3) {
-          b.lureChameleon = true;
-          b.hooksetPct += 30;
-        }
-        if (count >= 4) {
           b.braidDragOverdrive = true;
           b.dragSmoothPct += 25;
           b.fatiguePct += 30;
-          b.razorGuardPct += 35;
-          b.doubleFishPricePct += 25;
-        }
-        break;
-      case 'set_treasure_diver':
-        b.treasureMagnetPct += 55;
-        b.luckySalvagePct += 40;
-        if (count >= 3) {
-          b.snagFreePct += 40;
-          b.snagResistPct += 35;
+          b.hookHoldPct += 35;
         }
         if (count >= 4) {
+          b.braidUnbreakable = true;
+          b.trophyPayoutPct += 40;
+          b.biggerFishPct += 25;
+        }
+        break;
+      case 'set_ambush_stalker':
+        b.setAmbushMaster = true;
+        b.razorGuardPct += 35;
+        if (count >= 3) {
+          b.setAmbushApex = true;
+          b.lureChameleon = true;
+        }
+        if (count >= 4) {
+          b.setAmbushDoublePayout = true;
           b.lureCannotLose = true;
-          b.setFishCoinPct += 35;
-          b.lureDeepRunnerPct += 25;
+          b.secondChanceStrikePct += 30;
+        }
+        break;
+      case 'set_mythic_seeker':
+        b.setMythicSeeker2x = true;
+        b.biggerFishPct += 25;
+        if (count >= 3) {
+          b.setExtraSpecimenDrop = true;
+          b.braidIgnoreRodLimit = true;
+        }
+        if (count >= 4) {
+          b.braidTrophyMagnet = true;
+          b.biggerFishPct += 30;
+          b.trophyPayoutPct += 35;
+          b.keyFinderPct += 30;
         }
         break;
       case 'set_evergreen_sovereign':
@@ -2395,15 +2444,16 @@ export function computeLoadoutRpgBonuses(
         }
         break;
       case 'set_topwater_phantom':
-        b.pikeHunterPct += 65;
+        b.setTopwaterMastery = true;
         b.razorGuardPct += 55;
         if (count >= 3) {
           b.lureCannotLose = true;
+          b.setAllWeatherTopwater = true;
         }
         if (count >= 4) {
-          b.secondChanceStrikePct += 35;
-          b.setAllWeatherTopwater = true;
-          b.trophyPayoutPct += 20;
+          b.secondChanceStrikePct += 45;
+          b.lureChameleon = true;
+          b.trophyPayoutPct += 30;
         }
         break;
       case 'set_nano_grandmaster':
@@ -2464,24 +2514,25 @@ export function computeLoadoutRpgBonuses(
         }
         break;
       case 'set_stream_trout':
-        b.lureTroutAsp2x = true;
-        b.hookHoldPct += 20;
+        b.setBrownTrout25x = true;
+        b.setCandleAnchor = true;
         if (count >= 3) {
           b.braidStealthFinesse = true;
+          b.hookHoldPct += 30;
         }
         if (count >= 4) {
           b.lureChameleon = true;
-          b.trophyPayoutPct += 35;
-          b.goldfishEncounterPct += 15;
+          b.trophyPayoutPct += 40;
+          b.goldfishEncounterPct += 20;
         }
         break;
       case 'set_silver_torpedo':
-        b.lureTroutAsp2x = true;
-        b.castDistPct += 20;
+        b.setAsp25x = true;
+        b.castDistPct += 30;
         if (count >= 3) {
           b.braidHydroGlide = true;
-          b.finessePct += 20;
-          b.jigCrispPct += 20;
+          b.finessePct += 22;
+          b.jigCrispPct += 22;
           b.hookHoldPct += 25;
         }
         if (count >= 4) {
@@ -2543,9 +2594,10 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
       'set_gilded_fortune',
       'set_stream_trout',
       'set_silver_torpedo',
-      'set_lisi_perch',
-      'set_mormish_whisperer',
-      'set_reed_stalker',
+      'set_marsh_tench',
+      'set_tournament_blitz',
+      'set_storm_breaker',
+      'set_mythic_seeker',
     ],
   },
   {
@@ -2562,8 +2614,9 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
       'set_topwater_phantom',
       'set_abyssal_zander',
       'set_apex_surface',
-      'set_night_sentinel',
-      'set_surface_predator',
+      'set_carp_sovereign',
+      'set_ambush_stalker',
+      'set_mythic_seeker',
     ],
   },
   {

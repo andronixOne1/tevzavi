@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.7.2';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.2',
+    date: 'Dec 30, 2026',
+    title: 'Complete Gear Set Rework & Lossless Item Migration',
+    highlights: [
+      'Replaced all 6 overlapping Gear Sets with brand-new unique archetypes & mechanics: Carp Sovereign (2.5× Carp & Grass Carp), Ambush Stalker (3× Ambush Double-Catch up to 55cm, Apex predator never lets go & 2× Ambush Payout), Mythic Seeker (2× Mythic Rig drop rate & +1 Specimen/Giant drop), Tournament Blitz (Zero Short-Strike Misses & +45% Activity/Fatigue), Storm Breaker (Storm/Bad-Weather Immunity), and Marsh Botanist (2.5× Tench, Crucian & Chub).',
+      'Split Brown Trout (Alpine Trout Hunter: 2.5× Brown Trout & Candle-Jump Anchor), Asp (Silver Torpedo: 2.5× Asp & +30% Cast Distance), and Topwater Phantom (+50% Surface Strike on all topwater species) so all 17 Gear Sets have distinct identities.',
+      'Automatic lossless migration converts existing owned items, presets, and Marketplace snapshots to the new sets while preserving every stat, upgrade, lock, and quantity.',
+      'Added full EN/RU/KA translations and Active Buffs Modal readouts for all 13 new set mechanics.',
+    ],
+  },
   {
     version: '1.7.1',
     date: 'Dec 30, 2026',

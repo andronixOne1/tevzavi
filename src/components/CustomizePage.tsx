@@ -11,7 +11,7 @@ import {
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
@@ -267,11 +267,14 @@ export function CustomizePage({
                       >
                         {translateRarity(effRarity, lang)}
                       </span>
-                      {inst.setId && GEAR_SETS[inst.setId] && (
-                        <span className="set-name-pill iridescent">
-                          {GEAR_SETS[inst.setId].shortName}
-                        </span>
-                      )}
+                      {(() => {
+                        const sDef = getGearSetDef(inst.setId);
+                        return sDef ? (
+                          <span className="set-name-pill iridescent">
+                            {sDef.shortName}
+                          </span>
+                        ) : null;
+                      })()}
                       {eq && <span className="rpg-eq-tag">{t('ws.eq')}</span>}
                     </div>
                     <div className="rpg-inst-name">{spec.name}</div>
@@ -302,11 +305,14 @@ export function CustomizePage({
                       >
                         {translateRarity(bpRarity, lang)}
                       </span>
-                      {activeInst.setId && GEAR_SETS[activeInst.setId] && (
-                        <span className="set-name-pill iridescent">
-                          {GEAR_SETS[activeInst.setId].name}
-                        </span>
-                      )}
+                      {(() => {
+                        const sDef = getGearSetDef(activeInst.setId);
+                        return sDef ? (
+                          <span className="set-name-pill iridescent">
+                            {sDef.name}
+                          </span>
+                        ) : null;
+                      })()}
                       {baseRod && (
                         <span className={`rod-action-pill action-${baseRod.action}`}>
                           <span className="rod-act-code">{ROD_ACTION_SHORT[baseRod.action]}</span>

@@ -17,7 +17,7 @@ import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { BRAIDS, LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   formatBraidStatLabel,
@@ -59,7 +59,7 @@ interface TradeableInventoryRow {
   itemName: string;
   subtitle: string;
   rarity: ItemRarity;
-  setId?: keyof typeof GEAR_SETS;
+  setId?: string;
   qty: number;
   directSellFc: number;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
@@ -263,7 +263,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
     return inventoryRows.filter((row) => {
       if (kindFilter !== 'all' && row.kind !== kindFilter) return false;
       if (!q) return true;
-      const setName = row.setId ? GEAR_SETS[row.setId]?.name.toLowerCase() ?? '' : '';
+      const setName = getGearSetDef(row.setId)?.name.toLowerCase() ?? '';
       return (
         row.itemName.toLowerCase().includes(q) ||
         row.subtitle.toLowerCase().includes(q) ||
@@ -321,7 +321,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
 
   const targetMeta = RARITY_META[listing.rarity ?? 'basic'] ?? RARITY_META.basic;
   const isTradeOnly = Boolean(listing.tradeOnly) || listing.priceFc <= 0;
-  const targetSet = listing.setId ? GEAR_SETS[listing.setId] : undefined;
+  const targetSet = getGearSetDef(listing.setId);
 
   const kindLabel = (k: MarketplaceItemKind) =>
     k === 'rod'
@@ -564,7 +564,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                 const disabled = row.locked || (!isSelected && selectedKeys.length >= MAX_TRADE_ITEMS);
                 const effRarity = row.setId ? 'set' : row.rarity ?? 'basic';
                 const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
-                const setDef = row.setId ? GEAR_SETS[row.setId] : undefined;
+                const setDef = getGearSetDef(row.setId);
                 return (
                   <button
                     key={row.key}

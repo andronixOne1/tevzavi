@@ -119,7 +119,7 @@ import {
   type StarterBundleId,
 } from '../engine/economy';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   formatBraidStatLabel,
@@ -1809,7 +1809,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   {compactSets && (
                     <div className="active-sets-compact-pills">
                       {rpgBonuses.activeSets.map(({ setId, count }) => {
-                        const def = GEAR_SETS[setId];
+                        const def = getGearSetDef(setId);
                         if (!def) return null;
                         return (
                           <span
@@ -1841,7 +1841,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <div>
                   <div className="active-sets-list">
                     {rpgBonuses.activeSets.map(({ setId, count }) => {
-                      const def = GEAR_SETS[setId];
+                      const def = getGearSetDef(setId);
                       if (!def) return null;
                       return (
                         <div key={setId} className="active-set-row" style={{ borderColor: `${def.accentColor}66` }}>
@@ -2602,9 +2602,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <ItemThumbnail
                                       item={{ kind: 'rod', spec: r, instance: inst }}
                                       accentColor={
-                                        inst?.setId
-                                          ? GEAR_SETS[inst.setId].accentColor
-                                          : rm.color
+                                        getGearSetDef(inst?.setId)?.accentColor ?? rm.color
                                       }
                                     />
                                     <div className="gear-card-badge-col">
@@ -2612,8 +2610,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                         className={`rarity-mini-tag rarity-${effRarity}`}
                                         style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                       >
-                                        {inst?.setId
-                                          ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                        {getGearSetDef(inst?.setId)
+                                          ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
                                           : translateRarity(inst?.rarity ?? 'basic', lang)}
                                       </span>
                                       <span
@@ -2810,9 +2808,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <ItemThumbnail
                                       item={{ kind: 'reel', spec: rl, instance: inst }}
                                       accentColor={
-                                        inst?.setId
-                                          ? GEAR_SETS[inst.setId].accentColor
-                                          : rm.color
+                                        getGearSetDef(inst?.setId)?.accentColor ?? rm.color
                                       }
                                     />
                                     <div className="gear-card-badge-col">
@@ -2820,8 +2816,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                         className={`rarity-mini-tag rarity-${effRarity}`}
                                         style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                       >
-                                        {inst?.setId
-                                          ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                        {getGearSetDef(inst?.setId)
+                                          ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
                                           : translateRarity(inst?.rarity ?? 'basic', lang)}
                                       </span>
                                       {upCount > 0 && (
@@ -2992,7 +2988,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             <ItemThumbnail
                               item={{ kind: 'braid', spec: b }}
                               accentColor={
-                                inst?.setId ? GEAR_SETS[inst.setId].accentColor : rm.color
+                                getGearSetDef(inst?.setId)?.accentColor ?? rm.color
                               }
                             />
                             <div className="gear-card-badge-col">
@@ -3000,8 +2996,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 className={`rarity-mini-tag rarity-${effRarity}`}
                                 style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                               >
-                                {inst?.setId
-                                  ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                {getGearSetDef(inst?.setId)
+                                  ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
                                   : translateRarity(inst?.rarity ?? 'basic', lang)}
                               </span>
                             </div>
@@ -3344,9 +3340,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             <ItemThumbnail
                               item={{ kind: 'lure', spec: lure, colorId: stack.colorId }}
                               accentColor={
-                                stack.setId
-                                  ? GEAR_SETS[stack.setId].accentColor
-                                  : rm.color
+                                getGearSetDef(stack.setId)?.accentColor ?? rm.color
                               }
                             />
                             <div className="gear-card-badge-col">
@@ -3364,8 +3358,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   className={`rarity-mini-tag rarity-${effRarity}`}
                                   style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
                                 >
-                                  {stack.setId
-                                    ? `${translateRarity('set', lang)} · ${GEAR_SETS[stack.setId].shortName}`
+                                  {getGearSetDef(stack.setId)
+                                    ? `${translateRarity('set', lang)} · ${getGearSetDef(stack.setId)?.shortName}`
                                     : translateRarity(effRarity, lang)}
                                 </span>
                               )}

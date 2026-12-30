@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   RARITY_META,
   formatBraidStatLabel,
   formatLureStatLabel,
@@ -167,6 +167,19 @@ function countActiveTraits(b: AggregatedRpgBonuses): number {
   if (b.lureTroutAsp2x) n++;
   if (b.setAllWeatherTopwater) n++;
   if (b.setDeepNocturnalEdge) n++;
+  if (b.setCarp25x) n++;
+  if (b.setMarshSpecies25x) n++;
+  if (b.setBrownTrout25x) n++;
+  if (b.setAsp25x) n++;
+  if (b.setCandleAnchor) n++;
+  if (b.setTopwaterMastery) n++;
+  if (b.setAmbushMaster) n++;
+  if (b.setAmbushApex) n++;
+  if (b.setAmbushDoublePayout) n++;
+  if (b.setMythicSeeker2x) n++;
+  if (b.setExtraSpecimenDrop) n++;
+  if (b.setZeroMissStrike) n++;
+  if (b.setStormBreaker) n++;
   if (b.leaderCannotLose) n++;
   if (b.rigCannotLose) n++;
   return n;
@@ -239,7 +252,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
   const sortedSets = React.useMemo(
     () =>
       [...rpgBonuses.activeSets]
-        .filter((s) => Boolean(GEAR_SETS[s.setId]))
+        .filter((s) => Boolean(getGearSetDef(s.setId)))
         .sort((a, b) => b.count - a.count),
     [rpgBonuses.activeSets]
   );
@@ -305,6 +318,28 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         srcLabel: t('buffs.srcSet'),
       });
     }
+    const pushSetTrait = (active: boolean, key: string, titleKey: string, descKey: string) => {
+      if (!active) return;
+      out.push({
+        key,
+        title: t(titleKey),
+        desc: t(descKey),
+        srcLabel: t('buffs.srcSet'),
+      });
+    };
+    pushSetTrait(rpgBonuses.setCarp25x, 'set_carp_25x', 'buffs.setCarp25xTitle', 'buffs.setCarp25xDesc');
+    pushSetTrait(rpgBonuses.setMarshSpecies25x, 'set_marsh_25x', 'buffs.setMarshSpecies25xTitle', 'buffs.setMarshSpecies25xDesc');
+    pushSetTrait(rpgBonuses.setBrownTrout25x, 'set_btrout_25x', 'buffs.setBrownTrout25xTitle', 'buffs.setBrownTrout25xDesc');
+    pushSetTrait(rpgBonuses.setAsp25x, 'set_asp_25x', 'buffs.setAsp25xTitle', 'buffs.setAsp25xDesc');
+    pushSetTrait(rpgBonuses.setCandleAnchor, 'set_candle_anchor', 'buffs.setCandleAnchorTitle', 'buffs.setCandleAnchorDesc');
+    pushSetTrait(rpgBonuses.setTopwaterMastery, 'set_tw_mastery', 'buffs.setTopwaterMasteryTitle', 'buffs.setTopwaterMasteryDesc');
+    pushSetTrait(rpgBonuses.setAmbushMaster, 'set_ambush_master', 'buffs.setAmbushMasterTitle', 'buffs.setAmbushMasterDesc');
+    pushSetTrait(rpgBonuses.setAmbushApex, 'set_ambush_apex', 'buffs.setAmbushApexTitle', 'buffs.setAmbushApexDesc');
+    pushSetTrait(rpgBonuses.setAmbushDoublePayout, 'set_ambush_2x', 'buffs.setAmbushDoublePayoutTitle', 'buffs.setAmbushDoublePayoutDesc');
+    pushSetTrait(rpgBonuses.setMythicSeeker2x, 'set_mythic_2x', 'buffs.setMythicSeeker2xTitle', 'buffs.setMythicSeeker2xDesc');
+    pushSetTrait(rpgBonuses.setExtraSpecimenDrop, 'set_extra_spec', 'buffs.setExtraSpecimenDropTitle', 'buffs.setExtraSpecimenDropDesc');
+    pushSetTrait(rpgBonuses.setZeroMissStrike, 'set_zero_miss', 'buffs.setZeroMissStrikeTitle', 'buffs.setZeroMissStrikeDesc');
+    pushSetTrait(rpgBonuses.setStormBreaker, 'set_storm_break', 'buffs.setStormBreakerTitle', 'buffs.setStormBreakerDesc');
     if (rpgBonuses.leaderCannotLose) {
       const loc = getLocalizedTerminalStat('term_indestructible', lang);
       out.push({
@@ -630,7 +665,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
                       <Layers size={11} strokeWidth={2.1} /> {t('buffs.secSets')}
                     </span>
                     {sortedSets.map(({ setId, count }) => {
-                      const def = GEAR_SETS[setId];
+                      const def = getGearSetDef(setId);
                       if (!def) return null;
                       const tiers: Array<{ req: 2 | 3 | 4; key: 'two' | 'three' | 'four' }> = [
                         { req: 2, key: 'two' },
@@ -733,7 +768,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
             gearSlots.map((slot) => {
               const effRarity = slot.setId ? 'set' : slot.rarity ?? 'basic';
               const rMeta = RARITY_META[effRarity] ?? RARITY_META.basic;
-              const setDef = slot.setId ? GEAR_SETS[slot.setId] : undefined;
+              const setDef = getGearSetDef(slot.setId);
               const hasAny = slot.chips.length > 0 || slot.upgrades.length > 0;
               return (
                 <div

@@ -1,10 +1,11 @@
-import type {
-  BraidStatId,
-  GearSetId,
-  GearStatId,
-  LureStatId,
-  TerminalStatId,
-  UpgradePartOption,
+import {
+  resolveGearSetId,
+  type BraidStatId,
+  type GearSetId,
+  type GearStatId,
+  type LureStatId,
+  type TerminalStatId,
+  type UpgradePartOption,
 } from '../data/rpgItems';
 import type { AppLang } from './translations';
 
@@ -1093,106 +1094,106 @@ export const GEAR_SET_BONUS_I18N: Record<
   GearSetId,
   Record<AppLang, { two: string; three: string; four: string }>
 > = {
-  set_lisi_perch: {
+  set_tournament_blitz: {
     en: {
-      two: '+100% Perch (2×) & +35% Softbait Save',
-      three: '+30% Snag Resist & +25% Hookset',
-      four: '+35% FishCoins + +25% Finesse & +20% Light Cast',
+      two: '+45% Fish Activity & +35% Hookset',
+      three: 'Zero Short-Strike Misses & +45% Fish Fatigue',
+      four: '+40% FishCoins + +30% 2× Payout & +35% Softbait Save',
     },
     ru: {
-      two: '+100% Окунь (2×) и +35% Эконом. силикона',
-      three: '+30% Защ. от зацепа и +25% Подсечка',
-      four: '+35% FishCoins + +25% Финесс и +20% Лёгк. заброс',
+      two: '+45% Активность рыбы и +35% Подсечка',
+      three: 'Без холостых поклёвок и +45% Усталость рыбы',
+      four: '+40% FishCoins + +30% 2× цена и +35% Эконом. силикона',
     },
     ka: {
-      two: '+100% ქორჭილა (2×) და +35% სილიკ. დაზოგვა',
-      three: '+30% ჩაკეტვის დაცვა და +25% მოკვრა',
-      four: '+35% FishCoins + +25% ფინესი და +20% მსუბ. სროლა',
+      two: '+45% თევზის აქტიურობა და +35% მოკვრა',
+      three: 'უცდენი მოკვრა და +45% თევზის დაღლა',
+      four: '+40% FishCoins + +30% 2× ფასი და +35% სილიკ. დაზოგვა',
     },
   },
-  set_reed_stalker: {
+  set_storm_breaker: {
     en: {
-      two: '+100% Whitefish (2×) & +35% Big Perch',
+      two: 'Storm Immunity (No Weather/Passive Penalty) & +50% All-Weather',
+      three: 'Chameleon Coat & +40% Snag Resist',
+      four: '+35% Bite Sensitivity + +30% Cast Distance & +35% FishCoins',
+    },
+    ru: {
+      two: 'Иммунитет к шторму (без штрафов погоды) и +50% Всепогод.',
+      three: 'Хамелеон и +40% Защ. от зацепа',
+      four: '+35% Чувств. + +30% Дальность и +35% FishCoins',
+    },
+    ka: {
+      two: 'შტორმის იმუნიტეტი (ამინდის ჯარიმის გარეშე) და +50% ამინდ.',
+      three: 'ქამელეონი და +40% ჩაკეტვის დაცვა',
+      four: '+35% მგრძნობ. + +30% მანძილი და +35% FishCoins',
+    },
+  },
+  set_marsh_tench: {
+    en: {
+      two: '+150% Tench, Crucian & Chub (2.5×) & +30% Light Cast',
       three: 'Ghost Stealth & +40% Snag Resist',
-      four: 'All-Weather Topwater Edge + +20% Bite Sensitivity & +25% 2× Payout',
+      four: 'Hydro-Glide (+22% Finesse) + +35% Trophy FC & +25% Goldfish Sense',
     },
     ru: {
-      two: '+100% Белая рыба (2×) и +35% Крупный окунь',
-      three: 'Невидимость и +40% Защита от зацепа',
-      four: 'Всепогодный топвотер + +20% Чувствительность и +25% 2× цена',
+      two: '+150% Линь, карась и голавль (2.5×) и +30% Лёгк. заброс',
+      three: 'Невидимость и +40% Защ. от зацепа',
+      four: 'Гидро-глайд (+22% Финесс) + +35% Трофей FC и +25% Зол. рыбка',
     },
     ka: {
-      two: '+100% თეთრი თევზი (2×) და +35% დიდი ქორჭილა',
-      three: 'უხილავი ძუა და +40% ჩაკეტვისგან დაცვა',
-      four: 'ყველა ამინდის ტოპვოთერი + +20% მგრძნობელობა და +25% 2× ფასი',
+      two: '+150% გუწუ, კარჩხანა და ქაშაპი (2.5×) და +30% მსუბ. სროლა',
+      three: 'უხილავი ძუა და +40% ჩაკეტვის დაცვა',
+      four: 'ჰიდრო-გლაიდი (+22% ფინესი) + +35% ტროფ. FC და +25% ოქრ. თევზი',
     },
   },
-  set_mormish_whisperer: {
+  set_carp_sovereign: {
     en: {
-      two: '+100% Whitefish (2×) & +30% Light Cast',
-      three: 'Ghost Stealth & +35% Softbait Save',
-      four: '+35% Hook Hold + +25% Shock Cushion & +30% FishCoins',
+      two: '+150% Carp & Grass Carp (2.5×) & +35% Shock Cushion',
+      three: 'Drag Overdrive (+30% Fatigue) & +35% Hook Hold',
+      four: 'Unbreakable Line + +40% Trophy FC & +25% Bigger Fish',
     },
     ru: {
-      two: '+100% Белая рыба (2×) и +30% Лёгк. заброс',
-      three: 'Невидимость и +35% Эконом. силикона',
-      four: '+35% Удержание + +25% Амортиз. и +30% FishCoins',
+      two: '+150% Карп и белый амур (2.5×) и +35% Амортизация',
+      three: 'Форсаж фрикциона (+30% уст.) и +35% Удержание',
+      four: 'Неразрывный шнур + +40% Трофей FC и +25% Размер рыбы',
     },
     ka: {
-      two: '+100% თეთრი თევზი (2×) და +30% მსუბ. სროლა',
-      three: 'უხილავი ძუა და +35% სილიკ. დაზოგვა',
-      four: '+35% დაჭერა + +25% ამორტიზ. და +30% FishCoins',
+      two: '+150% კობრი და ამური (2.5×) და +35% ამორტიზ.',
+      three: 'ოვერდრაივი (+30% დაღლა) და +35% დაჭერა',
+      four: 'უწყვეტი ძუა + +40% ტროფეი FC და +25% ზომა',
     },
   },
-  set_night_sentinel: {
+  set_ambush_stalker: {
     en: {
-      two: '+100% Big Zander (2×) & +25% Jig Crispness',
-      three: 'Deep Nocturnal Edge (+25% Night & Sink) & +25% Hookset',
-      four: 'Ghost Stealth + +35% Snag Resist & +35% Softbait Save',
+      two: '3× Ambush Double-Catch Rate (≤55cm Prey) & +35% Razor Guard',
+      three: 'Apex Ambush (+35% Larger Predator, Never Lets Go) & Chameleon',
+      four: '2× Ambush Catch Payout + Indestructible Lure & +30% 2nd Strike',
     },
     ru: {
-      two: '+100% Крупн. судак (2×) и +25% Чёткий джиг',
-      three: 'Ночная глубина (+25% ночь/погруж.) и +25% Подсечка',
-      four: 'Невидимость + +35% Защ. от зацепа и +35% Эконом. силикона',
+      two: '3× Шанс засады (добыча ≤55см) и +35% Защ. от среза',
+      three: 'Хищник засады (+35% крупнее, не отпустит) и Хамелеон',
+      four: '2× Оплата за засаду + Нетеряемая и +30% 2-й шанс',
     },
     ka: {
-      two: '+100% დიდი ფარგა (2×) და +25% ჯიგის სიზუსტე',
-      three: 'ღამის სიღრმე (+25% ღამე/ჩაძ.) და +25% მოკვრა',
-      four: 'უხილავი ძუა + +35% ჩაკეტვის დაცვა და +35% სილიკ. დაზოგვა',
+      two: '3× ჩასაფრების ორმაგი შანსი (≤55სმ) და +35% კბილ. დაცვა',
+      three: 'ჩასაფრების მტაცებელი (+35% დიდი, არ გაუშვებს) და ქამელეონი',
+      four: '2× ჩასაფრების ფასი + უკარგავი და +30% მე-2 შანსი',
     },
   },
-  set_surface_predator: {
+  set_mythic_seeker: {
     en: {
-      two: '+100% Big Pike (2×) & +35% Snag Resist',
-      three: 'Chameleon Coat & +30% Hookset',
-      four: 'Drag Overdrive (+30% Fatigue) + +35% Razor Guard & +25% 2× Payout',
+      two: '2× Mythic Rig Drop Rate & +25% Bigger Fish',
+      three: '+1 Bonus Specimen/Giant Drop & Ignores Rod Weight Limit',
+      four: 'Trophy Resonance (+30% Size & +35% Trophy FC) & +30% Key Finder',
     },
     ru: {
-      two: '+100% Крупн. щука (2×) и +35% Защ. от зацепа',
-      three: 'Хамелеон и +30% Подсечка',
-      four: 'Форсаж (+30% уст.) + +35% Защ. от среза и +25% 2× цена',
+      two: '2× Шанс мифич. оснастки и +25% Размер рыбы',
+      three: '+1 Бонус-дроп трофея/гиганта и Без лимита веса',
+      four: 'Трофейный резонанс (+30% размер, +35% FC) и +30% Ключи',
     },
     ka: {
-      two: '+100% დიდი ქარიყლაპია (2×) და +35% ჩაკეტვის დაცვა',
-      three: 'ქამელეონი და +30% მოკვრა',
-      four: 'ოვერდრაივი (+30% დაღლა) + +35% კბილ. დაცვა და +25% 2× ფასი',
-    },
-  },
-  set_treasure_diver: {
-    en: {
-      two: '+55% Treasure Magnet & +40% Lucky Salvage',
-      three: '+40% Snag Free & +35% Snag Resist',
-      four: 'Indestructible Lure + +35% FishCoins & +25% Deep Runner',
-    },
-    ru: {
-      two: '+55% Магнит сокровищ и +40% Спасение прим.',
-      three: '+40% Выход из зацепа и +35% Защ. от зацепа',
-      four: 'Нетеряемая приманка + +35% FishCoins и +25% Глубина',
-    },
-    ka: {
-      two: '+55% ნადავლის მაგნიტი და +40% სატყ. გადარჩენა',
-      three: '+40% ჩაკეტვის მოხსნა და +35% ჩაკეტვის დაცვა',
-      four: 'უკარგავი სატყუარა + +35% FishCoins და +25% სიღრმე',
+      two: '2× მითური მონტაჟის შანსი და +25% ზომა',
+      three: '+1 ბონუს ტროფ./გიგ. დროპი და წონის ლიმიტის გარეშე',
+      four: 'ტროფ. რეზონანსი (+30% ზომა, +35% FC) და +30% გას.',
     },
   },
   set_evergreen_sovereign: {
@@ -1265,19 +1266,19 @@ export const GEAR_SET_BONUS_I18N: Record<
   },
   set_topwater_phantom: {
     en: {
-      two: '+65% Pike Bite & +55% Razor Guard',
-      three: 'Indestructible Lure',
-      four: '+35% 2nd Strike + All-Weather Topwater Edge & +20% Trophy FC',
+      two: '+50% Surface Strike (All Topwater Species) & +55% Razor Guard',
+      three: 'Indestructible Lure & All-Weather Topwater Edge',
+      four: '+45% 2nd Strike + Chameleon Coat & +30% Trophy FC',
     },
     ru: {
-      two: '+65% Щука и +55% Защита от среза',
-      three: 'Нетеряемая приманка',
-      four: '+35% 2-й шанс + Всепогодный топвотер и +20% Трофей FC',
+      two: '+50% Поверхностный клёв (все виды) и +55% Защ. от среза',
+      three: 'Нетеряемая приманка и Всепогодный топвотер',
+      four: '+45% 2-й шанс + Хамелеон и +30% Трофей FC',
     },
     ka: {
-      two: '+65% ქარიყლაპია და +55% კბილ. დაცვა',
-      three: 'უკარგავი სატყუარა',
-      four: '+35% მე-2 შანსი + ყველა ამინდის ტოპვოტერი და +20% ტროფეი FC',
+      two: '+50% ზედაპირის კენკვა (ყველა სახეობა) და +55% კბილ. დაცვა',
+      three: 'უკარგავი სატყუარა და ყველა ამინდის ტოპვოტერი',
+      four: '+45% მე-2 შანსი + ქამელეონი და +30% ტროფეი FC',
     },
   },
   set_nano_grandmaster: {
@@ -1350,36 +1351,36 @@ export const GEAR_SET_BONUS_I18N: Record<
   },
   set_stream_trout: {
     en: {
-      two: '+100% Brown Trout & Asp (2×) & +20% Hook Hold',
-      three: 'Ghost Stealth',
-      four: 'Chameleon Coat + +35% Trophy FC & +15% Goldfish Sense',
+      two: '+150% Brown Trout (2.5×) & Candle-Jump Anchor (No Jump Throws)',
+      three: 'Ghost Stealth & +30% Hook Hold',
+      four: 'Chameleon Coat + +40% Trophy FC & +20% Goldfish Sense',
     },
     ru: {
-      two: '+100% Форель и жерех (2×) и +20% Удержание',
-      three: 'Призрачная скрытность',
-      four: 'Хамелеон + +35% Трофей FC и +15% Зол. рыбка',
+      two: '+150% Форель (2.5×) и Якорь свечки (без сходов в прыжке)',
+      three: 'Призрачная скрытность и +30% Удержание',
+      four: 'Хамелеон + +40% Трофей FC и +20% Зол. рыбка',
     },
     ka: {
-      two: '+100% კალმახი და ჭერეხი (2×) და +20% დაჭერა',
-      three: 'უხილავი სტელსი',
-      four: 'ქამელეონი + +35% ტროფეი FC და +15% ოქრ. თევზი',
+      two: '+150% კალმახი (2.5×) და ნახტომის ღუზა (სხლტომის გარეშე)',
+      three: 'უხილავი სტელსი და +30% დაჭერა',
+      four: 'ქამელეონი + +40% ტროფეი FC და +20% ოქრ. თევზი',
     },
   },
   set_silver_torpedo: {
     en: {
-      two: '+100% Brown Trout & Asp (2×) & +20% Cast Distance',
-      three: 'Hydro-Glide (+20% Finesse, +20% Jig Crisp) & +25% Hook Hold',
+      two: '+150% Asp (2.5×) & +30% Cast Distance',
+      three: 'Hydro-Glide (+22% Finesse, +22% Jig) & +25% Hook Hold',
       four: 'All-Weather Topwater Edge + +35% 2nd Strike & +25% Goldfish Rate',
     },
     ru: {
-      two: '+100% Форель и жерех (2×) и +20% Дальность',
-      three: 'Гидро-глайд (+20% Деликат., +20% Джиг) и +25% Удержание',
-      four: 'Погода на поверхности + +35% 2-й шанс и +25% Зол. рыбка',
+      two: '+150% Жерех (2.5×) и +30% Дальность',
+      three: 'Гидро-глайд (+22% Деликат., +22% Джиг) и +25% Удержание',
+      four: 'Всепогодный топвотер + +35% 2-й шанс и +25% Зол. рыбка',
     },
     ka: {
-      two: '+100% კალმახი და ჭერეხი (2×) და +20% მანძილი',
-      three: 'ჰიდრო-გლაიდი (+20% ფინესი, +20% ჯიგი) და +25% დაჭერა',
-      four: 'ამინდის უპირატ. + +35% მე-2 შანსი და +25% ოქრ. თევზი',
+      two: '+150% ჭერეხი (2.5×) და +30% მანძილი',
+      three: 'ჰიდრო-გლაიდი (+22% ფინესი, +22% ჯიგი) და +25% დაჭერა',
+      four: 'ყველა ამინდის ტოპვოტერი + +35% მე-2 შანსი და +25% ოქრ. თევზი',
     },
   },
 };
@@ -1695,11 +1696,13 @@ export function formatUpgradePartBonus(
 }
 
 export function getLocalizedSetBonus(
-  setId: GearSetId,
+  setId: GearSetId | string,
   tier: 'two' | 'three' | 'four',
   lang: AppLang
 ): string {
-  const rec = GEAR_SET_BONUS_I18N[setId];
+  const resolved = resolveGearSetId(setId);
+  if (!resolved) return '';
+  const rec = GEAR_SET_BONUS_I18N[resolved];
   return rec?.[lang]?.[tier] ?? rec?.en?.[tier] ?? '';
 }
 

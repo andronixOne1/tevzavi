@@ -3,7 +3,7 @@ import { CheckCircle2, Coins, Layers, Lock, LockOpen, Rotate3d, Sparkles, X } fr
 import { Item3DPreview } from './Item3DPreview';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   MAX_ITEM_UPGRADES,
   RARITY_META,
   formatBraidStatLabel,
@@ -168,7 +168,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       : undefined;
 
   const rMeta = RARITY_META[rarity] ?? RARITY_META.basic;
-  const setDef = setId ? GEAR_SETS[setId] : undefined;
+  const setDef = getGearSetDef(setId);
   const activeSetCount = setId
     ? rpgBonuses?.activeSets.find((s) => s.setId === setId)?.count ?? 0
     : 0;

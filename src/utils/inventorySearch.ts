@@ -9,7 +9,7 @@ import type {
 import { getLureColorById } from '../data/lureColors';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   RARITY_META,
   findUpgradeOption,
   formatBraidStatLabel,
@@ -75,7 +75,7 @@ function collectSetSearchMeta(
   tokens: string[]
 ): { text: string; matchedSetLabel?: string } {
   if (!setId) return { text: '' };
-  const def = GEAR_SETS[setId];
+  const def = getGearSetDef(setId);
   if (!def) return { text: '' };
 
   const parts: string[] = [

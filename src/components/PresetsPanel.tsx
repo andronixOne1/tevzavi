@@ -29,7 +29,7 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   RARITY_META,
   type ItemRarity,
 } from '../data/rpgItems';
@@ -664,8 +664,8 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
                                   >
-                                    {inst.setId
-                                      ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                    {getGearSetDef(inst.setId)
+                                      ? `${translateRarity('set', lang)} · ${getGearSetDef(inst.setId)?.shortName}`
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
@@ -756,8 +756,8 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
                                   >
-                                    {inst.setId
-                                      ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                    {getGearSetDef(inst.setId)
+                                      ? `${translateRarity('set', lang)} · ${getGearSetDef(inst.setId)?.shortName}`
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
@@ -834,8 +834,8 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                     className={`rarity-mini-tag rarity-${inst.setId ? 'set' : inst.rarity}`}
                                     style={inst.setId ? undefined : { color: RARITY_META[inst.rarity].color }}
                                   >
-                                    {inst.setId
-                                      ? `${translateRarity('set', lang)} · ${GEAR_SETS[inst.setId].shortName}`
+                                    {getGearSetDef(inst.setId)
+                                      ? `${translateRarity('set', lang)} · ${getGearSetDef(inst.setId)?.shortName}`
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>

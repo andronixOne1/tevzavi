@@ -17,7 +17,7 @@ import type { BaseSpeciesId, FishSizeCategory, FishSpeciesId } from '../data/tac
 import type { LakeScene } from '../scene/LakeScene';
 import type { CatchLootDropEntry, GoldfishLootDropEntry } from '../engine/economy';
 import {
-  GEAR_SETS,
+  getGearSetDef,
   RARITY_META,
   formatBraidStatLabel,
   formatLureStatLabel,
@@ -375,11 +375,14 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                   >
                     {translateRarity(bonus.bonusLure.rarity, lang)}
                   </span>
-                  {bonus.bonusLure.setId && GEAR_SETS[bonus.bonusLure.setId] && (
-                    <span className="set-name-pill iridescent">
-                      {GEAR_SETS[bonus.bonusLure.setId].name}
-                    </span>
-                  )}
+                  {(() => {
+                    const bSet = getGearSetDef(bonus.bonusLure.setId);
+                    return bSet ? (
+                      <span className="set-name-pill iridescent">
+                        {bSet.name}
+                      </span>
+                    ) : null;
+                  })()}
                   <strong>{bonus.bonusLure.name}</strong>
                   <span className="catch-bonus-lure-meta">
                     {bonus.bonusLure.colorName}
@@ -417,7 +420,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                   {dropBundle.map((entry, idx) => {
                     const effRarity = entry.setId ? 'set' : entry.rarity ?? 'unique';
                     const rMeta = RARITY_META[effRarity] ?? RARITY_META.unique;
-                    const setDef = entry.setId ? GEAR_SETS[entry.setId] : undefined;
+                    const setDef = getGearSetDef(entry.setId);
                     const kindLabel =
                       entry.kind === 'rod'
                         ? t('mkt.kindRod')

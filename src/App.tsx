@@ -1208,6 +1208,7 @@ export default function App() {
               mustSync = cloudMig.migrated || cloud.deviceId !== deviceId;
             } else if (
               (cloud.terminalRpgVersion ?? 0) < (workingLocal.terminalRpgVersion ?? 0) ||
+              (cloud.setReworkVersion ?? 0) < (workingLocal.setReworkVersion ?? 0) ||
               (cloud.updatedAt ?? 0) < (workingLocal.updatedAt ?? 0) ||
               cloud.deviceId !== deviceId
             ) {
@@ -3857,11 +3858,11 @@ export default function App() {
           }
           return { lostMeters: clampedLoss, lossSummary };
         };
-        // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm)
+        // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm, or <= 55cm with Ambush Stalker)
         if (
           !fish.ambushChecked &&
           !fish.ambushPrey &&
-          fish.lengthCm <= 45 &&
+          fish.lengthCm <= (latestPropsRef.current.rpgBonuses.setAmbushMaster ? 55 : 45) &&
           s.primaryHeld &&
           fish.fightElapsedS >= 1.1 &&
           fish.distanceM >= 4.5
@@ -3870,7 +3871,8 @@ export default function App() {
             fish,
             activeLakeId,
             scSnap,
-            scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
+            scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId),
+            latestPropsRef.current.rpgBonuses
           );
           fish.ambushChecked = true;
           if (ambushed) {
@@ -4599,6 +4601,7 @@ export default function App() {
             const rigHoldPct = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
             const hookHoldSafe = 1 - Math.min(0.65, ((latestPropsRef.current.rpgBonuses.hookHoldPct ?? 0) + rodActionHoldPct + rigHoldPct) / 100);
             if (
+              !latestPropsRef.current.rpgBonuses.setCandleAnchor &&
               (fish.candleTimer ?? 0) > (isTrout ? 0.25 : 0.35) &&
               (fish.candleTimer ?? 0) < (isTrout ? 1.15 : 1.35) &&
               ((!reeling && !isPullingRod) ||
@@ -4871,6 +4874,7 @@ export default function App() {
 
         // 2a. Ambush predator can let go if fatigued or line goes slack/low tension — reverting to your original hooked fish
         if (
+          !rpgEnd.setAmbushApex &&
           fish.ambushPrey &&
           isSlackControl &&
           (fish.isFatigued || isLowTension) &&
@@ -5000,10 +5004,16 @@ export default function App() {
               ? 1.5
               : 2.0
             : 1.0;
-          const sellPriceFc = Math.round(
-            baseSellPriceFc * trophyBonusMult * setCoinMult * mythicCoinMult * (doubled ? 2 : 1)
-          );
           const ambushPrey = fish.ambushPrey;
+          const ambushSetMult = ambushPrey && rpgEnd.setAmbushDoublePayout ? 2.0 : 1.0;
+          const sellPriceFc = Math.round(
+            baseSellPriceFc *
+              trophyBonusMult *
+              setCoinMult *
+              mythicCoinMult *
+              ambushSetMult *
+              (doubled ? 2 : 1)
+          );
           const preySizeCategory = ambushPrey
             ? ambushPrey.sizeCategory ??
               getFishSizeCategory(ambushPrey.species.id, ambushPrey.lengthCm)
@@ -5023,7 +5033,14 @@ export default function App() {
               ? 1 + rpgEnd.trophyPayoutPct / 100
               : 1;
           const preySellPriceFc = ambushPrey
-            ? Math.round(preyBaseSellFc * preyTrophyMult * setCoinMult * mythicCoinMult * (doubled ? 2 : 1))
+            ? Math.round(
+                preyBaseSellFc *
+                  preyTrophyMult *
+                  setCoinMult *
+                  mythicCoinMult *
+                  ambushSetMult *
+                  (doubled ? 2 : 1)
+              )
             : 0;
           const totalSellPriceFc = sellPriceFc + preySellPriceFc;
           const rec: CatchRecord = {
