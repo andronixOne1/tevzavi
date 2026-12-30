@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.6';
+export const APP_VERSION = '1.7.7';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.7',
+    date: 'Dec 30, 2026',
+    title: 'Unbreakable + Titan Drag Snap Fix & Indestructible Leader Immunity',
+    highlights: [
+      'Fixed a bug where the final tension snap check still bypassed Unbreakable immunity when Titan Drag (50kg) was equipped, snapping thin Unbreakable braids under normal 5000-reel drag.',
+      'Unbreakable braided lines are now consistently snap-proof across all fight phases even when paired with Titan Drag (50kg), and HUD tension tones match.',
+      'Indestructible leaders now also block pike razor-teeth bite-offs and display Safe bite-off risk in tackle stats.',
+      'Fixed the LINE SNAPPED toast displaying Tension (0.0kg) after resetting state, and fixed false negative line-loss meters on Infinite Spool / Unbreakable lines.',
+    ],
+  },
   {
     version: '1.7.6',
     date: 'Dec 30, 2026',

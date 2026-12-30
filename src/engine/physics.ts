@@ -399,10 +399,12 @@ export function evaluateSetup(
   const canFeelBottomTap = rod.canFeelBottomTap;
 
   let pikeBiteOffRiskLabel: SetupPhysicsReport['pikeBiteOffRiskLabel'] = 'Safe';
-  if (leader.pikeBiteOffChance >= 0.6) pikeBiteOffRiskLabel = 'Extreme';
-  else if (leader.pikeBiteOffChance >= 0.35) pikeBiteOffRiskLabel = 'High';
-  else if (leader.pikeBiteOffChance >= 0.15) pikeBiteOffRiskLabel = 'Medium';
-  else if (leader.pikeBiteOffChance > 0) pikeBiteOffRiskLabel = 'Low';
+  if (!rpg?.leaderCannotLose) {
+    if (leader.pikeBiteOffChance >= 0.6) pikeBiteOffRiskLabel = 'Extreme';
+    else if (leader.pikeBiteOffChance >= 0.35) pikeBiteOffRiskLabel = 'High';
+    else if (leader.pikeBiteOffChance >= 0.15) pikeBiteOffRiskLabel = 'Medium';
+    else if (leader.pikeBiteOffChance > 0) pikeBiteOffRiskLabel = 'Low';
+  }
 
   const biteStealthMultiplier = Number(
     (leader.stealthFactor * (totalWeightG < 3 ? leader.finessePenalty : 1)).toFixed(2)

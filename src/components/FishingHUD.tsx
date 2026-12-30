@@ -1376,7 +1376,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               </span>
               <span
                 className={
-                  tensionRatio > 0.8 && !(effectiveRpgBonuses.braidUnbreakable && !effectiveRpgBonuses.mythicDrag50kg)
+                  tensionRatio > 0.8 && !effectiveRpgBonuses.braidUnbreakable
                     ? 'text-rose-400 font-bold'
                     : ''
                 }
@@ -1388,7 +1388,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               <div
                 className={`bar-fill ${
                   tensionRatio > 0.82
-                    ? effectiveRpgBonuses.braidUnbreakable && !effectiveRpgBonuses.mythicDrag50kg
+                    ? effectiveRpgBonuses.braidUnbreakable
                       ? 'warn'
                       : 'danger'
                     : tensionRatio > 0.55

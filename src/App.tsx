@@ -3866,6 +3866,7 @@ export default function App() {
           const curProf = latestPropsRef.current.profile;
           const curRem = latestPropsRef.current.remainingLineM;
           const clampedLoss = Math.min(curRem, Math.max(4, metersOut));
+          let actualLostMeters = clampedLoss;
           let lossSummary = '';
           if (curProf) {
             const braidLoss = consumeBraidLength(
@@ -3874,6 +3875,7 @@ export default function App() {
               ld.braid.id,
               clampedLoss
             );
+            actualLostMeters = braidLoss.lostM;
             let nextProf = braidLoss.profile;
             const rpgSnap = latestPropsRef.current.rpgBonuses;
             if (!rpgSnap.lureCannotLose) {
@@ -3920,7 +3922,7 @@ export default function App() {
               });
             }
           }
-          return { lostMeters: clampedLoss, lossSummary };
+          return { lostMeters: actualLostMeters, lossSummary };
         };
         // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm, or <= 55cm with Ambush Stalker)
         if (
@@ -4219,10 +4221,6 @@ export default function App() {
         const tensionCapBaseKg = rpgFight.braidUnbreakable
           ? Math.max(ph.effectiveFightBreakKg, ph.effectiveMaxDragKg, dragKg * 1.15)
           : ph.effectiveFightBreakKg;
-        const mythicUnbreakableBypassKg = Math.max(
-          ld.reel.maxDragKg * 1.15,
-          ph.effectiveFightBreakKg * 1.15
-        );
 
         // Pressure-dependent stamina drain (low drag/tension barely tires a big fish)
         const appliedPressureRatio = Math.max(
@@ -4282,11 +4280,9 @@ export default function App() {
           }
 
           // Taper grace buffer: brief fast pull warns you; sustained pull+reel snaps the line!
-          // Never snap on the initial 2.2s hookset run; Mythic 50kg Drag bypasses Unbreakable above 1.15x line break!
+          // Never snap on the initial 2.2s hookset run; Unbreakable lines never snap under tension
           const rpgPump = latestPropsRef.current.rpgBonuses;
-          const canIgnoreSnapPump =
-            rpgPump.braidUnbreakable &&
-            !(rpgPump.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
+          const canIgnoreSnapPump = rpgPump.braidUnbreakable;
           if (
             !canIgnoreSnapPump &&
             fish.fightElapsedS >= 2.2 &&
@@ -4346,9 +4342,7 @@ export default function App() {
           s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (7 + reelBoost * 3.0));
 
           // Only snap from reeling overload AFTER the 2.2s hookset run AND when drag/boost pushes past break limit
-          const canIgnoreSnapReel =
-            rpgFight.braidUnbreakable &&
-            !(rpgFight.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
+          const canIgnoreSnapReel = rpgFight.braidUnbreakable;
           if (
             !canIgnoreSnapReel &&
             fish.fightElapsedS >= 2.2 &&
@@ -4475,9 +4469,7 @@ export default function App() {
           const targetTension = Math.min(pumpCap, pumpRaw);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.5);
 
-          const canIgnoreSnapBur =
-            rpgFight.braidUnbreakable &&
-            !(rpgFight.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
+          const canIgnoreSnapBur = rpgFight.braidUnbreakable;
           if (
             !canIgnoreSnapBur &&
             fish.fightElapsedS >= 2.2 &&
@@ -4812,12 +4804,13 @@ export default function App() {
         s.tipBiteDip = 0;
         lineSlack = 0;
 
-        // 1. Check Pike razor-teeth bite-off (respects Razor Guard & Indestructible lure!)
+        // 1. Check Pike razor-teeth bite-off (respects Razor Guard, Indestructible lure & Indestructible leader!)
         const rpgEnd = latestPropsRef.current.rpgBonuses;
         if (
           fish.species.hasRazorTeeth &&
           ld.leader.pikeBiteOffChance > 0 &&
           !rpgEnd.lureCannotLose &&
+          !rpgEnd.leaderCannotLose &&
           fish.fightElapsedS > (fish.biteOffChecksDone + 1) * 2.1 &&
           fish.biteOffChecksDone < 3
         ) {
@@ -4863,15 +4856,14 @@ export default function App() {
         }
 
         // 2. Check braid / leader snap from excessive tension (respects hookset grace & shock cushion!)
-        const canIgnoreSnapEnd =
-          rpgEnd.braidUnbreakable &&
-          !(rpgEnd.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
+        const canIgnoreSnapEnd = rpgEnd.braidUnbreakable;
         if (
           !canIgnoreSnapEnd &&
           fish.fightElapsedS >= 2.2 &&
           s.tensionKg > effectiveLimitKg * 1.03 &&
           s.overloadDurationS > Math.max(0.35, 0.55 * ph.shockCushionMultiplier)
         ) {
+          const snapTensionKg = s.tensionKg;
           triggerSnapHaptic();
           const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
           resetToIdle();
@@ -4879,7 +4871,7 @@ export default function App() {
             `${
               fightFactors.isThinLine
                 ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
-                : `LINE SNAPPED! Tension (${s.tensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`
+                : `LINE SNAPPED! Tension (${snapTensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`
             } (-${Math.round(lostMeters)}m line)${lossSummary}`,
             'danger',
             5400
