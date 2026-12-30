@@ -454,7 +454,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'Sell +{price} FC',
     'setup.sellOne': 'Sell 1 (+{price})',
     'setup.noSoftRigs':
-      'Using Direct Snap. Buy Jig Head, Mormyshka, Ned, Free, Tokyo, Texas or Stinger Rig in the Shop for softbaits!',
+      'Using Direct Snap. Buy Jig Head, Mormyshka, Cheburashka, Jig Rig, Drop Shot, Texas or Carolina Rig in the Shop for softbaits!',
     'setup.noWeightsNote':
       'No sinker weights in stock! Open the Tackle Shop → Rigs & Sinkers to replenish before jigging.',
     'setup.sinkersDesc':
@@ -529,7 +529,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} is a budget blank — weak bite haptics and no jig bottom-tap feedback.',
     'warn.sinkerOversized':
-      'Oversized sinker ({w}g) on {lure} (ideal ≤{max}g): -{pct}% bite rate. Use a lighter sinker, bigger softbait, or Drop Shot / Carolina / Free / Tokyo rig.',
+      'Oversized sinker ({w}g) on {lure} (ideal ≤{max}g): -{pct}% bite rate. Use a lighter sinker, bigger softbait, or Drop Shot / Carolina rig.',
     'ws.promoted': 'PROMOTED TO {rarity}! Rolled {stat}',
     'ws.installedUpgrade': 'Installed {slot} upgrade ({count}/{max}).',
     'ws.upgradeFailed': 'Upgrade failed.',
@@ -1308,7 +1308,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'Продать +{price} FC',
     'setup.sellOne': 'Продать 1 (+{price})',
     'setup.noSoftRigs':
-      'Прямой монтаж. Купите джиг-головку, мормышку, нед, фри, токио, техас или стингер в магазине!',
+      'Прямой монтаж. Купите джиг-головку, мормышку, чебурашку, джиг-риг, дроп-шот, техас или каролину в магазине!',
     'setup.noWeightsNote':
       'Грузил нет в наличии! Откройте Магазин → Оснастки и груза, чтобы пополнить запас.',
     'setup.sinkersDesc':
@@ -1383,7 +1383,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} — бюджетный бланк: слабая вибропередача поклёвок и нет отбоя дна.',
     'warn.sinkerOversized':
-      'Слишком тяжёлый груз ({w}г) для {lure} (норма ≤{max}г): -{pct}% клёва. Возьмите груз легче, крупнее приманку или Дроп-шот / Каролину / Фри-риг / Токио-риг.',
+      'Слишком тяжёлый груз ({w}г) для {lure} (норма ≤{max}г): -{pct}% клёва. Возьмите груз легче, крупнее приманку или Дроп-шот / Каролину.',
     'ws.promoted': 'ПОВЫШЕНО ДО {rarity}! Выпало: {stat}',
     'ws.installedUpgrade': 'Установлен апгрейд: {slot} ({count}/{max}).',
     'ws.upgradeFailed': 'Не удалось улучшить.',
@@ -2162,7 +2162,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sellShort': 'გაყიდვა +{price} FC',
     'setup.sellOne': 'გაყიდვა 1 (+{price})',
     'setup.noSoftRigs':
-      'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, მორმიშკა, ნედი, ფრი, ტოკიო, ტეხასი ან სტინგერი მაღაზიაში!',
+      'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, მორმიშკა, ჩებურაშკა, ჯიგ-რიგი, დროპ-შოტი, ტეხასი ან კაროლინა მაღაზიაში!',
     'setup.noWeightsNote':
       'ტყვიები არ გაქვთ! გახსენით მაღაზია → მონტაჟი და ტყვიები მარაგის შესავსებად.',
     'setup.sinkersDesc':
@@ -2237,7 +2237,7 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'warn.budgetBlank':
       '{rod} ბიუჯეტური ბლანკია — სუსტი ვიბრაცია და ფსკერზე დარტყმის გარეშე.',
     'warn.sinkerOversized':
-      'ზედმეტად მძიმე სიმძიმე ({w}გ) {lure}-ზე (ოპტ. ≤{max}გ): -{pct}% ჩარტყმა. გამოიყენეთ მსუბუქი სიმძიმე, დიდი სილიკონი ან დროპ-შოტი / კაროლინა / ფრი / ტოკიო.',
+      'ზედმეტად მძიმე სიმძიმე ({w}გ) {lure}-ზე (ოპტ. ≤{max}გ): -{pct}% ჩარტყმა. გამოიყენეთ მსუბუქი სიმძიმე, დიდი სილიკონი ან დროპ-შოტი / კაროლინა.',
     'ws.promoted': 'აწეულია: {rarity}! ამოვიდა {stat}',
     'ws.installedUpgrade': 'დაყენდა {slot} გაუმჯობესება ({count}/{max}).',
     'ws.upgradeFailed': 'გაუმჯობესება ვერ მოხერხდა.',
@@ -2934,26 +2934,6 @@ const RIG_DESCS: Record<string, Record<AppLang, string>> = {
     en: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
     ru: 'Плавная поводковая проводка за грузом — идеально для медленных пауз по линю и окуню.',
     ka: 'სიმძიმის უკან ნელა მოცურავე სილიკონი — იდეალურია ნელი პაუზებისთვის.',
-  },
-  ned_rig: {
-    en: 'Stand-up mushroom head keeps softbaits upright on bottom for stubborn perch & tench.',
-    ru: 'Грибовидная головка ставит приманку вертикально — работает по самому пассивному окуню и линю.',
-    ka: 'სოკოსებრი თავი სილიკონს ფსკერზე ვერტიკალურად აყენებს პასიური ქორჭილასა და გუწუსთვის.',
-  },
-  free_rig: {
-    en: 'Sliding teardrop casts far and separates cleanly so softbait flutters weightless on fall.',
-    ru: 'Скользящий груз летит далеко и свободно планирует, позволяя приманке парить на падении.',
-    ka: 'მოცურავე ტყვია შორს ფრინავს და ვარდნისას სილიკონს თავისუფლად ფარფატის საშუალებას აძლევს.',
-  },
-  tokyo_rig: {
-    en: 'Rigid wire dropper arm hovers bait above mud & rock with razor-sharp bottom feel.',
-    ru: 'Жёсткий отвод держит приманку над илом и камнями с отличной чувствительностью дна.',
-    ka: 'მკვრივი მავთულის ღერო სატყუარას ლამსა და ქვებზე მაღლა აჩერებს მკაფიო მგრძნობელობით.',
-  },
-  stinger_rig: {
-    en: 'Twin-treble predator stinger harness that locks big pike, zander & catfish cleanly.',
-    ru: 'Двойной тройниковый стингер — надёжно засекает крупную щуку, судака и сома.',
-    ka: 'ორმაგი სამკაპა სტინგერი — საიმედოდ აკავებს დიდ ქარიყლაპიას, ფარგასა და ლოქოს.',
   },
 };
 

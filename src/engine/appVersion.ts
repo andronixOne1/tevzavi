@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.28';
+export const APP_VERSION = '1.6.29';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.29',
+    date: 'Dec 30, 2026',
+    title: 'Streamlined Rigs & Lossless Reallocation',
+    highlights: [
+      'Removed Tokyo Rig, Ned Rig, Shallow Stinger Rig, and Free Rig to keep the rig lineup tight and clear.',
+      'Automatic v4 migration losslessly reallocates every owned pack (keeping quantities, rarities, rolled stats, durability, and built-in weights): Ned → Drop Shot, Free → Carolina, Tokyo → Jig Rig, Stinger → Classic Jig Head.',
+      'Expanded Jig Head, Cheburashka, and Jig Rig weight pools up to 40–80g, transferred rig presentation bonuses to the remaining rigs, updated lootbox pools, and refreshed EN/RU/KA descriptions and tips.',
+    ],
+  },
   {
     version: '1.6.28',
     date: 'Dec 30, 2026',

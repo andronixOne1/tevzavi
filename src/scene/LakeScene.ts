@@ -1802,16 +1802,7 @@ export class LakeScene {
           const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.2, 8), leadMat);
           dropSinker.position.set(0, -0.29, 0);
           this.lureGroup.add(dropLine, dropSinker);
-        } else if (rig.id === 'tokyo_rig') {
-          const wire = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.0016, 0.0016, 0.14, 6),
-            new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
-          );
-          wire.position.set(0, -0.07, -(L * 0.44));
-          const dropSinker = new THREE.Mesh(new THREE.CylinderGeometry(wRadius * 0.72, wRadius * 0.82, wRadius * 2.0, 8), leadMat);
-          dropSinker.position.set(0, -0.145, -(L * 0.44));
-          this.lureGroup.add(wire, dropSinker);
-        } else if (rig.id === 'texas' || rig.id === 'carolina' || rig.id === 'free_rig') {
+        } else if (rig.id === 'texas' || rig.id === 'carolina') {
           const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
           bullet.rotation.x = -Math.PI / 2;
           bullet.position.set(0, 0, -(L * 0.5 + wRadius * 1.1));
@@ -1889,16 +1880,7 @@ export class LakeScene {
           const dropSinker = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.2, 8), leadMat);
           dropSinker.position.set(0, -0.29, 0);
           this.lureGroup.add(dropLine, dropSinker);
-        } else if (rig.id === 'tokyo_rig') {
-          const wire = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.0016, 0.0016, 0.14, 6),
-            new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
-          );
-          wire.position.set(0, -0.07, -(L * 0.42));
-          const dropSinker = new THREE.Mesh(new THREE.CylinderGeometry(wRadius * 0.72, wRadius * 0.82, wRadius * 2.0, 8), leadMat);
-          dropSinker.position.set(0, -0.145, -(L * 0.42));
-          this.lureGroup.add(wire, dropSinker);
-        } else if (rig.id === 'texas' || rig.id === 'carolina' || rig.id === 'free_rig') {
+        } else if (rig.id === 'texas' || rig.id === 'carolina') {
           const bullet = new THREE.Mesh(new THREE.ConeGeometry(wRadius * 0.85, wRadius * 2.0, 8), leadMat);
           bullet.rotation.x = -Math.PI / 2;
           bullet.position.set(0, 0, -(L * 0.44 + wRadius * 1.1));

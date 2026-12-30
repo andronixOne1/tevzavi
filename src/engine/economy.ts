@@ -13,6 +13,7 @@ import {
   type FishSizeCategory,
   type FishSpeciesId,
   type LureSpec,
+  type RigId,
   type TackleLoadout,
   type WeightSpec,
 } from '../data/tackle';
@@ -75,7 +76,13 @@ export const LEADER_PACK_SIZE = 5;
 export const RIG_PACK_SIZE = 5;
 export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
-export const TERMINAL_RPG_VERSION = 3;
+export const TERMINAL_RPG_VERSION = 4;
+export const REMOVED_RIG_REMAP: Record<string, RigId> = {
+  ned_rig: 'dropshot',
+  free_rig: 'carolina',
+  tokyo_rig: 'jig_rig',
+  stinger_rig: 'jighead',
+};
 export const RPG_PROFILE_VERSION = 1;
 export const FINESSE_WEIGHT_IDS = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2'] as const;
 
@@ -469,10 +476,16 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
   working = rpgRes.profile;
   let termRpgMigrated = false;
 
+  const hasRemovedRig =
+    Boolean(working.rigInstances?.some((i) => Boolean(REMOVED_RIG_REMAP[i.baseId]))) ||
+    Boolean(working.lastLoadout?.rigId && REMOVED_RIG_REMAP[working.lastLoadout.rigId]) ||
+    Boolean(working.presets?.some((p) => Boolean(p.rigId && REMOVED_RIG_REMAP[p.rigId])));
+
   if (
     (working.terminalRpgVersion ?? 0) < TERMINAL_RPG_VERSION ||
     !working.leaderInstances ||
-    !working.rigInstances
+    !working.rigInstances ||
+    hasRemovedRig
   ) {
     const nextLeaderInsts: OwnedTerminalInstance[] = [...(working.leaderInstances ?? [])];
     const nextRigInsts: OwnedTerminalInstance[] = [...(working.rigInstances ?? [])];
@@ -522,8 +535,9 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     }
 
     if (!working.rigInstances || working.rigInstances.length === 0) {
-      for (const [rid, rawQty] of Object.entries(working.rigStock ?? {})) {
-        if (rid === 'direct') continue;
+      for (const [rawRid, rawQty] of Object.entries(working.rigStock ?? {})) {
+        if (rawRid === 'direct') continue;
+        const rid = REMOVED_RIG_REMAP[rawRid] ?? rawRid;
         const qty = Math.max(0, Math.floor(rawQty ?? 0));
         if (qty <= 0) continue;
         const spec = RIGS.find((r) => r.id === rid);
@@ -531,7 +545,7 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
         const extraPacks = Math.floor(Math.max(0, qty - 1) / pack);
         const baseQty = qty - extraPacks * pack;
         const lastW =
-          rid === working.lastLoadout?.rigId && working.lastLoadout?.weightId
+          rawRid === working.lastLoadout?.rigId && working.lastLoadout?.weightId
             ? WEIGHTS.find((w) => w.id === working.lastLoadout?.weightId && w.grams > 0)
             : undefined;
         const baseW = lastW ?? getDefaultWeightForRig(rid);
@@ -542,7 +556,7 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
           rarity: 'basic',
           stats: [],
           qty: baseQty,
-          durability: Math.max(1, Math.min(100, working.rigDurability?.[rid] ?? 100)),
+          durability: Math.max(1, Math.min(100, working.rigDurability?.[rawRid] ?? working.rigDurability?.[rid] ?? 100)),
           weightId: baseW.id,
           weightG: baseW.grams,
           obtainedAt: now,
@@ -628,7 +642,7 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
         );
         const targetRigId =
           matchingOwnedRig ??
-          (w.grams <= 1.5 ? 'mormyshka_rig' : w.grams <= 40 ? 'cheburashka' : 'stinger_rig');
+          (w.grams <= 1.5 ? 'mormyshka_rig' : w.grams <= 40 ? 'cheburashka' : 'jighead');
         const spec = RIGS.find((r) => r.id === targetRigId);
         nextRigInsts.push({
           instanceId: generateTerminalInstanceId('rig'),
@@ -672,10 +686,72 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
       }
     }
 
+    // v3 -> v4: losslessly reallocate removed rigs (ned->dropshot, free->carolina, tokyo->jig_rig, stinger->jighead)
+    const mergedRigIdMap = new Map<string, string>();
+    const reallocatedRigInsts: OwnedTerminalInstance[] = [];
+    const basicRigKeyMap = new Map<string, number>();
+    for (const inst of nextRigInsts) {
+      const remappedBaseId = REMOVED_RIG_REMAP[inst.baseId] ?? inst.baseId;
+      const updatedInst: OwnedTerminalInstance =
+        remappedBaseId !== inst.baseId ? { ...inst, baseId: remappedBaseId } : inst;
+      // Merge ONLY plain basic 0-stat rigs that now share the same (baseId, weightId)
+      if (updatedInst.rarity === 'basic' && updatedInst.stats.length === 0) {
+        const key = `${updatedInst.baseId}::${updatedInst.weightId ?? 'none'}`;
+        const existingIdx = basicRigKeyMap.get(key);
+        if (existingIdx !== undefined) {
+          const prev = reallocatedRigInsts[existingIdx];
+          reallocatedRigInsts[existingIdx] = {
+            ...prev,
+            qty: prev.qty + updatedInst.qty,
+            durability: Math.max(prev.durability, updatedInst.durability),
+          };
+          mergedRigIdMap.set(updatedInst.instanceId, prev.instanceId);
+          continue;
+        }
+        basicRigKeyMap.set(key, reallocatedRigInsts.length);
+      }
+      reallocatedRigInsts.push(updatedInst);
+    }
+
+    if (working.lastLoadout) {
+      const oldRigId = working.lastLoadout.rigId;
+      const newRigId = REMOVED_RIG_REMAP[oldRigId] ?? oldRigId;
+      const oldRigInstId = working.lastLoadout.rigInstanceId;
+      const newRigInstId = oldRigInstId ? mergedRigIdMap.get(oldRigInstId) ?? oldRigInstId : undefined;
+      if (newRigId !== oldRigId || newRigInstId !== oldRigInstId) {
+        working = {
+          ...working,
+          lastLoadout: {
+            ...working.lastLoadout,
+            rigId: newRigId,
+            ...(newRigInstId ? { rigInstanceId: newRigInstId } : {}),
+          },
+        };
+      }
+    }
+
+    if (working.presets && working.presets.length > 0) {
+      let presetsChanged = false;
+      const nextPresets = working.presets.map((p) => {
+        const newRigId = p.rigId ? REMOVED_RIG_REMAP[p.rigId] ?? p.rigId : p.rigId;
+        const newRigInstId = p.rigInstanceId
+          ? mergedRigIdMap.get(p.rigInstanceId) ?? p.rigInstanceId
+          : p.rigInstanceId;
+        if (newRigId !== p.rigId || newRigInstId !== p.rigInstanceId) {
+          presetsChanged = true;
+          return { ...p, rigId: newRigId, rigInstanceId: newRigInstId };
+        }
+        return p;
+      });
+      if (presetsChanged) {
+        working = { ...working, presets: nextPresets };
+      }
+    }
+
     // Strip obsolete legacy leader:<baseId> / rig:<baseId> / weight:* NEW keys & attach new instance keys
     const knownInstIds = new Set([
       ...nextLeaderInsts.map((i) => `leader:${i.instanceId}`),
-      ...nextRigInsts.map((i) => `rig:${i.instanceId}`),
+      ...reallocatedRigInsts.map((i) => `rig:${i.instanceId}`),
     ]);
     const cleanedKeys = (working.newItemKeys ?? []).filter((k) => {
       if (k.startsWith('weight:')) return false;
@@ -686,7 +762,7 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     });
     const mergedNewKeys = Array.from(new Set([...cleanedKeys, ...freshNewKeys]));
     working = {
-      ...syncTerminalFieldsFromInstances(working, nextLeaderInsts, nextRigInsts),
+      ...syncTerminalFieldsFromInstances(working, nextLeaderInsts, reallocatedRigInsts),
       weightStock: {},
       ownedWeights: ['w_0'],
       newItemKeys: mergedNewKeys,
@@ -1418,21 +1494,15 @@ export function getWeightPoolForRig(rigId: string): WeightSpec[] {
   if (rigId === 'mormyshka_rig') {
     poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
   } else if (rigId === 'jighead') {
-    poolIds = ['w_05', 'w_1', 'w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
+    poolIds = ['w_05', 'w_1', 'w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60', 'w_80'];
   } else if (rigId === 'cheburashka') {
-    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
   } else if (rigId === 'jig_rig') {
-    poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
-  } else if (rigId === 'dropshot' || rigId === 'free_rig') {
+    poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
+  } else if (rigId === 'dropshot') {
     poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20'];
-  } else if (rigId === 'ned_rig') {
-    poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
   } else if (rigId === 'texas' || rigId === 'carolina') {
-    poolIds = ['w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
-  } else if (rigId === 'tokyo_rig') {
-    poolIds = ['w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
-  } else if (rigId === 'stinger_rig') {
-    poolIds = ['w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60', 'w_80'];
+    poolIds = ['w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
   } else {
     poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
   }
@@ -1464,19 +1534,17 @@ export function rollWeightForRig(rigId: string, crateId?: LootboxCrateId): Weigh
   let poolIds: string[];
   if (rigId === 'mormyshka_rig') {
     poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
-  } else if (rigId === 'ned_rig' || rigId === 'dropshot' || rigId === 'free_rig') {
+  } else if (rigId === 'dropshot') {
     poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
   } else if (rigId === 'cheburashka' || rigId === 'jighead' || rigId === 'jig_rig') {
     poolIds =
       crateId === 'finesse'
         ? ['w_1', 'w_15', 'w_2', 'w_35', 'w_5', 'w_7']
         : crateId === 'predator'
-        ? ['w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40']
-        : ['w_1', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
-  } else if (rigId === 'texas' || rigId === 'carolina' || rigId === 'tokyo_rig') {
+        ? ['w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60']
+        : ['w_1', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+  } else if (rigId === 'texas' || rigId === 'carolina') {
     poolIds = ['w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28'];
-  } else if (rigId === 'stinger_rig') {
-    poolIds = ['w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
   } else {
     poolIds = ['w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
   }
@@ -1492,9 +1560,9 @@ function rollCrateBonusTerminal(
   bonusTerminal: NonNullable<LootboxReward['bonusTerminal']>;
 } {
   const finesseLeaders = ['fluoro_nano', 'fluoro_abrazx', 'fluoro_thin'];
-  const finesseRigs = ['mormyshka_rig', 'ned_rig', 'free_rig', 'dropshot'];
+  const finesseRigs = ['mormyshka_rig', 'dropshot', 'cheburashka', 'jighead'];
   const predatorLeaders = ['fluoro_shock_pro', 'fluoro_monster', 'wire_7x7_braid', 'string_heavy'];
-  const predatorRigs = ['tokyo_rig', 'stinger_rig', 'texas', 'carolina'];
+  const predatorRigs = ['jig_rig', 'texas', 'carolina', 'jighead', 'cheburashka'];
 
   const leaderIds =
     crateId === 'finesse'
@@ -1507,7 +1575,7 @@ function rollCrateBonusTerminal(
       ? finesseRigs
       : crateId === 'predator'
       ? predatorRigs
-      : [...finesseRigs, ...predatorRigs, 'cheburashka', 'jig_rig'];
+      : ['mormyshka_rig', 'dropshot', 'cheburashka', 'jighead', 'jig_rig', 'texas', 'carolina'];
 
   const rolledRarity = rollRarityForCrate(crateId);
   const rarity: ItemRarity = rolledRarity === 'basic' ? 'uncommon' : rolledRarity;

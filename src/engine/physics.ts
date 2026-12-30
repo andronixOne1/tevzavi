@@ -732,8 +732,8 @@ export function evaluateFishBite(
     } else {
       presentationScore = 1.08;
     }
-    if (rig.id === 'free_rig') {
-      presentationScore *= 1.28;
+    if (rig.id === 'carolina') {
+      presentationScore *= 1.2;
     }
   } else if (isSuspendingPause) {
     const pauseBonus = activity === 'passive' ? 1.62 : activity === 'neutral' ? 1.25 : 0.95;
@@ -744,13 +744,11 @@ export function evaluateFishBite(
       presentationScore =
         rig.id === 'dropshot'
           ? 1.55
-          : rig.id === 'ned_rig'
-          ? 1.48
           : isSmallGentleJig
           ? 1.42
           : 1.05;
     } else {
-      presentationScore = rig.id === 'dropshot' ? 1.05 : rig.id === 'ned_rig' ? 0.95 : 0.45;
+      presentationScore = rig.id === 'dropshot' ? 1.05 : 0.45;
     }
   }
 
@@ -770,8 +768,8 @@ export function evaluateFishBite(
   if (rig.id === 'dropshot' && distFromBottom < 0.9 && recentJigEnergy > 0.04) {
     presentationScore *= activity === 'passive' ? 1.55 : 1.3;
   }
-  if (rig.id === 'tokyo_rig' && distFromBottom < 0.7 && recentJigEnergy > 0.04) {
-    presentationScore *= bottomDepthM >= 3.0 ? 1.28 : 1.18;
+  if (rig.id === 'jig_rig' && distFromBottom < 0.7 && recentJigEnergy > 0.04) {
+    presentationScore *= bottomDepthM >= 3.0 ? 1.24 : 1.15;
   }
 
   // Rod Action technique synergy (Slow/Mod-Slow boost mormyshing; XF/F boost jigging; F/MF boost twitch & walk-the-dog)
@@ -1269,12 +1267,12 @@ export function evaluateFishBite(
     }
 
     const rigBiteMult = 1 + (lure.supportsRig ? (rig.biteBonusPct ?? 0) / 100 : 0);
-    const stingerBigBaitMult =
+    const bigBaitRigMult =
       lure.supportsRig &&
-      rig.id === 'stinger_rig' &&
+      rig.id === 'jighead' &&
       lure.lengthMm >= 100 &&
       (id === 'large_pike' || id === 'zander' || id === 'wels_catfish')
-        ? 1.18
+        ? 1.12
         : 1.0;
     const score =
       sp.abundanceWeight *
@@ -1296,7 +1294,7 @@ export function evaluateFishBite(
       topwaterMult *
       oversizedSinker.biteMultiplier *
       rigBiteMult *
-      stingerBigBaitMult *
+      bigBaitRigMult *
       spBaseBiteRate;
 
     if (score > 0.002) {
@@ -1359,12 +1357,12 @@ export function evaluateHooksetSuccess(
     if (activity === 'passive') hookProb -= 0.04;
   }
 
-  // Treble hooks, dropshot & stinger rigs on big shads slightly aid hookups
+  // Treble hooks, dropshot & heavy jig heads on big shads slightly aid hookups
   if (loadout.rig.id === 'dropshot' || loadout.lure.category === 'hardbait') {
     hookProb += 0.03;
   }
-  if (loadout.lure.supportsRig && loadout.rig.id === 'stinger_rig' && loadout.lure.lengthMm >= 100) {
-    hookProb += 0.04;
+  if (loadout.lure.supportsRig && loadout.rig.id === 'jighead' && loadout.lure.lengthMm >= 100) {
+    hookProb += 0.03;
   }
   // Quick reaction during the bite window helps
   hookProb += (Math.max(0, Math.min(1, remainingWindowFrac)) - 0.5) * 0.08;

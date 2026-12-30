@@ -229,11 +229,7 @@ export type RigId =
   | 'texas'
   | 'carolina'
   | 'jig_rig'
-  | 'mormyshka_rig'
-  | 'ned_rig'
-  | 'free_rig'
-  | 'tokyo_rig'
-  | 'stinger_rig';
+  | 'mormyshka_rig';
 
 export interface RigSpec {
   id: RigId;
@@ -3499,7 +3495,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'violet_lox',
     colorHex: '#6d28d9',
     speciesAffinity: { perch: 1.52, pike: 0.16, european_chub: 1.22, tench: 1.32, brown_trout: 1.22 },
-    description: '10-pack segmented finesse slug (11 GEL). Deadly on Mormyshka, Ned Rig & Drop Shot for perch, chub, tench & trout.',
+    description: '10-pack segmented finesse slug (11 GEL). Deadly on Mormyshka & Drop Shot for perch, chub, tench & trout.',
   },
   {
     id: 'sb_fishup_ajiscale',
@@ -3619,7 +3615,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'cola_pepper',
     colorHex: '#78350f',
     speciesAffinity: { perch: 1.32, pike: 0.32, zander: 1.45, wels_catfish: 0.88, tench: 1.32, brown_trout: 1.18 },
-    description: '10-pack flapping creature craw (12 GEL). Deadly on Ned Rig, Free Rig, Texas & Tokyo Rig for perch, zander, tench & catfish.',
+    description: '10-pack flapping creature craw (12 GEL). Deadly on Jig Rig, Texas & Carolina Rig for perch, zander, tench & catfish.',
   },
   {
     id: 'sb_keitech_easyshiner_3',
@@ -3773,7 +3769,7 @@ const BASE_LURES: LureSpec[] = [
     defaultColorId: 'fire_orange',
     colorHex: '#f97316',
     speciesAffinity: { perch: 0.08, zander: 1.34, pike: 1.42, wels_catfish: 1.68 },
-    description: '10-pack thumping 6" big-bait shad (150 mm, 33g). Built for heavy MH/H jig heads, Tokyo Rig & Shallow Stinger Rig on giant pike & wels catfish.',
+    description: '10-pack thumping 6" big-bait shad (150 mm, 33g). Built for heavy MH/H jig heads & Cheburashka rigs on giant pike & wels catfish.',
   },
   {
     id: 'sb_westin_shadteez_7',
@@ -4688,7 +4684,7 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.2,
       aeroFactor: 0.85,
       speciesAffinity: { perch: 0.15, zander: 1.48, pike: 1.36, wels_catfish: 1.58 },
-      description: '10-pack deep-body rolling swimbait. Mid-weight 4.7" and 5.5" shine on 10–30g jig heads, Tokyo Rig & Shallow Stinger Rig.',
+      description: '10-pack deep-body rolling swimbait. Mid-weight 4.7" and 5.5" shine on 10–30g jig heads, Cheburashka & Jig Rig.',
     },
     [
       { id: 'sb_westin_shadteez_47', label: '4.7" · 15g', name: 'ShadTeez 4.7"', weightG: 15.0, lengthMm: 120, priceFc: gelToFc(26) },
@@ -4713,7 +4709,7 @@ const EXTRA_LURES: LureSpec[] = [
       baseSinkRateMs: 0.19,
       aeroFactor: 0.86,
       speciesAffinity: { perch: 0.28, zander: 1.54, pike: 1.42, wels_catfish: 1.52 },
-      description: '10-pack legendary notched-tail shad. Massive tail thump on heavy jig heads & Shallow Stinger Rig for pike, zander & catfish.',
+      description: '10-pack legendary notched-tail shad. Massive tail thump on heavy jig heads & Jig Rig for pike, zander & catfish.',
     },
     [
       { id: 'sb_relax_kopyto_3l', label: '3L · 6.2g', name: 'Kopyto 3L', weightG: 6.2, lengthMm: 75, priceFc: gelToFc(12), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.05, zander: 1.44, pike: 0.92, wels_catfish: 1.0 } },
@@ -5745,103 +5741,6 @@ export const RIGS: RigSpec[] = [
     speciesBonus: { perch: 1.32, pike: 0.72, tench: 1.35, brown_trout: 1.12 },
     description: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
   },
-  {
-    id: 'ned_rig',
-    name: 'Ned Rig (Mushroom Head)',
-    priceFc: 50,
-    packSize: 5,
-    hardwareWeightG: 0.35,
-    sinkRateMultiplier: 0.88,
-    castMultiplier: 1.02,
-    bottomHoverM: 0.1,
-    requiresSoftbait: true,
-    requiresWeight: true,
-    snagResistPct: 28,
-    hookHoldBonusPct: 12,
-    biteBonusPct: 8,
-    speciesBonus: {
-      perch: 1.46,
-      pike: 0.65,
-      zander: 1.22,
-      tench: 1.32,
-      brown_trout: 1.24,
-      european_chub: 1.22,
-    },
-    description: 'Stand-up mushroom head keeps softbaits upright on bottom for stubborn perch & tench.',
-  },
-  {
-    id: 'free_rig',
-    name: 'Free Rig (Sliding Weight)',
-    priceFc: 55,
-    packSize: 5,
-    hardwareWeightG: 0.35,
-    sinkRateMultiplier: 0.9,
-    castMultiplier: 1.1,
-    bottomHoverM: 0.16,
-    requiresSoftbait: true,
-    requiresWeight: true,
-    snagResistPct: 32,
-    sensitivityBonus: 0.05,
-    biteBonusPct: 7,
-    exemptOversizedSinker: true,
-    speciesBonus: {
-      perch: 1.36,
-      pike: 0.95,
-      zander: 1.34,
-      tench: 1.28,
-      brown_trout: 1.2,
-      asp: 1.1,
-    },
-    description: 'Sliding teardrop casts far and separates cleanly so softbait flutters weightless on fall.',
-  },
-  {
-    id: 'tokyo_rig',
-    name: 'Tokyo Rig (Wire Dropper)',
-    priceFc: 65,
-    packSize: 5,
-    hardwareWeightG: 0.7,
-    sinkRateMultiplier: 1.15,
-    castMultiplier: 1.06,
-    bottomHoverM: 0.22,
-    requiresSoftbait: true,
-    requiresWeight: true,
-    snagResistPct: 48,
-    sensitivityBonus: 0.07,
-    hooksetBonusPct: 10,
-    wearResistMult: 0.75,
-    exemptOversizedSinker: true,
-    speciesBonus: {
-      perch: 1.3,
-      pike: 1.18,
-      zander: 1.42,
-      wels_catfish: 1.35,
-      common_carp: 1.18,
-    },
-    description: 'Rigid wire dropper arm hovers bait above mud & rock with razor-sharp bottom feel.',
-  },
-  {
-    id: 'stinger_rig',
-    name: 'Shallow Stinger Rig (Twin Treble)',
-    priceFc: 80,
-    packSize: 5,
-    hardwareWeightG: 1.4,
-    sinkRateMultiplier: 0.94,
-    castMultiplier: 0.98,
-    bottomHoverM: 0.1,
-    requiresSoftbait: true,
-    requiresWeight: true,
-    hooksetBonusPct: 18,
-    hookHoldBonusPct: 16,
-    wearResistMult: 0.7,
-    speciesBonus: {
-      perch: 0.72,
-      pike: 1.44,
-      zander: 1.26,
-      wels_catfish: 1.38,
-      asp: 1.18,
-    },
-    description: 'Twin-treble predator stinger harness that locks big pike, zander & catfish cleanly.',
-  },
 ];
 
 export const WEIGHTS: WeightSpec[] = [
@@ -6329,7 +6228,7 @@ export const FISH_ACTIVITY_LEVELS: Record<FishActivityLevel, FishActivitySpec> =
     baseBiteRate: 0.74,
     leaderScrutiny: 1.35,
     summary: 'Cold-front / high-pressure passivity. Predators are lethargic and demand finesse.',
-    tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses on Drop Shot / Ned / Free Rig, or dead-slow hardbait walking with thin fluorocarbon (0.11–0.16mm).',
+    tacticsTip: 'Slow jigging with small gentle hops & long 3–5s pauses on Drop Shot / Carolina Rig, or dead-slow hardbait walking with thin fluorocarbon (0.11–0.16mm).',
   },
   neutral: {
     id: 'neutral',
