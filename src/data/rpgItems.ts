@@ -7,7 +7,7 @@ import {
   getLocalizedTerminalStat,
 } from '../i18n/bonusTranslations';
 
-export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set';
+export type ItemRarity = 'basic' | 'uncommon' | 'rare' | 'unique' | 'set' | 'mythic';
 
 export type GearSetId =
   | 'set_lisi_perch'
@@ -405,6 +405,17 @@ export const RARITY_META: Record<ItemRarity, RarityMeta> = {
       'linear-gradient(135deg, rgba(240, 171, 252, 0.14) 0%, rgba(129, 140, 248, 0.12) 48%, rgba(94, 234, 212, 0.13) 100%)',
     borderColor: 'rgba(232, 121, 249, 0.72)',
     glow: '0 0 22px rgba(232, 121, 249, 0.34), 0 0 12px rgba(94, 234, 212, 0.22)',
+  },
+  mythic: {
+    id: 'mythic',
+    label: 'Mythic',
+    targetStats: 1,
+    sellMult: 5.5,
+    color: '#ff4d3d',
+    bgTint:
+      'linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(249, 115, 22, 0.16) 100%)',
+    borderColor: 'rgba(255, 77, 61, 0.85)',
+    glow: '0 0 24px rgba(239, 68, 68, 0.48), 0 0 12px rgba(249, 115, 22, 0.36)',
   },
 };
 
@@ -1182,6 +1193,16 @@ export interface AggregatedRpgBonuses {
   // Terminal RPG chase perks
   leaderCannotLose: boolean;
   rigCannotLose: boolean;
+  // Mythic Rig perks (independent non-set crimson chase items)
+  mythicDoubleGearStats: boolean;
+  mythicDrag50kg: boolean;
+  mythicOmniTest: boolean;
+  mythicDoubleRewards: boolean;
+  mythicCast200m: boolean;
+  mythicGoldenRing: boolean;
+  mythicRarityAscend: boolean;
+  mythicKeySurge: boolean;
+  mythicPerkId?: TerminalStatId;
   // Set bonuses
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
@@ -1252,6 +1273,14 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   braidDragOverdrive: false,
   leaderCannotLose: false,
   rigCannotLose: false,
+  mythicDoubleGearStats: false,
+  mythicDrag50kg: false,
+  mythicOmniTest: false,
+  mythicDoubleRewards: false,
+  mythicCast200m: false,
+  mythicGoldenRing: false,
+  mythicRarityAscend: false,
+  mythicKeySurge: false,
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
   setFishCoinPct: 0,
@@ -1350,13 +1379,36 @@ export type TerminalStatId =
   | 'term_second_chance'
   | 'term_double_price'
   | 'term_key_finder'
-  | 'term_indestructible';
+  | 'term_indestructible'
+  | 'mythic_double_gear_stats'
+  | 'mythic_drag_50kg'
+  | 'mythic_omni_test'
+  | 'mythic_double_rewards'
+  | 'mythic_cast_200m'
+  | 'mythic_golden_ring'
+  | 'mythic_rarity_ascend'
+  | 'mythic_key_surge';
+
+export const MYTHIC_RIG_STAT_IDS: TerminalStatId[] = [
+  'mythic_double_gear_stats',
+  'mythic_drag_50kg',
+  'mythic_omni_test',
+  'mythic_double_rewards',
+  'mythic_cast_200m',
+  'mythic_golden_ring',
+  'mythic_rarity_ascend',
+  'mythic_key_surge',
+];
+
+export function isMythicRigInstance(inst?: OwnedTerminalInstance | null): boolean {
+  return Boolean(inst && inst.kind === 'rig' && inst.rarity === 'mythic');
+}
 
 export interface TerminalStatDef {
   id: TerminalStatId;
   label: string;
   forKind: 'leader' | 'rig' | 'both';
-  tier: 'standard' | 'rare' | 'chase';
+  tier: 'standard' | 'rare' | 'chase' | 'mythic';
   minVal: number;
   maxVal: number;
   isBoolean?: boolean;
@@ -1407,6 +1459,15 @@ export const TERMINAL_STAT_DEFS: TerminalStatDef[] = [
   { id: 'term_key_finder', label: 'Key Finder', forKind: 'rig', tier: 'rare', minVal: 10, maxVal: 25 },
   // Chase (Unique-only)
   { id: 'term_indestructible', label: 'Indestructible', forKind: 'both', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
+  // Mythic Rig independent perks (1 per Mythic rig, always indestructible)
+  { id: 'mythic_double_gear_stats', label: 'Twin Echo', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_drag_50kg', label: '50kg Drag', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_omni_test', label: '0.1–100g Test', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_double_rewards', label: '2× Spoils', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_cast_200m', label: '200m Cast', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_golden_ring', label: 'Golden Ring', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_rarity_ascend', label: 'Ascended Drops', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_key_surge', label: 'Key Surge', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
 ];
 
 export const TERMINAL_STAT_MAP = new Map<TerminalStatId, TerminalStatDef>(
@@ -1502,7 +1563,8 @@ export function getTerminalInstanceSellRefundFc(
   if (basePackPriceFc <= 0) return 0;
   const perUnit = Math.max(1, Math.floor((basePackPriceFc * 0.2) / Math.max(1, packSize)));
   const mult = RARITY_META[inst.rarity]?.sellMult ?? 1;
-  return Math.max(1, Math.round(perUnit * mult));
+  const raw = Math.max(1, Math.round(perUnit * mult));
+  return inst.rarity === 'mythic' ? Math.max(120, raw) : raw;
 }
 
 export function getBraidStatDef(id: BraidStatId): BraidStatDef | undefined {
@@ -1611,7 +1673,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 1,
     subtitle: 'All tiers (cheap, mid & flagship) · Basic stats only',
     accent: '#94a3b8',
-    rates: { basic: 1.0, uncommon: 0, rare: 0, unique: 0, set: 0 },
+    rates: { basic: 1.0, uncommon: 0, rare: 0, unique: 0, set: 0, mythic: 0 },
   },
   {
     id: 'uncommon',
@@ -1619,7 +1681,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 2,
     subtitle: '1-stat Uncommon gear with a chance at Rare or Unique',
     accent: '#4ade80',
-    rates: { basic: 0.149, uncommon: 0.75, rare: 0.10, unique: 0.001, set: 0 },
+    rates: { basic: 0.149, uncommon: 0.75, rare: 0.10, unique: 0.001, set: 0, mythic: 0 },
   },
   {
     id: 'rare',
@@ -1627,7 +1689,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 4,
     subtitle: 'Guaranteed Uncommon+ · 60% Rare & 2% Unique',
     accent: '#38bdf8',
-    rates: { basic: 0, uncommon: 0.38, rare: 0.60, unique: 0.02, set: 0 },
+    rates: { basic: 0, uncommon: 0.38, rare: 0.60, unique: 0.02, set: 0, mythic: 0 },
   },
   {
     id: 'unique',
@@ -1635,7 +1697,7 @@ export const LOOTBOX_TIERS: LootboxTierSpec[] = [
     keyCost: 8,
     subtitle: 'Mid & Flagship gear only · 9 Flagship Sets · 15% Unique with Extra-Rare & Chase stats!',
     accent: '#f59e0b',
-    rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15, set: 0 },
+    rates: { basic: 0, uncommon: 0, rare: 0.85, unique: 0.15, set: 0, mythic: 0 },
   },
 ];
 
@@ -2017,10 +2079,17 @@ export function computeLoadoutRpgBonuses(
 ): AggregatedRpgBonuses {
   const b: AggregatedRpgBonuses = { ...ZERO_RPG_BONUSES, activeSets: [] };
 
+  const doubleGearStats = Boolean(
+    rigInstance?.stats?.some((s) => s.id === 'mythic_double_gear_stats')
+  );
+  const gearStatMult = doubleGearStats ? 2 : 1;
+
   const addInstance = (inst?: OwnedGearInstance | null) => {
     if (!inst) return;
     for (const st of inst.stats ?? []) {
-      applyGearStatToBonuses(b, st);
+      for (let i = 0; i < gearStatMult; i++) {
+        applyGearStatToBonuses(b, st);
+      }
     }
     const slots = getUpgradeSlotsForKind(inst.kind);
     for (const [slotId, optId] of Object.entries(inst.upgrades ?? {})) {
@@ -2060,29 +2129,30 @@ export function computeLoadoutRpgBonuses(
   }
 
   for (const bs of braidInstance?.stats ?? []) {
+    const val = bs.value * gearStatMult;
     switch (bs.id) {
       case 'braid_unbreakable': b.braidUnbreakable = true; break;
       case 'braid_infinite_spool': b.braidInfiniteSpool = true; break;
-      case 'braid_cast_distance': b.braidCastDistMult *= 1 + bs.value / 100; break;
+      case 'braid_cast_distance': b.braidCastDistMult *= 1 + val / 100; break;
       case 'braid_ignore_rod_limit': b.braidIgnoreRodLimit = true; break;
-      case 'braid_cast_weight': b.braidCastWeightPct += bs.value; break;
+      case 'braid_cast_weight': b.braidCastWeightPct += val; break;
       case 'braid_stealth': b.braidStealthFinesse = true; break;
       case 'braid_activity':
-        b.braidActivityPct += bs.value;
-        b.fishActivityPct += bs.value;
+        b.braidActivityPct += val;
+        b.fishActivityPct += val;
         break;
-      case 'braid_knot_strength': b.braidKnotStrengthPct += bs.value; break;
+      case 'braid_knot_strength': b.braidKnotStrengthPct += val; break;
       case 'braid_abrasion_guard':
-        b.braidAbrasionPct += bs.value;
-        b.snagResistPct += Math.round(bs.value * 0.6);
-        b.razorGuardPct += Math.round(bs.value * 0.6);
+        b.braidAbrasionPct += val;
+        b.snagResistPct += Math.round(val * 0.6);
+        b.razorGuardPct += Math.round(val * 0.6);
         break;
       case 'braid_zero_stretch':
-        b.braidHooksetPct += bs.value;
-        b.hooksetPct += bs.value;
-        b.biteSensPct += Math.round(bs.value * 0.5);
+        b.braidHooksetPct += val;
+        b.hooksetPct += val;
+        b.biteSensPct += Math.round(val * 0.5);
         break;
-      case 'braid_spool_capacity': b.braidSpoolCapacityPct += bs.value; break;
+      case 'braid_spool_capacity': b.braidSpoolCapacityPct += val; break;
       case 'braid_hydro_glide':
         b.braidHydroGlide = true;
         b.finessePct += 18;
@@ -2103,6 +2173,9 @@ export function computeLoadoutRpgBonuses(
 
   const applyTerminalStats = (inst?: OwnedTerminalInstance | null) => {
     if (!inst) return;
+    if (inst.kind === 'rig' && inst.rarity === 'mythic') {
+      b.rigCannotLose = true;
+    }
     for (const ts of inst.stats ?? []) {
       switch (ts.id) {
         case 'term_razor_guard': b.razorGuardPct += ts.value; break;
@@ -2129,6 +2202,38 @@ export function computeLoadoutRpgBonuses(
         case 'term_indestructible':
           if (inst.kind === 'leader') b.leaderCannotLose = true;
           else b.rigCannotLose = true;
+          break;
+        case 'mythic_double_gear_stats':
+          b.mythicDoubleGearStats = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_drag_50kg':
+          b.mythicDrag50kg = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_omni_test':
+          b.mythicOmniTest = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_double_rewards':
+          b.mythicDoubleRewards = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_cast_200m':
+          b.mythicCast200m = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_golden_ring':
+          b.mythicGoldenRing = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_rarity_ascend':
+          b.mythicRarityAscend = true;
+          b.mythicPerkId = ts.id;
+          break;
+        case 'mythic_key_surge':
+          b.mythicKeySurge = true;
+          b.mythicPerkId = ts.id;
           break;
       }
     }
@@ -2418,7 +2523,7 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     visualTier: 'rare',
     keyCost: 5,
     accent: '#2dd4bf',
-    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0 },
+    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0, mythic: 0 },
     primarySetChance: 0.24,
     bonusSetChance: 0.18,
     setIds: [
@@ -2438,7 +2543,7 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     visualTier: 'unique',
     keyCost: 5,
     accent: '#f59e0b',
-    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0 },
+    rates: { basic: 0, uncommon: 0, rare: 0.78, unique: 0.22, set: 0, mythic: 0 },
     primarySetChance: 0.24,
     bonusSetChance: 0.18,
     setIds: [
@@ -2456,7 +2561,7 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     visualTier: 'uncommon',
     keyCost: 5,
     accent: '#a78bfa',
-    rates: { basic: 0, uncommon: 0, rare: 0.74, unique: 0.26, set: 0 },
+    rates: { basic: 0, uncommon: 0, rare: 0.74, unique: 0.26, set: 0, mythic: 0 },
     primarySetChance: 0.26,
     bonusSetChance: 0.2,
     setIds: ALL_GEAR_SET_IDS,
@@ -2466,7 +2571,7 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     visualTier: 'basic',
     keyCost: 3,
     accent: '#38bdf8',
-    rates: { basic: 0, uncommon: 0.36, rare: 0.52, unique: 0.12, set: 0 },
+    rates: { basic: 0, uncommon: 0.36, rare: 0.52, unique: 0.12, set: 0, mythic: 0 },
     primarySetChance: 0.16,
     bonusSetChance: 0.12,
     setIds: ALL_GEAR_SET_IDS,

@@ -370,7 +370,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [sentOffers, setSentOffers] = useState<MarketplaceTradeOffer[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | MarketplaceItemKind>('all');
-  const [rarityFilter, setRarityFilter] = useState<'all' | 'set' | 'unique' | 'rare' | 'uncommon' | 'basic'>('all');
+  const [rarityFilter, setRarityFilter] = useState<'all' | 'mythic' | 'set' | 'unique' | 'rare' | 'uncommon' | 'basic'>('all');
   const [confirmBuy, setConfirmBuy] = useState<MarketplaceListing | null>(null);
   const [tradeDraftListing, setTradeDraftListing] = useState<MarketplaceListing | null>(null);
   const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<MarketplaceTradeOffer | null>(null);
@@ -1034,7 +1034,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
               ))}
             </div>
             <div className="market-filter-pills rarity-row" role="group" aria-label="Filter by rarity">
-              {(['all', 'set', 'unique', 'rare'] as const).map((r) => (
+              {(['all', 'mythic', 'set', 'unique', 'rare'] as const).map((r) => (
                 <button
                   key={`rar_${r}`}
                   type="button"

@@ -26,7 +26,9 @@ import {
   type GearSetId,
   type ItemRarity,
   type RolledLureStat,
+  type TerminalStatId,
 } from '../data/rpgItems';
+import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity, translateSpeciesName, translateWeatherCondition } from '../i18n/translations';
 
@@ -78,6 +80,13 @@ export interface CaughtFishDetails {
     goldfishBundle?: GoldfishLootDropEntry[];
     giantDrops?: CatchLootDropEntry[];
     specimenDrops?: CatchLootDropEntry[];
+    mythicRigDrop?: {
+      rigId: string;
+      name: string;
+      weightG: number;
+      perkId: TerminalStatId;
+      instanceId: string;
+    };
   };
 }
 
@@ -163,7 +172,8 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
       (bonus.keysFound > 0 ||
         bonus.doubledPayout ||
         bonus.bonusLure ||
-        hasDropBundle)
+        hasDropBundle ||
+        Boolean(bonus.mythicRigDrop))
   );
   const bonusColor = isGoldfishJackpot
     ? '#f59e0b'
@@ -251,7 +261,7 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
 
         {/* High-Quality Auto-Rotating 3D Fish Viewer (rendered via shared single WebGL context) */}
         <div
-          className={`catch-3d-stage ${hasDropBundle ? 'compact-jackpot' : ''}`}
+          className={`catch-3d-stage ${hasDropBundle || Boolean(bonus?.mythicRigDrop) ? 'compact-jackpot' : ''}`}
           onPointerDown={(e) => {
             pointerDownRef.current = e.pointerId;
             lastXRef.current = e.clientX;
@@ -304,6 +314,24 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
                 </span>
               )}
             </div>
+            {bonus.mythicRigDrop && (() => {
+              const loc = getLocalizedTerminalStat(bonus.mythicRigDrop.perkId, lang);
+              return (
+                <div className="mythic-drop-card rarity-mythic">
+                  <div className="mythic-drop-head">
+                    <span className="rarity-pill rarity-mythic">{translateRarity('mythic', lang)}</span>
+                    <span className="mythic-drop-title">{t('catch.mythicDrop')}</span>
+                  </div>
+                  <strong className="mythic-drop-name mythic-text">
+                    {bonus.mythicRigDrop.weightG}g {bonus.mythicRigDrop.name}
+                  </strong>
+                  <span className="mythic-drop-perk">
+                    <Sparkles size={11} strokeWidth={2.2} /> {loc.label}
+                  </span>
+                  <p className="mythic-drop-desc">{loc.desc}</p>
+                </div>
+              );
+            })()}
             {(bonus.keysFound > 0 || bonus.doubledPayout) && (
               <div className="catch-bonus-row">
                 {bonus.keysFound > 0 && (

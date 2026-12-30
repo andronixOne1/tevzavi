@@ -29,6 +29,7 @@ import {
   GEAR_SETS,
   LOOTBOX_SET_PITY_THRESHOLD,
   MAX_ITEM_UPGRADES,
+  MYTHIC_RIG_STAT_IDS,
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
@@ -41,6 +42,7 @@ import {
   getUpgradeCount,
   hasLureStat,
   hasTerminalStat,
+  isMythicRigInstance,
   makeInstanceId,
   rollAdditionalStandardStat,
   rollBraidStatsForRarity,
@@ -67,6 +69,7 @@ import {
   type RolledLureStat,
   type RolledStat,
   type RolledTerminalStat,
+  type TerminalStatId,
 } from '../data/rpgItems';
 
 export const STARTING_FISHCOINS = 2200;
@@ -77,6 +80,7 @@ export const RIG_PACK_SIZE = 5;
 export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
 export const TERMINAL_RPG_VERSION = 4;
+export const MYTHIC_GOLDEN_RING_TARGET_CATCHES = 35;
 export const REMOVED_RIG_REMAP: Record<string, RigId> = {
   ned_rig: 'dropshot',
   free_rig: 'carolina',
@@ -171,6 +175,8 @@ export interface PlayerProfile {
   lockedItemKeys?: string[];
   /** Newly acquired item keys (kind:idOrStackKey) displaying a NEW badge until viewed/equipped */
   newItemKeys?: string[];
+  /** Active catch counter (0..35) charging the Mythic Golden Ring skill-shot */
+  mythicGoldenRingCatches?: number;
   fishpedia?: FishpediaState;
   contracts?: ContractsState;
   rodInstances?: OwnedGearInstance[];
@@ -1094,6 +1100,7 @@ const RARITY_RANK: Record<ItemRarity, number> = {
   rare: 2,
   set: 3,
   unique: 4,
+  mythic: 5,
 };
 
 export function getBraidInstanceById(
@@ -1935,6 +1942,13 @@ export interface CatchDropOutcome {
   goldfishBundle?: GoldfishLootDropEntry[];
   giantDrops?: CatchLootDropEntry[];
   specimenDrops?: CatchLootDropEntry[];
+  mythicRigDrop?: {
+    rigId: string;
+    name: string;
+    weightG: number;
+    perkId: TerminalStatId;
+    instanceId: string;
+  };
 }
 
 function rollGoldfishJackpotDrops(
@@ -2165,6 +2179,13 @@ function pickBiasedSet(tierId: LootboxTierId, preferSetIds: Set<GearSetId>, bias
   return pickSetForLootbox(tierId);
 }
 
+function ascendDropRarity(rarity: ItemRarity): ItemRarity {
+  if (rarity === 'basic') return 'uncommon';
+  if (rarity === 'uncommon') return 'rare';
+  if (rarity === 'rare') return 'unique';
+  return rarity;
+}
+
 function rollWeightedBundleDrops(
   profile: PlayerProfile,
   count: number,
@@ -2175,12 +2196,15 @@ function rollWeightedBundleDrops(
     rareChance: number;
     mode: 'heavy' | 'finesse' | 'balanced';
     preferTopHalfLures: boolean;
+    ascendRarity?: boolean;
   }
 ): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
-  const { tierId, setChance, uniqueChance, rareChance, mode, preferTopHalfLures } = opts;
+  const { tierId, setChance, uniqueChance, rareChance, mode, preferTopHalfLures, ascendRarity } = opts;
   const rollDropRarity = (): ItemRarity => {
     const r = Math.random();
-    return r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
+    const base: ItemRarity =
+      r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
+    return ascendRarity ? ascendDropRarity(base) : base;
   };
 
   let working = profile;
@@ -2362,6 +2386,7 @@ function rollWeightedBundleDrops(
   }
 
   const rarityRank: Record<ItemRarity, number> = {
+    mythic: 5,
     set: 4,
     unique: 3,
     rare: 2,
@@ -2380,21 +2405,28 @@ function rollWeightedBundleDrops(
 function rollGiantFishAdditionalDrops(
   profile: PlayerProfile,
   lengthCm: number,
-  weightKg: number
+  weightKg: number,
+  rpgBonuses?: AggregatedRpgBonuses
 ): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
-  const count = computeGiantFishDropCount(lengthCm, weightKg);
-  if (count <= 0) {
+  const baseCount = computeGiantFishDropCount(lengthCm, weightKg);
+  if (baseCount <= 0) {
     return { profile, drops: [] };
   }
+  const extraCount = rpgBonuses?.mythicDoubleRewards
+    ? Math.max(1, Math.min(3, Math.ceil(baseCount * 0.5)))
+    : 0;
+  const count = baseCount + extraCount;
 
-  const giantScore = (count - 1) / (GIANT_DROP_MAX_COUNT - 1);
+  const giantScore = (baseCount - 1) / (GIANT_DROP_MAX_COUNT - 1);
+  const rawSetChance = 0.08 + giantScore * 0.14;
   return rollWeightedBundleDrops(profile, count, {
     tierId: giantScore >= 0.65 ? 'unique' : giantScore >= 0.25 ? 'rare' : 'uncommon',
-    setChance: 0.08 + giantScore * 0.14,
+    setChance: rpgBonuses?.mythicRarityAscend ? Math.min(0.55, rawSetChance * 2) : rawSetChance,
     uniqueChance: 0.14 + giantScore * 0.38,
     rareChance: 0.42 + giantScore * 0.06,
     mode: 'heavy',
     preferTopHalfLures: giantScore >= 0.3,
+    ascendRarity: Boolean(rpgBonuses?.mythicRarityAscend),
   });
 }
 
@@ -2402,7 +2434,8 @@ function rollSpecimenTrophyDrops(
   profile: PlayerProfile,
   speciesId: FishSpeciesId,
   lengthCm: number,
-  sizeCategory?: FishSizeCategory
+  sizeCategory?: FishSizeCategory,
+  rpgBonuses?: AggregatedRpgBonuses
 ): { profile: PlayerProfile; drops: CatchLootDropEntry[] } {
   if (speciesId === 'small_perch' || speciesId === 'small_pike') {
     return { profile, drops: [] };
@@ -2422,20 +2455,112 @@ function rollSpecimenTrophyDrops(
         )
       )
     : 0.5;
-  const count = trophyFrac >= 0.85 ? 3 : trophyFrac >= 0.5 ? 2 : 1;
+  const baseCount = trophyFrac >= 0.85 ? 3 : trophyFrac >= 0.5 ? 2 : 1;
+  const count = rpgBonuses?.mythicDoubleRewards
+    ? baseCount + Math.max(1, Math.min(3, Math.ceil(baseCount * 0.5)))
+    : baseCount;
   const isFinesse = FINESSE_SPECIES.has(speciesId);
   const isHeavy =
     speciesId === 'large_pike' ||
     speciesId === 'wels_catfish' ||
     speciesId === 'zander';
+  const rawSetChance = trophyFrac >= 0.85 ? 0.28 : trophyFrac >= 0.5 ? 0.22 : 0.16;
   return rollWeightedBundleDrops(profile, count, {
     tierId: trophyFrac >= 0.5 ? 'unique' : 'rare',
-    setChance: trophyFrac >= 0.85 ? 0.28 : trophyFrac >= 0.5 ? 0.22 : 0.16,
+    setChance: rpgBonuses?.mythicRarityAscend ? Math.min(0.55, rawSetChance * 2) : rawSetChance,
     uniqueChance: trophyFrac >= 0.85 ? 0.52 : trophyFrac >= 0.5 ? 0.42 : 0.28,
     rareChance: trophyFrac >= 0.85 ? 0.4 : 0.44,
     mode: isFinesse ? 'finesse' : isHeavy ? 'heavy' : 'balanced',
     preferTopHalfLures: true,
+    ascendRarity: Boolean(rpgBonuses?.mythicRarityAscend),
   });
+}
+
+function rollMythicRigDrop(
+  profile: PlayerProfile,
+  speciesId: FishSpeciesId,
+  lengthCm: number,
+  sizeCategory: FishSizeCategory
+): {
+  profile: PlayerProfile;
+  mythicRigDrop?: CatchDropOutcome['mythicRigDrop'];
+} {
+  if (
+    speciesId === 'small_perch' ||
+    speciesId === 'small_pike' ||
+    speciesId === 'goldfish' ||
+    sizeCategory !== 'trophy'
+  ) {
+    return { profile };
+  }
+  const sp = FISH_SPECIES[speciesId];
+  const trophyBand = FISH_SIZE_TIERS[speciesId]?.trophy;
+  if (!sp || !trophyBand) return { profile };
+
+  const lenFrac = Math.max(
+    0,
+    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
+  );
+  const trophyFrac = Math.max(
+    0,
+    Math.min(
+      1,
+      (lengthCm - trophyBand.minLengthCm) /
+        Math.max(1, trophyBand.maxLengthCm - trophyBand.minLengthCm)
+    )
+  );
+
+  // Guaranteed Mythic drop on top 3% species record-breakers; scaling chance across trophy band
+  const dropChance =
+    lenFrac >= 0.97
+      ? 1.0
+      : trophyFrac >= 0.75
+      ? 0.08 + ((lenFrac - 0.75) / Math.max(0.05, 0.22)) * 0.37
+      : 0.025 + trophyFrac * 0.045;
+  if (Math.random() >= Math.min(1, Math.max(0.025, dropChance))) {
+    return { profile };
+  }
+
+  const perkId = MYTHIC_RIG_STAT_IDS[Math.floor(Math.random() * MYTHIC_RIG_STAT_IDS.length)];
+  const heavyPerk = perkId === 'mythic_drag_50kg' || perkId === 'mythic_cast_200m';
+  const rigPool = heavyPerk
+    ? ['cheburashka', 'jighead', 'jig_rig', 'carolina', 'texas']
+    : ['cheburashka', 'jighead', 'jig_rig', 'dropshot', 'carolina', 'texas', 'mormyshka_rig'];
+  const pickedRigId = rigPool[Math.floor(Math.random() * rigPool.length)];
+  const rg = RIGS.find((r) => r.id === pickedRigId) ?? RIGS[1];
+
+  const weightPoolIds = heavyPerk
+    ? ['w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60']
+    : rg.id === 'mormyshka_rig'
+    ? ['w_05', 'w_07', 'w_1', 'w_15', 'w_2']
+    : ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40'];
+  const pickedWeightId = weightPoolIds[Math.floor(Math.random() * weightPoolIds.length)];
+  const wSpec =
+    WEIGHTS.find((w) => w.id === pickedWeightId && w.grams > 0) ??
+    getDefaultWeightForRig(rg.id);
+
+  const added = addTerminalInstanceToInventory(
+    profile,
+    'rig',
+    rg.id,
+    'mythic',
+    1,
+    'lootbox',
+    true,
+    [{ id: perkId, value: 1 }],
+    { weightId: wSpec.id, weightG: wSpec.grams }
+  );
+
+  return {
+    profile: added.profile,
+    mythicRigDrop: {
+      rigId: rg.id,
+      name: rg.name,
+      weightG: wSpec.grams,
+      perkId,
+      instanceId: added.instance.instanceId,
+    },
+  };
 }
 
 /**
@@ -2460,8 +2585,9 @@ export function rollCatchLootDrops(
     0,
     Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
   );
-  const keyMult = 1 + (rpgBonuses?.keyFinderPct ?? 0) / 100;
-  const treasureMult = 1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100;
+  const keyMult = (1 + (rpgBonuses?.keyFinderPct ?? 0) / 100) * (rpgBonuses?.mythicKeySurge ? 2.0 : 1.0);
+  const treasureMult =
+    (1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100) * (rpgBonuses?.mythicDoubleRewards ? 1.85 : 1.0);
   const tierKeyBonus = tier === 'trophy' ? 0.16 : tier === 'big' ? 0.04 : 0;
   const tierLureBonus = tier === 'trophy' ? 0.09 : tier === 'big' ? 0.025 : 0;
 
@@ -2511,7 +2637,7 @@ export function rollCatchLootDrops(
   let keysFound = 0;
   let bonusLure: CatchDropOutcome['bonusLure'];
 
-  if (Math.random() < Math.min(0.95, baseKeyChance * keyMult)) {
+  if (Math.random() < Math.min(rpgBonuses?.mythicKeySurge ? 0.98 : 0.95, baseKeyChance * keyMult)) {
     const baseDoubleRoll =
       speciesId === 'wels_catfish'
         ? 0.55
@@ -2530,10 +2656,16 @@ export function rollCatchLootDrops(
     const doubleRollChance = tier === 'trophy' ? Math.max(baseDoubleRoll, 0.35) : baseDoubleRoll;
     const trophyDouble = doubleRollChance > 0 && Math.random() < doubleRollChance;
     keysFound = trophyDouble ? 2 : 1;
+    if (rpgBonuses?.mythicDoubleRewards) {
+      keysFound *= 2;
+    }
+    if (rpgBonuses?.mythicKeySurge) {
+      keysFound += 1;
+    }
     working = addLootboxKeys(working, keysFound);
   }
 
-  if (Math.random() < Math.min(0.65, baseLureChance * treasureMult)) {
+  if (Math.random() < Math.min(rpgBonuses?.mythicDoubleRewards ? 0.9 : 0.65, baseLureChance * treasureMult)) {
     const lureTierHint: LootboxTierId =
       speciesId === 'wels_catfish' || speciesId === 'large_pike' || tier === 'trophy'
         ? 'unique'
@@ -2572,10 +2704,15 @@ export function rollCatchLootDrops(
         : speciesId === 'european_chub'
         ? 0.16 + sizeFrac * 0.28
         : 0.10 + sizeFrac * 0.25) + (tier === 'trophy' ? 0.1 : 0);
-    const rarity: ItemRarity =
+    const rawRarity: ItemRarity =
       r < uniqueChance ? 'unique' : r < uniqueChance + rareChance ? 'rare' : 'uncommon';
+    const rarity: ItemRarity = rpgBonuses?.mythicRarityAscend
+      ? ascendDropRarity(rawRarity)
+      : rawRarity;
     const stats = rollLureStatsForRarity(rarity, lure);
-    const qty = lure.category === 'softbait' ? lure.packSize : 1;
+    const baseQty = lure.category === 'softbait' ? lure.packSize : 1;
+    const qty =
+      rpgBonuses?.mythicDoubleRewards && lure.category === 'softbait' ? baseQty * 2 : baseQty;
     const added = addSpecialLureStack(working, lure.id, chosenColor.id, qty, rarity, stats);
     working = added.profile;
     bonusLure = {
@@ -2589,13 +2726,15 @@ export function rollCatchLootDrops(
     };
   }
 
-  const giantRes = rollGiantFishAdditionalDrops(working, lengthCm, weightKg);
+  const giantRes = rollGiantFishAdditionalDrops(working, lengthCm, weightKg, rpgBonuses);
   working = giantRes.profile;
   const specimenRes =
     giantRes.drops.length === 0
-      ? rollSpecimenTrophyDrops(working, speciesId, lengthCm, tier)
+      ? rollSpecimenTrophyDrops(working, speciesId, lengthCm, tier, rpgBonuses)
       : { profile: working, drops: [] };
   working = specimenRes.profile;
+  const mythicRes = rollMythicRigDrop(working, speciesId, lengthCm, tier);
+  working = mythicRes.profile;
 
   return {
     profile: working,
@@ -2605,6 +2744,7 @@ export function rollCatchLootDrops(
       bonusLure,
       giantDrops: giantRes.drops.length > 0 ? giantRes.drops : undefined,
       specimenDrops: specimenRes.drops.length > 0 ? specimenRes.drops : undefined,
+      mythicRigDrop: mythicRes.mythicRigDrop,
     },
   };
 }
@@ -2679,6 +2819,7 @@ const RARITY_RANK_TERM: Record<ItemRarity, number> = {
   rare: 2,
   unique: 3,
   set: 4,
+  mythic: 5,
 };
 
 export function generateTerminalInstanceId(kind: 'leader' | 'rig'): string {
@@ -2879,7 +3020,7 @@ export function consumeOneLeaderUnit(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === leaderId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (!forceRemove && hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (!forceRemove && (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
       return { profile, remainingQty: inst.qty };
     }
     const actualRemove = Math.min(inst.qty, removeCount);
@@ -2950,7 +3091,7 @@ export function damageLeaderDurability(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === leaderId && i.qty > 0);
     if (idx < 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
     const inst = list[idx];
-    if (hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, wornOut: false, newDurability: 100, remainingQty: inst.qty };
     }
     const spec = LEADERS.find((l) => l.id === leaderId);
@@ -3048,7 +3189,7 @@ export function consumeOneRigUnit(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === rigId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (!forceRemove && hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (!forceRemove && (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
       return { profile, remainingQty: inst.qty };
     }
     const actualRemove = Math.min(inst.qty, removeCount);
@@ -3119,7 +3260,7 @@ export function damageRigDurability(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === rigId && i.qty > 0);
     if (idx < 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
     const inst = list[idx];
-    if (hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, wornOut: false, newDurability: 100, remainingQty: inst.qty };
     }
     const spec = RIGS.find((r) => r.id === rigId);
@@ -3226,7 +3367,7 @@ export function applyTerminalTackleLoss(
   if (loadout.lure.supportsRig && loadout.rig.id !== 'direct') {
     const rgInst = getRigInstanceById(working, instanceIds?.rigInstanceId, loadout.rig.id);
     rigHasBuiltInWeight = Boolean(rgInst?.weightG && rgInst.weightG > 0);
-    const rgProtected = hasTerminalStat(rgInst?.stats, 'term_indestructible');
+    const rgProtected = isMythicRigInstance(rgInst) || hasTerminalStat(rgInst?.stats, 'term_indestructible');
     if (!rgProtected) {
       const res = consumeOneRigUnit(working, loadout.rig.id, rgInst?.instanceId);
       working = res.profile;

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.32';
+export const APP_VERSION = '1.7.0';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.0',
+    date: 'Dec 30, 2026',
+    title: 'Mythic Rarity & 8 Independent Mythic Rigs',
+    highlights: [
+      'Introduced the new crimson-orange MYTHIC rarity tier — independent non-set chase items that are always indestructible (1×) and never drop from lootboxes.',
+      'Mythic Rigs drop exclusively from Trophy-tier catches of non-juvenile species (guaranteed on top 3% record-breakers, scaling across the Trophy bracket).',
+      '8 unique game-changing Mythic Rig perks: Twin Echo (2× numeric Rod/Reel/Braid stats), Titan Drag (50kg, capped at 1.15× line strength), Omni-Test (0.1–100g), Double Spoils (2× FC & drops), Horizon Cast (200m), Golden Ring (35-catch charge → 5s water ring → guaranteed Trophy or 10× Goldfish), Ascended Drops (+1 rarity tier & 2× Set chance), and Key Surge (2× chance & +1 key).',
+      'Full 3D Golden Ring water beacon, Catch Showcase Mythic drop banner, Active Buffs & Item Info support, Marketplace Mythic filter, and complete EN/RU/KA translations with small-display polish.',
+    ],
+  },
   {
     version: '1.6.32',
     date: 'Dec 30, 2026',

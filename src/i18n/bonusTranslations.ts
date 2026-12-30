@@ -1528,6 +1528,142 @@ const TERMINAL_STAT_I18N: Record<TerminalStatId, Record<AppLang, LocalizedStatEn
     ru: { label: 'Неразрушимый', short: 'Нетеряемый', desc: 'Не изнашивается и не теряется.' },
     ka: { label: 'უკარგავი', short: 'უკარგავი', desc: 'არ ცვდება და არ იკარგება.' },
   },
+  mythic_double_gear_stats: {
+    en: {
+      label: 'Twin Echo (2× Gear Stats)',
+      short: '2× Gear Stats',
+      desc: 'Doubles all rolled numeric RPG stats on equipped Rod, Reel & Braid (does not double Set bonuses or Boolean perks). Always indestructible.',
+    },
+    ru: {
+      label: 'Двойное эхо (2× статы)',
+      short: '2× статы',
+      desc: 'Удваивает все числовые RPG-статы на удочке, катушке и шнуре (не удваивает бонусы сетов и булевы перки). Нетеряемый.',
+    },
+    ka: {
+      label: 'ორმაგი ექო (2× სტატები)',
+      short: '2× სტატები',
+      desc: 'აორმაგებს ანკესის, კოჭისა და ძუის ყველა რიცხვით RPG სტატს (სეტის ბონუსებისა და ბულის პერკების გარეშე). უკარგავი.',
+    },
+  },
+  mythic_drag_50kg: {
+    en: {
+      label: 'Titan Drag (50kg)',
+      short: '50kg Drag',
+      desc: 'Raises reel max drag up to 50kg (capped at 1.15× weakest braid/leader break strength; bypasses Unbreakable immunity above 1.15×). Always indestructible.',
+    },
+    ru: {
+      label: 'Титан-фрикцион (50кг)',
+      short: '50кг фрик.',
+      desc: 'Повышает фрикцион катушки до 50кг (до 1.15× прочности шнура/поводка; выше 1.15× обходит неуязвимость шнура). Нетеряемый.',
+    },
+    ka: {
+      label: 'ტიტანის ფრიქციონი (50კგ)',
+      short: '50კგ ფრიქც.',
+      desc: 'ზრდის კოჭის მაქსიმალურ ფრიქციონს 50კგ-მდე (ლიმიტი 1.15× ძუა/ლიდერი; 1.15×-ზე ზემოთ უკარგავი ძუაც შეიძლება გაწყდეს). უკარგავი.',
+    },
+  },
+  mythic_omni_test: {
+    en: {
+      label: 'Omni-Test (0.1–100g)',
+      short: '0.1–100g Test',
+      desc: 'Sets your equipped rod test range to 0.1–100g with optimal loading and zero cast break risk. Always indestructible.',
+    },
+    ru: {
+      label: 'Омни-тест (0.1–100г)',
+      short: '0.1–100г тест',
+      desc: 'Делает тест удочки 0.1–100г с идеальной загрузкой и без риска поломки на забросе. Нетеряемый.',
+    },
+    ka: {
+      label: 'ომნი-ტესტი (0.1–100გ)',
+      short: '0.1–100გ ტესტი',
+      desc: 'ანკესის ტესტი ხდება 0.1–100გ იდეალური დატვირთვით და გატეხვის რისკის გარეშე. უკარგავი.',
+    },
+  },
+  mythic_double_rewards: {
+    en: {
+      label: 'Double Spoils (2×)',
+      short: '2× Spoils',
+      desc: '2× FishCoins, 2× regular catch drops (keys & lure packs), and +50% extra giant/specimen drops (max +3). Goldfish FC gets +50%. Always indestructible.',
+    },
+    ru: {
+      label: 'Двойная добыча (2×)',
+      short: '2× награды',
+      desc: '2× FishCoins, 2× обычного дропа (ключи и пачки приманок) и +50% доп. наград за гигантов (макс. +3). Золотая рыбка: +50% FC. Нетеряемый.',
+    },
+    ka: {
+      label: 'ორმაგი ნადავლი (2×)',
+      short: '2× ჯილდო',
+      desc: '2× FishCoins, 2× ჩვეულებრივი დროპი (გასაღებები და სატყუარები) და +50% ბონუს ნადავლი გიგანტებზე (მაქს. +3). ოქროს თევზი: +50% FC. უკარგავი.',
+    },
+  },
+  mythic_cast_200m: {
+    en: {
+      label: 'Horizon Cast (200m)',
+      short: '200m Cast',
+      desc: 'Unlocks extreme casting up to 200m (clamped by lake shore & remaining spool line). Pairs brilliantly with Infinite Spool. Always indestructible.',
+    },
+    ru: {
+      label: 'Горизонт (200м заброс)',
+      short: '200м заброс',
+      desc: 'Открывает сверхдальний заброс до 200м (ограничен берегом и остатком шнура). Идеально с Бесконечной шпулей. Нетеряемый.',
+    },
+    ka: {
+      label: 'ჰორიზონტი (200მ სროლა)',
+      short: '200მ სროლა',
+      desc: 'ხსნის შორს გასროლას 200მ-მდე (ლიმიტი ნაპირი და ძუის მარაგი). იდეალურია უსასრულო კოჭასთან. უკარგავი.',
+    },
+  },
+  mythic_golden_ring: {
+    en: {
+      label: 'Golden Ring (35 Catches)',
+      short: 'Golden Ring',
+      desc: 'Every 35 active catches while equipped spawns a 5s Golden Ring on the water. Cast inside for guaranteed Trophy or 10× Goldfish odds (35% upgrade). Always indestructible.',
+    },
+    ru: {
+      label: 'Золотое кольцо (35 рыб)',
+      short: 'Золотое кольцо',
+      desc: 'Каждые 35 активных поимок открывает на воде 5-сек. Золотое кольцо. Попади забросом — гарант. трофей или 10× шанс Золотой рыбки (35% апгрейд). Нетеряемый.',
+    },
+    ka: {
+      label: 'ოქროს რგოლი (35 თევზი)',
+      short: 'ოქროს რგოლი',
+      desc: 'ყოველ 35 დაჭერილ თევზზე წყალზე ჩნდება 5წმ-იანი ოქროს რგოლი. ჩააგდე შიგნით გარანტ. ტროფეის ან 10× ოქროს თევზისთვის (35% აფგრეიდი). უკარგავი.',
+    },
+  },
+  mythic_rarity_ascend: {
+    en: {
+      label: 'Ascended Drops (+1 Tier)',
+      short: '+1 Drop Tier',
+      desc: 'Upgrades all caught-fish gear/lure drops by +1 rarity tier (up to Unique) and doubles Set drop chance on trophy & giant catches. Always indestructible.',
+    },
+    ru: {
+      label: 'Возвышенный лут (+1 тир)',
+      short: '+1 редкость',
+      desc: 'Повышает редкость всего дропа с рыбы на +1 тир (до Уникального) и удваивает шанс Сета на трофеях и гигантах. Нетеряемый.',
+    },
+    ka: {
+      label: 'ამაღლებული დროპი (+1)',
+      short: '+1 იშვიათობა',
+      desc: 'თევზისგან მიღებულ ყველა სატყუარას/ნივთს ზრდის +1 იშვიათობით (უნიკალურამდე) და აორმაგებს სეტის შანსს ტროფეებზე. უკარგავი.',
+    },
+  },
+  mythic_key_surge: {
+    en: {
+      label: 'Key Surge (2× Chance, +1)',
+      short: 'Key Surge',
+      desc: 'Doubles Lootbox Key drop chance from fish (up to 98%) and adds +1 bonus key whenever keys drop (excludes Goldfish jackpot). Always indestructible.',
+    },
+    ru: {
+      label: 'Поток ключей (2× шанс, +1)',
+      short: 'Ключи+',
+      desc: 'Удваивает шанс выпадения ключей с рыбы (до 98%) и даёт +1 бонусный ключ при каждом дропе (кроме джекпота Золотой рыбки). Нетеряемый.',
+    },
+    ka: {
+      label: 'გასაღებების ტალღა (2×, +1)',
+      short: 'გასაღ.+',
+      desc: 'აორმაგებს გასაღების პოვნის შანსს (98%-მდე) და ამატებს +1 ბონუს გასაღებს ყოველ დროპზე (ოქროს თევზის გარეშე). უკარგავი.',
+    },
+  },
 };
 
 export function getLocalizedTerminalStat(id: TerminalStatId, lang: AppLang): LocalizedStatEntry {

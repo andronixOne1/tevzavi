@@ -155,6 +155,13 @@ export interface SceneVisualState {
   retrieveSpeed: 1 | 2 | 3;
   fightReelBoost?: number;
   crosshairDistanceM: number;
+  goldenRing?: {
+    active: boolean;
+    x: number;
+    z: number;
+    radiusM: number;
+    remainingFrac: number;
+  };
   lureWorldPos: { x: number; y: number; z: number };
   lureVisible: boolean;
   rodBendLoad: number;
@@ -989,6 +996,10 @@ export class LakeScene {
 
   private splashRing: THREE.Mesh;
   private crosshairGroup: THREE.Group;
+  private goldenBeaconGroup: THREE.Group;
+  private goldenBeaconTimerRing: THREE.Mesh;
+  private goldenBeaconOuterMat: THREE.MeshBasicMaterial;
+  private goldenBeaconFillMat: THREE.MeshBasicMaterial;
 
   // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
@@ -1343,6 +1354,49 @@ export class LakeScene {
     this.crosshairGroup.position.y = 0.09;
     this.crosshairGroup.visible = false;
     this.scene.add(this.crosshairGroup);
+
+    this.goldenBeaconGroup = new THREE.Group();
+    this.goldenBeaconFillMat = new THREE.MeshBasicMaterial({
+      color: '#f59e0b',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const goldenFill = new THREE.Mesh(
+      new THREE.CircleGeometry(0.92, 40),
+      this.goldenBeaconFillMat
+    );
+    goldenFill.rotation.x = -Math.PI / 2;
+    this.goldenBeaconOuterMat = new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const goldenOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.86, 1.0, 44),
+      this.goldenBeaconOuterMat
+    );
+    goldenOuter.rotation.x = -Math.PI / 2;
+    goldenOuter.position.y = 0.02;
+    this.goldenBeaconTimerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.72, 0.81, 44),
+      new THREE.MeshBasicMaterial({
+        color: '#ff4d3d',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    this.goldenBeaconTimerRing.rotation.x = -Math.PI / 2;
+    this.goldenBeaconTimerRing.position.y = 0.04;
+    this.goldenBeaconGroup.add(goldenFill, goldenOuter, this.goldenBeaconTimerRing);
+    this.goldenBeaconGroup.position.y = 0.14;
+    this.goldenBeaconGroup.visible = false;
+    this.scene.add(this.goldenBeaconGroup);
 
     window.addEventListener('resize', this.handleResize);
     this.animate();
@@ -2528,6 +2582,7 @@ export class LakeScene {
     const prevRain = this.rainLines.visible;
     const prevSplash = this.splashRing.visible;
     const prevCrosshair = this.crosshairGroup.visible;
+    const prevGolden = this.goldenBeaconGroup.visible;
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
     const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
@@ -2545,6 +2600,7 @@ export class LakeScene {
       this.rainLines.visible = false;
       this.splashRing.visible = false;
       this.crosshairGroup.visible = false;
+      this.goldenBeaconGroup.visible = false;
       if (this.dustPoints) this.dustPoints.visible = false;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
@@ -2584,6 +2640,7 @@ export class LakeScene {
       this.rainLines.visible = prevRain;
       this.splashRing.visible = prevSplash;
       this.crosshairGroup.visible = prevCrosshair;
+      this.goldenBeaconGroup.visible = prevGolden;
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
@@ -5116,6 +5173,23 @@ if (uwWeedWp.y > -0.06) {
         this.crosshairGroup.scale.setScalar(1 + Math.sin(elapsed * 10) * 0.1);
       } else {
         this.crosshairGroup.visible = false;
+      }
+
+      if (st.goldenRing?.active) {
+        this.goldenBeaconGroup.visible = true;
+        this.goldenBeaconGroup.position.set(
+          st.goldenRing.x,
+          0.14 + Math.sin(elapsed * 5.2) * 0.035,
+          st.goldenRing.z
+        );
+        const rPulse = st.goldenRing.radiusM * (1 + Math.sin(elapsed * 7.5) * 0.045);
+        this.goldenBeaconGroup.scale.setScalar(rPulse);
+        const rem = Math.max(0.05, Math.min(1, st.goldenRing.remainingFrac));
+        this.goldenBeaconTimerRing.scale.setScalar(0.25 + 0.75 * rem);
+        this.goldenBeaconOuterMat.opacity = 0.78 + Math.sin(elapsed * 10) * 0.18;
+        this.goldenBeaconFillMat.opacity = 0.18 + Math.sin(elapsed * 6) * 0.08;
+      } else {
+        this.goldenBeaconGroup.visible = false;
       }
 
       if (st.lureVisible) {

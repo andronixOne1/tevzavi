@@ -53,6 +53,8 @@ export interface SetupPhysicsReport {
   /** Positive = sinks (m/s), negative = floats up (m/s), 0 = suspends */
   sinkRateMs: number;
   effectiveBreakKg: number;
+  /** Effective max reel drag (kg) — upgraded to min(50, lineLimit*1.15) by Mythic 50kg Drag rig */
+  effectiveMaxDragKg: number;
   /** Shock absorption multiplier from fluorocarbon stretch + soft rod blank flex (1.0..1.58) */
   shockCushionMultiplier: number;
   /** Dynamic fight break threshold (kg) after fluorocarbon & rod softness shock absorption */
@@ -184,8 +186,10 @@ export function evaluateSetup(
   const effJigCrispMult = 1 + (rpg?.jigCrispPct ?? 0) / 100;
   const effShockAbsBonus = (rpg?.shockAbsPct ?? 0) / 100;
   const effBiteSensBonus = (rpg?.biteSensPct ?? 0) / 100;
-  const effMaxTestG =
-    rod.maxTestG * effHeavyTolMult * (rpg?.braidIgnoreRodLimit ? 1.45 : 1.0);
+  const effMinTestG = rpg?.mythicOmniTest ? 0.1 : rod.minTestG;
+  const effMaxTestG = rpg?.mythicOmniTest
+    ? Math.max(100, rod.maxTestG * effHeavyTolMult)
+    : rod.maxTestG * effHeavyTolMult * (rpg?.braidIgnoreRodLimit ? 1.45 : 1.0);
   const effReelMaxWeightG = reel.optimalMaxWeightG * effHeavyTolMult;
 
   // 1. Rod loading & tip-response physics
@@ -195,22 +199,22 @@ export function evaluateSetup(
   let jigEfficiency = 1.0;
   let rodTipResponsiveness = 1.0;
   let rodTipStaticSag = 0.05;
-  let rodStatusMessage = `Optimal load (${rod.minTestG}–${rod.maxTestG}g)`;
+  let rodStatusMessage = `Optimal load (${effMinTestG}–${effMaxTestG.toFixed(effMaxTestG >= 100 ? 0 : 1)}g)`;
 
-  if (totalWeightG < rod.minTestG) {
+  if (totalWeightG < effMinTestG) {
     rodStatus = 'under';
-    const underRatio = Math.min(1, (rod.minTestG - totalWeightG) / rod.minTestG);
+    const underRatio = Math.min(1, (effMinTestG - totalWeightG) / effMinTestG);
     rodCastEfficiency = Math.max(0.24, 1 - 0.68 * Math.pow(underRatio, 0.8));
     jigEfficiency = Math.max(0.42, 1 - 0.48 * underRatio);
     // Under-test: blank doesn't load — tip is very sharp, stiff & snappy!
     rodTipResponsiveness = Number((1.35 + underRatio * 0.65).toFixed(2));
     rodTipStaticSag = 0.006;
-    rodStatusMessage = `Under-test (${totalWeightG}g < ${rod.minTestG}g): sharp/rigid tip, weak blank load.`;
+    rodStatusMessage = `Under-test (${totalWeightG}g < ${effMinTestG}g): sharp/rigid tip, weak blank load.`;
     warnings.push(
       translateKey(getCurrentLang(), 'warn.rodUnder', {
         w: totalWeightG,
         rod: rod.name,
-        min: rod.minTestG,
+        min: effMinTestG,
       })
     );
   } else if (totalWeightG > effMaxTestG) {
@@ -323,7 +327,10 @@ export function evaluateSetup(
     effCastDistMult *
     leaderCastMult;
 
-  const ballisticMaxM = Math.max(2.5, Math.min(165, rawDistance));
+  const rawScaledDist = rpg?.mythicCast200m
+    ? Math.max(rawDistance * 2.1, 145 + Math.pow(Math.max(0.5, totalWeightG), 0.35) * 18)
+    : rawDistance;
+  const ballisticMaxM = Math.max(2.5, Math.min(rpg?.mythicCast200m ? 200 : 165, rawScaledDist));
   const cappedBySpoolM =
     typeof remainingLineM === 'number' && !rpg?.braidInfiniteSpool
       ? Math.max(0, Math.min(ballisticMaxM, remainingLineM))
@@ -443,6 +450,14 @@ export function evaluateSetup(
     );
   }
 
+  const weakestLineKg = Math.min(
+    braid.breakKg,
+    leader.id === 'none' ? braid.breakKg : leader.breakKg
+  );
+  const effectiveMaxDragKg = rpg?.mythicDrag50kg
+    ? Number(Math.max(reel.maxDragKg, Math.min(50, weakestLineKg * 1.15)).toFixed(1))
+    : reel.maxDragKg;
+
   return {
     totalWeightG,
     rodStatus,
@@ -457,6 +472,7 @@ export function evaluateSetup(
     rodTipStaticSag,
     sinkRateMs,
     effectiveBreakKg,
+    effectiveMaxDragKg,
     shockCushionMultiplier,
     effectiveFightBreakKg,
     tackleSensitivity,
@@ -1550,7 +1566,8 @@ export function createHookedFish(
   distanceM: number,
   depthM: number,
   rpg?: AggregatedRpgBonuses,
-  maxDepthCapM: number = MAX_LAKE_DEPTH_M
+  maxDepthCapM: number = MAX_LAKE_DEPTH_M,
+  forceTrophy = false
 ): HookedFish {
   // 3-tier size category roll (small / big / trophy), scaled strongly by lure size, depth & RPG bigger-fish stats
   const tiers = FISH_SIZE_TIERS[species.id];
@@ -1621,11 +1638,18 @@ export function createHookedFish(
   const totalTierW = weightedTiers.reduce((sum, t) => sum + t.w, 0);
   let tr = Math.random() * totalTierW;
   let chosen = weightedTiers[0];
-  for (const t of weightedTiers) {
-    tr -= t.w;
-    if (tr <= 0) {
-      chosen = t;
-      break;
+  const forcedTrophyBand = forceTrophy
+    ? weightedTiers.find((t) => t.cat === 'trophy')
+    : undefined;
+  if (forcedTrophyBand) {
+    chosen = forcedTrophyBand;
+  } else {
+    for (const t of weightedTiers) {
+      tr -= t.w;
+      if (tr <= 0) {
+        chosen = t;
+        break;
+      }
     }
   }
 

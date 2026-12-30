@@ -146,6 +146,13 @@ export interface FishingHudProps {
   onOpenTimedEvents?: () => void;
   techniqueCue?: { id: number; label: string } | null;
   activeTechnique?: FishingTechniqueInfo | null;
+  goldenRingStatus?: {
+    catches: number;
+    target: number;
+    live: boolean;
+    timeLeftS: number;
+    castActive: boolean;
+  } | null;
   sceneRef?: React.RefObject<LakeScene | null>;
 }
 
@@ -324,6 +331,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   onOpenTimedEvents,
   techniqueCue = null,
   activeTechnique = null,
+  goldenRingStatus = null,
   sceneRef,
 }) => {
   const { lang, setLang, t } = useI18n();
@@ -510,7 +518,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           loadout.leader.breakKg
         ).isThinLine
       : false;
-  const dragKg = Number(((dragPercent / 100) * loadout.reel.maxDragKg).toFixed(1));
+  const dragKg = Number(((dragPercent / 100) * physics.effectiveMaxDragKg).toFixed(1));
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
   const primaryDisabled =
@@ -1193,6 +1201,35 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <span className="buffs-hud-label">{t('buffs.shortLabel')}</span>
           <span className="buffs-hud-count">{buffSummary.totalBuffCount}</span>
         </button>
+        {goldenRingStatus && (
+          <div
+            className={`hud-golden-ring-pill ${
+              goldenRingStatus.live
+                ? 'is-live'
+                : goldenRingStatus.castActive
+                ? 'is-cast-active'
+                : goldenRingStatus.catches >= goldenRingStatus.target
+                ? 'is-ready'
+                : ''
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <Zap size={12} strokeWidth={2.2} />
+            <span>
+              {goldenRingStatus.live
+                ? t('hud.goldenRingLive', { s: goldenRingStatus.timeLeftS.toFixed(1) })
+                : goldenRingStatus.castActive
+                ? t('hud.goldenCastActive')
+                : goldenRingStatus.catches >= goldenRingStatus.target
+                ? t('hud.goldenRingReady')
+                : t('hud.goldenRingCharge', {
+                    cur: goldenRingStatus.catches,
+                    max: goldenRingStatus.target,
+                  })}
+            </span>
+          </div>
+        )}
         </div>
 
         {/* Compact collapsible depth/sonar pill */}

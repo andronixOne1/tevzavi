@@ -7,6 +7,7 @@ export const RARITY_RANK: Record<ItemRarity, number> = {
   rare: 2,
   unique: 3,
   set: 4,
+  mythic: 5,
 };
 
 export interface RarityComparable {

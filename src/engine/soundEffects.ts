@@ -189,7 +189,12 @@ export function playLootboxRevealSfx(rarity: ItemRarity): void {
   const ctx = getSfxContext();
   if (!ctx) return;
   try {
-    if (rarity === 'unique' || rarity === 'set') {
+    if (rarity === 'mythic') {
+      [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((n, i) =>
+        playTone(ctx, n, 0.58, i < 2 ? 'sawtooth' : 'sine', i < 2 ? 0.042 : 0.068, n * 1.005, i * 0.068)
+      );
+      playNoiseBurst(ctx, 0.34, 'bandpass', 1800, 4800, 0.9, 0.055, 0.08);
+    } else if (rarity === 'unique' || rarity === 'set') {
       const chord = rarity === 'set' ? [587.33, 739.99, 880, 1174.66] : [523.25, 659.25, 783.99, 1046.5, 1567.98];
       chord.forEach((n, i) => playTone(ctx, n, 0.45, 'sine', 0.065, n, i * 0.075));
       playNoiseBurst(ctx, 0.22, 'highpass', 3500, 6000, 0.8, 0.04, 0.05);

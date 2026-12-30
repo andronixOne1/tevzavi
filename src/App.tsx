@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, ShieldAlert, Smartphone, Vibrate } from 'lucide-react';
 import {
   BRAIDS,
+  FISH_SPECIES,
   LEADERS,
   LURES,
   REEL_GEAR_RATIOS,
@@ -87,6 +88,7 @@ import {
   playErrorSfx,
   playFootstepSfx,
   playHooksetSfx,
+  playLootboxRevealSfx,
   playLureWobbleSfx,
   playPartyInviteSfx,
   playPresetSwitchSfx,
@@ -259,6 +261,7 @@ import {
   hasPlayableLoadout,
   isLoadoutRiggedToFish,
   LOW_LINE_THRESHOLD_M,
+  MYTHIC_GOLDEN_RING_TARGET_CATCHES,
   makeLureStackKey,
   openLootbox,
   purchaseLootboxKeys,
@@ -605,6 +608,9 @@ export default function App() {
     snagProgress: number;
     snagOverloadPct: number;
     activeTechnique: FishingTechniqueInfo | null;
+    goldenRingLive: boolean;
+    goldenRingTimeLeftS: number;
+    goldenCastActive: boolean;
   }>(() => {
     const initSpot = getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0];
     return {
@@ -625,6 +631,9 @@ export default function App() {
       snagProgress: 0,
       snagOverloadPct: 0,
       activeTechnique: null,
+      goldenRingLive: false,
+      goldenRingTimeLeftS: 0,
+      goldenCastActive: false,
     };
   });
 
@@ -632,7 +641,7 @@ export default function App() {
     if (!profile) return null;
     const exact = getGearInstanceById(profile, 'rod', rodInstanceId);
     if (exact && exact.baseId === loadout.rod.id) return exact;
-    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4 };
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4, mythic: 5 };
     const matches = (profile.rodInstances ?? [])
       .filter((i) => i.baseId === loadout.rod.id)
       .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
@@ -643,7 +652,7 @@ export default function App() {
     if (!profile) return null;
     const exact = getGearInstanceById(profile, 'reel', reelInstanceId);
     if (exact && exact.baseId === loadout.reel.id) return exact;
-    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4 };
+    const rank: Record<string, number> = { basic: 0, uncommon: 1, rare: 2, unique: 3, set: 4, mythic: 5 };
     const matches = (profile.reelInstances ?? [])
       .filter((i) => i.baseId === loadout.reel.id)
       .sort((a, b) => (rank[b.rarity ?? 'basic'] ?? 0) - (rank[a.rarity ?? 'basic'] ?? 0));
@@ -840,6 +849,13 @@ export default function App() {
     swipeLastY: 0,
     fightLookYawOffsetRad: 0,
     fightLookPitchOffsetRad: 0,
+    goldenRingActive: false,
+    goldenRingX: 0,
+    goldenRingZ: 0,
+    goldenRingRadiusM: 3.2,
+    goldenRingTimerS: 0,
+    goldenRingRetryCooldownS: 0,
+    goldenCastActive: false,
   });
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1342,6 +1358,7 @@ export default function App() {
     s.fightLookPitchOffsetRad = 0;
     s.moveForward = 0;
     s.moveStrafe = 0;
+    s.goldenCastActive = false;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -2791,6 +2808,46 @@ export default function App() {
       const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId, sceneRef.current);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
+      // Mythic Golden Ring skill-shot loop (charges over 35 active catches while equipped)
+      const rpgRing = latestPropsRef.current.rpgBonuses;
+      const profRing = latestPropsRef.current.profile;
+      s.goldenRingRetryCooldownS = Math.max(0, s.goldenRingRetryCooldownS - dt);
+      if (rpgRing.mythicGoldenRing && profRing && (profRing.mythicGoldenRingCatches ?? 0) >= MYTHIC_GOLDEN_RING_TARGET_CATCHES) {
+        if (s.goldenRingActive) {
+          s.goldenRingTimerS -= dt;
+          if (s.goldenRingTimerS <= 0) {
+            s.goldenRingActive = false;
+            s.goldenRingTimerS = 0;
+            s.goldenRingRetryCooldownS = 30;
+          }
+        } else if (
+          (s.phase === 'idle' || s.phase === 'aiming') &&
+          !s.goldenCastActive &&
+          s.goldenRingRetryCooldownS <= 0 &&
+          maxLakeRay >= 11
+        ) {
+          const ringYawOffset = (Math.random() - 0.5) * 0.42;
+          const ringYaw = totalYaw + ringYawOffset;
+          const rayWater = getMaxWaterDistanceAlongRay(sp, ringYaw, activeLakeId, sceneRef.current);
+          const useYaw = rayWater >= 11 ? ringYaw : totalYaw;
+          const useMaxWater = rayWater >= 11 ? rayWater : maxLakeRay;
+          const dist = Math.min(
+            Math.max(8, useMaxWater * 0.45),
+            Math.min(36, Math.max(8, useMaxWater - 4))
+          );
+          s.goldenRingX = sp.x - Math.sin(useYaw) * dist;
+          s.goldenRingZ = sp.z - Math.cos(useYaw) * dist;
+          s.goldenRingRadiusM = 3.2;
+          s.goldenRingTimerS = 5.0;
+          s.goldenRingActive = true;
+          playLootboxRevealSfx('mythic');
+          showToast(latestPropsRef.current.t('hud.goldenRingAppeared'), 'success', 4200);
+        }
+      } else if (s.goldenRingActive && !rpgRing.mythicGoldenRing) {
+        s.goldenRingActive = false;
+        s.goldenRingTimerS = 0;
+      }
+
       // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
       // Loaded rod easing taper: during a fight the rod flexes smoothly instead of spiking instantaneously
       const pitchDeltaRate = Math.max(0, (s.gyroPitch - s.prevGyroPitch) / Math.max(0.008, dt));
@@ -2868,6 +2925,25 @@ export default function App() {
           triggerSplashHaptic(ph.totalWeightG, computeDistanceHapticFactor(s.castTargetDist));
           const landX = sp.x + lfx * s.castTargetDist;
           const landZ = sp.z + lfz * s.castTargetDist;
+          if (s.goldenRingActive) {
+            const distToRing = Math.hypot(landX - s.goldenRingX, landZ - s.goldenRingZ);
+            if (distToRing <= s.goldenRingRadiusM + 1.2) {
+              s.goldenCastActive = true;
+              s.goldenRingActive = false;
+              s.goldenRingTimerS = 0;
+              s.goldenRingRetryCooldownS = 0;
+              const curProfRing = latestPropsRef.current.profile;
+              if (curProfRing) {
+                updateProfile({
+                  ...curProfRing,
+                  mythicGoldenRingCatches: 0,
+                  updatedAt: Date.now(),
+                });
+              }
+              playCatchFanfareSfx('trophy');
+              showToast(latestPropsRef.current.t('hud.goldenCastHit'), 'success', 4800);
+            }
+          }
           const reedHit = isInsideReedBedFor(activeLakeId, landX, landZ);
           if (
             reedHit.inReeds &&
@@ -3190,19 +3266,21 @@ export default function App() {
             const goldfishPerkMult =
               1 + (latestPropsRef.current.rpgBonuses.goldfishEncounterPct ?? 0) / 100;
             const eventModifiers =
-              isEventBonusActive || goldfishPerkMult > 1.001
+              isEventBonusActive || goldfishPerkMult > 1.001 || s.goldenCastActive
                 ? {
                     goldfishMult:
                       (isEventBonusActive && evLive.current.bonusType === 'goldfish_2x'
                         ? 2.0
-                        : 1.0) * goldfishPerkMult,
+                        : 1.0) *
+                      goldfishPerkMult *
+                      (s.goldenCastActive ? 10.0 : 1.0),
                     activityMult:
-                      isEventBonusActive && evLive.current.bonusType === 'activity_plus_30'
+                      (isEventBonusActive && evLive.current.bonusType === 'activity_plus_30'
                         ? 1.3
-                        : 1.0,
+                        : 1.0) * (s.goldenCastActive ? 2.4 : 1.0),
                   }
                 : undefined;
-            const struck =
+            const rawStruck =
               s.biteCooldownS <= 0
                 ? evaluateFishBite(
                     ld,
@@ -3225,7 +3303,13 @@ export default function App() {
                     eventModifiers
                   )
                 : null;
+            const struck =
+              rawStruck && s.goldenCastActive && Math.random() < 0.35
+                ? FISH_SPECIES.goldfish
+                : rawStruck;
             if (struck) {
+              const wasGoldenCast = s.goldenCastActive;
+              if (wasGoldenCast) s.goldenCastActive = false;
               s.phase = 'bite';
               s.biteSpecies = struck;
               const pendingFish = createHookedFish(
@@ -3234,7 +3318,8 @@ export default function App() {
                 Math.max(4, s.lureDistanceM),
                 Math.max(0.1, s.lureDepthM),
                 rpgCur,
-                scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId)
+                scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId),
+                wasGoldenCast
               );
               s.pendingBiteFish = pendingFish;
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
@@ -3539,7 +3624,7 @@ export default function App() {
         obj.lateralAngleRad += (targetLat - obj.lateralAngleRad) * Math.min(1, dt * 2.5);
 
         const resistanceKg = obj.dragForceKg * (0.85 + 0.28 * Math.sin(obj.swayPhase));
-        const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
+        const dragKg = (dragPct / 100) * ph.effectiveMaxDragKg;
         const reeling = s.primaryHeld;
         const reelBoost = reeling ? Math.max(0, Math.min(1, s.fightReelBoost)) : 0;
         const isPullingRod = s.rodLiftPower > 0.28;
@@ -4053,7 +4138,7 @@ export default function App() {
           baseFishPowerKg * staminaMult * burstMult * (isAmbushFight ? 1.12 : 1.0);
         fish.pullForceKg += (targetPull - fish.pullForceKg) * Math.min(1, dt * 4.5);
 
-        const dragKg = (dragPct / 100) * ld.reel.maxDragKg;
+        const dragKg = (dragPct / 100) * ph.effectiveMaxDragKg;
         const prevFightDistM = fish.distanceM;
         const reeling = s.primaryHeld;
         const reelBoost = reeling ? Math.max(0, Math.min(1, s.fightReelBoost)) : 0;
@@ -4123,10 +4208,13 @@ export default function App() {
           }
 
           // Taper grace buffer: brief fast pull warns you; sustained pull+reel snaps the line!
-          // Never snap on the initial 2.2s hookset run, and Unbreakable Line never snaps!
+          // Never snap on the initial 2.2s hookset run; Mythic 50kg Drag bypasses Unbreakable above 1.15x line break!
           const rpgPump = latestPropsRef.current.rpgBonuses;
+          const canIgnoreSnapPump =
+            rpgPump.braidUnbreakable &&
+            !(rpgPump.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
           if (
-            !rpgPump.braidUnbreakable &&
+            !canIgnoreSnapPump &&
             fish.fightElapsedS >= 2.2 &&
             s.tensionKg > effectiveLimitKg * 0.88
           ) {
@@ -4184,8 +4272,11 @@ export default function App() {
           s.tensionKg += (rawTargetTension - s.tensionKg) * Math.min(1, dt * (7 + reelBoost * 3.0));
 
           // Only snap from reeling overload AFTER the 2.2s hookset run AND when drag/boost pushes past break limit
+          const canIgnoreSnapReel =
+            rpgFight.braidUnbreakable &&
+            !(rpgFight.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
           if (
-            !rpgFight.braidUnbreakable &&
+            !canIgnoreSnapReel &&
             fish.fightElapsedS >= 2.2 &&
             s.tensionKg > effectiveLimitKg * 0.92
           ) {
@@ -4308,8 +4399,11 @@ export default function App() {
           const targetTension = Math.min(pumpCap, pumpRaw);
           s.tensionKg += (targetTension - s.tensionKg) * Math.min(1, dt * 7.5);
 
+          const canIgnoreSnapBur =
+            rpgFight.braidUnbreakable &&
+            !(rpgFight.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
           if (
-            !rpgFight.braidUnbreakable &&
+            !canIgnoreSnapBur &&
             fish.fightElapsedS >= 2.2 &&
             pumpIntoBurstThin &&
             s.tensionKg > effectiveLimitKg * 0.88
@@ -4692,8 +4786,11 @@ export default function App() {
         }
 
         // 2. Check braid / leader snap from excessive tension (respects hookset grace & shock cushion!)
+        const canIgnoreSnapEnd =
+          rpgEnd.braidUnbreakable &&
+          !(rpgEnd.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
         if (
-          !rpgEnd.braidUnbreakable &&
+          !canIgnoreSnapEnd &&
           fish.fightElapsedS >= 2.2 &&
           s.tensionKg > effectiveLimitKg * 1.03 &&
           s.overloadDurationS > Math.max(0.35, 0.55 * ph.shockCushionMultiplier)
@@ -4898,8 +4995,13 @@ export default function App() {
             rpgEnd.setFishCoinPct > 0 ? 1 + rpgEnd.setFishCoinPct / 100 : 1;
           const doubled =
             rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
+          const mythicCoinMult = rpgEnd.mythicDoubleRewards
+            ? fish.species.id === 'goldfish'
+              ? 1.5
+              : 2.0
+            : 1.0;
           const sellPriceFc = Math.round(
-            baseSellPriceFc * trophyBonusMult * setCoinMult * (doubled ? 2 : 1)
+            baseSellPriceFc * trophyBonusMult * setCoinMult * mythicCoinMult * (doubled ? 2 : 1)
           );
           const ambushPrey = fish.ambushPrey;
           const preySizeCategory = ambushPrey
@@ -4921,7 +5023,7 @@ export default function App() {
               ? 1 + rpgEnd.trophyPayoutPct / 100
               : 1;
           const preySellPriceFc = ambushPrey
-            ? Math.round(preyBaseSellFc * preyTrophyMult * setCoinMult * (doubled ? 2 : 1))
+            ? Math.round(preyBaseSellFc * preyTrophyMult * setCoinMult * mythicCoinMult * (doubled ? 2 : 1))
             : 0;
           const totalSellPriceFc = sellPriceFc + preySellPriceFc;
           const rec: CatchRecord = {
@@ -4995,7 +5097,8 @@ export default function App() {
               dropRes.drops.bonusLure ||
               (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) ||
               (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0) ||
-              (dropRes.drops.specimenDrops && dropRes.drops.specimenDrops.length > 0)
+              (dropRes.drops.specimenDrops && dropRes.drops.specimenDrops.length > 0) ||
+              Boolean(dropRes.drops.mythicRigDrop)
             ) {
               caughtBonusDrops = {
                 keysFound: dropRes.drops.keysFound,
@@ -5012,6 +5115,7 @@ export default function App() {
                 goldfishBundle: dropRes.drops.goldfishBundle,
                 giantDrops: dropRes.drops.giantDrops,
                 specimenDrops: dropRes.drops.specimenDrops,
+                mythicRigDrop: dropRes.drops.mythicRigDrop,
               };
             }
             const fpRes = recordCatchInFishpedia(dropRes.profile.fishpedia, {
@@ -5111,6 +5215,14 @@ export default function App() {
               totalEarnedCoins:
                 v15Prof.totalEarnedCoins + (challengePotMode ? 0 : finalSellFc),
               totalCatches: v15Prof.totalCatches + (ambushPrey ? 2 : 1),
+              ...(rpgEnd.mythicGoldenRing
+                ? {
+                    mythicGoldenRingCatches: Math.min(
+                      MYTHIC_GOLDEN_RING_TARGET_CATCHES,
+                      (v15Prof.mythicGoldenRingCatches ?? 0) + 1
+                    ),
+                  }
+                : {}),
               bestPerchKg: Math.max(
                 v15Prof.bestPerchKg,
                 fish.species.baseSpecies === 'perch' ? fish.weightKg : 0,
@@ -5194,7 +5306,14 @@ export default function App() {
                 `💎 +${dropRes.drops.specimenDrops.length} Specimen Finesse Drop${dropRes.drops.specimenDrops.length > 1 ? 's' : ''}!`
               );
             }
-            if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
+            if (dropRes.drops.mythicRigDrop) {
+              playLootboxRevealSfx('mythic');
+              showToast(
+                `${latestPropsRef.current.t('catch.mythicDrop')} ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`,
+                'success',
+                7000
+              );
+            } else if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
               showToast(
                 `✨ MYTHIC GOLDFISH! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} High-Tier Unique/Set Drops!`,
                 'success',
@@ -5387,6 +5506,15 @@ export default function App() {
           retrieveSpeed: retSpd,
           fightReelBoost: s.phase === 'fight' && s.primaryHeld ? s.fightReelBoost : 0,
           crosshairDistanceM: s.crosshairDistanceM,
+          goldenRing: s.goldenRingActive
+            ? {
+                active: true,
+                x: s.goldenRingX,
+                z: s.goldenRingZ,
+                radiusM: s.goldenRingRadiusM,
+                remainingFrac: Math.max(0, Math.min(1, s.goldenRingTimerS / 5.0)),
+              }
+            : undefined,
           lureWorldPos: {
             x: lureWorldX,
             y:
@@ -5446,12 +5574,14 @@ export default function App() {
       }
 
       // Sync lightweight HUD state (~24Hz active / throttled & change-gated while idle to avoid React stalls)
-      const hudInterval = s.phase === 'idle' ? 0.15 : 0.042;
+      const hudInterval = s.phase === 'idle' && !s.goldenRingActive ? 0.15 : 0.042;
       hudSyncAccum += dt;
       if (hudSyncAccum >= hudInterval) {
         hudSyncAccum = 0;
         const shouldSync =
           s.phase !== 'idle' ||
+          s.goldenRingActive ||
+          s.goldenCastActive ||
           s.phase !== lastHudPhase ||
           Number.isNaN(lastHudYaw) ||
           Math.abs(totalYaw - lastHudYaw) > 0.04 ||
@@ -5496,6 +5626,9 @@ export default function App() {
             snagProgress: s.snagProgress,
             snagOverloadPct: Math.min(100, Math.round((s.snagOverloadS / 1.15) * 100)),
             activeTechnique,
+            goldenRingLive: s.goldenRingActive,
+            goldenRingTimeLeftS: s.goldenRingActive ? Math.max(0, s.goldenRingTimerS) : 0,
+            goldenCastActive: s.goldenCastActive,
             biteSpeciesHint: s.biteSpecies
               ? s.biteSpecies.biteStyle === 'nibble'
                 ? 'Light Nibble'
@@ -7266,6 +7399,20 @@ export default function App() {
         onOpenTimedEvents={() => setShowTimedEvents(true)}
         techniqueCue={techniqueCue}
         activeTechnique={hudState.activeTechnique}
+        goldenRingStatus={
+          rpgBonuses.mythicGoldenRing
+            ? {
+                catches: Math.min(
+                  MYTHIC_GOLDEN_RING_TARGET_CATCHES,
+                  profile.mythicGoldenRingCatches ?? 0
+                ),
+                target: MYTHIC_GOLDEN_RING_TARGET_CATCHES,
+                live: hudState.goldenRingLive,
+                timeLeftS: hudState.goldenRingTimeLeftS,
+                castActive: hudState.goldenCastActive,
+              }
+            : null
+        }
         sceneRef={sceneRef}
       />
       {showPartyModal && (

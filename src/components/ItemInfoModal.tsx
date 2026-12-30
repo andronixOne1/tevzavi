@@ -180,7 +180,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     key: string;
     title: string;
     tierLabel: string;
-    tierClass: 'std' | 'rare' | 'chase';
+    tierClass: 'std' | 'rare' | 'chase' | 'mythic';
     desc: string;
   }> = [];
 
@@ -389,12 +389,21 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     for (const ts of item.instance?.stats ?? []) {
       const def = getTerminalStatDef(ts.id);
       const loc = getLocalizedTerminalStat(ts.id, lang);
-      const tierClass = def?.tier === 'chase' ? 'chase' : def?.tier === 'rare' ? 'rare' : 'std';
+      const tierClass: 'std' | 'rare' | 'chase' | 'mythic' =
+        def?.tier === 'mythic'
+          ? 'mythic'
+          : def?.tier === 'chase'
+          ? 'chase'
+          : def?.tier === 'rare'
+          ? 'rare'
+          : 'std';
       bonuses.push({
         key: ts.id,
         title: def?.isBoolean ? loc.label : `${formatTerminalStatLabel(ts, lang)} — ${loc.label}`,
         tierLabel:
-          tierClass === 'chase'
+          tierClass === 'mythic'
+            ? t('info.tierMythic')
+            : tierClass === 'chase'
             ? t('info.tierChase')
             : tierClass === 'rare'
             ? t('info.tierExtraRare')
@@ -500,7 +509,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                 </span>
               )}
             </div>
-            <h3>{title}</h3>
+            <h3 className={rarity === 'mythic' ? 'mythic-text' : undefined}>{title}</h3>
             {subtitle && <span className="item-info-sub">{subtitle}</span>}
           </div>
           <div className="item-info-head-actions">
@@ -509,7 +518,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
               (item.kind === 'rod' ||
                 item.kind === 'reel' ||
                 item.kind === 'braid' ||
-                item.kind === 'lure') && (
+                item.kind === 'lure' ||
+                item.kind === 'leader' ||
+                item.kind === 'rig') && (
                 <button
                   type="button"
                   className={`btn-icon-sm item-lock-btn ${isLocked ? 'locked' : ''}`}
@@ -612,7 +623,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
 
           {((item.kind === 'leader' && item.spec.id !== 'none') ||
             (item.kind === 'rig' && item.spec.id !== 'direct')) && (() => {
-            const isIndest = hasTerminalStat(item.instance?.stats, 'term_indestructible');
+            const isIndest =
+              (item.kind === 'rig' && item.instance?.rarity === 'mythic') ||
+              hasTerminalStat(item.instance?.stats, 'term_indestructible');
             const durPct = isIndest
               ? 100
               : Math.round(Math.max(0, Math.min(100, item.durability ?? item.instance?.durability ?? 100)));

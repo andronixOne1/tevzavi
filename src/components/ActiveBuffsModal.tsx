@@ -323,6 +323,15 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         srcLabel: t('buffs.srcRig'),
       });
     }
+    if (rpgBonuses.mythicPerkId) {
+      const loc = getLocalizedTerminalStat(rpgBonuses.mythicPerkId, lang);
+      out.unshift({
+        key: `mythic_${rpgBonuses.mythicPerkId}`,
+        title: loc.label,
+        desc: loc.desc,
+        srcLabel: t('buffs.srcMythic'),
+      });
+    }
 
     return out;
   }, [rpgBonuses, braidHas, lureHas, lang, t]);
@@ -677,7 +686,10 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
                       <Crown size={11} strokeWidth={2.1} /> {t('buffs.secTraits')}
                     </span>
                     {traits.map((tr) => (
-                      <div key={tr.key} className="buff-trait-card">
+                      <div
+                        key={tr.key}
+                        className={`buff-trait-card ${tr.key.startsWith('mythic_') ? 'mythic' : ''}`}
+                      >
                         <div className="buff-trait-top">
                           <span className="buff-trait-title">
                             <Sparkles size={12} strokeWidth={2.1} className="text-amber-400" />

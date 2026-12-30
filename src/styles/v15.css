@@ -3134,3 +3134,225 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ==================== v1.7.0 MYTHIC RARITY, CRIMSON GLOW & GOLDEN RING HUD ==================== */
+
+.rarity-mythic {
+  border-color: rgba(255, 77, 61, 0.85) !important;
+  background:
+    linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(249, 115, 22, 0.13) 100%),
+    linear-gradient(180deg, #1b1622 0%, #10121d 100%) !important;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.34), 0 0 8px rgba(249, 115, 22, 0.24) !important;
+}
+/* Preserve unmistakable white/emerald chosen ring on equipped Mythic gear */
+.select-chip.rarity-mythic.active,
+.trade-inv-row.rarity-mythic.selected {
+  z-index: 2;
+  border-color: rgba(255, 107, 87, 0.95) !important;
+  background:
+    radial-gradient(circle at 96% 4%, rgba(52, 211, 153, 0.24) 0%, transparent 52%),
+    linear-gradient(135deg, rgba(239, 68, 68, 0.28) 0%, rgba(249, 115, 22, 0.16) 100%),
+    linear-gradient(180deg, #241928 0%, #131522 100%) !important;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 0 0 4.5px rgba(52, 211, 153, 0.38),
+    0 0 20px rgba(239, 68, 68, 0.42) !important;
+}
+.rarity-pill.rarity-mythic,
+.rarity-mini-tag.rarity-mythic {
+  color: #fecaca !important;
+  border-color: rgba(255, 77, 61, 0.88) !important;
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.44), rgba(234, 88, 12, 0.34)) !important;
+}
+.mythic-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  background: linear-gradient(90deg, #ff6b57 0%, #fb923c 55%, #fef08a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.item-info-bonus-top {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.item-info-bonus-top strong {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.item-info-bonus-row.mythic {
+  border-color: rgba(255, 77, 61, 0.72);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(249, 115, 22, 0.12));
+}
+.item-info-bonus-tier.mythic {
+  color: #fecaca;
+  border: 1px solid rgba(255, 77, 61, 0.7);
+  background: rgba(220, 38, 38, 0.34);
+}
+
+/* ActiveBuffsModal Trait Row 320px Wrap + Mythic Styling */
+.buff-trait-top {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.buff-trait-title {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.buff-trait-title svg,
+.buff-trait-src {
+  flex-shrink: 0;
+}
+.buff-trait-card.mythic {
+  border-color: rgba(255, 77, 61, 0.65);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(249, 115, 22, 0.1), rgba(16, 19, 30, 0.96));
+}
+.buff-trait-card.mythic .buff-trait-src {
+  background: rgba(220, 38, 38, 0.32);
+  border: 1px solid rgba(255, 77, 61, 0.55);
+  color: #fecaca;
+}
+
+/* Marketplace 5-pill rarity row tap height bump */
+.market-filter-pills.rarity-row .pill-btn {
+  min-height: 32px;
+}
+
+/* Catch Showcase Mythic Drop Card */
+.mythic-drop-card {
+  width: 100%;
+  align-self: stretch;
+  box-sizing: border-box;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 77, 61, 0.9);
+  margin-bottom: 2px;
+  min-width: 0;
+  animation: mythicPulse 2.4s ease-in-out infinite;
+}
+.mythic-drop-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.mythic-drop-title {
+  font-size: clamp(0.62rem, 2.7vw, 0.72rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fed7aa;
+  text-transform: uppercase;
+  overflow-wrap: break-word;
+}
+.mythic-drop-name {
+  font-size: clamp(0.86rem, 3.8vw, 1.02rem);
+  font-weight: 900;
+  line-height: 1.22;
+  overflow-wrap: break-word;
+}
+.mythic-drop-perk {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: clamp(0.68rem, 3vw, 0.78rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #fecaca;
+  overflow-wrap: break-word;
+}
+.mythic-drop-perk svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.mythic-drop-desc {
+  margin: 0;
+  font-size: clamp(0.62rem, 2.6vw, 0.68rem);
+  line-height: 1.32;
+  color: rgba(254, 226, 226, 0.9);
+  overflow-wrap: break-word;
+}
+
+@media (max-height: 640px) {
+  .mythic-drop-card {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .mythic-drop-desc {
+    line-height: 1.26;
+  }
+}
+
+/* HUD Golden Ring Skill-Shot Pill — Wrap-Safe on 320px–390px */
+.hud-mid-pills-row {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.hud-golden-ring-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(15, 18, 28, 0.84);
+  color: #fde68a;
+  font-size: clamp(0.58rem, 2.5vw, 0.65rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.hud-golden-ring-pill svg {
+  flex-shrink: 0;
+}
+.hud-golden-ring-pill.is-ready {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: rgba(245, 158, 11, 0.24);
+  color: #fef08a;
+}
+.hud-golden-ring-pill.is-live {
+  border-color: rgba(255, 77, 61, 0.95);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.48), rgba(245, 158, 11, 0.4));
+  color: #fffbeb;
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.65);
+  animation: goldenRingBlink 0.7s ease-in-out infinite alternate;
+}
+.hud-golden-ring-pill.is-cast-active {
+  border-color: rgba(250, 204, 21, 0.95);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.44), rgba(234, 88, 12, 0.36));
+  color: #fef9c3;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.48);
+}
+
+@keyframes mythicPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.4), 0 0 6px rgba(249, 115, 22, 0.26);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(239, 68, 68, 0.68), 0 0 14px rgba(249, 115, 22, 0.48);
+  }
+}
+@keyframes goldenRingBlink {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mythic-drop-card,
+  .hud-golden-ring-pill.is-live {
+    animation: none !important;
+  }
+}

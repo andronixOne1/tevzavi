@@ -2237,7 +2237,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const active = inst && leaderInstanceId ? inst.instanceId === leaderInstanceId : ld.id === loadout.leader.id && (!inst || !leaderInstanceId);
                           const rarity: ItemRarity = inst?.rarity ?? 'basic';
                           const rm = RARITY_META[rarity] ?? RARITY_META.basic;
-                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const isIndest =
+                            rarity === 'mythic' ||
+                            hasTerminalStat(inst?.stats, 'term_indestructible');
                           const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
                           const innate = formatLeaderBonuses(ld, t);
@@ -2406,7 +2408,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const active = inst && rigInstanceId ? inst.instanceId === rigInstanceId : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
                           const rarity: ItemRarity = inst?.rarity ?? 'basic';
                           const rm = RARITY_META[rarity] ?? RARITY_META.basic;
-                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const isIndest =
+                            rarity === 'mythic' ||
+                            hasTerminalStat(inst?.stats, 'term_indestructible');
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const innate = formatRigBonuses(rg, t);
@@ -2515,8 +2519,10 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     ) : (
                       <AlertTriangle size={14} />
                     )}
-                    {loadout.rod.brand} {loadout.rod.name} · {loadout.rod.minTestG}–
-                    {loadout.rod.maxTestG}g
+                    {loadout.rod.brand} {loadout.rod.name} ·{' '}
+                    {rpgBonuses?.mythicOmniTest
+                      ? '0.1–100g'
+                      : `${loadout.rod.minTestG}–${loadout.rod.maxTestG}g`}
                   </span>
                 )}
               </div>
@@ -2697,7 +2703,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <h2>{t('setup.spinningReels')}</h2>
                 {ownedReels.length > 0 && (
                   <span className="meta-pill">
-                    {t('hud.drag')} {loadout.reel.maxDragKg}kg · {report.effectiveRetrieveCmPerTurn}{t('setup.cmTurn')} ·{' '}
+                    {t('hud.drag')} {report.effectiveMaxDragKg}kg · {report.effectiveRetrieveCmPerTurn}{t('setup.cmTurn')} ·{' '}
                     {Math.round(currentReelHp)}%
                   </span>
                 )}
@@ -3073,6 +3079,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     rare: 2,
                     unique: 3,
                     set: 4,
+                    mythic: 5,
                   };
                   const directSpec = LEADERS.find((l) => l.id === 'none')!;
                   const rows: Array<{
@@ -3108,7 +3115,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       : ld.id === loadout.leader.id && (!inst || !leaderInstanceId);
                     const rarity: ItemRarity = inst?.rarity ?? 'basic';
                     const rm = RARITY_META[rarity] ?? RARITY_META.basic;
-                    const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                    const isIndest =
+                            rarity === 'mythic' ||
+                            hasTerminalStat(inst?.stats, 'term_indestructible');
                     const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                     const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
                     const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
@@ -3502,7 +3511,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
                           const rarity: ItemRarity = inst?.rarity ?? 'basic';
                           const rm = RARITY_META[rarity] ?? RARITY_META.basic;
-                          const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const isIndest =
+                            rarity === 'mythic' ||
+                            hasTerminalStat(inst?.stats, 'term_indestructible');
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
@@ -3657,7 +3668,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                         : rg.id === loadout.rig.id && (!inst || !rigInstanceId);
                       const rarity: ItemRarity = inst?.rarity ?? 'basic';
                       const rm = RARITY_META[rarity] ?? RARITY_META.basic;
-                      const isIndest = hasTerminalStat(inst?.stats, 'term_indestructible');
+                      const isIndest =
+                            rarity === 'mythic' ||
+                            hasTerminalStat(inst?.stats, 'term_indestructible');
                       const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                       const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                       const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
