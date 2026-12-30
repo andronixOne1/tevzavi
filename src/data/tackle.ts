@@ -6056,7 +6056,7 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     abundanceWeight: 0.0036,
     rarityExponent: 2.9,
     schoolingLabel: 'Apex Deep Nocturnal Giant (Rarest)',
-    preferredDepthM: [3.2, 58.0],
+    preferredDepthM: [3.0, 58.0],
     preferredLureMm: [65, 220],
     hasRazorTeeth: false,
     leaderShyness: 0.4,

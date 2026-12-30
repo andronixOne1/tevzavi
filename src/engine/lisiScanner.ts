@@ -411,7 +411,10 @@ function buildScannerDerivedCloudFields(
 
     // Wels Catfish: deep channels, steep drop-off bases & inflows blended with live Zander cloud
     const deepFrac = d / maxDepth;
-    const catDepth = deepFrac >= 0.42 ? Math.min(1, 0.35 + (deepFrac - 0.42) * 1.4) : 0.15;
+    const catDepth =
+      d >= 3.0 || deepFrac >= 0.42
+        ? Math.min(1, 0.52 + Math.max(0, deepFrac - 0.35) * 1.1)
+        : 0.15;
     const catEco = catDepth * (0.35 + Math.min(0.45, sl * 2.2) + inf * 0.35);
     welsCatfish[i] = catEco * 0.5 + zanC * 0.5;
 

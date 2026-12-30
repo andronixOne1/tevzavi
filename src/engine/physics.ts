@@ -1013,9 +1013,9 @@ export function evaluateFishBite(
       else depthFit = 0.22;
       if (distFromBottom <= 1.4) depthFit *= 1.22;
     } else if (id === 'wels_catfish') {
-      if (depthFrac >= 0.65 || lureDepthM >= 4.0) depthFit = 1.45;
-      else if (depthFrac >= 0.42) depthFit = 0.72;
-      else depthFit = 0.15;
+      if (lureDepthM >= 3.0) depthFit = 1.45;
+      else if (depthFrac >= 0.65 && lureDepthM >= 2.2) depthFit = 0.65;
+      else depthFit = 0.12;
       if (distFromBottom <= 1.8) depthFit *= 1.25;
     } else if (isAsp) {
       if (depthFrac <= 0.45) depthFit = 1.42;

@@ -737,7 +737,10 @@ export function getHiddenHabitatMultiplierFor(
   // Depth/cover ecological fallback for deep/reed habitats
   const maxDepth = getLakeMaxDepthM(lakeId);
   const depth = getLakeDepthFor(lakeId, lureX, lureZ);
-  if (speciesId === 'zander' || speciesId === 'wels_catfish') {
+  if (speciesId === 'wels_catfish') {
+    return depth >= 3.0 || depth >= maxDepth * 0.42 ? 1.45 : depth >= 2.2 ? 0.95 : 0.62;
+  }
+  if (speciesId === 'zander') {
     return depth >= maxDepth * 0.55 ? 1.45 : depth >= maxDepth * 0.35 ? 1.1 : 0.72;
   }
   if (speciesId === 'common_carp' || speciesId === 'crucian_carp' || speciesId === 'grass_carp') {

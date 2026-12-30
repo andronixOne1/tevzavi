@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.29';
+export const APP_VERSION = '1.6.30';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,14 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.30',
+    date: 'Dec 30, 2026',
+    title: 'Wels Catfish Minimum Bite Depth Lowered to 3m',
+    highlights: [
+      'Lowered Wels Catfish minimum prime bite depth from 4.0m (3.2m spec) to 3.0m across bite physics, scanner hotspots, and habitat fallbacks — making Bazaleti Lake’s reachable 3–4m zones genuinely viable for catfish hunting.',
+    ],
+  },
   {
     version: '1.6.29',
     date: 'Dec 30, 2026',
