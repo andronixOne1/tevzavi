@@ -11,9 +11,9 @@ service cloud.firestore {
         && data.coins <= 5000000
         && data.updatedAt is number
         && (!('lootboxKeys' in data) || (data.lootboxKeys is number && data.lootboxKeys >= 0 && data.lootboxKeys <= 1000))
-        && (!('rodInstances' in data) || (data.rodInstances is list && data.rodInstances.size() <= 250))
-        && (!('reelInstances' in data) || (data.reelInstances is list && data.reelInstances.size() <= 250))
-        && (!('braidInstances' in data) || (data.braidInstances is list && data.braidInstances.size() <= 250))
+        && (!('rodInstances' in data) || (data.rodInstances is list && data.rodInstances.size() <= 500))
+        && (!('reelInstances' in data) || (data.reelInstances is list && data.reelInstances.size() <= 500))
+        && (!('braidInstances' in data) || (data.braidInstances is list && data.braidInstances.size() <= 500))
         && (!('presets' in data) || (data.presets is list && data.presets.size() <= 10));
     }
 
