@@ -6050,9 +6050,19 @@ export default function App() {
   // v1.5 Timed Events tick, live subscription & prize auto-claim
   const timedEventState = useMemo(() => getTimedEventState(timedEventNow), [timedEventNow]);
   useEffect(() => {
-    const id = window.setInterval(() => setTimedEventNow(Date.now()), 5000);
-    return () => window.clearInterval(id);
-  }, []);
+    const delay = Math.max(250, Math.min(30000, timedEventState.remainingMs + 60));
+    const id = window.setTimeout(() => setTimedEventNow(Date.now()), delay);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        setTimedEventNow(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [timedEventState.remainingMs, timedEventState.current.eventId, timedEventState.inWindow]);
 
   useEffect(() => {
     const unsub = subscribeTimedEvent(timedEventState.current.eventId, setActiveEventDoc);
@@ -7200,6 +7210,9 @@ export default function App() {
               activated: timedEventState.inWindow,
               participantCount: Object.keys(activeEventDoc?.participants ?? {}).length,
               remainingLabel: formatCountdownMs(timedEventState.remainingMs),
+              targetMs: timedEventState.inWindow
+                ? timedEventState.current.endAt
+                : timedEventState.next.startAt,
             };
           })()}
           onToggleItemLock={handleToggleItemLock}
@@ -7479,6 +7492,7 @@ export default function App() {
                 activated: timedEventState.inWindow,
                 count: Object.keys(activeEventDoc?.participants ?? {}).length,
                 remainingLabel: formatCountdownMs(timedEventState.remainingMs),
+                targetMs: timedEventState.current.endAt,
               }
             : null
         }

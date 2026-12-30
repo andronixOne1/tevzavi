@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { LiveCountdown } from './LiveCountdown';
 import {
   Activity,
   AlertTriangle,
@@ -266,6 +267,7 @@ interface TackleSetupProps {
     activated: boolean;
     participantCount: number;
     remainingLabel: string;
+    targetMs?: number;
   } | null;
   onToggleItemLock?: (kind: MarketplaceItemKind, idOrKey: string) => void;
   onMarkItemSeen?: (kind: NewItemKind, idOrKey: string) => void;
@@ -1753,13 +1755,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   {timedEventBanner.inWindow ? (
                     <>
                       <Radio size={11} />
-                      {timedEventBanner.activated
-                        ? `${t('ev.liveNow')} · ${timedEventBanner.remainingLabel}`
-                        : `${t('ev.waiting')} · ${timedEventBanner.remainingLabel}`}
+                      {timedEventBanner.activated ? t('ev.liveNow') : t('ev.waiting')} ·{' '}
+                      {timedEventBanner.targetMs != null ? (
+                        <LiveCountdown targetMs={timedEventBanner.targetMs} />
+                      ) : (
+                        timedEventBanner.remainingLabel
+                      )}
                     </>
                   ) : (
                     <>
-                      <Timer size={11} /> {t('ev.nextIn')} {timedEventBanner.remainingLabel}
+                      <Timer size={11} /> {t('ev.nextIn')}{' '}
+                      {timedEventBanner.targetMs != null ? (
+                        <LiveCountdown targetMs={timedEventBanner.targetMs} />
+                      ) : (
+                        timedEventBanner.remainingLabel
+                      )}
                     </>
                   )}
                 </span>

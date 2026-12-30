@@ -1,4 +1,5 @@
 import React from 'react';
+import { LiveCountdown } from './LiveCountdown';
 import {
   Activity,
   AlertTriangle,
@@ -142,7 +143,7 @@ export interface FishingHudProps {
   partyCatchToast?: { text: string; colorSlot: number } | null;
   challengeCountdownSec?: number | null;
   challengeRemainingMs?: number | null;
-  eventBannerInfo?: { title: string; activated: boolean; count: number; remainingLabel: string } | null;
+  eventBannerInfo?: { title: string; activated: boolean; count: number; remainingLabel: string; targetMs?: number } | null;
   onOpenTimedEvents?: () => void;
   techniqueCue?: { id: number; label: string } | null;
   activeTechnique?: FishingTechniqueInfo | null;
@@ -966,7 +967,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           <span style={{ opacity: 0.72 }}>·</span>
           <span>
             {eventBannerInfo.activated
-              ? eventBannerInfo.remainingLabel
+              ? eventBannerInfo.targetMs != null
+                ? <LiveCountdown targetMs={eventBannerInfo.targetMs} />
+                : eventBannerInfo.remainingLabel
               : `${eventBannerInfo.count}/3`}
           </span>
         </button>

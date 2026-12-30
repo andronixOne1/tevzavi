@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.7';
+export const APP_VERSION = '1.7.8';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.8',
+    date: 'Dec 30, 2026',
+    title: 'Smooth 1-Second Event Countdown Timer',
+    highlights: [
+      'Fixed the HUD and menu Timed Event countdown freezing for 5+ seconds and jumping — timers now tick smoothly on every exact second boundary using an isolated LiveCountdown component.',
+      'Uses tabular-nums so digits never shift width on compact mobile screens, and resyncs immediately when returning from background.',
+      'Replaced the coarse 5-second App-level polling interval with an exact event boundary timeout for on-time start/end transitions with lower re-render overhead.',
+    ],
+  },
   {
     version: '1.7.7',
     date: 'Dec 30, 2026',
