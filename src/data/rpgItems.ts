@@ -58,9 +58,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['Keitech Swing Impact'],
     bonusLabels: {
-      two: '+100% Perch (2×)',
-      three: 'Hydro-Glide (+18% Finesse, +20% Jig Crisp)',
-      four: 'Chameleon Coat + +35% FishCoins & +25% Key Finder',
+      two: '+100% Perch (2×) & +35% Softbait Save',
+      three: '+30% Snag Resist & +25% Hookset',
+      four: '+35% FishCoins + +25% Finesse & +20% Light Cast',
     },
   },
   set_reed_stalker: {
@@ -90,9 +90,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['M.T. Baits Nano Larva'],
     bonusLabels: {
-      two: '+100% Whitefish (2×)',
-      three: 'Ghost Stealth',
-      four: 'Unbreakable Line + +40% Fatigue & +20% 2× Payout',
+      two: '+100% Whitefish (2×) & +30% Light Cast',
+      three: 'Ghost Stealth & +35% Softbait Save',
+      four: '+35% Hook Hold + +25% Shock Cushion & +30% FishCoins',
     },
   },
   // === MID-RANGE SETS ===
@@ -107,9 +107,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_upgrade_10'],
     lureGroups: ['Fox Rage Zander Pro Shad'],
     bonusLabels: {
-      two: '+100% Big Zander (2×)',
-      three: 'Deep Nocturnal Edge (+25% Night & Sink)',
-      four: 'Chameleon Coat + Drag Overdrive & +30% Trophy FC',
+      two: '+100% Big Zander (2×) & +25% Jig Crispness',
+      three: 'Deep Nocturnal Edge (+25% Night & Sink) & +25% Hookset',
+      four: 'Ghost Stealth + +35% Snag Resist & +35% Softbait Save',
     },
   },
   set_surface_predator: {
@@ -123,9 +123,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_upgrade_20'],
     lureGroups: ['Jackall Bonnie'],
     bonusLabels: {
-      two: '+100% Big Pike (2×)',
-      three: 'Indestructible Lure',
-      four: 'Apex Trophy (+25% Size) + +35% Cast & +25% 2nd Strike',
+      two: '+100% Big Pike (2×) & +35% Snag Resist',
+      three: 'Chameleon Coat & +30% Hookset',
+      four: 'Drag Overdrive (+30% Fatigue) + +35% Razor Guard & +25% 2× Payout',
     },
   },
   set_treasure_diver: {
@@ -139,9 +139,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_upgrade_06'],
     lureGroups: ['Jackall TN Vib'],
     bonusLabels: {
-      two: '+45% Key Finder & +45% Treasure Magnet',
-      three: 'Ignores Rod Weight Limit',
-      four: '+30% 2× Payout + Hydro-Glide & +20% Activity',
+      two: '+55% Treasure Magnet & +40% Lucky Salvage',
+      three: '+40% Snag Free & +35% Snag Resist',
+      four: 'Indestructible Lure + +35% FishCoins & +25% Deep Runner',
     },
   },
   // === FLAGSHIP SETS ===
@@ -204,9 +204,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_bornrush_05'],
     lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact'],
     bonusLabels: {
-      two: '+100% Perch (2×) & +15% Bite Sensitivity',
-      three: 'Hydro-Glide (+18% Finesse, +20% Jig Crisp)',
-      four: 'Chameleon Coat + +45% FishCoins & +35% Key Finder',
+      two: '+100% Perch (2×) & +20% Bite Sensitivity',
+      three: 'Hydro-Glide (+22% Finesse, +24% Jig Crisp)',
+      four: 'Chameleon Coat + +45% FishCoins & +40% Key Finder',
     },
   },
   set_topwater_phantom: {
@@ -236,9 +236,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['vr_finesse_01'],
     lureGroups: ['M.T. Baits Nano Larva', 'Reins Aji Ringer Worm'],
     bonusLabels: {
-      two: '+100% Whitefish (2×) & +20% Retrieve Finesse',
-      three: 'Ghost Stealth',
-      four: 'Unbreakable Line + +45% Fatigue & +25% 2× Payout',
+      two: '+100% Whitefish (2×) & +25% Finesse',
+      three: 'Ghost Stealth & +25% Bite Sensitivity',
+      four: 'Unbreakable Line + +45% Fatigue & +30% 2× Payout',
     },
   },
   set_abyssal_zander: {
@@ -252,9 +252,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_bornrush_08'],
     lureGroups: ['Fox Rage Zander Pro Shad', 'Narval Commander Shad'],
     bonusLabels: {
-      two: '+100% Big Zander (2×)',
-      three: 'Deep Nocturnal Edge (+30% Night & Sink)',
-      four: 'Chameleon Coat + Drag Overdrive (+30% Fatigue) & +35% Trophy FC',
+      two: '+100% Big Zander (2×) & +20% Bite Sensitivity',
+      three: 'Deep Nocturnal Edge (+30% Night & Sink) & +25% Hook Hold',
+      four: 'Chameleon Coat + Drag Overdrive (+35% Fatigue) + +45% Trophy FC & +20% Size',
     },
   },
   set_apex_surface: {
@@ -268,9 +268,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['vr_smp_50'],
     lureGroups: ['Megabass I-Slide', 'O.S.P Rudra', 'Deps Balisong Minnow'],
     bonusLabels: {
-      two: '+100% Big Pike (2×)',
-      three: 'Indestructible Lure',
-      four: 'Apex Trophy (+25% Size) + +40% Cast & +30% 2nd Strike',
+      two: '+100% Big Pike (2×) & +25% Cast Weight',
+      three: 'Indestructible Lure & +30% Cast Distance',
+      four: 'Apex Trophy (+30% Size) + +35% 2nd Strike & +35% Trophy FC',
     },
   },
   set_gilded_fortune: {
@@ -284,8 +284,8 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     braidIds: ['ygk_bornrush_05'],
     lureGroups: ['Jackall TN Vib', 'Ima Koume Vibe', 'Smith D-Contact'],
     bonusLabels: {
-      two: '+55% Key Finder & +55% Treasure Magnet',
-      three: 'Ignores Rod Weight Limit',
+      two: '+60% Key Finder & +45% Treasure Magnet',
+      three: 'Ignores Rod Weight Limit & +20% Goldfish Sense',
       four: '+35% 2× Payout + Hydro-Glide & +25% Activity',
     },
   },
@@ -2258,19 +2258,16 @@ export function computeLoadoutRpgBonuses(
 
     switch (setId) {
       case 'set_lisi_perch':
-        // 2pc: +100% Perch
         b.lurePerch2x = true;
-        // 3pc: Hydro-Glide
+        b.softbaitSavePct += 35;
         if (count >= 3) {
-          b.braidHydroGlide = true;
-          b.finessePct += 18;
-          b.jigCrispPct += 20;
+          b.snagResistPct += 30;
+          b.hooksetPct += 25;
         }
-        // 4pc: Chameleon Coat + +35% FishCoins & +25% Key Finder
         if (count >= 4) {
-          b.lureChameleon = true;
           b.setFishCoinPct += 35;
-          b.keyFinderPct += 25;
+          b.finessePct += 25;
+          b.lightCastPct += 20;
         }
         break;
       case 'set_reed_stalker':
@@ -2288,51 +2285,57 @@ export function computeLoadoutRpgBonuses(
         break;
       case 'set_mormish_whisperer':
         b.lureWhitefish2x = true;
+        b.lightCastPct += 30;
         if (count >= 3) {
           b.braidStealthFinesse = true;
+          b.softbaitSavePct += 35;
         }
         if (count >= 4) {
-          b.braidUnbreakable = true;
-          b.fatiguePct += 40;
-          b.doubleFishPricePct += 20;
+          b.hookHoldPct += 35;
+          b.shockAbsPct += 25;
+          b.setFishCoinPct += 30;
         }
         break;
       case 'set_night_sentinel':
         b.lureBigZander2x = true;
+        b.jigCrispPct += 25;
         if (count >= 3) {
           b.setDeepNocturnalEdge = true;
           b.lureDeepRunnerPct += 25;
+          b.hooksetPct += 25;
         }
         if (count >= 4) {
-          b.lureChameleon = true;
-          b.braidDragOverdrive = true;
-          b.dragSmoothPct += 25;
-          b.fatiguePct += 30;
-          b.trophyPayoutPct += 30;
+          b.braidStealthFinesse = true;
+          b.snagResistPct += 35;
+          b.softbaitSavePct += 35;
         }
         break;
       case 'set_surface_predator':
         b.lureBigPike2x = true;
+        b.snagResistPct += 35;
         if (count >= 3) {
-          b.lureCannotLose = true;
+          b.lureChameleon = true;
+          b.hooksetPct += 30;
         }
         if (count >= 4) {
-          b.braidTrophyMagnet = true;
-          b.biggerFishPct += 25;
-          b.castDistPct += 35;
-          b.secondChanceStrikePct += 25;
+          b.braidDragOverdrive = true;
+          b.dragSmoothPct += 25;
+          b.fatiguePct += 30;
+          b.razorGuardPct += 35;
+          b.doubleFishPricePct += 25;
         }
         break;
       case 'set_treasure_diver':
-        b.keyFinderPct += 45;
-        b.treasureMagnetPct += 45;
+        b.treasureMagnetPct += 55;
+        b.luckySalvagePct += 40;
         if (count >= 3) {
-          b.braidIgnoreRodLimit = true;
+          b.snagFreePct += 40;
+          b.snagResistPct += 35;
         }
         if (count >= 4) {
-          b.doubleFishPricePct += 30;
-          b.braidHydroGlide = true;
-          b.fishActivityPct += 20;
+          b.lureCannotLose = true;
+          b.setFishCoinPct += 35;
+          b.lureDeepRunnerPct += 25;
         }
         break;
       case 'set_evergreen_sovereign':
@@ -2379,16 +2382,16 @@ export function computeLoadoutRpgBonuses(
         break;
       case 'set_perch_monarch':
         b.lurePerch2x = true;
-        b.biteSensPct += 15;
+        b.biteSensPct += 20;
         if (count >= 3) {
           b.braidHydroGlide = true;
-          b.finessePct += 18;
-          b.jigCrispPct += 20;
+          b.finessePct += 22;
+          b.jigCrispPct += 24;
         }
         if (count >= 4) {
           b.lureChameleon = true;
           b.setFishCoinPct += 45;
-          b.keyFinderPct += 35;
+          b.keyFinderPct += 40;
         }
         break;
       case 'set_topwater_phantom':
@@ -2405,47 +2408,54 @@ export function computeLoadoutRpgBonuses(
         break;
       case 'set_nano_grandmaster':
         b.lureWhitefish2x = true;
-        b.finessePct += 20;
+        b.finessePct += 25;
         if (count >= 3) {
           b.braidStealthFinesse = true;
+          b.biteSensPct += 25;
         }
         if (count >= 4) {
           b.braidUnbreakable = true;
           b.fatiguePct += 45;
-          b.doubleFishPricePct += 25;
+          b.doubleFishPricePct += 30;
         }
         break;
       case 'set_abyssal_zander':
         b.lureBigZander2x = true;
+        b.biteSensPct += 20;
         if (count >= 3) {
           b.setDeepNocturnalEdge = true;
           b.lureDeepRunnerPct += 30;
+          b.hookHoldPct += 25;
         }
         if (count >= 4) {
           b.lureChameleon = true;
           b.braidDragOverdrive = true;
           b.dragSmoothPct += 25;
-          b.fatiguePct += 30;
-          b.trophyPayoutPct += 35;
+          b.fatiguePct += 35;
+          b.trophyPayoutPct += 45;
+          b.biggerFishPct += 20;
         }
         break;
       case 'set_apex_surface':
         b.lureBigPike2x = true;
+        b.heavyTolPct += 25;
         if (count >= 3) {
           b.lureCannotLose = true;
+          b.castDistPct += 30;
         }
         if (count >= 4) {
           b.braidTrophyMagnet = true;
-          b.biggerFishPct += 25;
-          b.castDistPct += 40;
-          b.secondChanceStrikePct += 30;
+          b.biggerFishPct += 30;
+          b.secondChanceStrikePct += 35;
+          b.trophyPayoutPct += 35;
         }
         break;
       case 'set_gilded_fortune':
-        b.keyFinderPct += 55;
-        b.treasureMagnetPct += 55;
+        b.keyFinderPct += 60;
+        b.treasureMagnetPct += 45;
         if (count >= 3) {
           b.braidIgnoreRodLimit = true;
+          b.goldfishEncounterPct += 20;
         }
         if (count >= 4) {
           b.doubleFishPricePct += 35;

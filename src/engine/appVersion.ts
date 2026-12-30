@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.7.1';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.1',
+    date: 'Dec 30, 2026',
+    title: 'Distinct Identities for All 5 Duplicate Gear Set Pairs',
+    highlights: [
+      'Reworked Night Sentinel (precision jigging, hookset, Ghost Stealth & snag/softbait save) vs Abyssal Zander King (trophy boss drag overdrive, hook hold, +45% Trophy FC & +20% Size).',
+      'Reworked Surface Predator (heavy-cover ambush pike with Chameleon, Snag Resist & Razor Guard) vs Apex Surface King (heavy swimbait trophy pike with Cast Weight/Distance & Indestructible Lure).',
+      'Differentiated Lisi Perch Hunter (economical softbait starter) vs Perch Monarch (key-farming & bite sensitivity royal set), Mormish Whisperer (hook hold & shock cushion) vs Nano Grandmaster (unbreakable UL giant-slayer), and Treasure Diver (snag-free salvage diver) vs Gilded Fortune (key, jackpot & +20% Goldfish farmer).',
+      'Updated all EN/RU/KA set bonus translations across the game.',
+    ],
+  },
   {
     version: '1.7.0',
     date: 'Dec 30, 2026',
