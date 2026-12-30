@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.7.4';
+export const APP_VERSION = '1.7.5';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.7.5',
+    date: 'Dec 30, 2026',
+    title: 'Unbreakable Line Fight Power & Tension Cap Fix',
+    highlights: [
+      'Unbreakable braided lines now transmit your reel’s full drag class instead of locking tension, pumping leverage, and fight control at the thin line’s nominal break limit.',
+      'Skipped thin-line fray/fatigue accumulation and found-lure snaps when Unbreakable is active.',
+      'Updated the HUD tension bar limit and color tone on Unbreakable setups to reflect your reel’s true drag ceiling without false redline panic.',
+      'Mythic 50kg Drag still bypasses Unbreakable only when pushed above both the reel’s native drag and 1.15× line break.',
+    ],
+  },
   {
     version: '1.7.4',
     date: 'Dec 30, 2026',

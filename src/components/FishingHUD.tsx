@@ -508,14 +508,24 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
     [onFightReelBoostChange, onPrimaryUp]
   );
 
-  const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, physics.effectiveFightBreakKg));
+  const displayTensionLimitKg = Number(
+    (effectiveRpgBonuses.braidUnbreakable
+      ? Math.max(physics.effectiveFightBreakKg, physics.effectiveMaxDragKg)
+      : physics.effectiveFightBreakKg
+    ).toFixed(1)
+  );
+  const tensionRatio = Math.min(1, tensionKg / Math.max(0.1, displayTensionLimitKg));
   const isThinLineFight =
     phase === 'fight' && hookedFish
       ? computeLineFishFightFactors(
           hookedFish.lengthCm,
           hookedFish.weightKg,
           loadout.braid.pe,
-          loadout.leader.breakKg
+          loadout.leader.breakKg,
+          {
+            braidUnbreakable: effectiveRpgBonuses.braidUnbreakable,
+            reelMaxDragKg: physics.effectiveMaxDragKg,
+          }
         ).isThinLine
       : false;
   const dragKg = Number(((dragPercent / 100) * physics.effectiveMaxDragKg).toFixed(1));
@@ -1364,14 +1374,26 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                   </small>
                 )}
               </span>
-              <span className={tensionRatio > 0.8 ? 'text-rose-400 font-bold' : ''}>
-                {tensionKg.toFixed(1)}/{physics.effectiveFightBreakKg}kg
+              <span
+                className={
+                  tensionRatio > 0.8 && !(effectiveRpgBonuses.braidUnbreakable && !effectiveRpgBonuses.mythicDrag50kg)
+                    ? 'text-rose-400 font-bold'
+                    : ''
+                }
+              >
+                {tensionKg.toFixed(1)}/{displayTensionLimitKg}kg
               </span>
             </div>
             <div className="bar-track">
               <div
                 className={`bar-fill ${
-                  tensionRatio > 0.82 ? 'danger' : tensionRatio > 0.55 ? 'warn' : 'ok'
+                  tensionRatio > 0.82
+                    ? effectiveRpgBonuses.braidUnbreakable && !effectiveRpgBonuses.mythicDrag50kg
+                      ? 'warn'
+                      : 'danger'
+                    : tensionRatio > 0.55
+                    ? 'warn'
+                    : 'ok'
                 }`}
                 style={{ width: `${Math.round(tensionRatio * 100)}%` }}
               />

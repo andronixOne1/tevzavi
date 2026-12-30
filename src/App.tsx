@@ -3645,11 +3645,14 @@ export default function App() {
         s.isPumpingRod = isPullingRod && !reeling;
         s.isPumpAndReelDanger = false;
 
+        const foundCapKg = latestPropsRef.current.rpgBonuses.braidUnbreakable
+          ? Math.max(ph.effectiveFightBreakKg, ph.effectiveMaxDragKg)
+          : ph.effectiveFightBreakKg;
         const targetTension =
           reeling || isPullingRod
             ? Math.min(
                 Math.min(
-                  ph.effectiveFightBreakKg * 1.08,
+                  foundCapKg * 1.08,
                   dragKg * (0.85 + reelBoost * 0.45)
                 ),
                 resistanceKg *
@@ -3697,7 +3700,10 @@ export default function App() {
         s.rodLateralLoad += (targetRodLat - s.rodLateralLoad) * Math.min(1, dt * 7.0);
         s.tipBiteDip = 0;
 
-        if (s.tensionKg > ph.effectiveFightBreakKg * 1.03) {
+        if (
+          !latestPropsRef.current.rpgBonuses.braidUnbreakable &&
+          s.tensionKg > ph.effectiveFightBreakKg * 1.03
+        ) {
           triggerSnapHaptic();
           resetToIdle();
           const curProf = latestPropsRef.current.profile;
@@ -3922,11 +3928,13 @@ export default function App() {
         const isRoach = spId === 'common_roach';
         const isGoldfish = spId === 'goldfish';
         const isAmbushFight = Boolean(fish.ambushPrey);
+        const rpgFight = latestPropsRef.current.rpgBonuses;
         const fightFactors = computeLineFishFightFactors(
           fish.lengthCm,
           fish.weightKg,
           ld.braid.pe,
-          ld.leader.breakKg
+          ld.leader.breakKg,
+          { braidUnbreakable: rpgFight.braidUnbreakable, reelMaxDragKg: ph.effectiveMaxDragKg }
         );
         // Big slow herbivores (carp, grass carp, crucian) and bottom-hugging trophy zander tire slower than agile sprinters
         const isSmallPike = fish.species.id === 'small_pike';
@@ -4162,8 +4170,14 @@ export default function App() {
         s.isPumpingRod = isPullingRod && !reeling;
         s.isPumpAndReelDanger = isPumpAndReel;
 
-        const rpgFight = latestPropsRef.current.rpgBonuses;
         const fatigueMult = (1 + rpgFight.fatiguePct / 100) * (isGoldfish ? 0.62 : 1.0);
+        const tensionCapBaseKg = rpgFight.braidUnbreakable
+          ? Math.max(ph.effectiveFightBreakKg, ph.effectiveMaxDragKg, dragKg * 1.15)
+          : ph.effectiveFightBreakKg;
+        const mythicUnbreakableBypassKg = Math.max(
+          ld.reel.maxDragKg * 1.15,
+          ph.effectiveFightBreakKg * 1.15
+        );
 
         // Pressure-dependent stamina drain (low drag/tension barely tires a big fish)
         const appliedPressureRatio = Math.max(
@@ -4173,7 +4187,7 @@ export default function App() {
 
         // Line fatigue (thin-line abrasion/fray) lowers effective breaking strength under sustained redline
         const rawTensionFrac = s.tensionKg / Math.max(0.1, ph.effectiveFightBreakKg);
-        if (rawTensionFrac > 0.74 && fightFactors.underGunned > 0.2) {
+        if (!rpgFight.braidUnbreakable && rawTensionFrac > 0.74 && fightFactors.underGunned > 0.2) {
           s.lineFatigue = Math.min(
             1,
             s.lineFatigue +
@@ -4196,7 +4210,7 @@ export default function App() {
           // DANGER: Pulling up the rod WHILE reeling spikes line tension — eased through rod taper first!
           const spikeMult = (1.38 + s.rodLiftPower * 0.48 + reelBoost * 0.25) * shockDamp;
           const targetTension = Math.min(
-            ph.effectiveFightBreakKg * 1.42,
+            tensionCapBaseKg * 1.42,
             (fish.pullForceKg * 0.85 + Math.min(fish.pullForceKg * 1.35, dragKg * 0.65)) *
               spikeMult *
               headShakeSpike
@@ -4227,7 +4241,7 @@ export default function App() {
           const rpgPump = latestPropsRef.current.rpgBonuses;
           const canIgnoreSnapPump =
             rpgPump.braidUnbreakable &&
-            !(rpgPump.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
+            !(rpgPump.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
           if (
             !canIgnoreSnapPump &&
             fish.fightElapsedS >= 2.2 &&
@@ -4271,7 +4285,7 @@ export default function App() {
               shockDamp
             : 0;
           const boostedTensionCap = Math.min(
-            ph.effectiveFightBreakKg * 1.18,
+            tensionCapBaseKg * 1.18,
             dragKg * (1.04 + reelBoost * 0.34) + surgeBypassKg
           );
           const rawTargetTension = Math.min(
@@ -4289,7 +4303,7 @@ export default function App() {
           // Only snap from reeling overload AFTER the 2.2s hookset run AND when drag/boost pushes past break limit
           const canIgnoreSnapReel =
             rpgFight.braidUnbreakable &&
-            !(rpgFight.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
+            !(rpgFight.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
           if (
             !canIgnoreSnapReel &&
             fish.fightElapsedS >= 2.2 &&
@@ -4402,7 +4416,9 @@ export default function App() {
           const pumpExtraTension =
             (Math.min(fish.pullForceKg * 1.15, dragKg * 0.42) + fish.pullForceKg * 0.34) *
             Math.min(1, s.rodLiftPower);
-          const pumpCap = pumpIntoBurstThin
+          const pumpCap = rpgFight.braidUnbreakable
+            ? Math.max(effectiveLimitKg * 0.90, dragKg * 1.25)
+            : pumpIntoBurstThin
             ? ph.effectiveFightBreakKg * 1.15
             : effectiveLimitKg * 0.90;
           const pumpRaw = pumpIntoBurstThin
@@ -4416,7 +4432,7 @@ export default function App() {
 
           const canIgnoreSnapBur =
             rpgFight.braidUnbreakable &&
-            !(rpgFight.mythicDrag50kg && s.tensionKg > effectiveLimitKg * 1.15);
+            !(rpgFight.mythicDrag50kg && s.tensionKg > mythicUnbreakableBypassKg);
           if (
             !canIgnoreSnapBur &&
             fish.fightElapsedS >= 2.2 &&
@@ -4457,7 +4473,7 @@ export default function App() {
             const rodLeverage = 0.78 + (ld.rod.lengthM / 2.4) * 0.42;
             const capacityFactor = Math.max(
               0.32,
-              1.3 - fish.pullForceKg / Math.max(0.6, ph.effectiveFightBreakKg * 1.15)
+              1.3 - fish.pullForceKg / Math.max(0.6, tensionCapBaseKg * 1.15)
             );
             const pumpGainMs =
               s.rodLiftPower *
@@ -4570,7 +4586,7 @@ export default function App() {
           const pullCadenceMs = 56;
           if (s.headShakeActiveTimer <= 0 && now - s.lastPullHapticMs > pullCadenceMs) {
             s.lastPullHapticMs = now;
-            const pullStrength01 = Math.min(1, s.tensionKg / Math.max(0.8, ph.effectiveFightBreakKg));
+            const pullStrength01 = Math.min(1, s.tensionKg / Math.max(0.8, tensionCapBaseKg));
             triggerFishPullDragHaptic(pullStrength01, effFightSens);
           }
         }

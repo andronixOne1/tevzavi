@@ -1559,7 +1559,8 @@ export function computeLineFishFightFactors(
   fishLengthCm: number,
   fishWeightKg: number,
   braidPe: number,
-  leaderBreakKg: number
+  leaderBreakKg: number,
+  opts?: { braidUnbreakable?: boolean; reelMaxDragKg?: number }
 ): LineFishFightFactors {
   // Recommended PE to control a fish of this length:
   // 30cm -> 0.25, 55cm -> 1.00, 100cm -> 2.98, 140cm -> 4.02, 200cm -> 5.04, 285cm -> 6.13
@@ -1572,8 +1573,10 @@ export function computeLineFishFightFactors(
       ? 1.0 + (fishLengthCm - 55) * 0.044
       : 2.98 + Math.pow(fishLengthCm - 100, 0.74) * 0.068;
 
-  // Weakest link governs effective line class (thin fluoro leaders also limit control)
-  const effectiveLinePe = Math.min(braidPe, leaderBreakKg / 6.0);
+  // Weakest link governs effective line class — except Unbreakable braid, which transmits the reel's full drag class!
+  const effectiveLinePe = opts?.braidUnbreakable
+    ? Math.max(braidPe, (opts.reelMaxDragKg ?? 6) / 2.6)
+    : Math.min(braidPe, leaderBreakKg / 6.0);
   const underGunned = Math.max(0, recommendedPe / Math.max(0.1, effectiveLinePe) - 1.0);
 
   // Sub-linear mass scaling above 5 kg so huge fish (20–135 kg) feel heavy and powerful
@@ -1669,7 +1672,7 @@ export function computeLineFishFightFactors(
     fatigueWindowMult,
     fatigueResistanceKg,
     peelSpeedMult,
-    isThinLine: underGunned >= 0.45 && fishLengthCm >= 55,
+    isThinLine: !opts?.braidUnbreakable && underGunned >= 0.45 && fishLengthCm >= 55,
   };
 }
 
