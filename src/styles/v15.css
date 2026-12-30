@@ -3015,3 +3015,122 @@
   color: #fef08a !important;
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.28);
 }
+
+/* ==================== v1.6.32 BATCH SELL, 7-PILL MARKET FILTERS & TERMINAL LOCKS ==================== */
+
+/* 1. Sell Confirmation Modal — Safe-Area, Hierarchy & 320px Wrapping */
+.sell-confirm-backdrop {
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    calc(12px + env(safe-area-inset-right, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
+}
+.sell-confirm-card {
+  width: min(92vw, 350px);
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sell-confirm-body {
+  overflow-wrap: break-word;
+}
+.sell-choice-stack {
+  gap: 8px;
+}
+.sell-choice-btn {
+  min-height: 46px;
+  min-width: 0;
+  padding: 10px 12px !important;
+}
+.sell-choice-btn svg {
+  flex-shrink: 0;
+}
+.sell-choice-btn > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sell-choice-btn strong {
+  font-size: clamp(0.76rem, 3.2vw, 0.82rem);
+  line-height: 1.24;
+  overflow-wrap: break-word;
+}
+.sell-choice-btn span {
+  font-size: clamp(0.64rem, 2.6vw, 0.68rem);
+  line-height: 1.28;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+}
+/* Distinct visual hierarchy: Sell All (amber-tinted stack dump) vs Sell 1x (calm slate) */
+.sell-choice-btn.instant.batch {
+  border-color: rgba(245, 158, 11, 0.44);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(16, 19, 30, 0.9));
+}
+.sell-choice-btn.instant.batch svg,
+.sell-choice-btn.instant.batch span {
+  color: #fde68a;
+  opacity: 1;
+}
+.sell-choice-btn.instant.single {
+  border-color: var(--border-subtle);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+/* 2. Horizontal Single-Row Touch-Scroll Market Filter Pills (7 Kinds + 4 Rarities) */
+.market-filter-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding: 1px 1px 2px;
+  flex-shrink: 0;
+}
+.market-filter-pills::-webkit-scrollbar {
+  display: none;
+}
+.market-filter-pills .pill-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: clamp(0.62rem, 2.6vw, 0.68rem);
+  white-space: nowrap;
+}
+.market-filter-pills.rarity-row .pill-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  background: rgba(11, 13, 20, 0.72);
+}
+
+/* 3. Leader/Rig Lock Chips & Batch Sell Button Safeguards */
+.v15-prot-pill.locked.icon-only {
+  padding: 2px 5px;
+  gap: 0;
+  flex-shrink: 0;
+}
+.rig-compact-meta svg {
+  color: var(--amber-bright);
+  flex-shrink: 0;
+}
+.btn-sell-chip {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  height: 30px;
+  max-height: 30px;
+  padding: 0 7px;
+  font-size: clamp(0.56rem, 2.4vw, 0.62rem);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

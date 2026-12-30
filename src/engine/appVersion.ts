@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.6.31';
+export const APP_VERSION = '1.6.32';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.6.32',
+    date: 'Dec 30, 2026',
+    title: 'Batch Sell, Indestructible Selling & Marketplace Support for Leaders & Rigs',
+    highlights: [
+      'Leaders and Rigs can now be instant-sold as a full stack ("Sell All ×N") or one at a time ("Sell 1×"), with distinct amber vs slate buttons in the Sell dialog.',
+      'Indestructible rolled leaders and rigs can now be sold cleanly while remaining completely unbreakable during fishing.',
+      'Added full Player Marketplace listing, buying, trade offers, and item locking for Leaders and Rigs (with updated Firestore security rules).',
+      'Refined Marketplace filter pills into compact horizontal single-row scroll strips (Type + Rarity) with full EN/RU/KA labels for small displays.',
+    ],
+  },
   {
     version: '1.6.31',
     date: 'Dec 30, 2026',

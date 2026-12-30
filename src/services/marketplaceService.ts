@@ -18,6 +18,7 @@ import {
   getSnapshotDirectSellFc,
   removeItemForMarketplaceListing,
   removeItemsForTradeOffer,
+  type MarketplaceItemKind,
   type MarketplaceItemSnapshot,
   type PlayerProfile,
   type TradeOfferItemPick,
@@ -216,7 +217,7 @@ export async function createMarketplaceListingAtomic(params: {
   listingId: string;
   sellerId: string;
   sellerName: string;
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   instanceOrStackKey?: string;
   colorId?: string;

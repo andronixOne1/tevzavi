@@ -25,8 +25,10 @@ import {
 } from 'lucide-react';
 import {
   BRAIDS,
+  LEADERS,
   LURES,
   REELS,
+  RIGS,
   RODS,
 } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
@@ -36,10 +38,13 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
+  hasTerminalStat,
   type ItemRarity,
   type RolledBraidStat,
   type RolledLureStat,
   type RolledStat,
+  type RolledTerminalStat,
 } from '../data/rpgItems';
 import {
   getMarketplaceListingFeeFc,
@@ -48,6 +53,7 @@ import {
   getSnapshotDirectSellFc,
   isItemLocked,
   makeItemLockKey,
+  type MarketplaceItemKind,
   type MarketplaceItemSnapshot,
   type PlayerProfile,
   type TradeOfferItemPick,
@@ -72,7 +78,7 @@ import { translateRarity } from '../i18n/translations';
 export type MarketplaceTab = 'market' | 'offers' | 'sell' | 'mine' | 'history';
 
 export interface MarketplaceListParams {
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   instanceOrStackKey?: string;
   colorId?: string;
@@ -82,7 +88,7 @@ export interface MarketplaceListParams {
 
 interface ListableInventoryItem {
   key: string;
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   instanceOrStackKey: string;
   colorId?: string;
@@ -92,7 +98,7 @@ interface ListableInventoryItem {
   setId?: keyof typeof GEAR_SETS;
   qty: number;
   suggestedPriceFc: number;
-  stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
+  stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
   upgradeCount: number;
   locked: boolean;
   inPreset: boolean;
@@ -143,6 +149,14 @@ function buildVisualSpecFromSnapshot(l: MarketplaceItemSnapshot): Item3DVisualSp
   if (l.kind === 'braid') {
     const spec = BRAIDS.find((b) => b.id === l.baseId);
     return spec ? { kind: 'braid', spec } : null;
+  }
+  if (l.kind === 'leader') {
+    const spec = LEADERS.find((x) => x.id === l.baseId);
+    return spec ? { kind: 'leader', spec } : null;
+  }
+  if (l.kind === 'rig') {
+    const spec = RIGS.find((x) => x.id === l.baseId);
+    return spec ? { kind: 'rig', spec } : null;
   }
   const spec = LURES.find((x) => x.id === l.baseId);
   return spec ? { kind: 'lure', spec, colorId: l.colorId } : null;
@@ -219,6 +233,56 @@ function buildInspectableFromListing(l: MarketplaceListing): InspectableInventor
       onEquip: () => {},
     };
   }
+  if (l.kind === 'leader') {
+    const spec = LEADERS.find((x) => x.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'leader',
+      spec,
+      instance: {
+        instanceId: l.id,
+        baseId: l.baseId,
+        kind: 'leader',
+        rarity: l.rarity ?? 'basic',
+        stats: (l.stats as RolledTerminalStat[]) ?? [],
+        qty: l.qty,
+        durability: l.durability ?? 100,
+        obtainedAt: l.createdAt,
+        source: 'marketplace',
+      },
+      qty: l.qty,
+      durability: l.durability ?? 100,
+      active: false,
+      refundFc,
+      onEquip: () => {},
+    };
+  }
+  if (l.kind === 'rig') {
+    const spec = RIGS.find((x) => x.id === l.baseId);
+    if (!spec) return null;
+    return {
+      kind: 'rig',
+      spec,
+      instance: {
+        instanceId: l.id,
+        baseId: l.baseId,
+        kind: 'rig',
+        rarity: l.rarity ?? 'basic',
+        stats: (l.stats as RolledTerminalStat[]) ?? [],
+        qty: l.qty,
+        durability: l.durability ?? 100,
+        weightId: l.weightId,
+        weightG: l.weightG,
+        obtainedAt: l.createdAt,
+        source: 'marketplace',
+      },
+      qty: l.qty,
+      durability: l.durability ?? 100,
+      active: false,
+      refundFc,
+      onEquip: () => {},
+    };
+  }
   const spec = LURES.find((x) => x.id === l.baseId);
   if (!spec) return null;
   return {
@@ -263,11 +327,14 @@ interface MarketplaceModalProps {
 
 function renderListingStatLabel(
   kind: MarketplaceListing['kind'],
-  stat: RolledStat | RolledBraidStat | RolledLureStat,
+  stat: RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat,
   lang: 'en' | 'ru' | 'ka'
 ): string {
   if (kind === 'braid') return formatBraidStatLabel(stat as RolledBraidStat, lang);
   if (kind === 'lure') return formatLureStatLabel(stat as RolledLureStat, lang);
+  if (kind === 'leader' || kind === 'rig') {
+    return formatTerminalStatLabel(stat as RolledTerminalStat, lang);
+  }
   return formatStatLabel(stat as RolledStat, lang);
 }
 
@@ -302,7 +369,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   const [incomingOffers, setIncomingOffers] = useState<MarketplaceTradeOffer[]>([]);
   const [sentOffers, setSentOffers] = useState<MarketplaceTradeOffer[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [kindFilter, setKindFilter] = useState<'all' | 'rod' | 'reel' | 'braid' | 'lure'>('all');
+  const [kindFilter, setKindFilter] = useState<'all' | MarketplaceItemKind>('all');
   const [rarityFilter, setRarityFilter] = useState<'all' | 'set' | 'unique' | 'rare' | 'uncommon' | 'basic'>('all');
   const [confirmBuy, setConfirmBuy] = useState<MarketplaceListing | null>(null);
   const [tradeDraftListing, setTradeDraftListing] = useState<MarketplaceListing | null>(null);
@@ -480,6 +547,58 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         visualSpec: { kind: 'lure', spec, colorId: st.colorId },
       });
     }
+    for (const inst of profile.leaderInstances ?? []) {
+      if (inst.qty <= 0 || inst.baseId === 'none') continue;
+      const spec = LEADERS.find((l) => l.id === inst.baseId);
+      if (!spec) continue;
+      const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
+      const indMult = hasTerminalStat(inst.stats, 'term_indestructible') ? 1.4 : 1;
+      out.push({
+        key: `leader_${inst.instanceId}`,
+        kind: 'leader',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${spec.breakKg}kg · ${spec.diameterMm}mm · ×${inst.qty}`,
+        rarity: inst.rarity ?? 'basic',
+        qty: inst.qty,
+        suggestedPriceFc: Math.max(
+          20,
+          Math.round((spec.priceFc / Math.max(1, spec.packSize)) * inst.qty * rMult * indMult)
+        ),
+        stats: inst.stats ?? [],
+        upgradeCount: 0,
+        locked: isItemLocked(profile, 'leader', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('leader', inst.instanceId)),
+        visualSpec: { kind: 'leader', spec },
+      });
+    }
+    for (const inst of profile.rigInstances ?? []) {
+      if (inst.qty <= 0 || inst.baseId === 'direct') continue;
+      const spec = RIGS.find((r) => r.id === inst.baseId);
+      if (!spec) continue;
+      const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
+      const indMult = hasTerminalStat(inst.stats, 'term_indestructible') ? 1.4 : 1;
+      out.push({
+        key: `rig_${inst.instanceId}`,
+        kind: 'rig',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${inst.weightG && inst.weightG > 0 ? `${inst.weightG}g · ` : ''}×${inst.qty}`,
+        rarity: inst.rarity ?? 'basic',
+        qty: inst.qty,
+        suggestedPriceFc: Math.max(
+          20,
+          Math.round((spec.priceFc / Math.max(1, spec.packSize)) * inst.qty * rMult * indMult)
+        ),
+        stats: inst.stats ?? [],
+        upgradeCount: 0,
+        locked: isItemLocked(profile, 'rig', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('rig', inst.instanceId)),
+        visualSpec: { kind: 'rig', spec },
+      });
+    }
     return out;
   }, [profile]);
 
@@ -598,6 +717,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   ? t('mkt.kindReel')
                   : listing.kind === 'braid'
                   ? t('mkt.kindBraid')
+                  : listing.kind === 'leader'
+                  ? t('mkt.kindLeader')
+                  : listing.kind === 'rig'
+                  ? t('mkt.kindRig')
                   : t('mkt.kindLure')}
               </span>
               <span
@@ -886,8 +1009,8 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                 placeholder={t('mkt.searchPlaceholder')}
               />
             </div>
-            <div className="market-filter-pills">
-              {(['all', 'rod', 'reel', 'braid', 'lure'] as const).map((k) => (
+            <div className="market-filter-pills" role="group" aria-label="Filter by type">
+              {(['all', 'rod', 'reel', 'braid', 'leader', 'rig', 'lure'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
@@ -902,9 +1025,15 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                     ? t('mkt.kindReel')
                     : k === 'braid'
                     ? t('mkt.kindBraid')
+                    : k === 'leader'
+                    ? t('mkt.kindLeader')
+                    : k === 'rig'
+                    ? t('mkt.kindRig')
                     : t('mkt.kindLure')}
                 </button>
               ))}
+            </div>
+            <div className="market-filter-pills rarity-row" role="group" aria-label="Filter by rarity">
               {(['all', 'set', 'unique', 'rare'] as const).map((r) => (
                 <button
                   key={`rar_${r}`}
@@ -992,6 +1121,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   ? t('mkt.kindReel')
                   : k === 'braid'
                   ? t('mkt.kindBraid')
+                  : k === 'leader'
+                  ? t('mkt.kindLeader')
+                  : k === 'rig'
+                  ? t('mkt.kindRig')
                   : t('mkt.kindLure');
               return (
                 <>
@@ -1277,6 +1410,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                               ? t('mkt.kindReel')
                               : item.kind === 'braid'
                               ? t('mkt.kindBraid')
+                              : item.kind === 'leader'
+                              ? t('mkt.kindLeader')
+                              : item.kind === 'rig'
+                              ? t('mkt.kindRig')
                               : t('mkt.kindLure')}
                           </span>
                           <span

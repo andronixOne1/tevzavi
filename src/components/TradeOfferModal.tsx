@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ItemThumbnail } from './ItemThumbnail';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
-import { BRAIDS, LURES, REELS, RODS } from '../data/tackle';
+import { BRAIDS, LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import {
   GEAR_SETS,
@@ -23,10 +23,13 @@ import {
   formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
+  formatTerminalStatLabel,
+  getTerminalInstanceSellRefundFc,
   type ItemRarity,
   type RolledBraidStat,
   type RolledLureStat,
   type RolledStat,
+  type RolledTerminalStat,
 } from '../data/rpgItems';
 import {
   getBraidInstanceSellRefundFc,
@@ -37,6 +40,7 @@ import {
   isItemLocked,
   isItemNew,
   makeItemLockKey,
+  type MarketplaceItemKind,
   type PlayerProfile,
   type TradeOfferItemPick,
 } from '../engine/economy';
@@ -48,7 +52,7 @@ const MAX_TRADE_ITEMS = 8;
 
 interface TradeableInventoryRow {
   key: string;
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   instanceOrStackKey: string;
   colorId?: string;
@@ -58,7 +62,7 @@ interface TradeableInventoryRow {
   setId?: keyof typeof GEAR_SETS;
   qty: number;
   directSellFc: number;
-  stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
+  stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
   upgradeCount: number;
   locked: boolean;
   inPreset: boolean;
@@ -79,12 +83,15 @@ interface TradeOfferModalProps {
 }
 
 function renderStat(
-  kind: 'rod' | 'reel' | 'braid' | 'lure',
-  stat: RolledStat | RolledBraidStat | RolledLureStat,
+  kind: MarketplaceItemKind,
+  stat: RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat,
   lang: 'en' | 'ru' | 'ka'
 ): string {
   if (kind === 'braid') return formatBraidStatLabel(stat as RolledBraidStat, lang);
   if (kind === 'lure') return formatLureStatLabel(stat as RolledLureStat, lang);
+  if (kind === 'leader' || kind === 'rig') {
+    return formatTerminalStatLabel(stat as RolledTerminalStat, lang);
+  }
   return formatStatLabel(stat as RolledStat, lang);
 }
 
@@ -99,7 +106,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [fcInput, setFcInput] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [kindFilter, setKindFilter] = useState<'all' | 'rod' | 'reel' | 'braid' | 'lure'>('all');
+  const [kindFilter, setKindFilter] = useState<'all' | MarketplaceItemKind>('all');
   const [submitting, setSubmitting] = useState(false);
 
   const inventoryRows = useMemo<TradeableInventoryRow[]>(() => {
@@ -202,6 +209,52 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
         visualSpec: { kind: 'lure', spec, colorId: st.colorId },
       });
     }
+    for (const inst of profile.leaderInstances ?? []) {
+      if (inst.qty <= 0 || inst.baseId === 'none') continue;
+      const spec = LEADERS.find((l) => l.id === inst.baseId);
+      if (!spec) continue;
+      out.push({
+        key: `leader:${inst.instanceId}`,
+        kind: 'leader',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${spec.breakKg}kg · ${spec.diameterMm}mm · ×${inst.qty}`,
+        rarity: inst.rarity ?? 'basic',
+        qty: inst.qty,
+        directSellFc:
+          getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize) * inst.qty,
+        stats: inst.stats ?? [],
+        upgradeCount: 0,
+        locked: isItemLocked(profile, 'leader', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('leader', inst.instanceId)),
+        isNew: isItemNew(profile, 'leader', inst.instanceId),
+        visualSpec: { kind: 'leader', spec },
+      });
+    }
+    for (const inst of profile.rigInstances ?? []) {
+      if (inst.qty <= 0 || inst.baseId === 'direct') continue;
+      const spec = RIGS.find((r) => r.id === inst.baseId);
+      if (!spec) continue;
+      out.push({
+        key: `rig:${inst.instanceId}`,
+        kind: 'rig',
+        baseId: inst.baseId,
+        instanceOrStackKey: inst.instanceId,
+        itemName: spec.name,
+        subtitle: `${inst.weightG && inst.weightG > 0 ? `${inst.weightG}g · ` : ''}×${inst.qty}`,
+        rarity: inst.rarity ?? 'basic',
+        qty: inst.qty,
+        directSellFc:
+          getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize) * inst.qty,
+        stats: inst.stats ?? [],
+        upgradeCount: 0,
+        locked: isItemLocked(profile, 'rig', inst.instanceId),
+        inPreset: presetKeys.has(makeItemLockKey('rig', inst.instanceId)),
+        isNew: isItemNew(profile, 'rig', inst.instanceId),
+        visualSpec: { kind: 'rig', spec },
+      });
+    }
     return out;
   }, [profile]);
 
@@ -270,13 +323,17 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
   const isTradeOnly = Boolean(listing.tradeOnly) || listing.priceFc <= 0;
   const targetSet = listing.setId ? GEAR_SETS[listing.setId] : undefined;
 
-  const kindLabel = (k: 'rod' | 'reel' | 'braid' | 'lure') =>
+  const kindLabel = (k: MarketplaceItemKind) =>
     k === 'rod'
       ? t('mkt.kindRod')
       : k === 'reel'
       ? t('mkt.kindReel')
       : k === 'braid'
       ? t('mkt.kindBraid')
+      : k === 'leader'
+      ? t('mkt.kindLeader')
+      : k === 'rig'
+      ? t('mkt.kindRig')
       : t('mkt.kindLure');
 
   const footSummary =
@@ -490,7 +547,7 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
               />
             </div>
             <div className="market-filter-pills">
-              {(['all', 'rod', 'reel', 'braid', 'lure'] as const).map((k) => (
+              {(['all', 'rod', 'reel', 'braid', 'leader', 'rig', 'lure'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"

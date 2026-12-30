@@ -830,8 +830,10 @@ export function addGearInstance(
 export const INSTANT_SELL_PCT = 0.2;
 export const MARKETPLACE_LISTING_FEE_PCT = 0.1;
 
+export type MarketplaceItemKind = 'rod' | 'reel' | 'braid' | 'lure' | 'leader' | 'rig';
+
 export function makeItemLockKey(
-  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  kind: MarketplaceItemKind,
   idOrStackKey: string
 ): string {
   return `${kind}:${idOrStackKey}`;
@@ -954,7 +956,7 @@ export function countNewItemsByKind(
 
 export function isItemLocked(
   profile: PlayerProfile | null | undefined,
-  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  kind: MarketplaceItemKind,
   idOrStackKey: string | undefined
 ): boolean {
   if (!profile || !idOrStackKey) return false;
@@ -964,7 +966,7 @@ export function isItemLocked(
 
 export function toggleItemLock(
   profile: PlayerProfile,
-  kind: 'rod' | 'reel' | 'braid' | 'lure',
+  kind: MarketplaceItemKind,
   idOrStackKey: string
 ): PlayerProfile {
   const key = makeItemLockKey(kind, idOrStackKey);
@@ -984,6 +986,8 @@ export function getPresetUsedKeys(profile: PlayerProfile | null | undefined): Se
     if (p.rodInstanceId) out.add(makeItemLockKey('rod', p.rodInstanceId));
     if (p.reelInstanceId) out.add(makeItemLockKey('reel', p.reelInstanceId));
     if (p.braidInstanceId) out.add(makeItemLockKey('braid', p.braidInstanceId));
+    if (p.leaderInstanceId) out.add(makeItemLockKey('leader', p.leaderInstanceId));
+    if (p.rigInstanceId) out.add(makeItemLockKey('rig', p.rigInstanceId));
     if (p.lureStackKey) out.add(makeItemLockKey('lure', p.lureStackKey));
   }
   return out;
@@ -2767,7 +2771,7 @@ export function addTerminalInstanceToInventory(
   source: OwnedTerminalInstance['source'] = 'shop',
   markNew = true,
   preRolledStats?: RolledTerminalStat[],
-  extra?: { weightId?: string; weightG?: number }
+  extra?: { weightId?: string; weightG?: number; durability?: number; instanceId?: string }
 ): { profile: PlayerProfile; instance: OwnedTerminalInstance } {
   const isLeader = kind === 'leader';
   const specPack = isLeader
@@ -2815,13 +2819,16 @@ export function addTerminalInstanceToInventory(
   }
 
   const instance: OwnedTerminalInstance = {
-    instanceId: generateTerminalInstanceId(kind),
+    instanceId: extra?.instanceId || generateTerminalInstanceId(kind),
     baseId,
     kind,
     rarity,
     stats,
     qty: addQty,
-    durability: 100,
+    durability:
+      typeof extra?.durability === 'number' && Number.isFinite(extra.durability)
+        ? Math.max(1, Math.min(100, extra.durability))
+        : 100,
     ...(resolvedW ? { weightId: resolvedW.id, weightG: resolvedW.grams } : {}),
     obtainedAt: Date.now(),
     source,
@@ -2860,19 +2867,23 @@ export function addLeaderToInventory(
 export function consumeOneLeaderUnit(
   profile: PlayerProfile,
   leaderId: string,
-  instanceId?: string
+  instanceId?: string,
+  opts?: { qty?: number; forceRemove?: boolean }
 ): { profile: PlayerProfile; remainingQty: number } {
   if (leaderId === 'none') return { profile, remainingQty: Infinity };
+  const removeCount = Math.max(1, Math.floor(opts?.qty ?? 1));
+  const forceRemove = Boolean(opts?.forceRemove);
   if (profile.leaderInstances) {
     const list = [...profile.leaderInstances];
     let idx = instanceId ? list.findIndex((i) => i.instanceId === instanceId && i.qty > 0) : -1;
     if (idx < 0) idx = list.findIndex((i) => i.baseId === leaderId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (!forceRemove && hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, remainingQty: inst.qty };
     }
-    const remainingQty = Math.max(0, inst.qty - 1);
+    const actualRemove = Math.min(inst.qty, removeCount);
+    const remainingQty = Math.max(0, inst.qty - actualRemove);
     if (remainingQty === 0) {
       list.splice(idx, 1);
     } else {
@@ -2896,7 +2907,7 @@ export function consumeOneLeaderUnit(
       );
   const curQty = Math.max(0, baseStock[leaderId] ?? 0);
   if (curQty <= 0) return { profile, remainingQty: 0 };
-  const remainingQty = Math.max(0, curQty - 1);
+  const remainingQty = Math.max(0, curQty - Math.min(curQty, removeCount));
   const baseDur: Record<string, number> = { ...(profile.leaderDurability ?? {}) };
   if (remainingQty === 0) {
     delete baseStock[leaderId];
@@ -3025,19 +3036,23 @@ export function addRigToInventory(
 export function consumeOneRigUnit(
   profile: PlayerProfile,
   rigId: string,
-  instanceId?: string
+  instanceId?: string,
+  opts?: { qty?: number; forceRemove?: boolean }
 ): { profile: PlayerProfile; remainingQty: number } {
   if (rigId === 'direct') return { profile, remainingQty: Infinity };
+  const removeCount = Math.max(1, Math.floor(opts?.qty ?? 1));
+  const forceRemove = Boolean(opts?.forceRemove);
   if (profile.rigInstances) {
     const list = [...profile.rigInstances];
     let idx = instanceId ? list.findIndex((i) => i.instanceId === instanceId && i.qty > 0) : -1;
     if (idx < 0) idx = list.findIndex((i) => i.baseId === rigId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (!forceRemove && hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, remainingQty: inst.qty };
     }
-    const remainingQty = Math.max(0, inst.qty - 1);
+    const actualRemove = Math.min(inst.qty, removeCount);
+    const remainingQty = Math.max(0, inst.qty - actualRemove);
     if (remainingQty === 0) {
       list.splice(idx, 1);
     } else {
@@ -3061,7 +3076,7 @@ export function consumeOneRigUnit(
       );
   const curQty = Math.max(0, baseStock[rigId] ?? 0);
   if (curQty <= 0) return { profile, remainingQty: 0 };
-  const remainingQty = Math.max(0, curQty - 1);
+  const remainingQty = Math.max(0, curQty - Math.min(curQty, removeCount));
   const baseDur: Record<string, number> = { ...(profile.rigDurability ?? {}) };
   if (remainingQty === 0) {
     delete baseStock[rigId];
@@ -3422,7 +3437,8 @@ export function sellOwnedItem(
   kind: SellableGearKind,
   id: string,
   colorId?: string,
-  instanceOrStackKey?: string
+  instanceOrStackKey?: string,
+  sellAll = false
 ): { profile: PlayerProfile; refundFc: number; error?: string } {
   if (kind === 'lure') {
     const lure = LURES.find((l) => l.id === id);
@@ -3589,7 +3605,8 @@ export function sellOwnedItem(
     };
   }
   if (kind === 'leader') {
-    if (id === 'none' || getLeaderStockQty(profile, id) <= 0) {
+    const stockQty = getLeaderStockQty(profile, id);
+    if (id === 'none' || (stockQty <= 0 && !instanceOrStackKey)) {
       return { profile, refundFc: 0, error: 'No leaders of this type to sell.' };
     }
     const inst = instanceOrStackKey
@@ -3598,26 +3615,32 @@ export function sellOwnedItem(
     if (instanceOrStackKey && !inst) {
       return { profile, refundFc: 0, error: 'Leader already sold or not found.' };
     }
+    if (isItemLocked(profile, 'leader', inst?.instanceId ?? instanceOrStackKey ?? id)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const ldSpec = LEADERS.find((x) => x.id === (inst?.baseId ?? id));
-    const actualRefund = inst && ldSpec
+    const unitRefund = inst && ldSpec
       ? getTerminalInstanceSellRefundFc(inst, ldSpec.priceFc, ldSpec.packSize ?? LEADER_PACK_SIZE)
       : refundFc;
-    if (inst && hasTerminalStat(inst.stats, 'term_indestructible')) {
-      return { profile, refundFc: 0, error: 'Indestructible leader cannot be sold.' };
-    }
-    const res = consumeOneLeaderUnit(profile, inst?.baseId ?? id, inst?.instanceId);
+    const unitsToSell = sellAll ? Math.max(1, inst ? inst.qty : stockQty) : 1;
+    const totalRefund = unitRefund * unitsToSell;
+    const res = consumeOneLeaderUnit(profile, inst?.baseId ?? id, inst?.instanceId, {
+      qty: unitsToSell,
+      forceRemove: true,
+    });
     return {
       profile: {
         ...res.profile,
-        coins: res.profile.coins + actualRefund,
+        coins: res.profile.coins + totalRefund,
         marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
-      refundFc: actualRefund,
+      refundFc: totalRefund,
     };
   }
   if (kind === 'rig') {
-    if (id === 'direct' || getRigStockQty(profile, id) <= 0) {
+    const stockQty = getRigStockQty(profile, id);
+    if (id === 'direct' || (stockQty <= 0 && !instanceOrStackKey)) {
       return { profile, refundFc: 0, error: 'No rigs of this type to sell.' };
     }
     const inst = instanceOrStackKey
@@ -3626,22 +3649,27 @@ export function sellOwnedItem(
     if (instanceOrStackKey && !inst) {
       return { profile, refundFc: 0, error: 'Rig already sold or not found.' };
     }
+    if (isItemLocked(profile, 'rig', inst?.instanceId ?? instanceOrStackKey ?? id)) {
+      return { profile, refundFc: 0, error: 'Item is locked. Unlock it first.' };
+    }
     const rgSpec = RIGS.find((x) => x.id === (inst?.baseId ?? id));
-    const actualRefund = inst && rgSpec
+    const unitRefund = inst && rgSpec
       ? getTerminalInstanceSellRefundFc(inst, rgSpec.priceFc, rgSpec.packSize ?? RIG_PACK_SIZE)
       : refundFc;
-    if (inst && hasTerminalStat(inst.stats, 'term_indestructible')) {
-      return { profile, refundFc: 0, error: 'Indestructible rig cannot be sold.' };
-    }
-    const res = consumeOneRigUnit(profile, inst?.baseId ?? id, inst?.instanceId);
+    const unitsToSell = sellAll ? Math.max(1, inst ? inst.qty : stockQty) : 1;
+    const totalRefund = unitRefund * unitsToSell;
+    const res = consumeOneRigUnit(profile, inst?.baseId ?? id, inst?.instanceId, {
+      qty: unitsToSell,
+      forceRemove: true,
+    });
     return {
       profile: {
         ...res.profile,
-        coins: res.profile.coins + actualRefund,
+        coins: res.profile.coins + totalRefund,
         marketplaceRevision: (profile.marketplaceRevision ?? 0) + 1,
         updatedAt: Date.now(),
       },
-      refundFc: actualRefund,
+      refundFc: totalRefund,
     };
   }
   // weight (sell 1 sinker from stock)
@@ -3963,13 +3991,13 @@ export function addSpecialLureStack(
 }
 
 export interface MarketplaceItemSnapshot {
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   itemName: string;
   subtitle: string;
   rarity: ItemRarity;
   setId?: GearSetId;
-  stats: Array<RolledStat | RolledBraidStat | RolledLureStat>;
+  stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
   upgrades?: Record<string, string>;
   investedUpgradeFc?: number;
   colorId?: string;
@@ -3977,11 +4005,14 @@ export interface MarketplaceItemSnapshot {
   qty: number;
   remainingLengthM?: number;
   maxLengthM?: number;
+  weightId?: string;
+  weightG?: number;
+  durability?: number;
   directSellFc?: number;
 }
 
 export interface TradeOfferItemPick {
-  kind: 'rod' | 'reel' | 'braid' | 'lure';
+  kind: MarketplaceItemKind;
   baseId: string;
   instanceOrStackKey: string;
   colorId?: string;
@@ -4019,6 +4050,18 @@ export function getSnapshotDirectSellFc(
     if (!spec) return 0;
     return Math.max(0, Math.floor(spec.priceFc * INSTANT_SELL_PCT * mult));
   }
+  if (item.kind === 'leader') {
+    const spec = LEADERS.find((l) => l.id === item.baseId);
+    if (!spec || spec.priceFc <= 0) return 0;
+    const perUnit = Math.max(1, Math.floor((spec.priceFc * INSTANT_SELL_PCT) / Math.max(1, spec.packSize)));
+    return Math.max(1, Math.round(perUnit * mult)) * qty;
+  }
+  if (item.kind === 'rig') {
+    const spec = RIGS.find((r) => r.id === item.baseId);
+    if (!spec || spec.priceFc <= 0) return 0;
+    const perUnit = Math.max(1, Math.floor((spec.priceFc * INSTANT_SELL_PCT) / Math.max(1, spec.packSize)));
+    return Math.max(1, Math.round(perUnit * mult)) * qty;
+  }
   const lure = LURES.find((l) => l.id === item.baseId);
   if (!lure || lure.priceFc <= 0) return 0;
   if (lure.category === 'softbait') {
@@ -4037,7 +4080,7 @@ export function getSnapshotDirectSellFc(
 export function removeItemForMarketplaceListing(
   profile: PlayerProfile,
   params: {
-    kind: 'rod' | 'reel' | 'braid' | 'lure';
+    kind: MarketplaceItemKind;
     baseId: string;
     instanceOrStackKey?: string;
     colorId?: string;
@@ -4159,6 +4202,96 @@ export function removeItemForMarketplaceListing(
     };
   }
 
+  if (params.kind === 'leader' || params.kind === 'rig') {
+    const isLeader = params.kind === 'leader';
+    const curLeaders = [...(profile.leaderInstances ?? [])];
+    const curRigs = [...(profile.rigInstances ?? [])];
+    const list = isLeader ? curLeaders : curRigs;
+    const idx = params.instanceOrStackKey
+      ? list.findIndex((i) => i.instanceId === params.instanceOrStackKey && i.qty > 0)
+      : list.findIndex((i) => i.baseId === params.baseId && i.qty > 0);
+    if (idx < 0) {
+      return {
+        profile,
+        feeFc,
+        error: isLeader
+          ? 'Leader no longer exists in your inventory.'
+          : 'Rig no longer exists in your inventory.',
+      };
+    }
+    const inst = list[idx];
+    if (isItemLocked(profile, params.kind, inst.instanceId)) {
+      return { profile, feeFc: 0, error: 'This item is locked. Unlock it first.' };
+    }
+    if (isLeader) {
+      const spec = LEADERS.find((l) => l.id === inst.baseId);
+      if (!spec || spec.id === 'none') {
+        return { profile, feeFc, error: 'Leader specification not found.' };
+      }
+      list.splice(idx, 1);
+      const synced = syncTerminalFieldsFromInstances(
+        {
+          ...profile,
+          coins: profile.coins - feeFc,
+          marketplaceRevision: nextRev,
+          updatedAt: Date.now(),
+        },
+        curLeaders,
+        curRigs
+      );
+      return {
+        profile: synced,
+        feeFc,
+        snapshot: {
+          kind: 'leader',
+          baseId: inst.baseId,
+          itemName: spec.name,
+          subtitle: `${spec.breakKg}kg · ${spec.diameterMm}mm · ×${inst.qty}`,
+          rarity: inst.rarity ?? 'basic',
+          stats: [...(inst.stats ?? [])],
+          qty: inst.qty,
+          durability: inst.durability,
+          directSellFc:
+            getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize ?? LEADER_PACK_SIZE) *
+            inst.qty,
+        },
+      };
+    }
+    const spec = RIGS.find((r) => r.id === inst.baseId);
+    if (!spec || spec.id === 'direct') {
+      return { profile, feeFc, error: 'Rig specification not found.' };
+    }
+    list.splice(idx, 1);
+    const synced = syncTerminalFieldsFromInstances(
+      {
+        ...profile,
+        coins: profile.coins - feeFc,
+        marketplaceRevision: nextRev,
+        updatedAt: Date.now(),
+      },
+      curLeaders,
+      curRigs
+    );
+    return {
+      profile: synced,
+      feeFc,
+      snapshot: {
+        kind: 'rig',
+        baseId: inst.baseId,
+        itemName: spec.name,
+        subtitle: `${inst.weightG && inst.weightG > 0 ? `${inst.weightG}g · ` : ''}×${inst.qty}`,
+        rarity: inst.rarity ?? 'basic',
+        stats: [...(inst.stats ?? [])],
+        qty: inst.qty,
+        durability: inst.durability,
+        ...(inst.weightId ? { weightId: inst.weightId, weightG: inst.weightG } : {}),
+        directSellFc:
+          getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize ?? RIG_PACK_SIZE) *
+          inst.qty,
+      },
+    };
+  }
+
   // Lure
   const lure = LURES.find((l) => l.id === params.baseId);
   if (!lure) return { profile, feeFc, error: 'Lure specification not found.' };
@@ -4261,6 +4394,28 @@ export function addMarketplaceItemToProfile(
       source: 'marketplace',
       markNew,
     }).profile;
+  } else if (listing.kind === 'leader' || listing.kind === 'rig') {
+    const existingList =
+      listing.kind === 'leader' ? working.leaderInstances ?? [] : working.rigInstances ?? [];
+    if (detId && existingList.some((i) => i.instanceId === detId)) {
+      return working; // Idempotent retry guard
+    }
+    working = addTerminalInstanceToInventory(
+      working,
+      listing.kind,
+      listing.baseId,
+      listing.rarity ?? 'basic',
+      Math.max(1, listing.qty),
+      'marketplace',
+      markNew,
+      (listing.stats as RolledTerminalStat[]) ?? [],
+      {
+        weightId: listing.weightId,
+        weightG: listing.weightG,
+        durability: listing.durability ?? 100,
+        instanceId: detId,
+      }
+    ).profile;
   } else {
     const lure = LURES.find((l) => l.id === listing.baseId);
     const colId = listing.colorId ?? lure?.defaultColorId ?? 'motor_oil';
@@ -4351,6 +4506,8 @@ export function removeItemsForTradeOffer(
     rodInstances: [...(profile.rodInstances ?? [])],
     reelInstances: [...(profile.reelInstances ?? [])],
     braidInstances: [...(profile.braidInstances ?? [])],
+    leaderInstances: [...(profile.leaderInstances ?? [])],
+    rigInstances: [...(profile.rigInstances ?? [])],
     ownedLures: { ...(profile.ownedLures ?? {}) },
   };
   const snapshots: MarketplaceItemSnapshot[] = [];
@@ -4453,6 +4610,65 @@ export function removeItemsForTradeOffer(
         maxLengthM: inst.maxLengthM,
         directSellFc: getBraidInstanceSellRefundFc(inst, spec.priceFc),
       });
+    } else if (pick.kind === 'leader' || pick.kind === 'rig') {
+      const isLeader = pick.kind === 'leader';
+      const curLeaders = [...(working.leaderInstances ?? [])];
+      const curRigs = [...(working.rigInstances ?? [])];
+      const list = isLeader ? curLeaders : curRigs;
+      const idx = list.findIndex((i) => i.instanceId === pick.instanceOrStackKey && i.qty > 0);
+      if (idx < 0) {
+        return {
+          profile,
+          snapshots: [],
+          totalDirectSellFc: 0,
+          error: isLeader
+            ? 'Selected leader is no longer in your inventory.'
+            : 'Selected rig is no longer in your inventory.',
+        };
+      }
+      const inst = list[idx];
+      if (isLeader) {
+        const spec = LEADERS.find((l) => l.id === inst.baseId);
+        if (!spec || spec.id === 'none') {
+          return { profile, snapshots: [], totalDirectSellFc: 0, error: 'Leader spec not found.' };
+        }
+        list.splice(idx, 1);
+        working = syncTerminalFieldsFromInstances(working, curLeaders, curRigs);
+        snapshots.push({
+          kind: 'leader',
+          baseId: inst.baseId,
+          itemName: spec.name,
+          subtitle: `${spec.breakKg}kg · ${spec.diameterMm}mm · ×${inst.qty}`,
+          rarity: inst.rarity ?? 'basic',
+          stats: [...(inst.stats ?? [])],
+          qty: inst.qty,
+          durability: inst.durability,
+          directSellFc:
+            getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize ?? LEADER_PACK_SIZE) *
+            inst.qty,
+        });
+      } else {
+        const spec = RIGS.find((r) => r.id === inst.baseId);
+        if (!spec || spec.id === 'direct') {
+          return { profile, snapshots: [], totalDirectSellFc: 0, error: 'Rig spec not found.' };
+        }
+        list.splice(idx, 1);
+        working = syncTerminalFieldsFromInstances(working, curLeaders, curRigs);
+        snapshots.push({
+          kind: 'rig',
+          baseId: inst.baseId,
+          itemName: spec.name,
+          subtitle: `${inst.weightG && inst.weightG > 0 ? `${inst.weightG}g · ` : ''}×${inst.qty}`,
+          rarity: inst.rarity ?? 'basic',
+          stats: [...(inst.stats ?? [])],
+          qty: inst.qty,
+          durability: inst.durability,
+          ...(inst.weightId ? { weightId: inst.weightId, weightG: inst.weightG } : {}),
+          directSellFc:
+            getTerminalInstanceSellRefundFc(inst, spec.priceFc, spec.packSize ?? RIG_PACK_SIZE) *
+            inst.qty,
+        });
+      }
     } else {
       const lure = LURES.find((l) => l.id === pick.baseId);
       if (!lure) {

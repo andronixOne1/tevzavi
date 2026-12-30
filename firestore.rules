@@ -150,7 +150,7 @@ service cloud.firestore {
         && request.resource.data.sellerName is string
         && request.resource.data.sellerName.size() >= 1
         && request.resource.data.sellerName.size() <= 32
-        && request.resource.data.kind in ['rod', 'reel', 'braid', 'lure']
+        && request.resource.data.kind in ['rod', 'reel', 'braid', 'lure', 'leader', 'rig']
         && request.resource.data.baseId is string
         && request.resource.data.itemName is string
         && request.resource.data.priceFc is number

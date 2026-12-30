@@ -20,6 +20,7 @@ import {
   Info,
   KeyRound,
   Layers,
+  Lock,
   MapPin,
   Music,
   Package,
@@ -111,6 +112,7 @@ import {
   isLoadoutRiggedToFish,
   makeItemLockKey,
   makeLureStackKey,
+  type MarketplaceItemKind,
   type NewItemKind,
   type PlayerProfile,
   type SellableGearKind,
@@ -240,7 +242,7 @@ interface TackleSetupProps {
   onOpenMarketplace?: () => void;
   unclaimedSalesCount?: number;
   onListOnMarketplace?: (params: {
-    kind: 'rod' | 'reel' | 'braid' | 'lure';
+    kind: MarketplaceItemKind;
     baseId: string;
     instanceOrStackKey?: string;
     colorId?: string;
@@ -265,7 +267,7 @@ interface TackleSetupProps {
     participantCount: number;
     remainingLabel: string;
   } | null;
-  onToggleItemLock?: (kind: 'rod' | 'reel' | 'braid' | 'lure', idOrKey: string) => void;
+  onToggleItemLock?: (kind: MarketplaceItemKind, idOrKey: string) => void;
   onMarkItemSeen?: (kind: NewItemKind, idOrKey: string) => void;
   onOpenLeaderboard: () => void;
   activeParty?: PartyDoc | null;
@@ -276,7 +278,8 @@ interface TackleSetupProps {
     kind: SellableGearKind,
     id: string,
     colorId?: string,
-    instanceOrStackKey?: string
+    instanceOrStackKey?: string,
+    sellAll?: boolean
   ) => void;
   rodInstanceId?: string;
   reelInstanceId?: string;
@@ -435,6 +438,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     id: string;
     label: string;
     refundFc: number;
+    unitRefundFc?: number;
+    qty?: number;
     colorId?: string;
     instanceOrStackKey?: string;
     rarity?: ItemRarity;
@@ -533,15 +538,18 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       setId?: GearSetId;
       basePriceFc?: number;
       investedUpgradeFc?: number;
+      qty?: number;
+      unitRefundFc?: number;
     }
   ) => {
     if (
-      (kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure') &&
+      (kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure' || kind === 'leader' || kind === 'rig') &&
       isItemLocked(profile, kind, instanceOrStackKey ?? id)
     ) {
       return;
     }
-    const canList = kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure';
+    const canList =
+      kind === 'rod' || kind === 'reel' || kind === 'braid' || kind === 'lure' || kind === 'leader' || kind === 'rig';
     if (refundFc <= 0 && !canList) return;
     setSellMode('choice');
     setMarketSuggestedFc(null);
@@ -552,6 +560,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       id,
       label,
       refundFc,
+      unitRefundFc: extra?.unitRefundFc,
+      qty: extra?.qty,
       colorId,
       instanceOrStackKey,
       rarity: extra?.rarity ?? 'basic',
@@ -565,7 +575,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const openMarketplaceSellForm = () => {
     if (!pendingSell || !pendingSell.canListOnMarket) return;
     setSellMode('market');
-    const kind = pendingSell.kind as 'rod' | 'reel' | 'braid' | 'lure';
+    const kind = pendingSell.kind as MarketplaceItemKind;
     const rawBasePrice =
       pendingSell.basePriceFc ??
       (kind === 'rod'
@@ -574,6 +584,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         ? REELS.find((x) => x.id === pendingSell.id)?.priceFc ?? 200
         : kind === 'braid'
         ? BRAIDS.find((x) => x.id === pendingSell.id)?.priceFc ?? 150
+        : kind === 'leader'
+        ? (() => {
+            const ld = LEADERS.find((x) => x.id === pendingSell.id);
+            return Math.max(10, Math.round(((ld?.priceFc ?? 50) / Math.max(1, ld?.packSize ?? 1)) * (pendingSell.qty ?? 1)));
+          })()
+        : kind === 'rig'
+        ? (() => {
+            const rg = RIGS.find((x) => x.id === pendingSell.id);
+            return Math.max(10, Math.round(((rg?.priceFc ?? 50) / Math.max(1, rg?.packSize ?? 1)) * (pendingSell.qty ?? 1)));
+          })()
         : LURES.find((x) => x.id === pendingSell.id)?.priceFc ?? 120);
     const suggested = getFallbackMarketPriceFc(
       rawBasePrice,
@@ -3094,11 +3114,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
                     const innateLabels = formatLeaderBonuses(ld, t);
                     const rolledStats = inst?.stats ?? [];
-                    const refund = isInf || isIndest
+                    const isLocked = Boolean(!isInf && inst?.instanceId && isItemLocked(profile, 'leader', inst.instanceId));
+                    const unitRefund = isInf
                       ? 0
                       : inst
                       ? getTerminalInstanceSellRefundFc(inst, ld.priceFc, ld.packSize)
                       : getSellRefundFc('leader', ld.id);
+                    const batchRefund = unitRefund * Math.max(1, qty);
+                    const stackBasePriceFc = Math.max(1, Math.round((ld.priceFc / Math.max(1, ld.packSize)) * Math.max(1, qty)));
                     const newKey = inst?.instanceId ?? ld.id;
                     return (
                       <div key={key} className="gear-chip-wrap">
@@ -3119,7 +3142,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               qty: isInf ? undefined : qty,
                               durability: isInf ? 100 : durPct,
                               active,
-                              refundFc: refund,
+                              refundFc: batchRefund,
                               onEquip: () =>
                                 onChangeLoadout(
                                   { ...loadout, leader: ld },
@@ -3154,6 +3177,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   style={{ color: rm.color, borderColor: rm.borderColor }}
                                 >
                                   {translateRarity(rarity, lang)}
+                                </span>
+                              )}
+                              {isLocked && (
+                                <span
+                                  className="v15-prot-pill locked icon-only"
+                                  title={t('v15.locked')}
+                                  aria-label={t('v15.locked')}
+                                >
+                                  <Lock size={9} aria-hidden="true" />
                                 </span>
                               )}
                               <span className={`term-stock-pill ${isInf ? 'inf' : qty <= 1 ? 'low' : ''}`}>
@@ -3198,7 +3230,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                             </div>
                           )}
                         </button>
-                        {refund > 0 && (
+                        {batchRefund > 0 && !isLocked && (
                           <button
                             type="button"
                             className="btn-sell-chip"
@@ -3206,15 +3238,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               requestSellItem(
                                 'leader',
                                 ld.id,
-                                `1× ${ld.name}`,
-                                refund,
+                                qty > 1 ? `×${qty} ${ld.name}` : `1× ${ld.name}`,
+                                batchRefund,
                                 undefined,
                                 inst?.instanceId,
-                                { rarity, basePriceFc: Math.max(1, Math.floor(ld.priceFc / ld.packSize)) }
+                                { rarity, basePriceFc: stackBasePriceFc, qty, unitRefundFc: unitRefund }
                               )
                             }
                           >
-                            {t('setup.sellShort', { price: refund })}
+                            {t('setup.sellShort', { price: batchRefund })}
                           </button>
                         )}
                       </div>
@@ -3474,11 +3506,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
-                          const refund = isIndest
-                            ? 0
-                            : inst
+                          const isLocked = Boolean(inst?.instanceId && isItemLocked(profile, 'rig', inst.instanceId));
+                          const unitRefund = inst
                             ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize)
                             : getSellRefundFc('rig', rg.id);
+                          const batchRefund = unitRefund * Math.max(1, qty);
+                          const stackBasePriceFc = Math.max(1, Math.round((rg.priceFc / Math.max(1, rg.packSize)) * Math.max(1, qty)));
                           return (
                             <div key={key} className="gear-chip-wrap">
                               <button
@@ -3498,7 +3531,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     qty,
                                     durability: durPct,
                                     active,
-                                    refundFc: refund,
+                                    refundFc: batchRefund,
                                     onEquip: () =>
                                       onChangeLoadout(
                                         { ...loadout, rig: rg },
@@ -3518,6 +3551,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     <span className="rig-compact-wt">{inst.weightG}g</span>
                                   ) : null}
                                   <span className="rig-compact-qty">×{qty}</span>
+                                  {isLocked && <Lock size={9} aria-hidden="true" />}
                                   {inst && inst.stats.length > 0 && (
                                     <span className="rig-compact-rpg" style={{ color: rm.color }}>
                                       ✦{inst.stats.length}
@@ -3528,7 +3562,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   <div className={`term-dur-fill ${durTier}`} style={{ width: `${durPct}%` }} />
                                 </div>
                               </button>
-                              {refund > 0 && (
+                              {batchRefund > 0 && !isLocked && (
                                 <button
                                   type="button"
                                   className="btn-sell-chip"
@@ -3536,15 +3570,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     requestSellItem(
                                       'rig',
                                       rg.id,
-                                      `1× ${rg.name}`,
-                                      refund,
+                                      qty > 1 ? `×${qty} ${rg.name}` : `1× ${rg.name}`,
+                                      batchRefund,
                                       undefined,
                                       inst?.instanceId,
-                                      { rarity, basePriceFc: Math.max(1, Math.floor(rg.priceFc / rg.packSize)) }
+                                      { rarity, basePriceFc: stackBasePriceFc, qty, unitRefundFc: unitRefund }
                                     )
                                   }
                                 >
-                                  {t('setup.sellShort', { price: refund })}
+                                  {t('setup.sellShort', { price: batchRefund })}
                                 </button>
                               )}
                             </div>
@@ -3629,11 +3663,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
                       const innateLabels = formatRigBonuses(rg, t);
                       const rolledStats = inst?.stats ?? [];
-                      const refund = isIndest
-                        ? 0
-                        : inst
+                      const isLocked = Boolean(inst?.instanceId && isItemLocked(profile, 'rig', inst.instanceId));
+                      const unitRefund = inst
                         ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize)
                         : getSellRefundFc('rig', rg.id);
+                      const batchRefund = unitRefund * Math.max(1, qty);
+                      const stackBasePriceFc = Math.max(1, Math.round((rg.priceFc / Math.max(1, rg.packSize)) * Math.max(1, qty)));
                       const newKey = inst?.instanceId ?? rg.id;
                       return (
                         <div key={key} className="gear-chip-wrap">
@@ -3654,7 +3689,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 qty,
                                 durability: durPct,
                                 active,
-                                refundFc: refund,
+                                refundFc: batchRefund,
                                 onEquip: () =>
                                   onChangeLoadout(
                                     { ...loadout, rig: rg },
@@ -3684,6 +3719,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 >
                                   {translateRarity(rarity, lang)}
                                 </span>
+                                {isLocked && (
+                                  <span
+                                    className="v15-prot-pill locked icon-only"
+                                    title={t('v15.locked')}
+                                    aria-label={t('v15.locked')}
+                                  >
+                                    <Lock size={9} aria-hidden="true" />
+                                  </span>
+                                )}
                                 <span className={`term-stock-pill ${qty <= 1 ? 'low' : ''}`}>
                                   ×{qty}
                                 </span>
@@ -3723,7 +3767,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               <span className={`term-dur-pct ${durTier}`}>{isIndest ? '∞' : `${durPct}%`}</span>
                             </div>
                           </button>
-                          {refund > 0 && (
+                          {batchRefund > 0 && !isLocked && (
                             <button
                               type="button"
                               className="btn-sell-chip"
@@ -3731,15 +3775,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 requestSellItem(
                                   'rig',
                                   rg.id,
-                                  `1× ${rg.name}`,
-                                  refund,
+                                  qty > 1 ? `×${qty} ${rg.name}` : `1× ${rg.name}`,
+                                  batchRefund,
                                   undefined,
                                   inst?.instanceId,
-                                  { rarity, basePriceFc: Math.max(1, Math.floor(rg.priceFc / rg.packSize)) }
+                                  { rarity, basePriceFc: stackBasePriceFc, qty, unitRefundFc: unitRefund }
                                 )
                               }
                             >
-                              {t('setup.sellShort', { price: refund })}
+                              {t('setup.sellShort', { price: batchRefund })}
                             </button>
                           )}
                         </div>
@@ -3987,17 +4031,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
       </div>
 
       {inspectedItem && (() => {
-        const lockKind =
+        const lockKind: MarketplaceItemKind | null =
           inspectedItem.kind === 'rod' ||
           inspectedItem.kind === 'reel' ||
           inspectedItem.kind === 'braid' ||
-          inspectedItem.kind === 'lure'
+          inspectedItem.kind === 'lure' ||
+          inspectedItem.kind === 'leader' ||
+          inspectedItem.kind === 'rig'
             ? inspectedItem.kind
             : null;
         const lockTargetId =
-          inspectedItem.kind === 'rod' || inspectedItem.kind === 'reel'
-            ? inspectedItem.instance?.instanceId
-            : inspectedItem.kind === 'braid'
+          inspectedItem.kind === 'rod' ||
+          inspectedItem.kind === 'reel' ||
+          inspectedItem.kind === 'braid' ||
+          inspectedItem.kind === 'leader' ||
+          inspectedItem.kind === 'rig'
             ? inspectedItem.instance?.instanceId
             : inspectedItem.kind === 'lure'
             ? inspectedItem.stack.stackKey ?? makeLureStackKey(inspectedItem.spec.id, inspectedItem.stack.colorId)
@@ -4065,23 +4113,63 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       : t('mkt.softbaitMarketOnly')}
                   </p>
                   <div className="sell-choice-stack">
-                    {pendingSell.refundFc > 0 && (
-                      <button
-                        type="button"
-                        className="btn-ghost sell-choice-btn instant"
-                        onClick={() => {
-                          const item = pendingSell;
-                          setPendingSell(null);
-                          onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
-                        }}
-                      >
-                        <Coins size={15} strokeWidth={1.8} />
-                        <div>
-                          <strong>{t('mkt.sellInstant')}</strong>
-                          <span>+{pendingSell.refundFc.toLocaleString()} FC (20%)</span>
-                        </div>
-                      </button>
-                    )}
+                    {pendingSell.refundFc > 0 &&
+                      (pendingSell.kind === 'leader' || pendingSell.kind === 'rig') &&
+                      (pendingSell.qty ?? 1) > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-ghost sell-choice-btn instant batch"
+                            onClick={() => {
+                              const item = pendingSell;
+                              setPendingSell(null);
+                              onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey, true);
+                            }}
+                          >
+                            <Coins size={15} strokeWidth={1.8} />
+                            <div>
+                              <strong>{t('setup.sellAllBatch', { qty: pendingSell.qty ?? 1 })}</strong>
+                              <span>+{pendingSell.refundFc.toLocaleString()} FC (20%)</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost sell-choice-btn instant single"
+                            onClick={() => {
+                              const item = pendingSell;
+                              setPendingSell(null);
+                              onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey, false);
+                            }}
+                          >
+                            <Coins size={15} strokeWidth={1.8} />
+                            <div>
+                              <strong>{t('setup.sellOneUnit')}</strong>
+                              <span>+{(pendingSell.unitRefundFc ?? pendingSell.refundFc).toLocaleString()} FC (20%)</span>
+                            </div>
+                          </button>
+                        </>
+                      )}
+                    {pendingSell.refundFc > 0 &&
+                      !(
+                        (pendingSell.kind === 'leader' || pendingSell.kind === 'rig') &&
+                        (pendingSell.qty ?? 1) > 1
+                      ) && (
+                        <button
+                          type="button"
+                          className="btn-ghost sell-choice-btn instant"
+                          onClick={() => {
+                            const item = pendingSell;
+                            setPendingSell(null);
+                            onSellItem(item.kind, item.id, item.colorId, item.instanceOrStackKey);
+                          }}
+                        >
+                          <Coins size={15} strokeWidth={1.8} />
+                          <div>
+                            <strong>{t('mkt.sellInstant')}</strong>
+                            <span>+{pendingSell.refundFc.toLocaleString()} FC (20%)</span>
+                          </div>
+                        </button>
+                      )}
                     {pendingSell.canListOnMarket && (
                       <button
                         type="button"
@@ -4167,7 +4255,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       onClick={async () => {
                         if (!onListOnMarketplace || !pendingSell) return;
                         const ok = await onListOnMarketplace({
-                          kind: pendingSell.kind as 'rod' | 'reel' | 'braid' | 'lure',
+                          kind: pendingSell.kind as MarketplaceItemKind,
                           baseId: pendingSell.id,
                           instanceOrStackKey: pendingSell.instanceOrStackKey,
                           colorId: pendingSell.colorId,

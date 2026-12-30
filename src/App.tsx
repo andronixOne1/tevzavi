@@ -161,6 +161,7 @@ import {
   clearNewItemKey,
   clearNewItemKeys,
   makeNewItemKey,
+  type MarketplaceItemKind,
   type NewItemKind,
 } from './engine/economy';
 import { ROD_ACTION_PROFILES } from './data/rodAction';
@@ -924,6 +925,8 @@ export default function App() {
       next.lastLoadout?.lureStackKey ?? latestPropsRef.current.activeLureStackKey;
     const preferredRigInstId =
       next.lastLoadout?.rigInstanceId ?? latestPropsRef.current.activeRigInstance?.instanceId;
+    const preferredLeaderInstId =
+      next.lastLoadout?.leaderInstanceId ?? latestPropsRef.current.activeLeaderInstance?.instanceId;
     setLoadout((cur) => {
       const resolved = resolveOwnedLoadout(next, cur, preferredLureKey, preferredRigInstId);
       if (resolved.lure.supportsRig && resolved.rig.id !== 'direct') {
@@ -941,9 +944,25 @@ export default function App() {
           );
         if (matchedRig && matchedRig.instanceId !== preferredRigInstId) {
           setRigInstanceId(matchedRig.instanceId);
+        } else if (!matchedRig && preferredRigInstId) {
+          setRigInstanceId(undefined);
         }
-      } else if (!resolved.lure.supportsRig && preferredRigInstId) {
+      } else if (preferredRigInstId) {
         setRigInstanceId(undefined);
+      }
+      if (resolved.leader.id !== 'none') {
+        const matchedLeader =
+          (preferredLeaderInstId
+            ? next.leaderInstances?.find(
+                (i) => i.instanceId === preferredLeaderInstId && i.baseId === resolved.leader.id && i.qty > 0
+              )
+            : undefined) ??
+          getLeaderInstanceById(next, undefined, resolved.leader.id);
+        if (matchedLeader?.instanceId !== preferredLeaderInstId) {
+          setLeaderInstanceId(matchedLeader?.instanceId);
+        }
+      } else if (preferredLeaderInstId) {
+        setLeaderInstanceId(undefined);
       }
       if (preferredLureKey) {
         const curSt = next.ownedLures[preferredLureKey];
@@ -5521,10 +5540,11 @@ export default function App() {
       kind: SellableGearKind,
       id: string,
       colorId?: string,
-      instanceOrStackKey?: string
+      instanceOrStackKey?: string,
+      sellAll = false
     ) => {
       if (!profile) return;
-      const res = sellOwnedItem(profile, kind, id, colorId, instanceOrStackKey);
+      const res = sellOwnedItem(profile, kind, id, colorId, instanceOrStackKey, sellAll);
       if (res.error) {
         playErrorSfx();
         showToast(res.error, 'warn', 2800);
@@ -5903,7 +5923,7 @@ export default function App() {
   }, [screen, sfxEnabled, scanner.weatherLabel]);
 
   const handleToggleItemLock = useCallback(
-    (kind: 'rod' | 'reel' | 'braid' | 'lure', idOrKey: string) => {
+    (kind: MarketplaceItemKind, idOrKey: string) => {
       if (!profile) return;
       const next = toggleItemLock(profile, kind, idOrKey);
       updateProfile(next);
@@ -6080,7 +6100,7 @@ export default function App() {
 
   const handleListOnMarketplace = useCallback(
     async (params: {
-      kind: 'rod' | 'reel' | 'braid' | 'lure';
+      kind: MarketplaceItemKind;
       baseId: string;
       instanceOrStackKey?: string;
       colorId?: string;
@@ -6109,9 +6129,43 @@ export default function App() {
           showToast(res.error ?? 'Could not list item.', 'warn', 3800);
           return false;
         }
-        setProfile(res.profile);
-        saveLocalProfile(res.profile);
-        setLoadout((cur) => resolveOwnedLoadout(res.profile!, cur));
+        const nextProf = res.profile;
+        setProfile(nextProf);
+        saveLocalProfile(nextProf);
+        setLoadout((cur) => {
+          const resolved = resolveOwnedLoadout(nextProf, cur);
+          if (resolved.leader.id === 'none') {
+            setLeaderInstanceId(undefined);
+          } else {
+            const curLdId = latestPropsRef.current.activeLeaderInstance?.instanceId;
+            const stillThere = curLdId
+              ? nextProf.leaderInstances?.find(
+                  (i) => i.instanceId === curLdId && i.baseId === resolved.leader.id && i.qty > 0
+                )
+              : undefined;
+            if (!stillThere) {
+              setLeaderInstanceId(getLeaderInstanceById(nextProf, undefined, resolved.leader.id)?.instanceId);
+            }
+          }
+          if (!resolved.lure.supportsRig || resolved.rig.id === 'direct') {
+            setRigInstanceId(undefined);
+          } else {
+            const curRgId = latestPropsRef.current.activeRigInstance?.instanceId;
+            const stillThere = curRgId
+              ? nextProf.rigInstances?.find(
+                  (i) => i.instanceId === curRgId && i.baseId === resolved.rig.id && i.qty > 0
+                )
+              : undefined;
+            if (!stillThere) {
+              setRigInstanceId(
+                nextProf.rigInstances?.find(
+                  (i) => i.baseId === resolved.rig.id && i.weightG === resolved.weight.grams && i.qty > 0
+                )?.instanceId ?? getRigInstanceById(nextProf, undefined, resolved.rig.id)?.instanceId
+              );
+            }
+          }
+          return resolved;
+        });
         showToast(
           params.tradeOnly
             ? 'Listed on Marketplace (Trades Only)!'

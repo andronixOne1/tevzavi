@@ -453,6 +453,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sens': 'Sens',
     'setup.sellShort': 'Sell +{price} FC',
     'setup.sellOne': 'Sell 1 (+{price})',
+    'setup.sellAllBatch': 'Sell All (×{qty})',
+    'setup.sellOneUnit': 'Sell 1×',
     'setup.noSoftRigs':
       'Using Direct Snap. Buy Jig Head, Mormyshka, Cheburashka, Jig Rig, Drop Shot, Texas or Carolina Rig in the Shop for softbaits!',
     'setup.noWeightsNote':
@@ -562,6 +564,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'mkt.kindRod': 'ROD',
     'mkt.kindReel': 'REEL',
     'mkt.kindBraid': 'LINE',
+    'mkt.kindLeader': 'LEADER',
+    'mkt.kindRig': 'RIG',
     'mkt.kindLure': 'LURE',
     'mkt.tabOffers': 'Offers',
     'mkt.tabList': 'List Item',
@@ -1307,6 +1311,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sens': 'Чуйка',
     'setup.sellShort': 'Продать +{price} FC',
     'setup.sellOne': 'Продать 1 (+{price})',
+    'setup.sellAllBatch': 'Продать все (×{qty})',
+    'setup.sellOneUnit': 'Продать 1×',
     'setup.noSoftRigs':
       'Прямой монтаж. Купите джиг-головку, мормышку, чебурашку, джиг-риг, дроп-шот, техас или каролину в магазине!',
     'setup.noWeightsNote':
@@ -1416,6 +1422,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'mkt.kindRod': 'УДИЛИЩЕ',
     'mkt.kindReel': 'КАТУШКА',
     'mkt.kindBraid': 'ШНУР',
+    'mkt.kindLeader': 'ПОВОДОК',
+    'mkt.kindRig': 'ОСНАСТКА',
     'mkt.kindLure': 'ПРИМАНКА',
     'mkt.tabOffers': 'Обмены',
     'mkt.tabList': 'Выставить',
@@ -2161,6 +2169,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'setup.sens': 'მგრძნ.',
     'setup.sellShort': 'გაყიდვა +{price} FC',
     'setup.sellOne': 'გაყიდვა 1 (+{price})',
+    'setup.sellAllBatch': 'ყველას გაყიდვა (×{qty})',
+    'setup.sellOneUnit': '1× გაყიდვა',
     'setup.noSoftRigs':
       'პირდაპირი კარაბინი. იყიდეთ ჯიგ-თავი, მორმიშკა, ჩებურაშკა, ჯიგ-რიგი, დროპ-შოტი, ტეხასი ან კაროლინა მაღაზიაში!',
     'setup.noWeightsNote':
@@ -2270,6 +2280,8 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'mkt.kindRod': 'ანკესი',
     'mkt.kindReel': 'კოჭა',
     'mkt.kindBraid': 'ძუა',
+    'mkt.kindLeader': 'ლიდერი',
+    'mkt.kindRig': 'მონტაჟი',
     'mkt.kindLure': 'სატყუარა',
     'mkt.tabOffers': 'გაცვლები',
     'mkt.tabList': 'დამატება',
