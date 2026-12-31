@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.7';
+export const APP_VERSION = '1.9.8';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.8',
+    date: 'Dec 31, 2026',
+    title: 'Lootbox Instant Sell & Inventory Filter by New',
+    highlights: [
+      'Added individual Sell buttons on every sellable lootbox reward (primary gear/lure, bonus lures, bonus braid, and full terminal rig/leader packs) plus a Sell All button at the exact 20% inventory refund rate (softbaits remain non-sellable).',
+      'Added a New filter pill beside the inventory search bar showing your unread count across all categories — filter straight to newly acquired gear, combine with search, see NEW badges consistently, and sell unwanted drops right from the list.',
+      'Full EN / RU / KA localization and balanced 320px–390px mobile button wrapping.',
+    ],
+  },
   {
     version: '1.9.7',
     date: 'Dec 31, 2026',

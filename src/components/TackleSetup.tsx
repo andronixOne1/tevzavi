@@ -410,9 +410,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   };
   const [rigTypeFilter, setRigTypeFilter] = useState<string>('all');
   const [invQuery, setInvQuery] = useState<string>('');
+  const [filterNewOnly, setFilterNewOnly] = useState<boolean>(false);
   const searchTokens = useMemo(() => normalizeSearchTokens(invQuery), [invQuery]);
+  const hasTextQuery = searchTokens.length > 0;
   const isSearching =
-    searchTokens.length > 0 && activeFolder !== 'presets' && activeFolder !== 'lake';
+    (hasTextQuery || filterNewOnly) && activeFolder !== 'presets' && activeFolder !== 'lake';
   const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
   const [showMarketHint, setShowMarketHint] = useState(() =>
@@ -731,13 +733,17 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         rigs: [] as Array<{ key: string; spec: (typeof RIGS)[number]; inst?: OwnedTerminalInstance }>,
       };
     }
+    const matchesQuery = (text: string) =>
+      searchTokens.length === 0 || matchesAllTokens(text, searchTokens);
+
     const rodRows = (profile.rodInstances && profile.rodInstances.length > 0
       ? profile.rodInstances
           .map((inst) => ({ key: inst.instanceId, inst, spec: RODS.find((x) => x.id === inst.baseId) }))
           .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['rodInstances']>[number]; spec: (typeof RODS)[number] } => Boolean(x.spec))
       : ownedRods.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .filter((row) => !filterNewOnly || Boolean(row.inst && isItemNew(profile, 'rod', row.inst.instanceId)))
       .map((row) => ({ ...row, meta: buildRodSearchMeta(row.spec, row.inst, lang, searchTokens) }))
-      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .filter((row) => matchesQuery(row.meta.text))
       .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
 
     const reelRows = (profile.reelInstances && profile.reelInstances.length > 0
@@ -745,8 +751,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           .map((inst) => ({ key: inst.instanceId, inst, spec: REELS.find((x) => x.id === inst.baseId) }))
           .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['reelInstances']>[number]; spec: (typeof REELS)[number] } => Boolean(x.spec))
       : ownedReels.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .filter((row) => !filterNewOnly || Boolean(row.inst && isItemNew(profile, 'reel', row.inst.instanceId)))
       .map((row) => ({ ...row, meta: buildReelSearchMeta(row.spec, row.inst, lang, searchTokens) }))
-      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .filter((row) => matchesQuery(row.meta.text))
       .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
 
     const braidRows = (profile.braidInstances && profile.braidInstances.length > 0
@@ -754,8 +761,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
           .map((inst) => ({ key: inst.instanceId, inst, spec: BRAIDS.find((x) => x.id === inst.baseId) }))
           .filter((x): x is { key: string; inst: NonNullable<PlayerProfile['braidInstances']>[number]; spec: (typeof BRAIDS)[number] } => Boolean(x.spec))
       : ownedBraids.map((spec) => ({ key: spec.id, inst: undefined, spec })))
+      .filter((row) => !filterNewOnly || Boolean(row.inst && isItemNew(profile, 'braid', row.inst.instanceId)))
       .map((row) => ({ ...row, meta: buildBraidSearchMeta(row.spec, row.inst, lang, searchTokens) }))
-      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .filter((row) => matchesQuery(row.meta.text))
       .map(({ key, spec, inst, meta }) => ({ key, spec, inst, matchedSetLabel: meta.matchedSetLabel }));
 
     const directLeader = LEADERS.find((l) => l.id === 'none')!;
@@ -769,9 +777,12 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         ? leaderInstRows
         : ownedLeaders.filter((l) => l.id !== 'none').map((spec) => ({ key: spec.id, spec }))),
     ];
-    const leaderRows = allLeaderRows.filter((row) =>
-      matchesAllTokens(buildLeaderSearchMeta(row.spec, row.inst, lang, t).text, searchTokens)
-    );
+    const leaderRows = allLeaderRows.filter((row) => {
+      if (filterNewOnly && (row.spec.id === 'none' || !isItemNew(profile, 'leader', row.inst?.instanceId ?? row.spec.id))) {
+        return false;
+      }
+      return matchesQuery(buildLeaderSearchMeta(row.spec, row.inst, lang, t).text);
+    });
 
     const lureRows = ownedStacks
       .map((stack) => ({
@@ -780,18 +791,20 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         spec: LURES.find((l) => l.id === stack.lureId),
       }))
       .filter((x): x is { key: string; stack: ReturnType<typeof getOwnedLureStacks>[number]; spec: (typeof LURES)[number] } => Boolean(x.spec))
+      .filter((row) => !filterNewOnly || isItemNew(profile, 'lure', row.key))
       .map((row) => ({ ...row, meta: buildLureSearchMeta(row.spec, row.stack, lang, searchTokens) }))
-      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .filter((row) => matchesQuery(row.meta.text))
       .map(({ key, spec, stack, meta }) => ({ key, spec, stack, matchedSetLabel: meta.matchedSetLabel }));
 
     const rigRows = ownedRigRows
+      .filter((row) => !filterNewOnly || (row.rg.id !== 'direct' && isItemNew(profile, 'rig', row.inst?.instanceId ?? row.rg.id)))
       .map((row) => ({
         key: row.key,
         spec: row.rg,
         inst: row.inst,
         meta: buildRigSearchMeta(row.rg, row.inst, lang, t),
       }))
-      .filter((row) => matchesAllTokens(row.meta.text, searchTokens))
+      .filter((row) => matchesQuery(row.meta.text))
       .map(({ key, spec, inst }) => ({ key, spec, inst }));
 
     return {
@@ -804,6 +817,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
     };
   }, [
     isSearching,
+    filterNewOnly,
+    profile,
     searchTokens,
     profile.rodInstances,
     profile.reelInstances,
@@ -1962,35 +1977,47 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </div>
 
-          {/* GENERAL INVENTORY SEARCH (NAMES, STATS, SETS, UPGRADES & WEIGHTS) */}
+          {/* GENERAL INVENTORY SEARCH + NEW FILTER */}
           {activeFolder !== 'lake' && activeFolder !== 'presets' && (
-            <div className={`inv-search-wrap ${invQuery.trim() ? 'has-query' : ''}`}>
-              <Search size={14} strokeWidth={2} className="inv-search-ico" aria-hidden="true" />
-              <input
-                type="search"
-                className="inv-search-input"
-                value={invQuery}
-                onChange={(e) => setInvQuery(e.target.value)}
-                placeholder={t('setup.searchPlaceholder')}
-                aria-label={t('setup.searchLabel')}
-                enterKeyHint="search"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-              />
-              {invQuery.trim().length > 0 && (
-                <div className="inv-search-right">
-                  <span className="inv-search-count">{totalSearchHits}</span>
-                  <button
-                    type="button"
-                    className="inv-search-clear"
-                    onClick={() => setInvQuery('')}
-                    aria-label={t('setup.clearSearch')}
-                  >
-                    <X size={13} strokeWidth={2.3} />
-                  </button>
-                </div>
-              )}
+            <div className="inv-search-bar-row">
+              <div className={`inv-search-wrap ${invQuery.trim() ? 'has-query' : ''}`}>
+                <Search size={14} strokeWidth={2} className="inv-search-ico" aria-hidden="true" />
+                <input
+                  type="search"
+                  className="inv-search-input"
+                  value={invQuery}
+                  onChange={(e) => setInvQuery(e.target.value)}
+                  placeholder={t('setup.searchPlaceholder')}
+                  aria-label={t('setup.searchLabel')}
+                  enterKeyHint="search"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
+                {invQuery.trim().length > 0 && (
+                  <div className="inv-search-right">
+                    <span className="inv-search-count">{totalSearchHits}</span>
+                    <button
+                      type="button"
+                      className="inv-search-clear"
+                      onClick={() => setInvQuery('')}
+                      aria-label={t('setup.clearSearch')}
+                    >
+                      <X size={13} strokeWidth={2.3} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className={`inv-new-filter-btn ${filterNewOnly ? 'active' : ''} ${totalNewCount > 0 ? 'has-new' : ''}`}
+                aria-pressed={filterNewOnly}
+                onClick={() => setFilterNewOnly((v) => !v)}
+              >
+                <span className="inv-new-dot" aria-hidden="true" />
+                <span>{t('setup.filterNew')}</span>
+                {totalNewCount > 0 && <span className="inv-new-count">{totalNewCount}</span>}
+              </button>
             </div>
           )}
 
@@ -2002,19 +2029,35 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           )}
 
-          {/* UNIFIED CROSS-CATEGORY SEARCH RESULTS */}
+          {/* UNIFIED CROSS-CATEGORY SEARCH / NEW FILTER RESULTS */}
           {isSearching && (
             <section className="card inv-search-results-card">
               <div className="card-head inv-search-head">
                 <h2>
-                  <Search size={14} className="inline-mr" />
-                  {t('setup.searchResults')}
-                  <span className="inv-search-query-tag">“{invQuery.trim()}”</span>
+                  {filterNewOnly && !hasTextQuery ? (
+                    <>
+                      <Sparkles size={14} className="inline-mr" />
+                      {t('setup.newItemsTitle')}
+                      <span className="inv-search-count">{totalSearchHits}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search size={14} className="inline-mr" />
+                      {t('setup.searchResults')}
+                      {filterNewOnly && (
+                        <span className="inv-new-active-tag">{t('setup.filterNew')}</span>
+                      )}
+                      <span className="inv-search-query-tag">“{invQuery.trim()}”</span>
+                    </>
+                  )}
                 </h2>
                 <button
                   type="button"
                   className="btn-ghost inv-search-reset-btn"
-                  onClick={() => setInvQuery('')}
+                  onClick={() => {
+                    setInvQuery('');
+                    setFilterNewOnly(false);
+                  }}
                 >
                   {t('mkt.clear')}
                 </button>
@@ -2022,11 +2065,30 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
 
               {totalSearchHits === 0 ? (
                 <div className="empty-folder-box">
-                  <Search size={22} strokeWidth={1.8} />
-                  <p>{t('setup.searchEmpty', { q: invQuery.trim() })}</p>
-                  <button type="button" className="btn-shop" onClick={() => setInvQuery('')}>
-                    {t('setup.clearSearch')}
-                  </button>
+                  {filterNewOnly && !hasTextQuery ? (
+                    <>
+                      <Sparkles size={22} strokeWidth={1.8} />
+                      <p>{t('setup.newEmpty')}</p>
+                      <button type="button" className="btn-shop" onClick={() => setFilterNewOnly(false)}>
+                        {t('setup.showAll')}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Search size={22} strokeWidth={1.8} />
+                      <p>{t('setup.searchEmpty', { q: invQuery.trim() })}</p>
+                      <button
+                        type="button"
+                        className="btn-shop"
+                        onClick={() => {
+                          setInvQuery('');
+                          setFilterNewOnly(false);
+                        }}
+                      >
+                        {t('setup.clearSearch')}
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <>
@@ -2093,6 +2155,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {refund > 0 && !isItemLocked(profile, 'rod', inst?.instanceId ?? r.id) && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem('rod', r.id, `${r.brand} ${r.name}`, refund, undefined, inst?.instanceId, {
+                                      rarity: effRarity,
+                                      setId: inst?.setId,
+                                      basePriceFc: r.priceFc,
+                                      investedUpgradeFc: inst?.investedUpgradeFc ?? 0,
+                                    })
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: refund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}
@@ -2165,6 +2243,22 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {refund > 0 && !isItemLocked(profile, 'reel', inst?.instanceId ?? r.id) && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem('reel', r.id, `${r.brand} ${r.name}`, refund, undefined, inst?.instanceId, {
+                                      rarity: effRarity,
+                                      setId: inst?.setId,
+                                      basePriceFc: r.priceFc,
+                                      investedUpgradeFc: inst?.investedUpgradeFc ?? 0,
+                                    })
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: refund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}
@@ -2236,6 +2330,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {refund > 0 && !isItemLocked(profile, 'braid', inst?.instanceId ?? b.id) && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem('braid', b.id, `${b.brand} ${b.label}`, refund, undefined, inst?.instanceId, {
+                                      rarity: effRarity,
+                                      setId: inst?.setId,
+                                      basePriceFc: b.priceFc,
+                                    })
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: refund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}
@@ -2268,7 +2377,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
                           const innate = formatLeaderBonuses(ld, t);
-                          const refund = isInf || isIndest ? 0 : inst ? getTerminalInstanceSellRefundFc(inst, ld.priceFc, ld.packSize) : getSellRefundFc('leader', ld.id);
+                          const isLocked = Boolean(!isInf && inst?.instanceId && isItemLocked(profile, 'leader', inst.instanceId));
+                          const unitRefund = isInf
+                            ? 0
+                            : inst
+                            ? getTerminalInstanceSellRefundFc(inst, ld.priceFc, ld.packSize)
+                            : getSellRefundFc('leader', ld.id);
+                          const batchRefund = unitRefund * Math.max(1, qty);
+                          const stackBasePriceFc = Math.max(1, Math.round((ld.priceFc / Math.max(1, ld.packSize)) * Math.max(1, qty)));
+                          const newKey = inst?.instanceId ?? ld.id;
                           return (
                             <div key={key} className="gear-chip-wrap">
                               <button
@@ -2283,12 +2400,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     qty: isInf ? undefined : qty,
                                     durability: isInf ? 100 : durPct,
                                     active,
-                                    refundFc: refund,
+                                    refundFc: batchRefund,
                                     onEquip: () => onChangeLoadout({ ...loadout, leader: ld }, { leaderInstanceId: inst?.instanceId }),
                                   },
                                   () => onChangeLoadout({ ...loadout, leader: ld }, { leaderInstanceId: inst?.instanceId })
                                 )}
                               >
+                                {!isInf && isItemNew(profile, 'leader', newKey) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
                                 <div className="gear-card-visual-row">
                                   <ItemThumbnail item={{ kind: 'leader', spec: ld }} accentColor={rm.color} />
                                   <div className="gear-card-badge-col">
@@ -2326,6 +2446,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {batchRefund > 0 && !isLocked && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem(
+                                      'leader',
+                                      ld.id,
+                                      qty > 1 ? `×${qty} ${ld.name}` : `1× ${ld.name}`,
+                                      batchRefund,
+                                      undefined,
+                                      inst?.instanceId,
+                                      { rarity, basePriceFc: stackBasePriceFc, qty, unitRefundFc: unitRefund }
+                                    )
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: batchRefund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}
@@ -2424,6 +2563,21 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {refund > 0 && !isItemLocked(profile, 'lure', key) && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem('lure', lure.id, `${lure.name} (${col.shortName})`, refund, stack.colorId, key, {
+                                      rarity: effRarity,
+                                      setId: stack.setId,
+                                      basePriceFc: lure.priceFc,
+                                    })
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: refund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}
@@ -2455,7 +2609,13 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const innate = formatRigBonuses(rg, t);
-                          const refund = isIndest ? 0 : inst ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize) : getSellRefundFc('rig', rg.id);
+                          const isLocked = Boolean(inst?.instanceId && isItemLocked(profile, 'rig', inst.instanceId));
+                          const unitRefund = inst
+                            ? getTerminalInstanceSellRefundFc(inst, rg.priceFc, rg.packSize)
+                            : getSellRefundFc('rig', rg.id);
+                          const batchRefund = unitRefund * Math.max(1, qty);
+                          const stackBasePriceFc = Math.max(1, Math.round((rg.priceFc / Math.max(1, rg.packSize)) * Math.max(1, qty)));
+                          const newKey = inst?.instanceId ?? rg.id;
                           return (
                             <div key={key} className="gear-chip-wrap">
                               <button
@@ -2470,7 +2630,7 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     qty,
                                     durability: durPct,
                                     active,
-                                    refundFc: refund,
+                                    refundFc: batchRefund,
                                     onEquip: () => {
                                       if (!loadout.lure.supportsRig) return;
                                       onChangeLoadout({ ...loadout, rig: rg }, { rigInstanceId: inst?.instanceId });
@@ -2482,6 +2642,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   }
                                 )}
                               >
+                                {isItemNew(profile, 'rig', newKey) && (
+                                  <span className="new-item-badge">{t('common.new')}</span>
+                                )}
                                 <div className="gear-card-visual-row">
                                   <ItemThumbnail item={{ kind: 'rig', spec: rg }} accentColor={rarity !== 'basic' ? rm.color : '#a78bfa'} size="sm" />
                                   <div className="gear-card-badge-col">
@@ -2519,6 +2682,25 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   </div>
                                 )}
                               </button>
+                              {batchRefund > 0 && !isLocked && (
+                                <button
+                                  type="button"
+                                  className="btn-sell-chip"
+                                  onClick={() =>
+                                    requestSellItem(
+                                      'rig',
+                                      rg.id,
+                                      qty > 1 ? `×${qty} ${rg.name}` : `1× ${rg.name}`,
+                                      batchRefund,
+                                      undefined,
+                                      inst?.instanceId,
+                                      { rarity, basePriceFc: stackBasePriceFc, qty, unitRefundFc: unitRefund }
+                                    )
+                                  }
+                                >
+                                  {t('setup.sellShort', { price: batchRefund })}
+                                </button>
+                              )}
                             </div>
                           );
                         })}

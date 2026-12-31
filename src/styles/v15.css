@@ -2843,7 +2843,212 @@
   }
 }
 
-/* ==================== GENERAL INVENTORY SEARCH ==================== */
+/* ==================== GENERAL INVENTORY SEARCH & NEW FILTER ==================== */
+.inv-search-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 8px;
+}
+.inv-search-bar-row .inv-search-wrap {
+  flex: 1 1 0;
+  margin: 0;
+}
+.inv-new-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 19, 32, 0.92);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: clamp(0.68rem, 2.9vw, 0.76rem);
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+.inv-new-filter-btn.has-new {
+  border-color: rgba(244, 63, 94, 0.45);
+  color: #fecdd3;
+}
+.inv-new-filter-btn.active {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.88);
+  color: #ffe4e6;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.28);
+}
+.inv-new-filter-btn:active {
+  transform: scale(0.96);
+}
+.inv-new-filter-btn:focus-visible {
+  outline: 2px solid #fda4af;
+  outline-offset: 2px;
+}
+@media (max-width: 355px) {
+  .inv-search-bar-row {
+    gap: 5px;
+  }
+  .inv-search-bar-row .inv-search-wrap {
+    padding-left: 10px;
+    gap: 5px;
+  }
+  .inv-new-filter-btn {
+    padding: 0 9px;
+    gap: 4px;
+  }
+}
+.inv-new-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.inv-new-filter-btn.has-new .inv-new-dot,
+.inv-new-filter-btn.active .inv-new-dot {
+  background: #f43f5e;
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.8);
+}
+.inv-new-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: rgba(244, 63, 94, 0.28);
+  color: #ffe4e6;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.inv-new-active-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(251, 113, 133, 0.6);
+  color: #fecdd3;
+  font-size: 0.62rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ==================== LOOTBOX PER-ITEM SELL & SELL ALL ==================== */
+.loot-item-sell-row {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
+}
+.loot-item-sell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(251, 191, 36, 0.44);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  font-family: var(--font-sans);
+  font-size: clamp(0.62rem, 2.6vw, 0.69rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  text-align: center;
+  transition: transform 0.12s var(--ease-out), background 0.14s ease, border-color 0.14s ease;
+}
+.loot-item-sell-btn svg {
+  flex-shrink: 0;
+}
+.loot-item-sell-btn:active {
+  transform: scale(0.96);
+  background: rgba(245, 158, 11, 0.24);
+}
+.loot-item-sell-btn:focus-visible,
+.loot-sell-all-btn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+.loot-item-sold-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(52, 211, 153, 0.44);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  font-size: clamp(0.62rem, 2.6vw, 0.68rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.loot-primary-sold {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.loot-bonus-lure-box.is-sold,
+.loot-bonus-terminal-chip.is-sold {
+  opacity: 0.62;
+  filter: saturate(0.65);
+}
+.loot-sell-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(251, 191, 36, 0.64);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(217, 119, 6, 0.18));
+  color: #fef08a;
+  font-family: var(--font-sans);
+  font-size: clamp(0.68rem, 2.9vw, 0.74rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+  transition: transform 0.12s var(--ease-out), background 0.14s ease, border-color 0.14s ease;
+}
+.loot-sell-all-btn svg {
+  flex-shrink: 0;
+}
+.loot-sell-all-btn:active {
+  transform: scale(0.96);
+}
+.loot-reward-actions {
+  width: 100%;
+}
+.loot-reward-actions .rpg-equip-btn,
+.loot-reward-actions .rpg-secondary-btn {
+  min-height: 36px;
+  justify-content: center;
+  flex: 1 1 auto;
+}
+@media (max-width: 390px) {
+  .loot-reward-actions .loot-sell-all-btn {
+    flex: 1 1 100%;
+  }
+}
+
 .inv-search-wrap {
   display: flex;
   align-items: center;

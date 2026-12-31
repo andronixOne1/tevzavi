@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import {
   Anchor,
   ArrowLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
   Coins,
   KeyRound,
   Sparkles,
 } from 'lucide-react';
+import { BRAIDS, LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
 import {
   getGearSetDef,
   LOOTBOX_SET_PITY_THRESHOLD,
@@ -22,16 +24,21 @@ import {
   getGearStatDef,
   getLureStatDef,
   getMythicStatId,
+  getTerminalInstanceSellRefundFc,
   getTerminalStatDef,
   type LootboxCrateId,
   type PlaystyleLootboxSpec,
 } from '../data/rpgItems';
 import {
+  getBraidInstanceSellRefundFc,
   getCrateSetPityCount,
+  getGearInstanceSellRefundFc,
+  getLureStackSellRefundFc,
   LOOTBOX_KEY_PACKS,
   type LootboxBonusLure,
   type LootboxReward,
   type PlayerProfile,
+  type SellableGearKind,
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
@@ -44,11 +51,37 @@ import {
   playPurchaseSfx,
 } from '../engine/soundEffects';
 
+export type LootboxSellSlot =
+  | 'primary'
+  | 'bonusLure'
+  | 'secondBonusLure'
+  | 'bonusTerminal'
+  | 'bonusBraid';
+
+export interface LootboxSellTarget {
+  slot: LootboxSellSlot;
+  kind: SellableGearKind;
+  id: string;
+  colorId?: string;
+  instanceOrStackKey?: string;
+  sellAll?: boolean;
+}
+
 interface LootboxPageProps {
   profile: PlayerProfile;
   onOpenBox: (crateId: LootboxCrateId) => { reward?: LootboxReward; error?: string };
   onBuyKeys: (packId: string) => { ok: boolean; error?: string; addedKeys?: number };
-  onEquipReward: (reward: LootboxReward, equipBonusLure?: boolean) => void;
+  onEquipReward: (
+    reward: LootboxReward,
+    equipBonusLure?: boolean,
+    opts?: { skipPrimary?: boolean; skipBonusLure?: boolean; skipBonusBraid?: boolean }
+  ) => void;
+  onSellItems?: (targets: LootboxSellTarget[]) => {
+    ok: boolean;
+    soldCount: number;
+    totalFc: number;
+    soldSlots: LootboxSellSlot[];
+  };
   onBack: () => void;
 }
 
@@ -57,6 +90,7 @@ export function LootboxPage({
   onOpenBox,
   onBuyKeys,
   onEquipReward,
+  onSellItems,
   onBack,
 }: LootboxPageProps) {
   const { lang, t } = useI18n();
@@ -65,6 +99,7 @@ export function LootboxPage({
   const [openTrigger, setOpenTrigger] = useState(0);
   const [pendingReward, setPendingReward] = useState<LootboxReward | null>(null);
   const [reward, setReward] = useState<LootboxReward | null>(null);
+  const [soldSlots, setSoldSlots] = useState<Set<LootboxSellSlot>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [buyNotice, setBuyNotice] = useState<string | null>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -78,6 +113,7 @@ export function LootboxPage({
     const wrapped = (nextIdx + PLAYSTYLE_LOOTBOXES.length) % PLAYSTYLE_LOOTBOXES.length;
     setActiveIdx(wrapped);
     setReward(null);
+    setSoldSlots(new Set());
     setPendingReward(null);
     setError(null);
     setOpenTrigger(0);
@@ -87,6 +123,7 @@ export function LootboxPage({
     if (openingCrate) return;
     setError(null);
     setReward(null);
+    setSoldSlots(new Set());
     const res = onOpenBox(crateId);
     if (!res.reward) {
       playErrorSfx();
@@ -147,11 +184,222 @@ export function LootboxPage({
 
   const affordable = keys >= activeCrate.keyCost && !openingCrate;
 
-  const renderBonusLureCard = (bonus: LootboxBonusLure, labelText: string) => {
+  const computeRewardSellMap = (
+    rew: LootboxReward
+  ): Partial<Record<LootboxSellSlot, { target: LootboxSellTarget; refundFc: number }>> => {
+    const map: Partial<Record<LootboxSellSlot, { target: LootboxSellTarget; refundFc: number }>> = {};
+    if (rew.kind === 'rod' && rew.instance) {
+      const spec = RODS.find((r) => r.id === rew.baseId);
+      const refundFc = spec ? getGearInstanceSellRefundFc(rew.instance, spec.priceFc) : 0;
+      if (refundFc > 0) {
+        map.primary = {
+          target: {
+            slot: 'primary',
+            kind: 'rod',
+            id: rew.baseId,
+            instanceOrStackKey: rew.instance.instanceId,
+          },
+          refundFc,
+        };
+      }
+    } else if (rew.kind === 'reel' && rew.instance) {
+      const spec = REELS.find((r) => r.id === rew.baseId);
+      const refundFc = spec ? getGearInstanceSellRefundFc(rew.instance, spec.priceFc) : 0;
+      if (refundFc > 0) {
+        map.primary = {
+          target: {
+            slot: 'primary',
+            kind: 'reel',
+            id: rew.baseId,
+            instanceOrStackKey: rew.instance.instanceId,
+          },
+          refundFc,
+        };
+      }
+    } else if (rew.kind === 'braid' && rew.braidInstance) {
+      const spec = BRAIDS.find((b) => b.id === rew.baseId);
+      const refundFc = spec ? getBraidInstanceSellRefundFc(rew.braidInstance, spec.priceFc) : 0;
+      if (refundFc > 0) {
+        map.primary = {
+          target: {
+            slot: 'primary',
+            kind: 'braid',
+            id: rew.baseId,
+            instanceOrStackKey: rew.braidInstance.instanceId,
+          },
+          refundFc,
+        };
+      }
+    } else if (rew.kind === 'lure' && rew.lureStackKey) {
+      const spec = LURES.find((l) => l.id === rew.baseId);
+      if (spec) {
+        const stack = profile.ownedLures[rew.lureStackKey] ?? {
+          lureId: rew.baseId,
+          colorId: rew.lureColorId ?? spec.defaultColorId,
+          qty: rew.qty,
+          durability: 100,
+          rarity: rew.rarity,
+          stats: rew.lureStats,
+          setId: rew.setId,
+          stackKey: rew.lureStackKey,
+        };
+        const refundFc = getLureStackSellRefundFc(stack, spec);
+        if (refundFc > 0) {
+          map.primary = {
+            target: {
+              slot: 'primary',
+              kind: 'lure',
+              id: rew.baseId,
+              colorId: rew.lureColorId ?? spec.defaultColorId,
+              instanceOrStackKey: rew.lureStackKey,
+            },
+            refundFc,
+          };
+        }
+      }
+    }
+
+    const addLureSlot = (slot: 'bonusLure' | 'secondBonusLure', bonus?: LootboxBonusLure) => {
+      if (!bonus) return;
+      const spec = LURES.find((l) => l.id === bonus.baseId);
+      if (!spec) return;
+      const stack = profile.ownedLures[bonus.lureStackKey] ?? {
+        lureId: bonus.baseId,
+        colorId: bonus.lureColorId,
+        qty: bonus.qty,
+        durability: 100,
+        rarity: bonus.rarity,
+        stats: bonus.lureStats,
+        setId: bonus.setId,
+        stackKey: bonus.lureStackKey,
+      };
+      const refundFc = getLureStackSellRefundFc(stack, spec);
+      if (refundFc > 0) {
+        map[slot] = {
+          target: {
+            slot,
+            kind: 'lure',
+            id: bonus.baseId,
+            colorId: bonus.lureColorId,
+            instanceOrStackKey: bonus.lureStackKey,
+          },
+          refundFc,
+        };
+      }
+    };
+    addLureSlot('bonusLure', rew.bonusLure);
+    addLureSlot('secondBonusLure', rew.secondBonusLure);
+
+    if (rew.bonusTerminal) {
+      const term = rew.bonusTerminal;
+      const spec =
+        term.kind === 'leader'
+          ? LEADERS.find((l) => l.id === term.id)
+          : RIGS.find((r) => r.id === term.id);
+      if (spec) {
+        const unitRefund = getTerminalInstanceSellRefundFc(
+          {
+            instanceId: term.instanceId,
+            baseId: term.id,
+            kind: term.kind,
+            rarity: term.rarity,
+            stats: term.stats,
+            qty: term.qty,
+            durability: 100,
+            weightId: term.weightId,
+            weightG: term.weightG,
+            obtainedAt: 0,
+            source: 'lootbox',
+          },
+          spec.priceFc,
+          spec.packSize
+        );
+        const batchRefund = unitRefund * Math.max(1, term.qty);
+        if (batchRefund > 0) {
+          map.bonusTerminal = {
+            target: {
+              slot: 'bonusTerminal',
+              kind: term.kind,
+              id: term.id,
+              instanceOrStackKey: term.instanceId,
+              sellAll: true,
+            },
+            refundFc: batchRefund,
+          };
+        }
+      }
+    }
+
+    if (rew.bonusBraid) {
+      const spec = BRAIDS.find((b) => b.id === rew.bonusBraid!.baseId);
+      const refundFc = spec
+        ? getBraidInstanceSellRefundFc(rew.bonusBraid.braidInstance, spec.priceFc)
+        : 0;
+      if (refundFc > 0) {
+        map.bonusBraid = {
+          target: {
+            slot: 'bonusBraid',
+            kind: 'braid',
+            id: rew.bonusBraid.baseId,
+            instanceOrStackKey: rew.bonusBraid.braidInstance.instanceId,
+          },
+          refundFc,
+        };
+      }
+    }
+    return map;
+  };
+
+  const renderSlotSellControl = (
+    slot: LootboxSellSlot,
+    entry?: { target: LootboxSellTarget; refundFc: number }
+  ) => {
+    if (!entry || !onSellItems) return null;
+    if (soldSlots.has(slot)) {
+      return (
+        <div className="loot-item-sell-row">
+          <span className="loot-item-sold-pill">
+            <Check size={11} strokeWidth={2.5} />{' '}
+            {t('lb.soldBadge', { fc: entry.refundFc.toLocaleString() })}
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="loot-item-sell-row">
+        <button
+          type="button"
+          className="loot-item-sell-btn"
+          onClick={() => {
+            const res = onSellItems([entry.target]);
+            if (res.ok) {
+              setSoldSlots((prev) => {
+                const next = new Set(prev);
+                for (const s of res.soldSlots) next.add(s);
+                return next;
+              });
+            }
+          }}
+        >
+          <Coins size={11} strokeWidth={2} />{' '}
+          {t('lb.sellItem', { fc: entry.refundFc.toLocaleString() })}
+        </button>
+      </div>
+    );
+  };
+
+  const rewardSellMap = reward ? computeRewardSellMap(reward) : {};
+
+  const renderBonusLureCard = (
+    bonus: LootboxBonusLure,
+    labelText: string,
+    slotKey: 'bonusLure' | 'secondBonusLure'
+  ) => {
     const bonusLureSet = getGearSetDef(bonus.setId);
+    const isSold = soldSlots.has(slotKey);
     return (
       <div
-        className={`loot-bonus-lure-box rarity-${bonus.rarity}`}
+        className={`loot-bonus-lure-box rarity-${bonus.rarity} ${isSold ? 'is-sold' : ''}`}
         style={
           bonus.rarity === 'set'
             ? undefined
@@ -209,6 +457,7 @@ export function LootboxPage({
             })}
           </div>
         )}
+        {renderSlotSellControl(slotKey, rewardSellMap[slotKey])}
       </div>
     );
   };
@@ -489,8 +738,16 @@ export function LootboxPage({
               </div>
                 );
               })()}
-              <h3 className={reward.rarity === 'set' ? 'irid-text' : undefined}>{reward.name}</h3>
-              <p className="loot-reward-sub">{reward.subtitle}</p>
+              <h3
+                className={`${reward.rarity === 'set' ? 'irid-text' : ''} ${
+                  soldSlots.has('primary') ? 'loot-primary-sold' : ''
+                }`}
+              >
+                {reward.name}
+              </h3>
+              <p className={`loot-reward-sub ${soldSlots.has('primary') ? 'loot-primary-sold' : ''}`}>
+                {reward.subtitle}
+              </p>
 
               {reward.instance && reward.instance.stats.length > 0 && (
                 <div className="rpg-stat-chips center">
@@ -547,12 +804,14 @@ export function LootboxPage({
                 <div className="rpg-muted">{t('lb.standardNote')}</div>
               )}
 
+              {renderSlotSellControl('primary', rewardSellMap.primary)}
+
               {(reward.bonusLure || reward.secondBonusLure) && (
                 <div className="loot-bonus-stack">
                   {reward.bonusLure &&
-                    renderBonusLureCard(reward.bonusLure, t('lb.complimentaryLure'))}
+                    renderBonusLureCard(reward.bonusLure, t('lb.complimentaryLure'), 'bonusLure')}
                   {reward.secondBonusLure &&
-                    renderBonusLureCard(reward.secondBonusLure, t('lb.bonusLure2'))}
+                    renderBonusLureCard(reward.secondBonusLure, t('lb.bonusLure2'), 'secondBonusLure')}
                 </div>
               )}
 
@@ -563,7 +822,9 @@ export function LootboxPage({
                 const mythicLoc = mythicStatId ? getLocalizedTerminalStat(mythicStatId, lang) : null;
                 return (
                   <div
-                    className={`loot-bonus-terminal-chip rarity-${term.rarity}`}
+                    className={`loot-bonus-terminal-chip rarity-${term.rarity} ${
+                      soldSlots.has('bonusTerminal') ? 'is-sold' : ''
+                    }`}
                     style={
                       term.rarity !== 'basic'
                         ? { borderColor: rMeta.borderColor, background: rMeta.bgTint }
@@ -607,6 +868,7 @@ export function LootboxPage({
                     {mythicLoc && (
                       <p className="mythic-inline-desc">{mythicLoc.desc}</p>
                     )}
+                    {renderSlotSellControl('bonusTerminal', rewardSellMap.bonusTerminal)}
                   </div>
                 );
               })()}
@@ -617,7 +879,9 @@ export function LootboxPage({
                 const bonusBraidSet = getGearSetDef(bonusBraidSetId);
                 return (
                 <div
-                  className={`loot-bonus-lure-box rarity-${reward.bonusBraid.rarity}`}
+                  className={`loot-bonus-lure-box rarity-${reward.bonusBraid.rarity} ${
+                    soldSlots.has('bonusBraid') ? 'is-sold' : ''
+                  }`}
                   style={
                     reward.bonusBraid.rarity === 'set'
                       ? undefined
@@ -672,35 +936,105 @@ export function LootboxPage({
                       })}
                     </div>
                   )}
+                  {renderSlotSellControl('bonusBraid', rewardSellMap.bonusBraid)}
                 </div>
                 );
               })()}
 
-              <div className="loot-reward-actions">
-                <button
-                  className="rpg-equip-btn"
-                  onClick={() => {
-                    onEquipReward(reward, Boolean(reward.bonusLure));
-                    setReward(null);
-                  }}
-                >
-                  {reward.bonusLure ? t('lb.equipBoth') : t('lb.equipNow')}
-                </button>
-                {reward.bonusLure && (
-                  <button
-                    className="rpg-secondary-btn"
-                    onClick={() => {
-                      onEquipReward(reward, false);
-                      setReward(null);
-                    }}
-                  >
-                    {t('lb.equipGear')}
-                  </button>
-                )}
-                <button className="rpg-secondary-btn" onClick={() => setReward(null)}>
-                  {t('lb.keep')}
-                </button>
-              </div>
+              {(() => {
+                const allPresentSlots: LootboxSellSlot[] = ['primary'];
+                if (reward.bonusLure) allPresentSlots.push('bonusLure');
+                if (reward.secondBonusLure) allPresentSlots.push('secondBonusLure');
+                if (reward.bonusTerminal) allPresentSlots.push('bonusTerminal');
+                if (reward.bonusBraid) allPresentSlots.push('bonusBraid');
+
+                const remainingSellable = (
+                  Object.values(rewardSellMap) as Array<{
+                    target: LootboxSellTarget;
+                    refundFc: number;
+                  }>
+                ).filter((entry) => entry && !soldSlots.has(entry.target.slot));
+                const totalRemainingFc = remainingSellable.reduce(
+                  (sum, entry) => sum + entry.refundFc,
+                  0
+                );
+                const canEquipPrimary = !soldSlots.has('primary');
+                const canEquipBonusLure = Boolean(reward.bonusLure && !soldSlots.has('bonusLure'));
+                const canEquipBonusBraid = Boolean(
+                  reward.bonusBraid && !soldSlots.has('bonusBraid')
+                );
+                const canEquipAny = canEquipPrimary || canEquipBonusLure || canEquipBonusBraid;
+
+                return (
+                  <div className="loot-reward-actions">
+                    {canEquipAny && (
+                      <button
+                        className="rpg-equip-btn"
+                        onClick={() => {
+                          onEquipReward(reward, canEquipBonusLure || canEquipBonusBraid, {
+                            skipPrimary: !canEquipPrimary,
+                            skipBonusLure: !canEquipBonusLure,
+                            skipBonusBraid: !canEquipBonusBraid,
+                          });
+                          setReward(null);
+                          setSoldSlots(new Set());
+                        }}
+                      >
+                        {canEquipPrimary && canEquipBonusLure
+                          ? t('lb.equipBoth')
+                          : t('lb.equipNow')}
+                      </button>
+                    )}
+                    {canEquipPrimary && canEquipBonusLure && (
+                      <button
+                        className="rpg-secondary-btn"
+                        onClick={() => {
+                          onEquipReward(reward, false, {
+                            skipPrimary: false,
+                            skipBonusLure: true,
+                            skipBonusBraid: true,
+                          });
+                          setReward(null);
+                          setSoldSlots(new Set());
+                        }}
+                      >
+                        {t('lb.equipGear')}
+                      </button>
+                    )}
+                    {onSellItems && remainingSellable.length > 0 && totalRemainingFc > 0 && (
+                      <button
+                        type="button"
+                        className="loot-sell-all-btn"
+                        onClick={() => {
+                          const res = onSellItems(remainingSellable.map((e) => e.target));
+                          if (!res.ok) return;
+                          const nextSold = new Set(soldSlots);
+                          for (const s of res.soldSlots) nextSold.add(s);
+                          const allItemsSold = allPresentSlots.every((s) => nextSold.has(s));
+                          if (allItemsSold) {
+                            setReward(null);
+                            setSoldSlots(new Set());
+                          } else {
+                            setSoldSlots(nextSold);
+                          }
+                        }}
+                      >
+                        <Coins size={12} strokeWidth={2} />{' '}
+                        {t('lb.sellAll', { fc: totalRemainingFc.toLocaleString() })}
+                      </button>
+                    )}
+                    <button
+                      className="rpg-secondary-btn"
+                      onClick={() => {
+                        setReward(null);
+                        setSoldSlots(new Set());
+                      }}
+                    >
+                      {canEquipAny ? t('lb.keep') : t('lb.done')}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}

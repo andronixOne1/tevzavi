@@ -6232,6 +6232,62 @@ export default function App() {
     [profile, showToast, updateProfile]
   );
 
+  const handleSellLootboxItems = useCallback(
+    (
+      targets: Array<{
+        slot: 'primary' | 'bonusLure' | 'secondBonusLure' | 'bonusTerminal' | 'bonusBraid';
+        kind: SellableGearKind;
+        id: string;
+        colorId?: string;
+        instanceOrStackKey?: string;
+        sellAll?: boolean;
+      }>
+    ) => {
+      if (!profile || targets.length === 0) {
+        return { ok: false, soldCount: 0, totalFc: 0, soldSlots: [] as Array<'primary' | 'bonusLure' | 'secondBonusLure' | 'bonusTerminal' | 'bonusBraid'> };
+      }
+      let working = profile;
+      let totalFc = 0;
+      let soldCount = 0;
+      let lastError: string | undefined;
+      const soldSlots: Array<'primary' | 'bonusLure' | 'secondBonusLure' | 'bonusTerminal' | 'bonusBraid'> = [];
+      for (const item of targets) {
+        const res = sellOwnedItem(
+          working,
+          item.kind,
+          item.id,
+          item.colorId,
+          item.instanceOrStackKey,
+          Boolean(item.sellAll)
+        );
+        if (res.error || res.refundFc <= 0) {
+          lastError = res.error;
+          continue;
+        }
+        working = res.profile;
+        totalFc += res.refundFc;
+        soldCount += 1;
+        soldSlots.push(item.slot);
+      }
+      if (soldCount === 0) {
+        playErrorSfx();
+        if (lastError) showToast(lastError, 'warn', 2800);
+        return { ok: false, soldCount: 0, totalFc: 0, soldSlots: [] };
+      }
+      playCoinsSfx();
+      updateProfile(working);
+      showToast(
+        soldCount === 1
+          ? t('toast.soldItem', { fc: totalFc.toLocaleString() })
+          : t('toast.soldLootboxAll', { n: soldCount, fc: totalFc.toLocaleString() }),
+        'success',
+        2800
+      );
+      return { ok: true, soldCount, totalFc, soldSlots };
+    },
+    [profile, showToast, updateProfile, t]
+  );
+
   const handleUpgradeGear = useCallback(
     (kind: 'rod' | 'reel', instanceId: string, slotId: string, optionId: string) => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
@@ -6329,7 +6385,11 @@ export default function App() {
   );
 
   const handleEquipLootboxReward = useCallback(
-    (reward: LootboxReward, equipBonusLure = false) => {
+    (
+      reward: LootboxReward,
+      equipBonusLure = false,
+      opts?: { skipPrimary?: boolean; skipBonusLure?: boolean; skipBonusBraid?: boolean }
+    ) => {
       if (!profile) return;
       let nextLoadout = loadout;
       let nextRodInstId = rodInstanceId;
@@ -6340,7 +6400,7 @@ export default function App() {
       let nextLureKey = lureStackKey;
       const equippedNames: string[] = [];
 
-      if (reward.kind === 'rod' && reward.instance) {
+      if (!opts?.skipPrimary && reward.kind === 'rod' && reward.instance) {
         const rod = RODS.find((r) => r.id === reward.baseId);
         if (rod) {
           nextLoadout = { ...nextLoadout, rod };
@@ -6349,7 +6409,7 @@ export default function App() {
           setRodBroken(false);
           equippedNames.push(rod.name);
         }
-      } else if (reward.kind === 'reel' && reward.instance) {
+      } else if (!opts?.skipPrimary && reward.kind === 'reel' && reward.instance) {
         const reel = REELS.find((r) => r.id === reward.baseId);
         if (reel) {
           nextLoadout = { ...nextLoadout, reel };
@@ -6357,7 +6417,7 @@ export default function App() {
           setReelInstanceId(nextReelInstId);
           equippedNames.push(reel.name);
         }
-      } else if (reward.kind === 'braid' && reward.braidInstance) {
+      } else if (!opts?.skipPrimary && reward.kind === 'braid' && reward.braidInstance) {
         const braid = BRAIDS.find((b) => b.id === reward.baseId);
         if (braid) {
           nextLoadout = { ...nextLoadout, braid };
@@ -6365,7 +6425,7 @@ export default function App() {
           setBraidInstanceId(nextBraidInstId);
           equippedNames.push(`${braid.brand} ${braid.label}`);
         }
-      } else if (reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
+      } else if (!opts?.skipPrimary && reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
         const lure = LURES.find((l) => l.id === reward.baseId);
         if (lure) {
           nextLoadout = { ...nextLoadout, lure, lureColorId: reward.lureColorId };
@@ -6379,7 +6439,7 @@ export default function App() {
         }
       }
 
-      if (equipBonusLure && reward.bonusBraid) {
+      if (equipBonusLure && !opts?.skipBonusBraid && reward.bonusBraid) {
         const bBraid = BRAIDS.find((b) => b.id === reward.bonusBraid!.baseId);
         if (bBraid) {
           nextLoadout = { ...nextLoadout, braid: bBraid };
@@ -6389,7 +6449,7 @@ export default function App() {
         }
       }
 
-      if (equipBonusLure && reward.bonusLure) {
+      if (equipBonusLure && !opts?.skipBonusLure && reward.bonusLure) {
         const bLure = LURES.find((l) => l.id === reward.bonusLure!.baseId);
         if (bLure) {
           nextLoadout = {
@@ -7498,6 +7558,7 @@ export default function App() {
             onOpenBox={handleOpenLootbox}
             onBuyKeys={handleBuyKeys}
             onEquipReward={handleEquipLootboxReward}
+            onSellItems={handleSellLootboxItems}
             onBack={() => setScreen('setup')}
           />
         </Suspense>
