@@ -31,6 +31,7 @@ import {
 import {
   getGearSetDef,
   getMythicStatId,
+  isMythicTerminalInstance,
   RARITY_META,
   type ItemRarity,
 } from '../data/rpgItems';
@@ -898,6 +899,11 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                               const isNew = ld.id !== 'none' && isItemNew(profile, 'leader', newKey);
                               const lq = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                               const isInf = ld.id === 'none';
+                              const mythicStatId =
+                                inst?.rarity === 'mythic' ? getMythicStatId(inst.stats) : null;
+                              const mythicLoc = mythicStatId
+                                ? getLocalizedTerminalStat(mythicStatId, lang)
+                                : null;
                               const act = inst && editing.leaderInstanceId
                                 ? editing.leaderInstanceId === inst.instanceId
                                 : editing.leaderId === ld.id && (!inst || !editing.leaderInstanceId);
@@ -907,15 +913,37 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   type="button"
                                   className={`select-chip compact ${act ? 'active' : ''} ${inst && inst.rarity !== 'basic' ? `rarity-${inst.rarity}` : ''}`}
                                   onClick={() => {
-                                    setEditing((cur) =>
-                                      cur ? { ...cur, leaderId: ld.id, leaderInstanceId: inst?.instanceId } : null
-                                    );
+                                    setEditing((cur) => {
+                                      if (!cur) return null;
+                                      const pickedMythic = isMythicTerminalInstance(inst);
+                                      const curRigInst = cur.rigInstanceId
+                                        ? profile.rigInstances?.find((i) => i.instanceId === cur.rigInstanceId)
+                                        : undefined;
+                                      if (pickedMythic && isMythicTerminalInstance(curRigInst)) {
+                                        const safeRig = profile.rigInstances?.find(
+                                          (i) =>
+                                            i.qty > 0 &&
+                                            !isMythicTerminalInstance(i) &&
+                                            RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+                                        );
+                                        return {
+                                          ...cur,
+                                          leaderId: ld.id,
+                                          leaderInstanceId: inst?.instanceId,
+                                          rigId: safeRig?.baseId ?? 'direct',
+                                          rigInstanceId: safeRig?.instanceId,
+                                          weightId: safeRig?.weightId ?? 'w_0',
+                                        };
+                                      }
+                                      return { ...cur, leaderId: ld.id, leaderInstanceId: inst?.instanceId };
+                                    });
                                     setOpenSlot(null);
                                   }}
                                 >
                                   <div className="lure-chip-top">
                                     <span className="chip-title">
                                       {inst && inst.rarity !== 'basic' ? rarityDot(inst.rarity) : null} {ld.name}
+                                      {mythicLoc ? ` · ${mythicLoc.short}` : ''}
                                     </span>
                                     {isNew && <span className="new-item-badge inline">{t('common.new')}</span>}
                                     <span className={`term-stock-pill xs ${isInf ? 'inf' : lq <= 1 ? 'low' : ''}`}>
@@ -925,6 +953,9 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   <div className="chip-sub">
                                     {ld.breakKg}kg · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
                                   </div>
+                                  {mythicLoc && (
+                                    <div className="chip-sub mythic-inline-desc">{mythicLoc.desc}</div>
+                                  )}
                                 </button>
                               );
                             });
@@ -993,10 +1024,22 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                         weightId: 'w_0',
                                       };
                                     }
+                                    const curLeaderInst = cur.leaderInstanceId
+                                      ? profile.leaderInstances?.find((i) => i.instanceId === cur.leaderInstanceId)
+                                      : undefined;
+                                    const leaderIsMythic = isMythicTerminalInstance(curLeaderInst);
                                     const pickedRigInst =
                                       (cur.rigInstanceId
-                                        ? ownedInsts.find((i) => i.instanceId === cur.rigInstanceId)
-                                        : undefined) ?? ownedInsts[0];
+                                        ? ownedInsts.find(
+                                            (i) =>
+                                              i.instanceId === cur.rigInstanceId &&
+                                              (!leaderIsMythic || !isMythicTerminalInstance(i))
+                                          )
+                                        : undefined) ??
+                                      (leaderIsMythic
+                                        ? ownedInsts.find((i) => !isMythicTerminalInstance(i))
+                                        : undefined) ??
+                                      ownedInsts[0];
                                     const nextRigId =
                                       pickedRigInst?.baseId ??
                                       (cur.rigId && ownedSoftRigs.some((r) => r.id === cur.rigId)
@@ -1067,16 +1110,32 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                             : ''
                                         }`}
                                         onClick={() =>
-                                          setEditing((cur) =>
-                                            cur
-                                              ? {
-                                                  ...cur,
-                                                  rigId: rg.id,
-                                                  rigInstanceId: inst.instanceId,
-                                                  ...(inst.weightId ? { weightId: inst.weightId } : {}),
-                                                }
-                                              : null
-                                          )
+                                          setEditing((cur) => {
+                                            if (!cur) return null;
+                                            const pickedMythic = isMythicTerminalInstance(inst);
+                                            const curLeaderInst = cur.leaderInstanceId
+                                              ? profile.leaderInstances?.find((i) => i.instanceId === cur.leaderInstanceId)
+                                              : undefined;
+                                            if (pickedMythic && isMythicTerminalInstance(curLeaderInst)) {
+                                              const safeLeader = profile.leaderInstances?.find(
+                                                (i) => i.qty > 0 && !isMythicTerminalInstance(i)
+                                              );
+                                              return {
+                                                ...cur,
+                                                leaderId: safeLeader?.baseId ?? 'none',
+                                                leaderInstanceId: safeLeader?.instanceId,
+                                                rigId: rg.id,
+                                                rigInstanceId: inst.instanceId,
+                                                ...(inst.weightId ? { weightId: inst.weightId } : {}),
+                                              };
+                                            }
+                                            return {
+                                              ...cur,
+                                              rigId: rg.id,
+                                              rigInstanceId: inst.instanceId,
+                                              ...(inst.weightId ? { weightId: inst.weightId } : {}),
+                                            };
+                                          })
                                         }
                                       >
                                         {inst.weightG && inst.weightG > 0 ? `${inst.weightG}g ` : ''}

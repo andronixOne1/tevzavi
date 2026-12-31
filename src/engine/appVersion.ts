@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.6';
+export const APP_VERSION = '1.9.7';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.7',
+    date: 'Dec 31, 2026',
+    title: 'Full Lure-Type Set Coverage, Mythic Leaders & 1-Mythic Limit',
+    highlights: [
+      'Every one of the 17 Gear Sets now includes at least 1 softbait, 1 spoon, and 1 hardbait so you can complete set bonuses with any lure style.',
+      'Added Mythic Leaders (50/50 Trophy drop split with Mythic Rigs, always indestructible) sharing all 8 Mythic perks plus 3 new leader-exclusive perks: Phantom Wire (100% bite-proof + 1.45× ghost stealth), Apex Knot (zero short-strike misses, +50% shock cushion, +60% fatigue), and Phase Leader (100% snag immunity + +35% fish size).',
+      'Enforced a 1-Mythic-at-a-time equip limit (Rig OR Leader) with auto-swap and localized EN / RU / KA notices across loadout equipping, Presets, Item Info, Catch Showcase, Marketplace, and Trade Offers.',
+    ],
+  },
   {
     version: '1.9.6',
     date: 'Dec 31, 2026',

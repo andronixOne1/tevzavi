@@ -32,6 +32,7 @@ import {
   LOOTBOX_SET_PITY_THRESHOLD,
   MAX_ITEM_UPGRADES,
   MAX_TEMPER_LEVEL,
+  MYTHIC_LEADER_STAT_IDS,
   MYTHIC_RIG_STAT_IDS,
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
@@ -52,7 +53,7 @@ import {
   getUpgradeCount,
   hasLureStat,
   hasTerminalStat,
-  isMythicRigInstance,
+  isMythicTerminalInstance,
   makeInstanceId,
   resolveGearSetId,
   rollAdditionalStandardStat,
@@ -2332,6 +2333,7 @@ export interface CatchDropOutcome {
   giantDrops?: CatchLootDropEntry[];
   specimenDrops?: CatchLootDropEntry[];
   mythicRigDrop?: {
+    kind?: 'rig' | 'leader';
     rigId: string;
     name: string;
     weightG: number;
@@ -2918,6 +2920,39 @@ function rollMythicRigDrop(
     return { profile };
   }
 
+  if (Math.random() < 0.5) {
+    const perkId =
+      MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
+    const heavyPerk = perkId === 'mythic_drag_50kg' || perkId === 'mythic_cast_200m';
+    const leaderPool = LEADERS.filter(
+      (l) => l.id !== 'none' && (!heavyPerk || l.breakKg >= 8)
+    );
+    const ld =
+      leaderPool[Math.floor(Math.random() * leaderPool.length)] ??
+      LEADERS.find((l) => l.id !== 'none')!;
+    const added = addTerminalInstanceToInventory(
+      profile,
+      'leader',
+      ld.id,
+      'mythic',
+      1,
+      'lootbox',
+      true,
+      [{ id: perkId, value: 1 }]
+    );
+    return {
+      profile: added.profile,
+      mythicRigDrop: {
+        kind: 'leader',
+        rigId: ld.id,
+        name: ld.name,
+        weightG: 0,
+        perkId,
+        instanceId: added.instance.instanceId,
+      },
+    };
+  }
+
   const perkId = MYTHIC_RIG_STAT_IDS[Math.floor(Math.random() * MYTHIC_RIG_STAT_IDS.length)];
   const heavyPerk = perkId === 'mythic_drag_50kg' || perkId === 'mythic_cast_200m';
   const rigPool = heavyPerk
@@ -2951,6 +2986,7 @@ function rollMythicRigDrop(
   return {
     profile: added.profile,
     mythicRigDrop: {
+      kind: 'rig',
       rigId: rg.id,
       name: rg.name,
       weightG: wSpec.grams,
@@ -3417,7 +3453,7 @@ export function consumeOneLeaderUnit(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === leaderId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (!forceRemove && (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
+    if (!forceRemove && (isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
       return { profile, remainingQty: inst.qty };
     }
     const actualRemove = Math.min(inst.qty, removeCount);
@@ -3488,7 +3524,7 @@ export function damageLeaderDurability(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === leaderId && i.qty > 0);
     if (idx < 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
     const inst = list[idx];
-    if (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, wornOut: false, newDurability: 100, remainingQty: inst.qty };
     }
     const spec = LEADERS.find((l) => l.id === leaderId);
@@ -3586,7 +3622,7 @@ export function consumeOneRigUnit(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === rigId && i.qty > 0);
     if (idx < 0) return { profile, remainingQty: 0 };
     const inst = list[idx];
-    if (!forceRemove && (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
+    if (!forceRemove && (isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible'))) {
       return { profile, remainingQty: inst.qty };
     }
     const actualRemove = Math.min(inst.qty, removeCount);
@@ -3657,7 +3693,7 @@ export function damageRigDurability(
     if (idx < 0) idx = list.findIndex((i) => i.baseId === rigId && i.qty > 0);
     if (idx < 0) return { profile, wornOut: false, newDurability: 0, remainingQty: 0 };
     const inst = list[idx];
-    if (isMythicRigInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
+    if (isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')) {
       return { profile, wornOut: false, newDurability: 100, remainingQty: inst.qty };
     }
     const spec = RIGS.find((r) => r.id === rigId);
@@ -3745,7 +3781,8 @@ export function applyTerminalTackleLoss(
 
   if (loadout.leader.id !== 'none') {
     const ldInst = getLeaderInstanceById(working, instanceIds?.leaderInstanceId, loadout.leader.id);
-    const ldProtected = hasTerminalStat(ldInst?.stats, 'term_indestructible');
+    const ldProtected =
+      isMythicTerminalInstance(ldInst) || hasTerminalStat(ldInst?.stats, 'term_indestructible');
     const loseFluoro =
       loadout.leader.category === 'fluorocarbon' &&
       (reason === 'pike_cutoff' || reason === 'snag' || reason === 'snap');
@@ -3764,7 +3801,7 @@ export function applyTerminalTackleLoss(
   if (loadout.lure.supportsRig && loadout.rig.id !== 'direct') {
     const rgInst = getRigInstanceById(working, instanceIds?.rigInstanceId, loadout.rig.id);
     rigHasBuiltInWeight = Boolean(rgInst?.weightG && rgInst.weightG > 0);
-    const rgProtected = isMythicRigInstance(rgInst) || hasTerminalStat(rgInst?.stats, 'term_indestructible');
+    const rgProtected = isMythicTerminalInstance(rgInst) || hasTerminalStat(rgInst?.stats, 'term_indestructible');
     if (!rgProtected) {
       const res = consumeOneRigUnit(working, loadout.rig.id, rgInst?.instanceId);
       working = res.profile;
@@ -5498,6 +5535,7 @@ export function evaluateReedCastSnag(
   isHeavyMarsh: boolean,
   rpgBonuses?: AggregatedRpgBonuses
 ): boolean {
+  if (rpgBonuses?.mythicSnagGhost) return false;
   let prob = isHeavyMarsh ? 0.78 : 0.42;
   const rigSnagResist = loadout.lure.supportsRig ? loadout.rig.snagResistPct ?? 0 : 0;
   if (rigSnagResist > 0) {
@@ -5534,7 +5572,7 @@ export function evaluateSnagEvent(
   rpgBonuses?: AggregatedRpgBonuses,
   lakeId: LakeId = 'lisi_lake'
 ): { snagged: boolean; reason: 'reeds' | 'bottom' | null } {
-  if (!isMoving) return { snagged: false, reason: null };
+  if (!isMoving || rpgBonuses?.mythicSnagGhost) return { snagged: false, reason: null };
 
   const rigSnagResist = loadout.lure.supportsRig ? loadout.rig.snagResistPct ?? 0 : 0;
   const rigFactor = rigSnagResist > 0 ? Math.max(0.25, 1 - rigSnagResist / 100) : 1;
@@ -5948,11 +5986,11 @@ export function resolvePresetToLoadout(
       BRAIDS.find((b) => b.id === preset.braidId)) ||
     fallback.braid;
 
-  const leaderInst =
+  let leaderInst =
     (preset.leaderInstanceId &&
       profile.leaderInstances?.find((i) => i.instanceId === preset.leaderInstanceId && i.qty > 0)) ||
     getLeaderInstanceById(profile, undefined, preset.leaderId);
-  const leader =
+  let leader =
     ((preset.leaderId === 'none' || getLeaderStockQty(profile, preset.leaderId) > 0) &&
       LEADERS.find((l) => l.id === (leaderInst?.baseId ?? preset.leaderId))) ||
     (fallback.leader.id === 'none' || getLeaderStockQty(profile, fallback.leader.id) > 0
@@ -6006,6 +6044,16 @@ export function resolvePresetToLoadout(
       ? WEIGHTS.find((w) => w.id === rigWeightId && w.grams > 0)
       : undefined;
     weight = builtInW ?? WEIGHTS[0];
+  }
+
+  // Enforce 1 Mythic terminal item max (Rig takes precedence if legacy preset stores both)
+  if (isMythicTerminalInstance(leaderInst) && isMythicTerminalInstance(rigInst)) {
+    const safeLeaderInst = profile.leaderInstances?.find(
+      (i) => i.qty > 0 && !isMythicTerminalInstance(i)
+    );
+    leaderInst = safeLeaderInst;
+    leader =
+      (safeLeaderInst && LEADERS.find((l) => l.id === safeLeaderInst.baseId)) || LEADERS[0];
   }
 
   return {

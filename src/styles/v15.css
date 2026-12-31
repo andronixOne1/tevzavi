@@ -3308,6 +3308,35 @@
   vertical-align: -1px;
   color: #fca5a5;
 }
+.mythic-limit-note {
+  display: block;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 77, 61, 0.28);
+  font-size: clamp(0.56rem, 2.3vw, 0.62rem);
+  font-weight: 700;
+  line-height: 1.28;
+  color: rgba(254, 202, 202, 0.8);
+  overflow-wrap: break-word;
+}
+/* Separate stats line from mythic perk desc & keep 2-col cards balanced */
+.chip-sub + .mythic-card-desc {
+  margin-top: 2px;
+}
+.chip-grid-2 .mythic-card-desc {
+  -webkit-line-clamp: 3;
+}
+/* Keep PresetsPanel leader drawer scannable inside 156px max-height */
+.preset-slot-options .select-chip.compact {
+  flex-shrink: 0;
+}
+.preset-slot-options .mythic-inline-desc {
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 
 /* Allow PresetsPanel mythic rig pills to wrap cleanly instead of clipping perk + ×qty */
 .preset-slot-drawer .tab-btn {

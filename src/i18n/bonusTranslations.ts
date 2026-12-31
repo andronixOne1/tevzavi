@@ -1181,17 +1181,17 @@ export const GEAR_SET_BONUS_I18N: Record<
   },
   set_mythic_seeker: {
     en: {
-      two: '2× Mythic Rig Drop Rate & +25% Bigger Fish',
+      two: '2× Mythic Drop Rate (Rigs & Leaders) & +25% Bigger Fish',
       three: '+1 Bonus Specimen/Giant Drop & Ignores Rod Weight Limit',
       four: 'Trophy Resonance (+30% Size & +35% Trophy FC) & +30% Key Finder',
     },
     ru: {
-      two: '2× Шанс мифич. оснастки и +25% Размер рыбы',
+      two: '2× Шанс мифич. оснастки и поводка, +25% Размер рыбы',
       three: '+1 Бонус-дроп трофея/гиганта и Без лимита веса',
       four: 'Трофейный резонанс (+30% размер, +35% FC) и +30% Ключи',
     },
     ka: {
-      two: '2× მითური მონტაჟის შანსი და +25% ზომა',
+      two: '2× მითური მონტაჟის/ლიდერის შანსი და +25% ზომა',
       three: '+1 ბონუს ტროფ./გიგ. დროპი და წონის ლიმიტის გარეშე',
       four: 'ტროფ. რეზონანსი (+30% ზომა, +35% FC) და +30% გას.',
     },
@@ -1663,6 +1663,57 @@ const TERMINAL_STAT_I18N: Record<TerminalStatId, Record<AppLang, LocalizedStatEn
       label: 'გასაღებების ტალღა (2×, +1)',
       short: 'გასაღ.+',
       desc: 'აორმაგებს გასაღების პოვნის შანსს (98%-მდე) და ამატებს +1 ბონუს გასაღებს ყოველ დროპზე (ოქროს თევზის გარეშე). უკარგავი.',
+    },
+  },
+  mythic_phantom_wire: {
+    en: {
+      label: 'Phantom Wire (Bite-Proof + Stealth)',
+      short: 'Phantom Wire',
+      desc: '100% pike bite-proof with 1.45× ghost stealth and zero finesse penalty — never spooks shy fish or trout. Always indestructible.',
+    },
+    ru: {
+      label: 'Фантом-поводок (1.45× + 0% срез)',
+      short: 'Фантом-поводок',
+      desc: '100% защита от зубов щуки, 1.45× невидимость и ноль штрафа к деликатности — не пугает осторожную рыбу. Нетеряемый.',
+    },
+    ka: {
+      label: 'ფანტომ-ლიდერი (1.45× + 0%)',
+      short: 'ფანტომ-ლიდ.',
+      desc: '100% დაცვა ქარიყლაპიის კბილებისგან, 1.45× უხილავობა და ფინესის ჯარიმის გარეშე — არ აფრთხობს თევზს. უკარგავი.',
+    },
+  },
+  mythic_titan_shock: {
+    en: {
+      label: 'Apex Knot (Zero Misses + 60% Fatigue)',
+      short: 'Apex Knot',
+      desc: 'Eliminates short-strike hookset misses, adds +50% shock cushion, and tires hooked fish +60% faster. Always indestructible.',
+    },
+    ru: {
+      label: 'Идеал. узел (0 промах + 60%)',
+      short: 'Идеал. узел',
+      desc: 'Убирает холостые подсечки, даёт +50% амортизацию рывков и утомляет рыбу на +60% быстрее. Нетеряемый.',
+    },
+    ka: {
+      label: 'აპექს კვანძი (0 აცილ. + 60%)',
+      short: 'აპექს კვანძი',
+      desc: 'აქრობს გაცდენილ კენკვებს, ამატებს +50% ამორტიზაციას და +60%-ით უფრო სწრაფად ღლის თევზს. უკარგავი.',
+    },
+  },
+  mythic_snag_ghost: {
+    en: {
+      label: 'Phase Leader (Snag Immune + 35% Size)',
+      short: 'Phase Leader',
+      desc: '100% immunity to reed and bottom snags plus +35% bigger fish size on every cast. Always indestructible.',
+    },
+    ru: {
+      label: 'Фазовый поводок (0 зацеп + 35%)',
+      short: '0 зацепов',
+      desc: '100% иммунитет к зацепам в камышах и на дне, а также +35% к размеру рыбы. Нетеряемый.',
+    },
+    ka: {
+      label: 'ფაზური ლიდერი (0 ჩაბმა + 35%)',
+      short: '0 ჩაბმა',
+      desc: '100% იმუნიტეტი ლერწამსა და ფსკერზე ჩაბმისგან და +35% უფრო დიდი თევზები. უკარგავი.',
     },
   },
 };

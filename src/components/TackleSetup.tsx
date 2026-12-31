@@ -136,6 +136,7 @@ import {
   getUpgradeCount,
   hasLureStat,
   hasTerminalStat,
+  isMythicTerminalInstance,
   type AggregatedRpgBonuses,
   type GearSetId,
   type ItemRarity,
@@ -920,9 +921,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
         meta
       );
     } else {
+      const activeLeaderIsMythic = Boolean(
+        leaderInstanceId &&
+          profile.leaderInstances?.some(
+            (i) => i.instanceId === leaderInstanceId && isMythicTerminalInstance(i)
+          )
+      );
       const ownedInstRow =
-        (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId) : undefined) ??
-        ownedRigRows.find((r) => r.rg.id === loadout.rig.id) ??
+        (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId && (!activeLeaderIsMythic || !isMythicTerminalInstance(r.inst))) : undefined) ??
+        ownedRigRows.find((r) => r.rg.id === loadout.rig.id && (!activeLeaderIsMythic || !isMythicTerminalInstance(r.inst))) ??
+        (activeLeaderIsMythic ? ownedRigRows.find((r) => !isMythicTerminalInstance(r.inst)) : undefined) ??
         ownedRigRows[0];
       const nextRig = ownedInstRow?.rg ?? RIGS[0];
       const nextWeight =
@@ -2252,6 +2260,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const isIndest =
                             rarity === 'mythic' ||
                             hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const mythicStatId =
+                            rarity === 'mythic' ? getMythicStatId(inst?.stats) : null;
+                          const mythicLoc = mythicStatId
+                            ? getLocalizedTerminalStat(mythicStatId, lang)
+                            : null;
                           const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
                           const innate = formatLeaderBonuses(ld, t);
@@ -2289,6 +2302,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 </div>
                                 <div className="chip-title">{ld.name}</div>
                                 <div className="chip-sub">{!isInf ? `${ld.breakKg} kg · ` : ''}{t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}</div>
+                                {mythicLoc && (
+                                  <div className="chip-sub mythic-card-desc">{mythicLoc.desc}</div>
+                                )}
                                 {(innate.length > 0 || (inst?.stats?.length ?? 0) > 0) && (
                                   <div className="chip-rpg-stats term-bonuses">
                                     {innate.map((lbl, i) => (
@@ -2298,10 +2314,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       const lbl = formatTerminalStatLabel(st, lang);
                                       const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatTerminalStatLabel(st, 'en'), searchTokens);
                                       const def = getTerminalStatDef(st.id);
+                                      const isMythic = def?.tier === 'mythic';
                                       const isRare = def?.tier === 'chase' || def?.tier === 'rare';
                                       return (
-                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
-                                          {isRare && <Sparkles size={9} />}
+                                        <span key={st.id} className={`mini-stat-chip ${isMythic ? 'mythic-stat' : isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {(isMythic || isRare) && <Sparkles size={9} />}
                                           {lbl}
                                         </span>
                                       );
@@ -2340,9 +2357,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               );
                               return;
                             }
+                            const activeLeaderIsMythic = Boolean(
+                              leaderInstanceId &&
+                                profile.leaderInstances?.some(
+                                  (i) => i.instanceId === leaderInstanceId && isMythicTerminalInstance(i)
+                                )
+                            );
                             const ownedInstRow =
-                              (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId) : undefined) ??
-                              ownedRigRows.find((r) => r.rg.id === loadout.rig.id) ??
+                              (rigInstanceId ? ownedRigRows.find((r) => r.inst?.instanceId === rigInstanceId && (!activeLeaderIsMythic || !isMythicTerminalInstance(r.inst))) : undefined) ??
+                              ownedRigRows.find((r) => r.rg.id === loadout.rig.id && (!activeLeaderIsMythic || !isMythicTerminalInstance(r.inst))) ??
+                              (activeLeaderIsMythic ? ownedRigRows.find((r) => !isMythicTerminalInstance(r.inst)) : undefined) ??
                               ownedRigRows[0];
                             const nextRig = ownedInstRow?.rg ?? RIGS[0];
                             const nextWeight =
@@ -3151,6 +3175,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                     const isIndest =
                             rarity === 'mythic' ||
                             hasTerminalStat(inst?.stats, 'term_indestructible');
+                    const mythicStatId =
+                      rarity === 'mythic' ? getMythicStatId(inst?.stats) : null;
+                    const mythicLoc = mythicStatId
+                      ? getLocalizedTerminalStat(mythicStatId, lang)
+                      : null;
                     const qty = inst ? inst.qty : getLeaderStockQty(profile, ld.id);
                     const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getLeaderDurability(profile, ld.id));
                     const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
@@ -3243,6 +3272,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               : t('setup.pikeBitesMult', { m: ld.stealthFactor.toFixed(2) })}{' '}
                             · {t('setup.pikeCut', { pct: Math.round(ld.pikeBiteOffChance * 100) })}
                           </div>
+                          {mythicLoc && (
+                            <div className="chip-sub mythic-card-desc">{mythicLoc.desc}</div>
+                          )}
                           {(innateLabels.length > 0 || rolledStats.length > 0) && (
                             <div className="chip-rpg-stats term-bonuses">
                               {innateLabels.map((lbl, i) => (
@@ -3250,13 +3282,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               ))}
                               {rolledStats.map((st) => {
                                 const def = getTerminalStatDef(st.id);
+                                const isMythic = def?.tier === 'mythic';
                                 const isRare = def?.tier === 'chase' || def?.tier === 'rare';
                                 return (
                                   <span
                                     key={st.id}
-                                    className={`mini-stat-chip ${isRare ? 'extra-rare' : ''}`}
+                                    className={`mini-stat-chip ${isMythic ? 'mythic-stat' : isRare ? 'extra-rare' : ''}`}
                                   >
-                                    {isRare && <Sparkles size={9} />}
+                                    {(isMythic || isRare) && <Sparkles size={9} />}
                                     {formatTerminalStatLabel(st, lang)}
                                   </span>
                                 );

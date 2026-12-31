@@ -81,6 +81,7 @@ export interface CaughtFishDetails {
     giantDrops?: CatchLootDropEntry[];
     specimenDrops?: CatchLootDropEntry[];
     mythicRigDrop?: {
+      kind?: 'rig' | 'leader';
       rigId: string;
       name: string;
       weightG: number;
@@ -316,14 +317,20 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
             </div>
             {bonus.mythicRigDrop && (() => {
               const loc = getLocalizedTerminalStat(bonus.mythicRigDrop.perkId, lang);
+              const isLeaderDrop = bonus.mythicRigDrop.kind === 'leader';
               return (
                 <div className="mythic-drop-card rarity-mythic">
                   <div className="mythic-drop-head">
                     <span className="rarity-pill rarity-mythic">{translateRarity('mythic', lang)}</span>
-                    <span className="mythic-drop-title">{t('catch.mythicDrop')}</span>
+                    <span className="mythic-drop-title">
+                      {t(isLeaderDrop ? 'catch.mythicLeaderDrop' : 'catch.mythicDrop')}
+                    </span>
                   </div>
                   <strong className="mythic-drop-name mythic-text">
-                    {bonus.mythicRigDrop.weightG}g {bonus.mythicRigDrop.name}
+                    {!isLeaderDrop && bonus.mythicRigDrop.weightG > 0
+                      ? `${bonus.mythicRigDrop.weightG}g `
+                      : ''}
+                    {bonus.mythicRigDrop.name}
                   </strong>
                   <span className="mythic-drop-perk">
                     <Sparkles size={11} strokeWidth={2.2} /> {loc.label}

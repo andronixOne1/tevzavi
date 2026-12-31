@@ -41,6 +41,7 @@ import {
   formatTerminalStatLabel,
   getMythicStatId,
   hasTerminalStat,
+  isMythicTerminalInstance,
   type ItemRarity,
   type RolledBraidStat,
   type RolledLureStat,
@@ -554,7 +555,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       const spec = LEADERS.find((l) => l.id === inst.baseId);
       if (!spec) continue;
       const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
-      const indMult = hasTerminalStat(inst.stats, 'term_indestructible') ? 1.4 : 1;
+      const indMult =
+        isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')
+          ? 1.4
+          : 1;
       out.push({
         key: `leader_${inst.instanceId}`,
         kind: 'leader',
@@ -580,7 +584,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
       const spec = RIGS.find((r) => r.id === inst.baseId);
       if (!spec) continue;
       const rMult = RARITY_META[inst.rarity ?? 'basic']?.sellMult ?? 1;
-      const indMult = hasTerminalStat(inst.stats, 'term_indestructible') ? 1.4 : 1;
+      const indMult =
+        isMythicTerminalInstance(inst) || hasTerminalStat(inst.stats, 'term_indestructible')
+          ? 1.4
+          : 1;
       out.push({
         key: `rig_${inst.instanceId}`,
         kind: 'rig',
@@ -777,7 +784,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
         {listing.stats && listing.stats.length > 0 && (() => {
           const mythicId =
-            listing.kind === 'rig' ? getMythicStatId(listing.stats) : null;
+            listing.kind === 'rig' || listing.kind === 'leader'
+              ? getMythicStatId(listing.stats)
+              : null;
           const mythicLoc = mythicId
             ? getLocalizedTerminalStat(mythicId, lang)
             : null;
@@ -1291,7 +1300,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                     <strong className="offer-bundle-name">{it.itemName}</strong>
                                     {it.stats && it.stats.length > 0 && (() => {
                                       const mythicId =
-                                        it.kind === 'rig' ? getMythicStatId(it.stats) : null;
+                                        it.kind === 'rig' || it.kind === 'leader'
+                                          ? getMythicStatId(it.stats)
+                                          : null;
                                       const mythicLoc = mythicId
                                         ? getLocalizedTerminalStat(mythicId, lang)
                                         : null;
@@ -1497,7 +1508,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
 
                     {item.stats.length > 0 && (() => {
                       const mythicId =
-                        item.kind === 'rig' ? getMythicStatId(item.stats) : null;
+                        item.kind === 'rig' || item.kind === 'leader'
+                          ? getMythicStatId(item.stats)
+                          : null;
                       const mythicLoc = mythicId
                         ? getLocalizedTerminalStat(mythicId, lang)
                         : null;

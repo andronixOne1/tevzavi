@@ -56,7 +56,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Favorite Blue Bird'],
     reelGroups: ['Daiwa Legalis LT'],
     braidIds: ['sh_pitbull4_04'],
-    lureGroups: ['Keitech Swing Impact'],
+    lureGroups: ['Keitech Swing Impact', 'Yarie Dexter Micro', 'Jackall Chubby'],
     bonusLabels: {
       two: '+45% Fish Activity & +35% Hookset',
       three: 'Zero Short-Strike Misses & +45% Fish Fatigue',
@@ -72,7 +72,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Favorite X1'],
     reelGroups: ['Daiwa Ninja LT'],
     braidIds: ['sh_pitbull4_04', 'sh_pitbull4_08'],
-    lureGroups: ['Jackall Chubby Popper', 'Jackall Chubby', 'Reins Aji Ringer Worm'],
+    lureGroups: ['Jackall Chubby Popper', 'Jackall Chubby', 'Reins Aji Ringer Worm', 'Smith Pure Spoon'],
     bonusLabels: {
       two: 'Storm Immunity (Negates Bad Weather/Passive) & +50% All-Weather',
       three: 'Chameleon Coat & +40% Snag Resist',
@@ -88,7 +88,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Crazy Fish Optimus Nano'],
     reelGroups: ['Daiwa Crossfire LT'],
     braidIds: ['sh_pitbull4_04'],
-    lureGroups: ['M.T. Baits Nano Larva'],
+    lureGroups: ['M.T. Baits Nano Larva', 'Yarie Dexter Micro', 'Smith Towadi'],
     bonusLabels: {
       two: '+150% Tench, Crucian & Chub (2.5×) & +30% Light Cast',
       three: 'Ghost Stealth & +40% Snag Resist',
@@ -105,7 +105,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Shimano Zodias', 'Favorite Creed'],
     reelGroups: ['Shimano Ultegra'],
     braidIds: ['ygk_upgrade_10'],
-    lureGroups: ['Fox Rage Zander Pro Shad', 'Keitech Swing Impact'],
+    lureGroups: ['Fox Rage Zander Pro Shad', 'Keitech Swing Impact', 'Smith Pure Spoon', 'Jackall Chubby'],
     bonusLabels: {
       two: '+150% Carp & Grass Carp (2.5×) & +35% Shock Cushion',
       three: 'Drag Overdrive (+30% Fatigue) & +35% Hook Hold',
@@ -121,7 +121,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Favorite Shard'],
     reelGroups: ['Shimano Stradic'],
     braidIds: ['ygk_upgrade_20'],
-    lureGroups: ['Jackall Bonnie'],
+    lureGroups: ['Jackall Bonnie', 'Keitech Easy Shiner', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
       two: '3× Ambush Double-Catch Rate (≤55cm Prey) & +35% Razor Guard',
       three: 'Apex Ambush (+35% Larger Predator, Never Lets Go) & Chameleon',
@@ -137,9 +137,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Crazy Fish Arion'],
     reelGroups: ['Shimano Vanford'],
     braidIds: ['ygk_upgrade_06'],
-    lureGroups: ['Jackall TN Vib'],
+    lureGroups: ['Jackall TN Vib', 'Crazy Fish Vibro Worm', 'Smith Pure Spoon'],
     bonusLabels: {
-      two: '2× Mythic Rig Drop Rate & +25% Bigger Fish',
+      two: '2× Mythic Drop Rate (Rigs & Leaders) & +25% Bigger Fish',
       three: '+1 Bonus Specimen/Giant Drop & Ignores Rod Weight Limit',
       four: 'Trophy Resonance (+30% Size & +35% Trophy FC) & +30% Key Finder',
     },
@@ -154,7 +154,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Evergreen Superior'],
     reelGroups: ['Daiwa Exist LT'],
     braidIds: ['vr_finesse_03'],
-    lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact'],
+    lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact', 'Veduta Grace Area'],
     bonusLabels: {
       two: '+100% Big Perch & +100% Whitefish',
       three: 'Unbreakable Line',
@@ -170,7 +170,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Zenaq', 'Evergreen Squidlaw'],
     reelGroups: ['Daiwa Certate SW'],
     braidIds: ['vr_smp_50'],
-    lureGroups: ['Strike Pro Pig Shad'],
+    lureGroups: ['Strike Pro Pig Shad', 'Daiwa Chinook Spoon', 'Deps Slide Swimmer'],
     bonusLabels: {
       two: '+100% Big Catfish (2×)',
       three: 'Infinite Spool (Never Spools Out)',
@@ -186,7 +186,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Evergreen Zephyr'],
     reelGroups: ['Daiwa Exist LT', 'Shimano Stella'],
     braidIds: ['ygk_bornrush_10'],
-    lureGroups: ['Jackall Bonnie'],
+    lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact Fat', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
       two: '+100% Big Pike & +100% Big Zander',
       three: 'Chameleon Coat & Indestructible Lure',
@@ -202,7 +202,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Yamaga BlueCurrent III', 'Major Craft AJI-DO 5G'],
     reelGroups: ['Shimano Vanquish FC'],
     braidIds: ['ygk_bornrush_05'],
-    lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact'],
+    lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact', 'Veduta Grace Area', 'ZipBaits Orbit'],
     bonusLabels: {
       two: '+100% Perch (2×) & +20% Bite Sensitivity',
       three: 'Hydro-Glide (+22% Finesse, +24% Jig Crisp)',
@@ -218,7 +218,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Shimano World Shaula', 'Shimano Poison Adrena'],
     reelGroups: ['Shimano 24 Twin Power'],
     braidIds: ['ygk_bornrush_10'],
-    lureGroups: ['Megabass Giant Dog-X', 'Duo Realis Popper'],
+    lureGroups: ['Megabass Giant Dog-X', 'Duo Realis Popper', 'Crazy Fish Vibro Fat', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
       two: '+50% Surface Strike (All Topwater Species) & +55% Razor Guard',
       three: 'Indestructible Lure & All-Weather Topwater Edge',
@@ -234,7 +234,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Graphiteleader Finezza Prototype', 'Tict Ice Cube'],
     reelGroups: ['Daiwa Gekkabijin LT', 'Shimano Soare XR'],
     braidIds: ['vr_finesse_01'],
-    lureGroups: ['M.T. Baits Nano Larva', 'Reins Aji Ringer Worm'],
+    lureGroups: ['M.T. Baits Nano Larva', 'Reins Aji Ringer Worm', 'Yarie Dexter Micro', 'Smith Towadi'],
     bonusLabels: {
       two: '+100% Whitefish (2×) & +25% Finesse',
       three: 'Ghost Stealth & +25% Bite Sensitivity',
@@ -250,7 +250,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Favorite Skyline TZ', 'Daiwa Morethan Branzino EX'],
     reelGroups: ['Shimano Twin Power', 'Shimano Stella'],
     braidIds: ['ygk_bornrush_08'],
-    lureGroups: ['Fox Rage Zander Pro Shad', 'Narval Commander Shad'],
+    lureGroups: ['Fox Rage Zander Pro Shad', 'Narval Commander Shad', 'Daiwa Chinook Spoon', 'Rapala Deep Tail Dancer'],
     bonusLabels: {
       two: '+100% Big Zander (2×) & +20% Bite Sensitivity',
       three: 'Deep Nocturnal Edge (+30% Night & Sink) & +25% Hook Hold',
@@ -266,7 +266,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Shimano Coltsniper XR', 'Daiwa Morethan Branzino EX'],
     reelGroups: ['Shimano Stella', 'Daiwa Certate SW'],
     braidIds: ['vr_smp_50'],
-    lureGroups: ['Megabass I-Slide', 'O.S.P Rudra', 'Deps Balisong Minnow'],
+    lureGroups: ['Megabass I-Slide', 'O.S.P Rudra', 'Deps Balisong Minnow', 'Westin ShadTeez', 'Daiwa Chinook Spoon'],
     bonusLabels: {
       two: '+100% Big Pike (2×) & +25% Cast Weight',
       three: 'Indestructible Lure & +30% Cast Distance',
@@ -282,7 +282,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Shimano Soare XR', 'Favorite Impulse TZ', 'Favorite Rapid'],
     reelGroups: ['Daiwa Airity LT', 'Shimano Vanford'],
     braidIds: ['ygk_bornrush_05'],
-    lureGroups: ['Jackall TN Vib', 'Ima Koume Vibe', 'Smith D-Contact'],
+    lureGroups: ['Jackall TN Vib', 'Ima Koume Vibe', 'Smith D-Contact', 'Crazy Fish Polaris', 'Veduta Grace Area'],
     bonusLabels: {
       two: '+60% Key Finder & +45% Treasure Magnet',
       three: 'Ignores Rod Weight Limit & +20% Goldfish Sense',
@@ -298,7 +298,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Daiwa Presso Trout Spin', 'Favorite Balance NEW'],
     reelGroups: ['Daiwa Caldia LT', 'Shimano Vanford'],
     braidIds: ['ygk_upgrade_06'],
-    lureGroups: ['Smith Pure Spoon', 'Smith D-Contact', 'Jackall Tricoroll'],
+    lureGroups: ['Smith Pure Spoon', 'Smith D-Contact', 'Jackall Tricoroll', 'FishUp Aji Scale'],
     bonusLabels: {
       two: '+150% Brown Trout (2.5×) & Candle-Jump Anchor (No Jump Throws)',
       three: 'Ghost Stealth & +30% Hook Hold',
@@ -314,7 +314,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     rodGroups: ['Favorite Black Swan', 'Daiwa Gekkabijin MX', 'Yamaga BlueCurrent III'],
     reelGroups: ['Daiwa Airity LT', 'Shimano Vanquish FC'],
     braidIds: ['ygk_bornrush_05'],
-    lureGroups: ['Smith Towadi', 'Jackall Bonnie', 'Smith Pure Spoon', 'Veduta Grace Area'],
+    lureGroups: ['Smith Towadi', 'Jackall Bonnie', 'Smith Pure Spoon', 'Veduta Grace Area', 'Keitech Easy Shiner'],
     bonusLabels: {
       two: '+150% Asp (2.5×) & +30% Cast Distance',
       three: 'Hydro-Glide (+22% Finesse, +22% Jig) & +25% Hook Hold',
@@ -1217,7 +1217,7 @@ export interface AggregatedRpgBonuses {
   // Terminal RPG chase perks
   leaderCannotLose: boolean;
   rigCannotLose: boolean;
-  // Mythic Rig perks (independent non-set crimson chase items)
+  // Mythic perks (independent non-set crimson chase items: Rigs & Leaders)
   mythicDoubleGearStats: boolean;
   mythicDrag50kg: boolean;
   mythicOmniTest: boolean;
@@ -1226,7 +1226,11 @@ export interface AggregatedRpgBonuses {
   mythicGoldenRing: boolean;
   mythicRarityAscend: boolean;
   mythicKeySurge: boolean;
+  mythicPhantomWire: boolean;
+  mythicTitanShock: boolean;
+  mythicSnagGhost: boolean;
   mythicPerkId?: TerminalStatId;
+  mythicSourceKind?: 'rig' | 'leader';
   // Set bonuses
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
@@ -1318,6 +1322,9 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   mythicGoldenRing: false,
   mythicRarityAscend: false,
   mythicKeySurge: false,
+  mythicPhantomWire: false,
+  mythicTitanShock: false,
+  mythicSnagGhost: false,
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
   setCarp25x: false,
@@ -1437,7 +1444,10 @@ export type TerminalStatId =
   | 'mythic_cast_200m'
   | 'mythic_golden_ring'
   | 'mythic_rarity_ascend'
-  | 'mythic_key_surge';
+  | 'mythic_key_surge'
+  | 'mythic_phantom_wire'
+  | 'mythic_titan_shock'
+  | 'mythic_snag_ghost';
 
 export const MYTHIC_RIG_STAT_IDS: TerminalStatId[] = [
   'mythic_double_gear_stats',
@@ -1450,8 +1460,27 @@ export const MYTHIC_RIG_STAT_IDS: TerminalStatId[] = [
   'mythic_key_surge',
 ];
 
+export const MYTHIC_LEADER_ONLY_STAT_IDS: TerminalStatId[] = [
+  'mythic_phantom_wire',
+  'mythic_titan_shock',
+  'mythic_snag_ghost',
+];
+
+export const MYTHIC_LEADER_STAT_IDS: TerminalStatId[] = [
+  ...MYTHIC_RIG_STAT_IDS,
+  ...MYTHIC_LEADER_ONLY_STAT_IDS,
+];
+
+export const ALL_MYTHIC_STAT_IDS: TerminalStatId[] = MYTHIC_LEADER_STAT_IDS;
+
 export function isMythicRigInstance(inst?: OwnedTerminalInstance | null): boolean {
   return Boolean(inst && inst.kind === 'rig' && inst.rarity === 'mythic');
+}
+
+export function isMythicTerminalInstance(inst?: OwnedTerminalInstance | null): boolean {
+  return Boolean(
+    inst && (inst.kind === 'rig' || inst.kind === 'leader') && inst.rarity === 'mythic'
+  );
 }
 
 export function getMythicStatId(
@@ -1459,7 +1488,7 @@ export function getMythicStatId(
 ): TerminalStatId | null {
   if (!stats || stats.length === 0) return null;
   for (const st of stats) {
-    if ((MYTHIC_RIG_STAT_IDS as readonly string[]).includes(st.id)) {
+    if ((ALL_MYTHIC_STAT_IDS as readonly string[]).includes(st.id)) {
       return st.id as TerminalStatId;
     }
   }
@@ -1521,15 +1550,19 @@ export const TERMINAL_STAT_DEFS: TerminalStatDef[] = [
   { id: 'term_key_finder', label: 'Key Finder', forKind: 'rig', tier: 'rare', minVal: 10, maxVal: 25 },
   // Chase (Unique-only)
   { id: 'term_indestructible', label: 'Indestructible', forKind: 'both', tier: 'chase', minVal: 1, maxVal: 1, isBoolean: true },
-  // Mythic Rig independent perks (1 per Mythic rig, always indestructible)
-  { id: 'mythic_double_gear_stats', label: 'Twin Echo', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_drag_50kg', label: '50kg Drag', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_omni_test', label: '0.1–100g Test', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_double_rewards', label: '2× Spoils', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_cast_200m', label: '200m Cast', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_golden_ring', label: 'Golden Ring', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_rarity_ascend', label: 'Ascended Drops', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
-  { id: 'mythic_key_surge', label: 'Key Surge', forKind: 'rig', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  // Mythic independent perks (1 per Mythic rig or leader, always indestructible)
+  { id: 'mythic_double_gear_stats', label: 'Twin Echo', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_drag_50kg', label: '50kg Drag', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_omni_test', label: '0.1–100g Test', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_double_rewards', label: '2× Spoils', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_cast_200m', label: '200m Cast', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_golden_ring', label: 'Golden Ring', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_rarity_ascend', label: 'Ascended Drops', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_key_surge', label: 'Key Surge', forKind: 'both', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  // Mythic Leader-exclusive perks
+  { id: 'mythic_phantom_wire', label: 'Phantom Wire', forKind: 'leader', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_titan_shock', label: 'Apex Knot', forKind: 'leader', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
+  { id: 'mythic_snag_ghost', label: 'Phase Leader', forKind: 'leader', tier: 'mythic', minVal: 1, maxVal: 1, isBoolean: true },
 ];
 
 export const TERMINAL_STAT_MAP = new Map<TerminalStatId, TerminalStatDef>(
@@ -2274,10 +2307,13 @@ export function computeLoadoutRpgBonuses(
     }
   }
 
+  let mythicApplied = false;
   const applyTerminalStats = (inst?: OwnedTerminalInstance | null) => {
     if (!inst) return;
     if (inst.kind === 'rig' && inst.rarity === 'mythic') {
       b.rigCannotLose = true;
+    } else if (inst.kind === 'leader' && inst.rarity === 'mythic') {
+      b.leaderCannotLose = true;
     }
     for (const ts of inst.stats ?? []) {
       switch (ts.id) {
@@ -2307,42 +2343,95 @@ export function computeLoadoutRpgBonuses(
           else b.rigCannotLose = true;
           break;
         case 'mythic_double_gear_stats':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicDoubleGearStats = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_drag_50kg':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicDrag50kg = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_omni_test':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicOmniTest = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_double_rewards':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicDoubleRewards = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_cast_200m':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicCast200m = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_golden_ring':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicGoldenRing = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_rarity_ascend':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicRarityAscend = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
         case 'mythic_key_surge':
+          if (mythicApplied) break;
+          mythicApplied = true;
           b.mythicKeySurge = true;
           b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
+          break;
+        case 'mythic_phantom_wire':
+          if (mythicApplied) break;
+          mythicApplied = true;
+          b.mythicPhantomWire = true;
+          b.leaderCannotLose = true;
+          b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
+          break;
+        case 'mythic_titan_shock':
+          if (mythicApplied) break;
+          mythicApplied = true;
+          b.mythicTitanShock = true;
+          b.setZeroMissStrike = true;
+          b.hooksetPct += 100;
+          b.shockAbsPct += 50;
+          b.fatiguePct += 60;
+          b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
+          break;
+        case 'mythic_snag_ghost':
+          if (mythicApplied) break;
+          mythicApplied = true;
+          b.mythicSnagGhost = true;
+          b.biggerFishPct += 35;
+          b.snagResistPct += 100;
+          b.mythicPerkId = ts.id;
+          b.mythicSourceKind = inst.kind;
           break;
       }
     }
   };
-  applyTerminalStats(leaderInstance);
+  // Rig takes precedence if both slots somehow hold a Mythic item in legacy state.
   applyTerminalStats(rigInstance);
+  applyTerminalStats(leaderInstance);
 
   // Count equipped set pieces across the 4 distinct slots (max 1 per slot; 2x2 mixed sets safe!)
   const setCounts = new Map<GearSetId, number>();

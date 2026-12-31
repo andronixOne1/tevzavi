@@ -363,12 +363,21 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
     for (const ts of item.instance?.stats ?? []) {
       const def = getTerminalStatDef(ts.id);
       const loc = getLocalizedTerminalStat(ts.id, lang);
-      const tierClass = def?.tier === 'chase' ? 'chase' : def?.tier === 'rare' ? 'rare' : 'std';
+      const tierClass: 'std' | 'rare' | 'chase' | 'mythic' =
+        def?.tier === 'mythic'
+          ? 'mythic'
+          : def?.tier === 'chase'
+          ? 'chase'
+          : def?.tier === 'rare'
+          ? 'rare'
+          : 'std';
       bonuses.push({
         key: ts.id,
         title: def?.isBoolean ? loc.label : `${formatTerminalStatLabel(ts, lang)} — ${loc.label}`,
         tierLabel:
-          tierClass === 'chase'
+          tierClass === 'mythic'
+            ? t('info.tierMythic')
+            : tierClass === 'chase'
             ? t('info.tierChase')
             : tierClass === 'rare'
             ? t('info.tierExtraRare')
@@ -631,7 +640,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
           {((item.kind === 'leader' && item.spec.id !== 'none') ||
             (item.kind === 'rig' && item.spec.id !== 'direct')) && (() => {
             const isIndest =
-              (item.kind === 'rig' && item.instance?.rarity === 'mythic') ||
+              ((item.kind === 'rig' || item.kind === 'leader') && item.instance?.rarity === 'mythic') ||
               hasTerminalStat(item.instance?.stats, 'term_indestructible');
             const durPct = isIndest
               ? 100
@@ -657,7 +666,9 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                 ? translateLeaderDesc(item.spec.id, item.spec.description, lang)
                 : translateRigDesc(item.spec.id, item.spec.description, lang);
             const mythicStatId =
-              item.kind === 'rig' ? getMythicStatId(item.instance?.stats) : null;
+              item.kind === 'rig' || item.kind === 'leader'
+                ? getMythicStatId(item.instance?.stats)
+                : null;
             const mythicLoc = mythicStatId
               ? getLocalizedTerminalStat(mythicStatId, lang)
               : null;
@@ -671,6 +682,7 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                   <p className="item-info-desc mythic-desc">
                     <Sparkles size={11} aria-hidden="true" />{' '}
                     <strong>{mythicLoc.label}:</strong> {mythicLoc.desc}
+                    <span className="mythic-limit-note">{t('info.oneMythicRule')}</span>
                   </p>
                 )}
                 <p className="item-info-desc">{desc}</p>

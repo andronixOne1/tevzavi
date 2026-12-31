@@ -364,7 +364,10 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         key: `mythic_${rpgBonuses.mythicPerkId}`,
         title: loc.label,
         desc: loc.desc,
-        srcLabel: t('buffs.srcMythic'),
+        srcLabel:
+          rpgBonuses.mythicSourceKind === 'leader'
+            ? t('buffs.srcMythicLeader')
+            : t('buffs.srcMythic'),
       });
     }
 
@@ -542,7 +545,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         return {
           key: `ldr_rpg_${st.id}`,
           label: formatTerminalStatLabel(st, lang),
-          rare: tier === 'chase' || tier === 'rare',
+          rare: tier === 'mythic' || tier === 'chase' || tier === 'rare',
         };
       });
       const innateChips = formatLeaderBonuses(loadout.leader, t).map((lbl, i) => ({
@@ -568,7 +571,7 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
         return {
           key: `rig_rpg_${st.id}`,
           label: formatTerminalStatLabel(st, lang),
-          rare: tier === 'chase' || tier === 'rare',
+          rare: tier === 'mythic' || tier === 'chase' || tier === 'rare',
         };
       });
       const innateChips = formatRigBonuses(loadout.rig, t).map((lbl, i) => ({

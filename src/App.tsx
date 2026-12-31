@@ -237,6 +237,7 @@ import { getLureColorById } from './data/lureColors';
 import {
   computeLoadoutRpgBonuses,
   formatLureStatLabel,
+  isMythicTerminalInstance,
   type ItemRarity,
   type LootboxCrateId,
   type RolledLureStat,
@@ -2456,7 +2457,10 @@ export default function App() {
             triggerCatchHaptic();
             if (hardcoreLootPool && lootCount > 0) {
               playLootboxRevealSfx(
-                hardcoreLootPool.rigInstances?.some((r) => r.rarity === 'mythic') ? 'mythic' : 'set'
+                hardcoreLootPool.rigInstances?.some((r) => r.rarity === 'mythic') ||
+                  hardcoreLootPool.leaderInstances?.some((l) => l.rarity === 'mythic')
+                  ? 'mythic'
+                  : 'set'
               );
             }
             playCoinsSfx();
@@ -5175,6 +5179,7 @@ export default function App() {
           ld.leader.pikeBiteOffChance > 0 &&
           !rpgEnd.lureCannotLose &&
           !rpgEnd.leaderCannotLose &&
+          !rpgEnd.mythicPhantomWire &&
           fish.fightElapsedS > (fish.biteOffChecksDone + 1) * 2.1 &&
           fish.biteOffChecksDone < 3
         ) {
@@ -5805,13 +5810,21 @@ export default function App() {
             }
             if (dropRes.drops.mythicRigDrop) {
               playLootboxRevealSfx('mythic');
+              const mDrop = dropRes.drops.mythicRigDrop;
+              const isLeaderDrop = mDrop.kind === 'leader';
               showToast(
                 hardcoreChallengeMode
-                  ? latestPropsRef.current.t('toast.escrowedMythic', {
-                      w: dropRes.drops.mythicRigDrop.weightG,
-                      name: dropRes.drops.mythicRigDrop.name,
-                    })
-                  : `${latestPropsRef.current.t('catch.mythicDrop')} ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`,
+                  ? isLeaderDrop
+                    ? latestPropsRef.current.t('toast.escrowedMythicLeader', {
+                        name: mDrop.name,
+                      })
+                    : latestPropsRef.current.t('toast.escrowedMythic', {
+                        w: mDrop.weightG,
+                        name: mDrop.name,
+                      })
+                  : isLeaderDrop
+                  ? `${latestPropsRef.current.t('catch.mythicLeaderDrop')} ${mDrop.name}`
+                  : `${latestPropsRef.current.t('catch.mythicDrop')} ${mDrop.weightG}g ${mDrop.name}`,
                 'success',
                 7000
               );
@@ -7621,32 +7634,89 @@ export default function App() {
               (next.braid.id === loadout.braid.id
                 ? activeBraidInstance?.instanceId
                 : getBraidInstanceById(profile, undefined, next.braid.id)?.instanceId);
-            const nextLeaderInstId =
+            let nextLeaderInstId =
               next.leader.id === 'none'
                 ? undefined
                 : meta?.leaderInstanceId ??
                   (next.leader.id === loadout.leader.id
                     ? activeLeaderInstance?.instanceId
                     : getLeaderInstanceById(profile, undefined, next.leader.id)?.instanceId);
-            const nextRigInstId =
+            let nextRigInstId =
               !next.lure.supportsRig || next.rig.id === 'direct'
                 ? undefined
                 : meta?.rigInstanceId ??
                   (next.rig.id === loadout.rig.id
                     ? activeRigInstance?.instanceId
                     : getRigInstanceById(profile, undefined, next.rig.id)?.instanceId);
-            const nextRigInst = nextRigInstId
+            let nextRigInst = nextRigInstId
               ? getRigInstanceById(profile, nextRigInstId, next.rig.id)
               : undefined;
+            const nextLeaderInst = nextLeaderInstId
+              ? getLeaderInstanceById(profile, nextLeaderInstId, next.leader.id)
+              : undefined;
+            let resolvedLeader = next.leader;
+            let resolvedRig = next.rig;
+            let resolvedWeightOverride = undefined as (typeof WEIGHTS)[number] | undefined;
+
+            // Enforce 1 Mythic terminal item (Rig or Leader) equipped at a time
+            if (
+              next.lure.supportsRig &&
+              isMythicTerminalInstance(nextLeaderInst) &&
+              isMythicTerminalInstance(nextRigInst)
+            ) {
+              const userPickedLeader =
+                Boolean(meta?.leaderInstanceId && meta.leaderInstanceId !== activeLeaderInstance?.instanceId) ||
+                next.leader.id !== loadout.leader.id;
+              const userPickedRig =
+                Boolean(meta?.rigInstanceId && meta.rigInstanceId !== activeRigInstance?.instanceId) ||
+                next.rig.id !== loadout.rig.id;
+              if (userPickedLeader || !userPickedRig) {
+                const safeRigInst = profile.rigInstances?.find(
+                  (i) =>
+                    i.qty > 0 &&
+                    !isMythicTerminalInstance(i) &&
+                    RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+                );
+                nextRigInstId = safeRigInst?.instanceId;
+                nextRigInst = safeRigInst;
+                resolvedRig =
+                  (safeRigInst && RIGS.find((r) => r.id === safeRigInst.baseId)) || RIGS[0];
+                if (safeRigInst?.weightId) {
+                  resolvedWeightOverride = WEIGHTS.find((w) => w.id === safeRigInst.weightId);
+                } else {
+                  resolvedWeightOverride = WEIGHTS[0];
+                }
+                if (userPickedLeader) {
+                  showToast(t('toast.mythicSwapRig'), 'info', 3600);
+                }
+              } else {
+                const safeLeaderInst = profile.leaderInstances?.find(
+                  (i) => i.qty > 0 && !isMythicTerminalInstance(i)
+                );
+                nextLeaderInstId = safeLeaderInst?.instanceId;
+                resolvedLeader =
+                  (safeLeaderInst && LEADERS.find((l) => l.id === safeLeaderInst.baseId)) ||
+                  LEADERS[0];
+                showToast(t('toast.mythicSwapLeader'), 'info', 3600);
+              }
+            }
+
             const builtInRigW =
               next.lure.supportsRig && nextRigInst?.weightId
                 ? WEIGHTS.find((w) => w.id === nextRigInst.weightId)
                 : undefined;
+            const resolvedBase = {
+              ...next,
+              leader: resolvedLeader,
+              rig: resolvedRig,
+            };
             const resolvedNext = !next.lure.supportsRig
-              ? { ...next, rig: RIGS[0], weight: WEIGHTS[0] }
+              ? { ...resolvedBase, rig: RIGS[0], weight: WEIGHTS[0] }
+              : resolvedWeightOverride
+              ? { ...resolvedBase, weight: resolvedWeightOverride }
               : builtInRigW
-              ? { ...next, weight: builtInRigW }
-              : next;
+              ? { ...resolvedBase, weight: builtInRigW }
+              : resolvedBase;
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
             if (nextRodInstId !== rodInstanceId) setRodInstanceId(nextRodInstId);
             if (nextReelInstId !== reelInstanceId) setReelInstanceId(nextReelInstId);

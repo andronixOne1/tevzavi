@@ -406,7 +406,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
               <strong className="trade-target-name">{listing.itemName}</strong>
               {listing.stats && listing.stats.length > 0 && (() => {
                 const mythicId =
-                  listing.kind === 'rig' ? getMythicStatId(listing.stats) : null;
+                  listing.kind === 'rig' || listing.kind === 'leader'
+                    ? getMythicStatId(listing.stats)
+                    : null;
                 const mythicLoc = mythicId
                   ? getLocalizedTerminalStat(mythicId, lang)
                   : null;
@@ -637,7 +639,9 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                       <span className="trade-inv-sub">{row.subtitle}</span>
                       {row.stats.length > 0 && (() => {
                         const mythicId =
-                          row.kind === 'rig' ? getMythicStatId(row.stats) : null;
+                          row.kind === 'rig' || row.kind === 'leader'
+                            ? getMythicStatId(row.stats)
+                            : null;
                         const mythicLoc = mythicId
                           ? getLocalizedTerminalStat(mythicId, lang)
                           : null;

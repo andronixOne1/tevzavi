@@ -399,7 +399,7 @@ export function evaluateSetup(
   const canFeelBottomTap = rod.canFeelBottomTap;
 
   let pikeBiteOffRiskLabel: SetupPhysicsReport['pikeBiteOffRiskLabel'] = 'Safe';
-  if (!rpg?.leaderCannotLose) {
+  if (!rpg?.leaderCannotLose && !rpg?.mythicPhantomWire) {
     if (leader.pikeBiteOffChance >= 0.6) pikeBiteOffRiskLabel = 'Extreme';
     else if (leader.pikeBiteOffChance >= 0.35) pikeBiteOffRiskLabel = 'High';
     else if (leader.pikeBiteOffChance >= 0.15) pikeBiteOffRiskLabel = 'Medium';
@@ -407,7 +407,11 @@ export function evaluateSetup(
   }
 
   const biteStealthMultiplier = Number(
-    (leader.stealthFactor * (totalWeightG < 3 ? leader.finessePenalty : 1)).toFixed(2)
+    (
+      rpg?.mythicPhantomWire
+        ? Math.max(leader.stealthFactor, 1.45)
+        : leader.stealthFactor * (totalWeightG < 3 ? leader.finessePenalty : 1)
+    ).toFixed(2)
   );
 
   // 6. Activity Match Score
@@ -1190,7 +1194,9 @@ export function evaluateFishBite(
 
     let leaderImpact: number;
     const stealthSoften = Math.max(0.4, 1 - (rpg?.stealthRigPct ?? 0) / 100);
-    if (leader.category === 'string_steel') {
+    if (rpg?.mythicPhantomWire) {
+      leaderImpact = 1 + (Math.max(leader.stealthFactor, 1.45) - 1) * act.leaderScrutiny;
+    } else if (leader.category === 'string_steel') {
       const wirePenaltyBase = (1 - leader.stealthFactor) * stealthSoften;
       if (isBigPredator) {
         // Thick wire/titanium leaders do NOT scare away bigger predators unless they are very passive.
