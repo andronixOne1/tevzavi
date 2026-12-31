@@ -171,6 +171,7 @@ import { ROD_ACTION_PROFILES } from './data/rodAction';
 const ShopModal = lazy(() => import('./components/ShopModal').then((m) => ({ default: m.ShopModal })));
 const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
 import { LakePickerModal } from './components/LakePickerModal';
+import { NewYearFireworksOverlay } from './components/NewYearFireworksOverlay';
 const CustomizePage = lazy(() => import('./components/CustomizePage').then((m) => ({ default: m.CustomizePage })));
 const LootboxPage = lazy(() => import('./components/LootboxPage').then((m) => ({ default: m.LootboxPage })));
 const PartyLobbyModal = lazy(() => import('./components/PartyLobbyModal').then((m) => ({ default: m.PartyLobbyModal })));
@@ -304,6 +305,7 @@ import {
 } from './engine/economy';
 import {
   awaitPendingProfileSync,
+  claimNewYear2027FirstCatch,
   ensureAnonymousAuth,
   fetchPlayerBestRecordRank,
   fetchPlayerLeaderboardCatches,
@@ -460,6 +462,7 @@ export default function App() {
   );
   const [ariNaninaActive, setAriNaninaActive] = useState(false);
   const ariNaninaTimerRef = useRef<number | null>(null);
+  const [nyFireworksActive, setNyFireworksActive] = useState(false);
   const pendingOutOfLureAfterShowcaseRef = useRef<{
     lureName: string;
     hasOtherLures: boolean;
@@ -5998,6 +6001,11 @@ export default function App() {
                 hardcoreChallengeMode ? hcLootDelta : null
               );
             }
+            void claimNewYear2027FirstCatch(updatedProf.playerId, updatedProf.name).then(
+              (won) => {
+                if (won) setNyFireworksActive(true);
+              }
+            );
           }
 
           const isTrophy = sizeCategory === 'trophy';
@@ -7655,6 +7663,10 @@ export default function App() {
 
   const activeLureStack = activeLureStackObj;
 
+  const nyFireworksNode = nyFireworksActive ? (
+    <NewYearFireworksOverlay onDone={() => setNyFireworksActive(false)} />
+  ) : null;
+
   const globalToastNode = toast
     ? createPortal(
         <div
@@ -7738,6 +7750,7 @@ export default function App() {
           />
         </Suspense>
         {globalToastNode}
+        {nyFireworksNode}
       </>
     );
   }
@@ -7756,6 +7769,7 @@ export default function App() {
           />
         </Suspense>
         {globalToastNode}
+        {nyFireworksNode}
       </>
     );
   }
@@ -8249,6 +8263,7 @@ export default function App() {
           )}
         {ariNaninaOverlayNode}
         {globalToastNode}
+        {nyFireworksNode}
       </>
     );
   }
@@ -8677,6 +8692,7 @@ export default function App() {
         );
       })()}
       {globalToastNode}
+      {nyFireworksNode}
     </div>
   );
 }
