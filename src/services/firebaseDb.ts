@@ -680,20 +680,29 @@ export async function submitHapticsDiagnostic(
 }
 
 const NY2027_START_MS = Date.parse('2026-12-31T23:59:00+04:00');
-const NY2027_END_MS = Date.parse('2027-01-01T12:00:00+04:00');
-const NY2027_LS_KEY = 'tevzavi_ny2027_done';
+const NY2027_END_MS = Date.parse('2027-01-01T23:59:59+04:00');
 
 export async function claimNewYear2027FirstCatch(
   playerId: string,
   playerName: string
 ): Promise<boolean> {
+  const safeId = (playerId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const lsKey = `tevzavi_ny2027_bozuka_p_${safeId}`;
   try {
     const now = Date.now();
     if (now < NY2027_START_MS || now > NY2027_END_MS) return false;
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(NY2027_LS_KEY) === '1') {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(lsKey) === '1') {
       return false;
     }
-    const ref = doc(db, 'haptics_diagnostics', 'ny_2027_first_catch_bozuka');
+    const legacySnap = await getDoc(doc(db, 'haptics_diagnostics', 'ny_2027_first_catch_bozuka'));
+    if (legacySnap.exists()) {
+      const legacyData = legacySnap.data() as { tests?: { claimedBy?: string } } | undefined;
+      if (legacyData?.tests?.claimedBy === playerId) {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(lsKey, '1');
+        return false;
+      }
+    }
+    const ref = doc(db, 'haptics_diagnostics', `ny_2027_bozuka_${safeId}`);
     const claimed = await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (snap.exists()) {
@@ -704,16 +713,25 @@ export async function claimNewYear2027FirstCatch(
         userAgent: (playerName || 'Angler').slice(0, 100),
         tests: {
           claimedBy: playerId,
-          event: 'ny_2027_bozuka',
+          event: 'ny_2027_bozuka_daily',
         },
       });
       return true;
     });
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(NY2027_LS_KEY, '1');
+      localStorage.setItem(lsKey, '1');
     }
     return claimed;
   } catch {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        if (localStorage.getItem(lsKey) === '1') return false;
+        localStorage.setItem(lsKey, '1');
+        return true;
+      }
+    } catch {
+      // ignore storage errors
+    }
     return false;
   }
 }
