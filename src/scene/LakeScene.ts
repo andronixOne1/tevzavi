@@ -1331,27 +1331,42 @@ export class LakeScene {
         color: '#ffffff',
         side: THREE.DoubleSide,
         transparent: true,
+        depthWrite: false,
         opacity: 0,
       })
     );
     this.splashRing.rotation.x = -Math.PI / 2;
     this.splashRing.position.y = 0.07;
+    this.splashRing.visible = false;
+    this.splashRing.renderOrder = 3;
     this.scene.add(this.splashRing);
 
     this.crosshairGroup = new THREE.Group();
     const outerRing = new THREE.Mesh(
       new THREE.RingGeometry(0.24, 0.32, 32),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8', side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.9,
+      })
     );
     outerRing.rotation.x = -Math.PI / 2;
     const innerDot = new THREE.Mesh(
       new THREE.CircleGeometry(0.06, 16),
-      new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({
+        color: '#facc15',
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+      })
     );
     innerDot.rotation.x = -Math.PI / 2;
     innerDot.position.y = 0.02;
     this.crosshairGroup.add(outerRing, innerDot);
     this.crosshairGroup.position.y = 0.09;
+    this.crosshairGroup.renderOrder = 4;
     this.crosshairGroup.visible = false;
     this.scene.add(this.crosshairGroup);
 
@@ -1395,6 +1410,7 @@ export class LakeScene {
     this.goldenBeaconTimerRing.position.y = 0.04;
     this.goldenBeaconGroup.add(goldenFill, goldenOuter, this.goldenBeaconTimerRing);
     this.goldenBeaconGroup.position.y = 0.14;
+    this.goldenBeaconGroup.renderOrder = 2;
     this.goldenBeaconGroup.visible = false;
     this.scene.add(this.goldenBeaconGroup);
 
@@ -5040,32 +5056,64 @@ if (uwWeedWp.y > -0.06) {
           (targetAnimSpeed - this.smoothFishAnimSpeed) * (1 - Math.exp(-5.5 * stepDt));
 
         let fishY = st.lureWorldPos.y;
+        let slopePitchX = 0;
         if (!st.fishVisual.isCandling && !this.terrainGrid.isEmpty) {
           const fishLenM = Math.max(0.15, Math.min(2.9, (st.fishVisual.lengthCm ?? 40) / 100));
-          const halfLen = fishLenM * 0.52;
-          const flankOff = Math.max(0.14, fishLenM * 0.16);
+          const noseOff = fishLenM * 0.56;
+          const midOff = fishLenM * 0.28;
+          const flankOff = Math.max(0.16, fishLenM * 0.18);
           const fwdX = Math.sin(this.smoothFishYaw);
           const fwdZ = Math.cos(this.smoothFishYaw);
           const rightX = fwdZ;
           const rightZ = -fwdX;
           const fx = st.lureWorldPos.x;
           const fz = st.lureWorldPos.z;
-          const samplePts: Array<[number, number]> = [
-            [fx, fz],
-            [fx + fwdX * halfLen, fz + fwdZ * halfLen],
-            [fx - fwdX * halfLen, fz - fwdZ * halfLen],
-            [fx + rightX * flankOff, fz + rightZ * flankOff],
-            [fx - rightX * flankOff, fz - rightZ * flankOff],
-          ];
+          const centerY = this.getVisualFloorY(fx, fz);
+          const midHeadY = this.getVisualFloorY(fx + fwdX * midOff, fz + fwdZ * midOff);
+          const noseY = this.getVisualFloorY(fx + fwdX * noseOff, fz + fwdZ * noseOff);
+          const midTailY = this.getVisualFloorY(fx - fwdX * midOff, fz - fwdZ * midOff);
+          const tailY = this.getVisualFloorY(fx - fwdX * noseOff, fz - fwdZ * noseOff);
+          const leftY = this.getVisualFloorY(fx - rightX * flankOff, fz - rightZ * flankOff);
+          const rightY = this.getVisualFloorY(fx + rightX * flankOff, fz + rightZ * flankOff);
+
           let maxFloorY = -Infinity;
-          for (let i = 0; i < samplePts.length; i++) {
-            const fy = this.getVisualFloorY(samplePts[i][0], samplePts[i][1]);
-            if (fy !== null && fy > maxFloorY) maxFloorY = fy;
+          let headFloorY = -Infinity;
+          let tailFloorY = -Infinity;
+          const headSamples = [centerY, midHeadY, noseY];
+          for (let i = 0; i < headSamples.length; i++) {
+            const fy = headSamples[i];
+            if (fy !== null) {
+              if (fy > headFloorY) headFloorY = fy;
+              if (fy > maxFloorY) maxFloorY = fy;
+            }
           }
+          const tailSamples = [centerY, midTailY, tailY];
+          for (let i = 0; i < tailSamples.length; i++) {
+            const fy = tailSamples[i];
+            if (fy !== null) {
+              if (fy > tailFloorY) tailFloorY = fy;
+              if (fy > maxFloorY) maxFloorY = fy;
+            }
+          }
+          if (leftY !== null && leftY > maxFloorY) maxFloorY = leftY;
+          if (rightY !== null && rightY > maxFloorY) maxFloorY = rightY;
+
           if (maxFloorY > -Infinity) {
-            const bellyClear = Math.max(0.16, fishLenM * 0.22);
-            const minAllowedY = Math.min(0.02, maxFloorY + bellyClear);
+            const shallowPebblePad = maxFloorY > -0.65 ? 0.06 : 0;
+            const bellyClear = Math.max(0.20, fishLenM * 0.26) + shallowPebblePad;
+            const minAllowedY = Math.min(0.28, maxFloorY + bellyClear);
             if (fishY < minAllowedY) fishY = minAllowedY;
+          }
+          if (
+            headFloorY > -Infinity &&
+            tailFloorY > -Infinity &&
+            headFloorY > tailFloorY + 0.04
+          ) {
+            // Negative X rotation pitches nose UP on +Z forward fish models
+            slopePitchX = -Math.max(
+              0,
+              Math.min(0.36, Math.atan2(headFloorY - tailFloorY, Math.max(0.3, fishLenM * 0.85)))
+            );
           }
         }
         this.fishGroup.visible = true;
@@ -5073,7 +5121,7 @@ if (uwWeedWp.y > -0.06) {
 
         // During a Pike Candle jump, pitch the fish vertically nose-up at launch/apex and dive nose-first on re-entry,
         // with rapid airborne head-thrash yaw/roll so it's unmistakably visible even from 25m away!
-        let candlePitchX = 0;
+        let candlePitchX = slopePitchX;
         let candleShakeYaw = 0;
         let candleShakeRoll = 0;
         if (st.fishVisual.isCandling) {
@@ -5401,12 +5449,14 @@ if (uwWeedWp.y > -0.06) {
       }
 
       if (st.splashPulse > 0.01) {
+        this.splashRing.visible = true;
         this.splashRing.position.set(st.lureWorldPos.x, 0.08, st.lureWorldPos.z);
         const s = 0.45 + (1 - st.splashPulse) * 1.8;
         this.splashRing.scale.setScalar(s);
         // Subtle foam accent so the real 3D shader displacement waves lead the visual!
         (this.splashRing.material as THREE.MeshBasicMaterial).opacity = st.splashPulse * 0.34;
       } else {
+        this.splashRing.visible = false;
         (this.splashRing.material as THREE.MeshBasicMaterial).opacity = 0;
       }
     }

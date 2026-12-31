@@ -720,13 +720,185 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </button>
           <button
             className={`hud-btn glass icon-only ${showMoreMenu ? 'active-sky' : ''}`}
-            onClick={() => setShowMoreMenu((v) => !v)}
+            onClick={() => {
+              setShowPresetPicker(false);
+              setShowMoreMenu((v) => !v);
+            }}
             aria-label={t('hud.moreOptions')}
             title={t('hud.moreOptions')}
           >
             <MoreHorizontal size={16} />
           </button>
         </div>
+      </div>
+
+      {/* Presets, Active Buffs & Golden Ring pills directly under Tackle & Map */}
+      <div className={`hud-sub-top-row ${showPresetPicker ? 'has-open-popover' : ''}`}>
+        {(() => {
+          const activePreset = activePresetId
+            ? presets.find((p) => p.id === activePresetId) ?? null
+            : null;
+          const activeIconDef = activePreset ? getPresetIconDef(activePreset.iconId) : null;
+          const isLocked = phase !== 'idle';
+          return (
+            <div className="preset-hud-wrap">
+              {showPresetPicker && (
+                <div
+                  className="preset-hud-scrim"
+                  onClick={() => setShowPresetPicker(false)}
+                />
+              )}
+              <button
+                type="button"
+                className={`preset-hud-btn ${activePreset ? 'matched' : ''} ${showPresetPicker ? 'open' : ''}`}
+                style={
+                  activeIconDef
+                    ? ({ '--preset-color': activeIconDef.color } as React.CSSProperties)
+                    : undefined
+                }
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  setShowPresetPicker((v) => !v);
+                }}
+                aria-expanded={showPresetPicker}
+                aria-label={t('preset.title')}
+              >
+                <span className="preset-hud-icon">
+                  {activePreset ? (
+                    <PresetIconGlyph iconId={activePreset.iconId} size={13} strokeWidth={2.2} />
+                  ) : (
+                    <Layers size={13} strokeWidth={2} />
+                  )}
+                </span>
+                <span className="preset-hud-label">
+                  {activePreset ? activePreset.name : t('preset.navLabel')}
+                </span>
+                <span className="preset-hud-chev">
+                  {isLocked && <Lock size={10} className="text-amber-400" />}
+                  {showPresetPicker ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </span>
+              </button>
+
+              {showPresetPicker && (
+                <div className="preset-hud-popover" onClick={(e) => e.stopPropagation()}>
+                  {isLocked && (
+                    <div className="preset-hud-lock-hint">
+                      <Lock size={11} /> {t('preset.reelInToSwitch')}
+                    </div>
+                  )}
+                  {presets.length === 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 2px' }}>
+                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+                        {t('preset.noPresetsHud')}
+                      </span>
+                      {onOpenPresetsPage && !isLocked && (
+                        <button
+                          type="button"
+                          className="btn-gold-pill"
+                          style={{ minHeight: 34, fontSize: '0.68rem', justifyContent: 'center' }}
+                          onClick={() => {
+                            setShowPresetPicker(false);
+                            onOpenPresetsPage();
+                          }}
+                        >
+                          {t('preset.openPresetsBtn')}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    presets.map((p) => {
+                      const iconDef = getPresetIconDef(p.iconId);
+                      const isAct = p.id === activePresetId;
+                      const rodName = RODS.find((r) => r.id === p.rodId)?.name ?? p.rodId;
+                      const lureName = LURES.find((l) => l.id === p.lureId)?.name ?? p.lureId;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={isLocked}
+                          className={`preset-hud-row ${isAct ? 'active' : ''}`}
+                          style={{ '--preset-color': iconDef.color } as React.CSSProperties}
+                          onClick={() => {
+                            if (isLocked) return;
+                            onSelectPreset?.(p);
+                            setShowPresetPicker(false);
+                          }}
+                        >
+                          <span className="preset-icon-badge sm">
+                            <PresetIconGlyph iconId={p.iconId} size={15} strokeWidth={2} />
+                          </span>
+                          <span className="preset-hud-row-text">
+                            <strong>{p.name}</strong>
+                            <span>
+                              {rodName} · {lureName}
+                            </span>
+                          </span>
+                          {isAct && (
+                            <Check
+                              size={14}
+                              strokeWidth={2.5}
+                              style={{ color: iconDef.color, flexShrink: 0 }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+        <button
+          type="button"
+          className={`buffs-hud-btn ${
+            buffSummary.hasActiveSet
+              ? 'tier-set'
+              : buffSummary.hasUniqueTrait
+              ? 'tier-mythic'
+              : buffSummary.totalBuffCount > 0
+              ? 'tier-active'
+              : 'tier-empty'
+          }`}
+          onClick={() => {
+            setShowPresetPicker(false);
+            setShowBuffsModal(true);
+          }}
+          aria-label={t('buffs.title')}
+        >
+          <Sparkles size={13} strokeWidth={2.1} className="buffs-hud-ico" />
+          <span className="buffs-hud-label">{t('buffs.shortLabel')}</span>
+          <span className="buffs-hud-count">{buffSummary.totalBuffCount}</span>
+        </button>
+        {goldenRingStatus && (
+          <div
+            className={`hud-golden-ring-pill ${
+              goldenRingStatus.live
+                ? 'is-live'
+                : goldenRingStatus.castActive
+                ? 'is-cast-active'
+                : goldenRingStatus.catches >= goldenRingStatus.target
+                ? 'is-ready'
+                : ''
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <Zap size={12} strokeWidth={2.2} />
+            <span>
+              {goldenRingStatus.live
+                ? t('hud.goldenRingLive', { s: goldenRingStatus.timeLeftS.toFixed(1) })
+                : goldenRingStatus.castActive
+                ? t('hud.goldenCastActive')
+                : goldenRingStatus.catches >= goldenRingStatus.target
+                ? t('hud.goldenRingReady')
+                : t('hud.goldenRingCharge', {
+                    cur: goldenRingStatus.catches,
+                    max: goldenRingStatus.target,
+                  })}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* COMPACT POPOVER MENU */}
@@ -1138,172 +1310,6 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
 
       {/* STREAMLINED SIDE TELEMETRY RAIL */}
       <div className="hud-mid-row">
-        {/* Quick Preset Selector & Active Buffs pills directly above depth meter */}
-        <div className="hud-mid-pills-row">
-        {(() => {
-          const activePreset = activePresetId
-            ? presets.find((p) => p.id === activePresetId) ?? null
-            : null;
-          const activeIconDef = activePreset ? getPresetIconDef(activePreset.iconId) : null;
-          const isLocked = phase !== 'idle';
-          return (
-            <div className="preset-hud-wrap">
-              {showPresetPicker && (
-                <div
-                  className="preset-hud-scrim"
-                  onClick={() => setShowPresetPicker(false)}
-                />
-              )}
-              <button
-                type="button"
-                className={`preset-hud-btn ${activePreset ? 'matched' : ''} ${showPresetPicker ? 'open' : ''}`}
-                style={
-                  activeIconDef
-                    ? ({ '--preset-color': activeIconDef.color } as React.CSSProperties)
-                    : undefined
-                }
-                onClick={() => setShowPresetPicker((v) => !v)}
-                aria-expanded={showPresetPicker}
-                aria-label={t('preset.title')}
-              >
-                <span className="preset-hud-icon">
-                  {activePreset ? (
-                    <PresetIconGlyph iconId={activePreset.iconId} size={13} strokeWidth={2.2} />
-                  ) : (
-                    <Layers size={13} strokeWidth={2} />
-                  )}
-                </span>
-                <span className="preset-hud-label">
-                  {activePreset ? activePreset.name : t('preset.navLabel')}
-                </span>
-                <span className="preset-hud-chev">
-                  {isLocked && <Lock size={10} className="text-amber-400" />}
-                  {showPresetPicker ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-                </span>
-              </button>
-
-              {showPresetPicker && (
-                <div className="preset-hud-popover" onClick={(e) => e.stopPropagation()}>
-                  {isLocked && (
-                    <div className="preset-hud-lock-hint">
-                      <Lock size={11} /> {t('preset.reelInToSwitch')}
-                    </div>
-                  )}
-                  {presets.length === 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 2px' }}>
-                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-                        {t('preset.noPresetsHud')}
-                      </span>
-                      {onOpenPresetsPage && !isLocked && (
-                        <button
-                          type="button"
-                          className="btn-gold-pill"
-                          style={{ minHeight: 34, fontSize: '0.68rem', justifyContent: 'center' }}
-                          onClick={() => {
-                            setShowPresetPicker(false);
-                            onOpenPresetsPage();
-                          }}
-                        >
-                          {t('preset.openPresetsBtn')}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    presets.map((p) => {
-                      const iconDef = getPresetIconDef(p.iconId);
-                      const isAct = p.id === activePresetId;
-                      const rodName = RODS.find((r) => r.id === p.rodId)?.name ?? p.rodId;
-                      const lureName = LURES.find((l) => l.id === p.lureId)?.name ?? p.lureId;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          disabled={isLocked}
-                          className={`preset-hud-row ${isAct ? 'active' : ''}`}
-                          style={{ '--preset-color': iconDef.color } as React.CSSProperties}
-                          onClick={() => {
-                            if (isLocked) return;
-                            onSelectPreset?.(p);
-                            setShowPresetPicker(false);
-                          }}
-                        >
-                          <span className="preset-icon-badge sm">
-                            <PresetIconGlyph iconId={p.iconId} size={15} strokeWidth={2} />
-                          </span>
-                          <span className="preset-hud-row-text">
-                            <strong>{p.name}</strong>
-                            <span>
-                              {rodName} · {lureName}
-                            </span>
-                          </span>
-                          {isAct && (
-                            <Check
-                              size={14}
-                              strokeWidth={2.5}
-                              style={{ color: iconDef.color, flexShrink: 0 }}
-                            />
-                          )}
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-        <button
-          type="button"
-          className={`buffs-hud-btn ${
-            buffSummary.hasActiveSet
-              ? 'tier-set'
-              : buffSummary.hasUniqueTrait
-              ? 'tier-mythic'
-              : buffSummary.totalBuffCount > 0
-              ? 'tier-active'
-              : 'tier-empty'
-          }`}
-          onClick={() => {
-            setShowPresetPicker(false);
-            setShowBuffsModal(true);
-          }}
-          aria-label={t('buffs.title')}
-        >
-          <Sparkles size={13} strokeWidth={2.1} className="buffs-hud-ico" />
-          <span className="buffs-hud-label">{t('buffs.shortLabel')}</span>
-          <span className="buffs-hud-count">{buffSummary.totalBuffCount}</span>
-        </button>
-        {goldenRingStatus && (
-          <div
-            className={`hud-golden-ring-pill ${
-              goldenRingStatus.live
-                ? 'is-live'
-                : goldenRingStatus.castActive
-                ? 'is-cast-active'
-                : goldenRingStatus.catches >= goldenRingStatus.target
-                ? 'is-ready'
-                : ''
-            }`}
-            role="status"
-            aria-live="polite"
-          >
-            <Zap size={12} strokeWidth={2.2} />
-            <span>
-              {goldenRingStatus.live
-                ? t('hud.goldenRingLive', { s: goldenRingStatus.timeLeftS.toFixed(1) })
-                : goldenRingStatus.castActive
-                ? t('hud.goldenCastActive')
-                : goldenRingStatus.catches >= goldenRingStatus.target
-                ? t('hud.goldenRingReady')
-                : t('hud.goldenRingCharge', {
-                    cur: goldenRingStatus.catches,
-                    max: goldenRingStatus.target,
-                  })}
-            </span>
-          </div>
-        )}
-        </div>
-
         {/* Compact collapsible depth/sonar pill */}
         <div className={`sonar-card sleek ${showSonarChart ? '' : 'collapsed'}`}>
           <button
@@ -1329,7 +1335,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <>
             <svg viewBox="0 0 200 68" className="sonar-svg compact">
               <line x1="8" y1="12" x2="192" y2="12" stroke="#22d3ee" strokeWidth="1.2" strokeOpacity="0.65" />
-              <path d={lakeBedPathD} fill="#182036" stroke="rgba(124,92,252,0.45)" strokeWidth="1" />
+              <path d={lakeBedPathD} fill="rgba(24, 34, 62, 0.34)" stroke="rgba(167, 139, 250, 0.72)" strokeWidth="1" />
               {phase !== 'idle' && (
                 <>
                   <line

@@ -488,7 +488,7 @@
 
 .ev-hud-pill {
   position: absolute;
-  top: calc(48px + env(safe-area-inset-top, 0px));
+  top: calc(90px + env(safe-area-inset-top, 0px));
   left: 0;
   right: 0;
   width: fit-content;
@@ -513,7 +513,7 @@
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
 }
 .ev-hud-pill.live { border-color: rgba(34, 197, 94, 0.65); }
-.ev-hud-pill.below-challenge { top: calc(82px + env(safe-area-inset-top, 0px)); }
+.ev-hud-pill.below-challenge { top: calc(124px + env(safe-area-inset-top, 0px)); }
 
 /* ==================== 5. QOL, QUICK-COMPARE, TECHNIQUE & ONBOARDING ==================== */
 .item-info-head-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -561,7 +561,7 @@
 }
 .hud-technique-pill {
   position: absolute;
-  top: calc(86px + env(safe-area-inset-top, 0px));
+  top: calc(128px + env(safe-area-inset-top, 0px));
   left: 0;
   right: 0;
   width: fit-content;

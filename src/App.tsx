@@ -4860,17 +4860,27 @@ export default function App() {
             ? Math.min(fish.targetDepthM, Math.max(0.18, fish.distanceM * 0.16))
             : fish.targetDepthM;
         fish.depthM += (effectiveTargetDepth - fish.depthM) * Math.min(1, dt * 2.2);
-        const fightMeshFloor = sceneRef.current?.getUnderwaterFloorDepth(
+        const fightMeshFloorNow = sceneRef.current?.getUnderwaterFloorDepth(
           sp.x + lfx * fish.distanceM,
           sp.z + lfz * fish.distanceM
         );
+        const aheadDistM = Math.max(0.5, fish.distanceM - 0.6);
+        const fightMeshFloorAhead = sceneRef.current?.getUnderwaterFloorDepth(
+          sp.x + lfx * aheadDistM,
+          sp.z + lfz * aheadDistM
+        );
+        const fightMeshFloor =
+          fightMeshFloorNow !== null && fightMeshFloorNow !== undefined &&
+          fightMeshFloorAhead !== null && fightMeshFloorAhead !== undefined
+            ? Math.min(fightMeshFloorNow, fightMeshFloorAhead)
+            : fightMeshFloorNow ?? fightMeshFloorAhead;
         const safeBottomM =
           fightMeshFloor !== null && fightMeshFloor !== undefined
             ? Math.min(s.bottomDepthM, fightMeshFloor)
             : s.bottomDepthM;
-        const fishClearanceM = Math.max(0.18, (fish.lengthCm / 100) * 0.22);
-        const maxFishDepthM = Math.max(0.08, safeBottomM - fishClearanceM);
-        fish.depthM = Math.max(0.08, Math.min(maxFishDepthM, fish.depthM));
+        const fishClearanceM = Math.max(0.20, (fish.lengthCm / 100) * 0.26);
+        const maxFishDepthM = Math.max(0.02, safeBottomM - fishClearanceM);
+        fish.depthM = Math.max(0.02, Math.min(maxFishDepthM, fish.depthM));
 
         // Iconic PIKE & BROWN TROUT "CANDLE" JUMP: leaps vertically out of water violently wiggling its head to throw the lure!
         if (spId === 'pike' || spId === 'brown_trout') {

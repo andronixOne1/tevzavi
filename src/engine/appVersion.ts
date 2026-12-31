@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.9.1';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.1',
+    date: 'Dec 31, 2026',
+    title: 'Splash Ring Fix, Lakebed Clearance & Cleaner Transparent HUD',
+    highlights: [
+      'Fixed ripple/splash rings occasionally punching a dark donut hole through the water surface by disabling depthWrite on water overlays and hiding idle rings.',
+      'Improved hooked fish lakebed clearance along shallow slopes using 7-point floor sampling, look-ahead depth checks, extra shallow pebble clearance, and smooth nose-up slope pitch.',
+      'Moved Presets, Active Buffs, and Golden Ring pills up directly under Tackle & Map with a downward-opening popover, mutual popover closing, and shifted top alerts.',
+      'Made the sonar radar and walk D-pad substantially more transparent with crisp text/icon shadows and fixed Georgian walk label wrapping.',
+    ],
+  },
   {
     version: '1.9.0',
     date: 'Dec 31, 2026',
