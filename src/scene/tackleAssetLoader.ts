@@ -41,10 +41,10 @@ const ROD_GROUP_TO_ID: Record<string, string> = {
   'Tict Ice Cube': 'tict_icecube_69f',
   'Shimano Poison Adrena': 'sh_poison_adrena_m',
   'Favorite Shard': 'fav_shard_mh',
-  'Evergreen Squidlaw': 'sh_worldshaula_m',
-  'Evergreen Superior': 'gl_finezza_nano',
-  'Evergreen Zephyr': 'dw_branzino_h',
-  Zenaq: 'dw_branzino_h',
+  'Evergreen Squidlaw': 'eg_squidlaw_86m',
+  'Evergreen Superior': 'eg_superior_64ul',
+  'Evergreen Zephyr': 'eg_zephyr_96mlm',
+  Zenaq: 'zenaq_snipe_s76x',
 };
 
 const REEL_GROUP_TO_ID: Record<string, string> = {
@@ -74,7 +74,7 @@ const REEL_GROUP_TO_ID: Record<string, string> = {
   'Daiwa Gekkabijin LT': 'dw_gekkabijin_2000',
   'Shimano Vanquish FC': 'sh_vanquish_c2000s',
   'Shimano 24 Twin Power': 'sh_twinpower_2500s',
-  'Daiwa Exist LT': 'dw_airity_2500',
+  'Daiwa Exist LT': 'dw_exist_2000',
 };
 
 const rodHandleTemplates = new Map<string, THREE.Object3D>();

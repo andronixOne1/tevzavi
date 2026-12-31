@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.8.1';
+export const APP_VERSION = '1.8.2';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.8.2',
+    date: 'Dec 31, 2026',
+    title: 'High-Detail Blender 3D Rods, Reels, Lures & K-Frame Guides',
+    highlights: [
+      'Rebuilt all 41 rod handles in Blender 5.3 with fluted aluminum locking nuts, Fuji/Skeleton/Carbon Monocoque seats, stepped anodized winding checks, wire hook keepers, and 4 new flagships (Evergreen Squidlaw, Superior, Zephyr & Zenaq Snipe S76X).',
+      'Rebuilt all 27 spinning reels with sculpted Monocoque bodies, torx screws, ported AR-C spools with wound line, Air Rotor & tubular Air Bail wire, line roller, size-accurate I/T/SW-power knobs, plus Daiwa 22 Exist LT.',
+      'Rebuilt all 37 lures (15 hardbaits, 17 softbaits, 5 spoons): ribbed boot-tail shads, clawed crawfish, nymph larva, translucent coffin diving bills, cupped feathered poppers, articulated V-jointed swimbaits, 3D eyes/trebles, and cupped hammered spoons (player color tinting preserved).',
+      'Upgraded Workshop & Item 3D rod previews with angled dual-leg K-frame guides, SiC ceramic inner rings, and metallic thread-wrap binding collars.',
+    ],
+  },
   {
     version: '1.8.1',
     date: 'Dec 30, 2026',

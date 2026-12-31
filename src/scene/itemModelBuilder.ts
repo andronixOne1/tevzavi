@@ -180,25 +180,65 @@ export function buildItem3DGroup(
 
     const guideMat = new THREE.MeshStandardMaterial({
       color: vis.guideHex,
-      metalness: 0.88,
-      roughness: 0.2,
+      metalness: 0.9,
+      roughness: 0.18,
+    });
+    const sicMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.35,
+      roughness: 0.14,
+    });
+    const wrapMat = new THREE.MeshStandardMaterial({
+      color: vis.accentHex,
+      metalness: 0.25,
+      roughness: 0.42,
     });
     const guideZ = [-0.28, -0.58, -0.88, -1.18, -1.44, -1.67];
     guideZ.forEach((gz, i) => {
       const r = Math.max(0.006, 0.02 - i * 0.0026) * guideScale;
       const legH = Math.max(0.008, 0.032 - i * 0.0044) * guideScale;
-      const foot = new THREE.Mesh(
-        new THREE.BoxGeometry(0.003 * guideScale, legH, 0.005 * guideScale),
-        guideMat
+      const ringCenterY = -legH - r * 0.55;
+      const blankR = (0.0105 - (0.0105 - 0.0028) * Math.min(1, Math.abs(gz) / blankLen)) * blankScale;
+      const wrapLen = Math.max(0.014, 0.036 - i * 0.0038) * guideScale;
+
+      // Metallic thread-wrap binding collar on the blank
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(blankR * 1.18, blankR * 1.18, wrapLen, 10),
+        wrapMat
       );
-      foot.position.set(0, -legH / 2 - 0.004 * blankScale, gz);
-      content.add(foot);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0, gz + wrapLen * 0.28);
+      content.add(collar);
+
+      // Angled K-frame dual legs (primary swept strut + bracing strut)
+      const legSpread = Math.max(0.003, r * 0.52);
+      const legLen = Math.hypot(legH + r * 0.3, wrapLen * 0.42);
+      const legTilt = Math.atan2(wrapLen * 0.42, legH + r * 0.3);
+      for (const side of [-1, 1]) {
+        const strut = new THREE.Mesh(
+          new THREE.BoxGeometry(0.002 * guideScale, legLen, 0.003 * guideScale),
+          guideMat
+        );
+        strut.position.set(side * legSpread * 0.55, -legH * 0.48 - blankR * 0.4, gz + wrapLen * 0.14);
+        strut.rotation.x = legTilt;
+        strut.rotation.z = side * -0.22;
+        content.add(strut);
+      }
+
+      // Outer metallic guide frame + dark SiC ceramic inner ring insert
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(r, 0.0018 * guideScale, 7, 16),
+        new THREE.TorusGeometry(r, 0.0019 * guideScale, 8, 20),
         guideMat
       );
-      ring.position.set(0, -legH - r * 0.6, gz);
+      ring.position.set(0, ringCenterY, gz);
       content.add(ring);
+
+      const sic = new THREE.Mesh(
+        new THREE.TorusGeometry(Math.max(0.0035, r * 0.78), 0.0012 * guideScale, 8, 20),
+        sicMat
+      );
+      sic.position.set(0, ringCenterY, gz);
+      content.add(sic);
     });
 
     content.rotation.set(0.08, 1.18, -0.22);

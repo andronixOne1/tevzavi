@@ -218,25 +218,62 @@ export function Workshop3DPreview({
       rarityBand.position.set(0, 0, -0.015);
       content.add(rarityBand);
 
-      // 6 guide rings spaced along the blank
+      // 6 angled K-frame guides with SiC ceramic inserts & thread-wrap binding collars
       const guideMat = new THREE.MeshStandardMaterial({
         color: vis.guideHex,
-        metalness: 0.88,
-        roughness: 0.2,
+        metalness: 0.9,
+        roughness: 0.18,
+      });
+      const sicMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        metalness: 0.35,
+        roughness: 0.14,
+      });
+      const wrapMat = new THREE.MeshStandardMaterial({
+        color: vis.accentHex,
+        metalness: 0.25,
+        roughness: 0.42,
       });
       const guideZ = [-0.28, -0.58, -0.88, -1.18, -1.44, -1.67];
       guideZ.forEach((gz, i) => {
         const r = Math.max(0.006, 0.02 - i * 0.0026);
         const legH = Math.max(0.008, 0.032 - i * 0.0044);
-        const foot = new THREE.Mesh(
-          new THREE.BoxGeometry(0.003, legH, 0.005),
-          guideMat
+        const ringCenterY = -legH - r * 0.55;
+        const blankR = 0.0105 - (0.0105 - 0.0028) * Math.min(1, Math.abs(gz) / blankLen);
+        const wrapLen = Math.max(0.014, 0.036 - i * 0.0038);
+
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(blankR * 1.18, blankR * 1.18, wrapLen, 10),
+          wrapMat
         );
-        foot.position.set(0, -legH / 2 - 0.004, gz);
-        content.add(foot);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0018, 7, 16), guideMat);
-        ring.position.set(0, -legH - r * 0.6, gz);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.set(0, 0, gz + wrapLen * 0.28);
+        content.add(collar);
+
+        const legSpread = Math.max(0.003, r * 0.52);
+        const legLen = Math.hypot(legH + r * 0.3, wrapLen * 0.42);
+        const legTilt = Math.atan2(wrapLen * 0.42, legH + r * 0.3);
+        for (const side of [-1, 1]) {
+          const strut = new THREE.Mesh(
+            new THREE.BoxGeometry(0.002, legLen, 0.003),
+            guideMat
+          );
+          strut.position.set(side * legSpread * 0.55, -legH * 0.48 - blankR * 0.4, gz + wrapLen * 0.14);
+          strut.rotation.x = legTilt;
+          strut.rotation.z = side * -0.22;
+          content.add(strut);
+        }
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0019, 8, 20), guideMat);
+        ring.position.set(0, ringCenterY, gz);
         content.add(ring);
+
+        const sic = new THREE.Mesh(
+          new THREE.TorusGeometry(Math.max(0.0035, r * 0.78), 0.0012, 8, 20),
+          sicMat
+        );
+        sic.position.set(0, ringCenterY, gz);
+        content.add(sic);
       });
 
       // Slight hero angle so handle, seat, blank, and guides read clearly in frame
