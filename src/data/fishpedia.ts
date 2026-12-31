@@ -45,6 +45,7 @@ export const FISHPEDIA_SPECIES_PERKS: Record<BaseSpeciesId, FishpediaMasteryPerk
   brown_trout: { baseSpecies: 'brown_trout', bonusKey: 'hookHoldPct', value: 5, labelKey: 'fp.perkBrownTrout' },
   asp: { baseSpecies: 'asp', bonusKey: 'lureAttractPct', value: 4, labelKey: 'fp.perkAsp' },
   goldfish: { baseSpecies: 'goldfish', bonusKey: 'treasureMagnetPct', value: 5, labelKey: 'fp.perkGoldfish' },
+  santa_carpussy: { baseSpecies: 'santa_carpussy', bonusKey: 'treasureMagnetPct', value: 5, labelKey: 'fp.perkGoldfish' },
 };
 
 export function computeFishpediaMasteryBonuses(state?: FishpediaState): {
@@ -72,7 +73,7 @@ export function computeFishpediaMasteryBonuses(state?: FishpediaState): {
   }
 
   for (const lid of ALL_LAKE_IDS) {
-    const sps = getLakeBaseSpecies(lid).filter((s) => s !== 'goldfish');
+    const sps = getLakeBaseSpecies(lid).filter((s) => s !== 'goldfish' && s !== 'santa_carpussy');
     if (sps.length > 0 && sps.every((sp) => Boolean(state.byLake[lid]?.[sp]))) {
       completedLakes.push(lid);
     }

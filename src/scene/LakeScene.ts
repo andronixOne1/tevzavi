@@ -104,6 +104,7 @@ const SHOWCASE_LEN_BY_SPECIES: Record<BaseSpeciesId, number> = {
   crucian_carp: 2.45,
   common_roach: 2.35,
   goldfish: 2.7,
+  santa_carpussy: 2.8,
 };
 
 export function getSavedGraphicsQuality(): GraphicsQuality {
@@ -2160,6 +2161,7 @@ export class LakeScene {
           brown_trout: { body: '#92622a', fin: '#b45309' },
           asp: { body: '#7a8ea3', fin: '#52606d' },
           goldfish: { body: '#f59e0b', fin: '#fef08a' },
+          santa_carpussy: { body: '#dc2626', fin: '#991b1b' },
         };
         const fc = fallbackColors[speciesId] ?? fallbackColors.perch;
         const bodyMat = new THREE.MeshStandardMaterial({ color: fc.body, roughness: 0.35, metalness: 0.2, flatShading: true });
@@ -4347,6 +4349,7 @@ if (uwWeedWp.y > -0.06) {
       brown_trout: { body: '#92622a', fin: '#b45309' },
       asp: { body: '#7a8ea3', fin: '#52606d' },
       goldfish: { body: '#f59e0b', fin: '#fef08a' },
+      santa_carpussy: { body: '#dc2626', fin: '#991b1b' },
     };
     const pal = palette[species] ?? palette.pike;
     const bodyMat = new THREE.MeshStandardMaterial({

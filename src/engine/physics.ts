@@ -872,7 +872,7 @@ export function evaluateFishBite(
   const reedInfo = isInsideReedBedFor(lakeId, lureX, lureZ);
 
   for (const id of speciesList) {
-    if (id === 'goldfish') continue;
+    if (id === 'goldfish' || id === 'santa_carpussy') continue;
     const sp = FISH_SPECIES[id];
     const isCarpBig = id === 'common_carp' || id === 'grass_carp';
     const isCrucian = id === 'crucian_carp';
@@ -1465,7 +1465,7 @@ export function evaluateHooksetSuccess(
   remainingWindowFrac: number,
   rpg?: AggregatedRpgBonuses
 ): { hooked: boolean; missMessage: string; missReason?: 'short_large' | 'short_basic'; secondChance?: boolean } {
-  if (rpg?.setZeroMissStrike) {
+  if (rpg?.setZeroMissStrike || species.id === 'santa_carpussy') {
     return { hooked: true, missMessage: '' };
   }
   const spScore = scanner ? scanner.speciesActivity[species.id] : 50;
@@ -1824,8 +1824,14 @@ export function createHookedFish(
         shoreExpAdj
     )
   );
-  const lengthCm = Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
-  const sizeCategory = getFishSizeCategory(species.id, lengthCm);
+  const lengthCm =
+    species.id === 'santa_carpussy'
+      ? Number((102 + Math.random() * 30).toFixed(1))
+      : Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
+  const sizeCategory =
+    species.id === 'santa_carpussy'
+      ? 'trophy'
+      : getFishSizeCategory(species.id, lengthCm);
 
   // Smooth cubic allometric weight curve from lengthCm across full species span
   const lenFrac =
@@ -1903,6 +1909,7 @@ export function rollPredatorAmbush(
     prey.ambushPrey ||
     prey.ambushChecked ||
     prey.species.id === 'goldfish' ||
+    prey.species.id === 'santa_carpussy' ||
     prey.lengthCm > maxPreyCm ||
     prey.distanceM < 4.5
   ) {

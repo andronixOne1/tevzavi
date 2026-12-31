@@ -305,8 +305,11 @@ import {
 } from './engine/economy';
 import {
   awaitPendingProfileSync,
+  checkSantaCarpussy2027Claimed,
   claimNewYear2027FirstCatch,
   ensureAnonymousAuth,
+  isEligibleForSantaCarpussy2027,
+  markSantaCarpussy2027Claimed,
   fetchPlayerBestRecordRank,
   fetchPlayerLeaderboardCatches,
   findProfileByDeviceId,
@@ -887,7 +890,27 @@ export default function App() {
     goldenRingRetryCooldownS: 0,
     goldenCastActive: false,
     goldenCastElapsedS: 0,
+    santaCarpussyCastActive: false,
+    santaCarpussyElapsedS: 0,
   });
+
+  const santaCarpussyAvailableRef = useRef(false);
+  useEffect(() => {
+    if (!profile || !isEligibleForSantaCarpussy2027(profile)) {
+      santaCarpussyAvailableRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    santaCarpussyAvailableRef.current = true;
+    void checkSantaCarpussy2027Claimed(profile.playerId).then((claimed) => {
+      if (!cancelled && claimed) {
+        santaCarpussyAvailableRef.current = false;
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.playerId, profile?.santaCarpussy2027Caught]);
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<LakeScene | null>(null);
@@ -1407,6 +1430,8 @@ export default function App() {
     s.moveStrafe = 0;
     s.goldenCastActive = false;
     s.goldenCastElapsedS = 0;
+    s.santaCarpussyCastActive = false;
+    s.santaCarpussyElapsedS = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -3149,6 +3174,11 @@ export default function App() {
           triggerSplashHaptic(ph.totalWeightG, computeDistanceHapticFactor(s.castTargetDist));
           const landX = sp.x + lfx * s.castTargetDist;
           const landZ = sp.z + lfz * s.castTargetDist;
+          if (santaCarpussyAvailableRef.current) {
+            s.santaCarpussyCastActive = true;
+            s.santaCarpussyElapsedS = 0;
+            s.biteCooldownS = 0;
+          }
           if (s.goldenRingActive) {
             const distToRing = Math.hypot(landX - s.goldenRingX, landZ - s.goldenRingZ);
             if (distToRing <= s.goldenRingRadiusM + 1.2) {
@@ -3165,6 +3195,7 @@ export default function App() {
           const reedHit = isInsideReedBedFor(activeLakeId, landX, landZ);
           if (
             !s.goldenCastActive &&
+            !s.santaCarpussyCastActive &&
             reedHit.inReeds &&
             evaluateReedCastSnag(ld, reedHit.isHeavyMarsh, latestPropsRef.current.rpgBonuses)
           ) {
@@ -3432,7 +3463,7 @@ export default function App() {
           const isMovingLure = isReeling || s.recentJigEnergy > 0.16;
           const rpgCur = latestPropsRef.current.rpgBonuses;
           const snagRes =
-            !s.goldenCastActive && s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
+            !s.goldenCastActive && !s.santaCarpussyCastActive && s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
               ? evaluateSnagEvent(
                   ld,
                   lureWorldX,
@@ -3530,6 +3561,9 @@ export default function App() {
             if (s.goldenCastActive) {
               s.goldenCastElapsedS += dt;
             }
+            if (s.santaCarpussyCastActive) {
+              s.santaCarpussyElapsedS += dt;
+            }
             const eventModifiers =
               isEventBonusActive || goldfishPerkMult > 1.001 || s.goldenCastActive
                 ? {
@@ -3572,6 +3606,14 @@ export default function App() {
               rawStruck && s.goldenCastActive && Math.random() < 0.35
                 ? FISH_SPECIES.goldfish
                 : rawStruck;
+            // Guaranteed Santa Carpussy 100% catch on eligible users' first cast today!
+            if (
+              s.santaCarpussyCastActive &&
+              s.lureDistanceM > 1.2 &&
+              (s.santaCarpussyElapsedS >= 1.4 || s.lureDistanceM <= 4.5 || rawStruck)
+            ) {
+              struck = FISH_SPECIES.santa_carpussy;
+            }
             // Guaranteed bite safety net on a Golden Cast so short 14m casts can never whiff!
             if (
               !struck &&
@@ -3598,7 +3640,11 @@ export default function App() {
             }
             if (struck) {
               const wasGoldenCast = s.goldenCastActive;
-              if (wasGoldenCast) {
+              if (s.santaCarpussyCastActive) {
+                s.santaCarpussyCastActive = false;
+                s.santaCarpussyElapsedS = 0;
+              }
+              if (wasGoldenCast && struck.id !== 'santa_carpussy') {
                 s.goldenCastActive = false;
                 s.goldenCastElapsedS = 0;
                 const curProfRing = latestPropsRef.current.profile;
@@ -5489,7 +5535,7 @@ export default function App() {
           const doubled =
             rpgEnd.doubleFishPricePct > 0 && Math.random() < rpgEnd.doubleFishPricePct / 100;
           const mythicCoinMult = rpgEnd.mythicDoubleRewards
-            ? fish.species.id === 'goldfish'
+            ? fish.species.id === 'goldfish' || fish.species.id === 'santa_carpussy'
               ? 1.5
               : 2.0
             : 1.0;
@@ -5798,6 +5844,11 @@ export default function App() {
                 );
               }
             }
+            if (fish.species.id === 'santa_carpussy') {
+              santaCarpussyAvailableRef.current = false;
+              updatedProf = { ...updatedProf, santaCarpussy2027Caught: true };
+              void markSantaCarpussy2027Claimed(updatedProf.playerId, updatedProf.name);
+            }
             updateProfile(updatedProf);
             if (termWornMsgs.length > 0) {
               showToast(termWornMsgs.join(' · '), 'warn', 3800);
@@ -5850,7 +5901,20 @@ export default function App() {
                 })
               );
             }
-            if (dropRes.drops.mythicRigDrop) {
+            if (
+              fish.species.id === 'santa_carpussy' &&
+              dropRes.drops.mythicRigDrop &&
+              dropRes.drops.goldfishBundle?.length
+            ) {
+              playLootboxRevealSfx('mythic');
+              const mDrop = dropRes.drops.mythicRigDrop;
+              const isLeaderDrop = mDrop.kind === 'leader';
+              showToast(
+                `🎅 Santa Carpussy! +1 Mythic ${isLeaderDrop ? mDrop.name : `${mDrop.weightG}g ${mDrop.name}`} + ${dropRes.drops.keysFound} keys & ${dropRes.drops.goldfishBundle.length} jackpot drops!`,
+                'success',
+                8000
+              );
+            } else if (dropRes.drops.mythicRigDrop) {
               playLootboxRevealSfx('mythic');
               const mDrop = dropRes.drops.mythicRigDrop;
               const isLeaderDrop = mDrop.kind === 'leader';

@@ -169,7 +169,8 @@ export type BaseSpeciesId =
   | 'tench'
   | 'brown_trout'
   | 'asp'
-  | 'goldfish';
+  | 'goldfish'
+  | 'santa_carpussy';
 export type FishSpeciesId =
   | 'small_perch'
   | 'big_perch'
@@ -185,7 +186,8 @@ export type FishSpeciesId =
   | 'tench'
   | 'brown_trout'
   | 'asp'
-  | 'goldfish';
+  | 'goldfish'
+  | 'santa_carpussy';
 
 export interface LureSpec {
   id: string;
@@ -5849,6 +5851,11 @@ export const FISH_SIZE_TIERS: Record<FishSpeciesId, Partial<Record<FishSizeCateg
     big: { minLengthCm: 60, maxLengthCm: 104, baseShare: 0.31, rarityExponent: 1.65 },
     trophy: { minLengthCm: 105, maxLengthCm: 150, baseShare: 0.13, rarityExponent: 1.95 },
   },
+  santa_carpussy: {
+    small: { minLengthCm: 100, maxLengthCm: 108, baseShare: 0.0, rarityExponent: 1.2 },
+    big: { minLengthCm: 108, maxLengthCm: 118, baseShare: 0.0, rarityExponent: 1.2 },
+    trophy: { minLengthCm: 100, maxLengthCm: 135, baseShare: 1.0, rarityExponent: 1.25 },
+  },
 };
 
 export function getFishSizeCategory(speciesId: FishSpeciesId, lengthCm: number): FishSizeCategory {
@@ -6144,6 +6151,25 @@ export const FISH_SPECIES: Record<FishSpeciesId, FishSpeciesSpec> = {
     fightPower: 1.62,
     biteStyle: 'strike',
     colorHex: '#f59e0b',
+  },
+  santa_carpussy: {
+    id: 'santa_carpussy',
+    baseSpecies: 'santa_carpussy',
+    name: 'Santa Carpussy',
+    minLengthCm: 100,
+    maxLengthCm: 135,
+    minWeightKg: 18.0,
+    maxWeightKg: 38.0,
+    abundanceWeight: 0,
+    rarityExponent: 1.4,
+    schoolingLabel: 'New Year 2027 Special (1× Event Catch)',
+    preferredDepthM: [0.05, 60.0],
+    preferredLureMm: [10, 300],
+    hasRazorTeeth: false,
+    leaderShyness: 0.0,
+    fightPower: 1.18,
+    biteStyle: 'strike',
+    colorHex: '#dc2626',
   },
 };
 

@@ -3566,6 +3566,7 @@ const SPECIES_LABELS: Record<string, Record<AppLang, string>> = {
   brown_trout: { en: 'Brown Trout', ru: 'Форель', ka: 'კალმახი' },
   asp: { en: 'Asp', ru: 'Жерех', ka: 'ჭერეხი' },
   goldfish: { en: 'Goldfish', ru: 'Золотая рыбка', ka: 'ოქროს თევზი' },
+  santa_carpussy: { en: 'Santa Carpussy', ru: 'Santa Carpussy', ka: 'Santa Carpussy' },
   catfish: { en: 'Catfish', ru: 'Сом', ka: 'ლოქო' },
   other: { en: 'Other Fish', ru: 'Другая рыба', ka: 'სხვა თევზი' },
 };

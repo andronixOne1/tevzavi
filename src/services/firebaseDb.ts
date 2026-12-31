@@ -735,3 +735,95 @@ export async function claimNewYear2027FirstCatch(
     return false;
   }
 }
+
+const SANTA_CARPUSSY_START_MS = Date.parse('2027-01-01T00:00:00+04:00');
+const SANTA_CARPUSSY_END_MS = Date.parse('2027-01-01T23:59:59+04:00');
+export const SANTA_CARPUSSY_ELIGIBLE_IDS: ReadonlySet<string> = new Set([
+  '0213863e-7f0d-48ac-8d29-ad877acdbd24', // Sonnya
+  '04f5b600-3146-4d93-b4ad-ce8cdc884144', // ვიზანა? სხვიზანა!
+  '05016ca5-c641-4fdc-a42c-95a5303b11d4', // დრამერა
+  '3349de4d-08c1-4fd5-bea1-b502c98fcad7', // TestBot999
+  '37a6e801-de0e-418c-b733-0367bdfff0b0', // Qouva
+  '6958ca96-0bf9-47a9-8a70-8ba3d7186fc2', // El Chainiko
+  '7654ebd2-31b0-4311-82a4-2a1294c9b7a8', // Soulkalmakhi
+  '9517196f-f023-4ffb-9900-c382fe3515ab', // viIis
+  'aa579778-e6c9-47c1-b280-6ed6e9b2dcb7', // ProdSpotTest
+  'af316777-5e4f-468a-8250-48c22ad22da8', // დრამერ
+  'b942317e-55dc-4a2d-a819-41d78c8fc3a7', // SpotReproTest
+  'bdf6414b-a873-418a-b6f9-01e926b7a1d9', // leki
+  'c9f022c9-f1ff-4e4e-8580-093641bd9e4e', // Frenjiko
+  'd34ea014-a6f4-4e7d-b9d1-6b34869766a3', // Sonnya
+  'd3667bb4-3a78-48a1-93ea-361a48988c61', // ტყვნარტურჩიკ
+  'd5fa5042-4090-4b09-9db5-c059f6033549', // HitTestBot
+  'e56ba93f-bb85-4d57-a0a4-8ff43c544f54', // zabo
+  'f29d4aaf-6da4-4e42-8f9a-c3f182e80164', // Darso
+]);
+
+function santaCarpussySafeId(playerId: string): string {
+  return (playerId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+}
+
+export function isEligibleForSantaCarpussy2027(
+  profile: PlayerProfile | null | undefined
+): boolean {
+  if (!profile) return false;
+  const now = Date.now();
+  if (now < SANTA_CARPUSSY_START_MS || now > SANTA_CARPUSSY_END_MS) return false;
+  if (!SANTA_CARPUSSY_ELIGIBLE_IDS.has(profile.playerId)) return false;
+  if (profile.santaCarpussy2027Caught) return false;
+  try {
+    if (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(`tevzavi_santa_carpussy_2027_${santaCarpussySafeId(profile.playerId)}`) === '1'
+    ) {
+      return false;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
+
+export async function checkSantaCarpussy2027Claimed(playerId: string): Promise<boolean> {
+  const safeId = santaCarpussySafeId(playerId);
+  const lsKey = `tevzavi_santa_carpussy_2027_${safeId}`;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(lsKey) === '1') {
+      return true;
+    }
+    const snap = await getDoc(doc(db, 'haptics_diagnostics', `santa_carpussy_2027_${safeId}`));
+    if (snap.exists()) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(lsKey, '1');
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function markSantaCarpussy2027Claimed(
+  playerId: string,
+  playerName: string
+): Promise<void> {
+  const safeId = santaCarpussySafeId(playerId);
+  const lsKey = `tevzavi_santa_carpussy_2027_${safeId}`;
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(lsKey, '1');
+    const ref = doc(db, 'haptics_diagnostics', `santa_carpussy_2027_${safeId}`);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists()) return;
+      tx.set(ref, {
+        createdAt: Date.now(),
+        userAgent: (playerName || 'Angler').slice(0, 100),
+        tests: {
+          claimedBy: playerId,
+          event: 'santa_carpussy_2027',
+        },
+      });
+    });
+  } catch {
+    // localStorage + profile flag already protect single catch
+  }
+}

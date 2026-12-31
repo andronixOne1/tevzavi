@@ -111,6 +111,7 @@ const SCIENTIFIC_NAME: Record<BaseSpeciesId, string> = {
   brown_trout: 'Salmo trutta',
   asp: 'Leuciscus aspius',
   goldfish: 'Carassius auratus',
+  santa_carpussy: 'Cyprinus sanctus',
 };
 
 export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({

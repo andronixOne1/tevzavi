@@ -197,6 +197,8 @@ export interface PlayerProfile {
   newItemKeys?: string[];
   /** Active catch counter (0..35) charging the Mythic Golden Ring skill-shot */
   mythicGoldenRingCatches?: number;
+  /** One-time 2027 New Year event catch flag */
+  santaCarpussy2027Caught?: boolean;
   fishpedia?: FishpediaState;
   contracts?: ContractsState;
   rodInstances?: OwnedGearInstance[];
@@ -2899,53 +2901,12 @@ function rollSpecimenTrophyDrops(
   });
 }
 
-function rollMythicRigDrop(
-  profile: PlayerProfile,
-  speciesId: FishSpeciesId,
-  lengthCm: number,
-  sizeCategory: FishSizeCategory,
-  rpgBonuses?: AggregatedRpgBonuses
+function rollGuaranteedMythicDrop(
+  profile: PlayerProfile
 ): {
   profile: PlayerProfile;
-  mythicRigDrop?: CatchDropOutcome['mythicRigDrop'];
+  mythicRigDrop: NonNullable<CatchDropOutcome['mythicRigDrop']>;
 } {
-  if (
-    speciesId === 'small_perch' ||
-    speciesId === 'small_pike' ||
-    speciesId === 'goldfish' ||
-    sizeCategory !== 'trophy'
-  ) {
-    return { profile };
-  }
-  const sp = FISH_SPECIES[speciesId];
-  const trophyBand = FISH_SIZE_TIERS[speciesId]?.trophy;
-  if (!sp || !trophyBand) return { profile };
-
-  const lenFrac = Math.max(
-    0,
-    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
-  );
-  const trophyFrac = Math.max(
-    0,
-    Math.min(
-      1,
-      (lengthCm - trophyBand.minLengthCm) /
-        Math.max(1, trophyBand.maxLengthCm - trophyBand.minLengthCm)
-    )
-  );
-
-  // Guaranteed Mythic drop on top 3% species record-breakers; scaling chance across trophy band
-  const rawDropChance =
-    lenFrac >= 0.97
-      ? 1.0
-      : trophyFrac >= 0.75
-      ? 0.08 + ((lenFrac - 0.75) / Math.max(0.05, 0.22)) * 0.37
-      : 0.025 + trophyFrac * 0.045;
-  const dropChance = rawDropChance * (rpgBonuses?.setMythicSeeker2x ? 2.0 : 1.0);
-  if (Math.random() >= Math.min(1, Math.max(0.025, dropChance))) {
-    return { profile };
-  }
-
   if (Math.random() < 0.5) {
     const perkId =
       MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
@@ -3022,6 +2983,57 @@ function rollMythicRigDrop(
   };
 }
 
+function rollMythicRigDrop(
+  profile: PlayerProfile,
+  speciesId: FishSpeciesId,
+  lengthCm: number,
+  sizeCategory: FishSizeCategory,
+  rpgBonuses?: AggregatedRpgBonuses
+): {
+  profile: PlayerProfile;
+  mythicRigDrop?: CatchDropOutcome['mythicRigDrop'];
+} {
+  if (
+    speciesId === 'small_perch' ||
+    speciesId === 'small_pike' ||
+    speciesId === 'goldfish' ||
+    speciesId === 'santa_carpussy' ||
+    sizeCategory !== 'trophy'
+  ) {
+    return { profile };
+  }
+  const sp = FISH_SPECIES[speciesId];
+  const trophyBand = FISH_SIZE_TIERS[speciesId]?.trophy;
+  if (!sp || !trophyBand) return { profile };
+
+  const lenFrac = Math.max(
+    0,
+    Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
+  );
+  const trophyFrac = Math.max(
+    0,
+    Math.min(
+      1,
+      (lengthCm - trophyBand.minLengthCm) /
+        Math.max(1, trophyBand.maxLengthCm - trophyBand.minLengthCm)
+    )
+  );
+
+  // Guaranteed Mythic drop on top 3% species record-breakers; scaling chance across trophy band
+  const rawDropChance =
+    lenFrac >= 0.97
+      ? 1.0
+      : trophyFrac >= 0.75
+      ? 0.08 + ((lenFrac - 0.75) / Math.max(0.05, 0.22)) * 0.37
+      : 0.025 + trophyFrac * 0.045;
+  const dropChance = rawDropChance * (rpgBonuses?.setMythicSeeker2x ? 2.0 : 1.0);
+  if (Math.random() >= Math.min(1, Math.max(0.025, dropChance))) {
+    return { profile };
+  }
+
+  return rollGuaranteedMythicDrop(profile);
+}
+
 /**
  * Primary loot source: catching fish! Drop chances AND lure rarity scale directly
  * with both species tier AND specimen size within its species bracket.
@@ -3037,6 +3049,17 @@ export function rollCatchLootDrops(
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
   if (speciesId === 'goldfish') {
     return rollGoldfishJackpotDrops(profile, lengthCm);
+  }
+  if (speciesId === 'santa_carpussy') {
+    const gfRes = rollGoldfishJackpotDrops(profile, lengthCm);
+    const mythicRes = rollGuaranteedMythicDrop(gfRes.profile);
+    return {
+      profile: mythicRes.profile,
+      drops: {
+        ...gfRes.drops,
+        mythicRigDrop: mythicRes.mythicRigDrop,
+      },
+    };
   }
   const sp = FISH_SPECIES[speciesId];
   const tier = sizeCategory ?? getFishSizeCategory(speciesId, lengthCm);
@@ -4490,7 +4513,7 @@ export function calculateFishSellPrice(
   } else if (speciesId === 'wels_catfish') {
     // Titanic rarest apex jackpot -> huge reward!
     base = Math.max(600, Math.round(420 + Math.pow(weightKg, 0.86) * 195 + Math.max(0, lengthCm - 65) * 4.5));
-  } else if (speciesId === 'goldfish') {
+  } else if (speciesId === 'goldfish' || speciesId === 'santa_carpussy') {
     // Mythic rare treasure fish -> huge coin payout!
     base = Math.max(450, Math.round(450 + Math.pow(weightKg, 0.85) * 320 + Math.max(0, lengthCm - 20) * 18));
   } else {

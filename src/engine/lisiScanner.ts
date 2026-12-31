@@ -823,6 +823,7 @@ function buildSnapshotFromMetrics(params: {
     small_pike: computeSpeciesScore('small_pike'),
     large_pike: computeSpeciesScore('large_pike'),
     zander: zanderFallback,
+    santa_carpussy: 0,
     ...additionalActivity,
   };
 

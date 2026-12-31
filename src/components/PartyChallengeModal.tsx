@@ -70,6 +70,7 @@ const SPECIES_LABEL_MAP: Record<BaseSpeciesId, string> = {
   brown_trout: 'Brown Trout',
   asp: 'Asp',
   goldfish: 'Goldfish',
+  santa_carpussy: 'Santa Carpussy',
 };
 
 const QUICK_BETS = [100, 250, 500, 1000, 2500];
