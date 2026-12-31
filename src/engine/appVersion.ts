@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.5';
+export const APP_VERSION = '1.9.6';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.6',
+    date: 'Dec 31, 2026',
+    title: 'Mythic Bonus Descriptions Everywhere',
+    highlights: [
+      'Every Mythic item now displays its full localized bonus description (EN / RU / KA) directly in its description across Rig cards, global search, Item Info modal, Lootbox reveals, Marketplace listings/offers/sell cards, and Trade Offer modal.',
+      'Compact lure-tab rig chips now show the Mythic perk short name, with a full active Mythic rig banner underneath and the Mythic perk tag in Presets.',
+      'Styled crimson Mythic stat chips with crisp borders, sparkle icons, and mobile-safe wrapping across 320px–390px screens.',
+    ],
+  },
   {
     version: '1.9.5',
     date: 'Dec 31, 2026',

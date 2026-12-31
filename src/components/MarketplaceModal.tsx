@@ -39,6 +39,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getMythicStatId,
   hasTerminalStat,
   type ItemRarity,
   type RolledBraidStat,
@@ -74,6 +75,7 @@ import { ItemInfoModal, type InspectableInventoryItem } from './ItemInfoModal';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
+import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 
 export type MarketplaceTab = 'market' | 'offers' | 'sell' | 'mine' | 'history';
 
@@ -773,15 +775,34 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           </div>
         </div>
 
-        {listing.stats && listing.stats.length > 0 && (
-          <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
-            {listing.stats.map((st, idx) => (
-              <span key={`${listing.id}_${idx}`} className="rpg-stat-chip">
-                {renderListingStatLabel(listing.kind, st, lang)}
-              </span>
-            ))}
-          </div>
-        )}
+        {listing.stats && listing.stats.length > 0 && (() => {
+          const mythicId =
+            listing.kind === 'rig' ? getMythicStatId(listing.stats) : null;
+          const mythicLoc = mythicId
+            ? getLocalizedTerminalStat(mythicId, lang)
+            : null;
+          return (
+            <>
+              <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
+                {listing.stats.map((st, idx) => {
+                  const isMythic = Boolean(mythicId && st.id === mythicId);
+                  return (
+                    <span
+                      key={`${listing.id}_${idx}`}
+                      className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                    >
+                      {isMythic && <Sparkles size={9} />}
+                      {renderListingStatLabel(listing.kind, st, lang)}
+                    </span>
+                  );
+                })}
+              </div>
+              {mythicLoc && (
+                <p className="mythic-inline-desc">{mythicLoc.desc}</p>
+              )}
+            </>
+          );
+        })()}
 
         {listing.upgrades && Object.keys(listing.upgrades).length > 0 && (
           <div className="market-upgrade-note">
@@ -1268,18 +1289,34 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                       )}
                                     </div>
                                     <strong className="offer-bundle-name">{it.itemName}</strong>
-                                    {it.stats && it.stats.length > 0 && (
-                                      <div className="rpg-stat-chips">
-                                        {it.stats.map((st, sIdx) => (
-                                          <span
-                                            key={`${offer.id}_it_${idx}_s_${sIdx}`}
-                                            className="rpg-stat-chip"
-                                          >
-                                            {renderListingStatLabel(it.kind, st, lang)}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
+                                    {it.stats && it.stats.length > 0 && (() => {
+                                      const mythicId =
+                                        it.kind === 'rig' ? getMythicStatId(it.stats) : null;
+                                      const mythicLoc = mythicId
+                                        ? getLocalizedTerminalStat(mythicId, lang)
+                                        : null;
+                                      return (
+                                        <>
+                                          <div className="rpg-stat-chips">
+                                            {it.stats.map((st, sIdx) => {
+                                              const isMythic = Boolean(mythicId && st.id === mythicId);
+                                              return (
+                                                <span
+                                                  key={`${offer.id}_it_${idx}_s_${sIdx}`}
+                                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                                >
+                                                  {isMythic && <Sparkles size={9} />}
+                                                  {renderListingStatLabel(it.kind, st, lang)}
+                                                </span>
+                                              );
+                                            })}
+                                          </div>
+                                          {mythicLoc && (
+                                            <p className="mythic-inline-desc">{mythicLoc.desc}</p>
+                                          )}
+                                        </>
+                                      );
+                                    })()}
                                   </div>
                                   <span className="trade-direct-pill">
                                     20%: {dsVal.toLocaleString()}
@@ -1458,15 +1495,34 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                       </div>
                     </div>
 
-                    {item.stats.length > 0 && (
-                      <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
-                        {item.stats.map((st, idx) => (
-                          <span key={`${item.key}_st_${idx}`} className="rpg-stat-chip">
-                            {renderListingStatLabel(item.kind, st, lang)}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    {item.stats.length > 0 && (() => {
+                      const mythicId =
+                        item.kind === 'rig' ? getMythicStatId(item.stats) : null;
+                      const mythicLoc = mythicId
+                        ? getLocalizedTerminalStat(mythicId, lang)
+                        : null;
+                      return (
+                        <>
+                          <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
+                            {item.stats.map((st, idx) => {
+                              const isMythic = Boolean(mythicId && st.id === mythicId);
+                              return (
+                                <span
+                                  key={`${item.key}_st_${idx}`}
+                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                >
+                                  {isMythic && <Sparkles size={9} />}
+                                  {renderListingStatLabel(item.kind, st, lang)}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          {mythicLoc && (
+                            <p className="mythic-inline-desc">{mythicLoc.desc}</p>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {item.upgradeCount > 0 && (
                       <div className="market-upgrade-note">

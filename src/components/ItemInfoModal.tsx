@@ -13,6 +13,7 @@ import {
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getMythicStatId,
   getTerminalStatDef,
   getUpgradeSlotsForKind,
   hasLureStat,
@@ -655,12 +656,23 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
               item.kind === 'leader'
                 ? translateLeaderDesc(item.spec.id, item.spec.description, lang)
                 : translateRigDesc(item.spec.id, item.spec.description, lang);
+            const mythicStatId =
+              item.kind === 'rig' ? getMythicStatId(item.instance?.stats) : null;
+            const mythicLoc = mythicStatId
+              ? getLocalizedTerminalStat(mythicStatId, lang)
+              : null;
             const bonusLabels =
               item.kind === 'leader'
                 ? formatLeaderBonuses(item.spec, t)
                 : formatRigBonuses(item.spec, t);
             return (
               <>
+                {mythicLoc && (
+                  <p className="item-info-desc mythic-desc">
+                    <Sparkles size={11} aria-hidden="true" />{' '}
+                    <strong>{mythicLoc.label}:</strong> {mythicLoc.desc}
+                  </p>
+                )}
                 <p className="item-info-desc">{desc}</p>
                 {bonusLabels.length > 0 && (
                   <div className="item-info-section">

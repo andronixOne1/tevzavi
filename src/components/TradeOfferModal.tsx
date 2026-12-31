@@ -24,6 +24,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getMythicStatId,
   getTerminalInstanceSellRefundFc,
   type ItemRarity,
   type RolledBraidStat,
@@ -47,6 +48,7 @@ import {
 import type { MarketplaceListing } from '../services/marketplaceService';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
+import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 
 const MAX_TRADE_ITEMS = 8;
 
@@ -402,15 +404,34 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                 )}
               </div>
               <strong className="trade-target-name">{listing.itemName}</strong>
-              {listing.stats && listing.stats.length > 0 && (
-                <div className="rpg-stat-chips">
-                  {listing.stats.slice(0, 3).map((st, idx) => (
-                    <span key={`tg_${idx}`} className="rpg-stat-chip">
-                      {renderStat(listing.kind, st, lang)}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {listing.stats && listing.stats.length > 0 && (() => {
+                const mythicId =
+                  listing.kind === 'rig' ? getMythicStatId(listing.stats) : null;
+                const mythicLoc = mythicId
+                  ? getLocalizedTerminalStat(mythicId, lang)
+                  : null;
+                return (
+                  <>
+                    <div className="rpg-stat-chips">
+                      {listing.stats.slice(0, 3).map((st, idx) => {
+                        const isMythic = Boolean(mythicId && st.id === mythicId);
+                        return (
+                          <span
+                            key={`tg_${idx}`}
+                            className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                          >
+                            {isMythic && <Sparkles size={9} />}
+                            {renderStat(listing.kind, st, lang)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {mythicLoc && (
+                      <p className="mythic-inline-desc">{mythicLoc.desc}</p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             <div className="trade-target-right">
               {isTradeOnly ? (
@@ -614,15 +635,34 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                       </div>
                       <strong className="trade-inv-name">{row.itemName}</strong>
                       <span className="trade-inv-sub">{row.subtitle}</span>
-                      {row.stats.length > 0 && (
-                        <div className="rpg-stat-chips" style={{ marginTop: 2 }}>
-                          {row.stats.slice(0, 3).map((st, idx) => (
-                            <span key={`${row.key}_s_${idx}`} className="rpg-stat-chip">
-                              {renderStat(row.kind, st, lang)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {row.stats.length > 0 && (() => {
+                        const mythicId =
+                          row.kind === 'rig' ? getMythicStatId(row.stats) : null;
+                        const mythicLoc = mythicId
+                          ? getLocalizedTerminalStat(mythicId, lang)
+                          : null;
+                        return (
+                          <>
+                            <div className="rpg-stat-chips" style={{ marginTop: 2 }}>
+                              {row.stats.slice(0, 3).map((st, idx) => {
+                                const isMythic = Boolean(mythicId && st.id === mythicId);
+                                return (
+                                  <span
+                                    key={`${row.key}_s_${idx}`}
+                                    className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                  >
+                                    {isMythic && <Sparkles size={9} />}
+                                    {renderStat(row.kind, st, lang)}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            {mythicLoc && (
+                              <p className="mythic-inline-desc">{mythicLoc.desc}</p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="trade-inv-val">
                       <span>{t('mkt.directSell20')}</span>

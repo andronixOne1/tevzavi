@@ -130,6 +130,7 @@ import {
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getMythicStatId,
   getTerminalInstanceSellRefundFc,
   getTerminalStatDef,
   getUpgradeCount,
@@ -159,6 +160,7 @@ import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatSetPieceLabel,
   getLocalizedSetBonus,
+  getLocalizedTerminalStat,
 } from '../i18n/bonusTranslations';
 import {
   ItemInfoModal,
@@ -2421,6 +2423,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const isIndest =
                             rarity === 'mythic' ||
                             hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const mythicStatId =
+                            rarity === 'mythic' ? getMythicStatId(inst?.stats) : null;
+                          const mythicLoc = mythicStatId
+                            ? getLocalizedTerminalStat(mythicStatId, lang)
+                            : null;
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const innate = formatRigBonuses(rg, t);
@@ -2464,6 +2471,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   {inst?.weightG && inst.weightG > 0 && <span className="rig-wt-tag">{inst.weightG}g</span>}
                                   {rg.name}
                                 </div>
+                                {mythicLoc && (
+                                  <div className="chip-sub mythic-card-desc">{mythicLoc.desc}</div>
+                                )}
                                 {(innate.length > 0 || (inst?.stats?.length ?? 0) > 0) && (
                                   <div className="chip-rpg-stats term-bonuses">
                                     {innate.map((lbl, i) => (
@@ -2473,10 +2483,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                       const lbl = formatTerminalStatLabel(st, lang);
                                       const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatTerminalStatLabel(st, 'en'), searchTokens);
                                       const def = getTerminalStatDef(st.id);
+                                      const isMythic = def?.tier === 'mythic';
                                       const isRare = def?.tier === 'chase' || def?.tier === 'rare';
                                       return (
-                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
-                                          {isRare && <Sparkles size={9} />}
+                                        <span key={st.id} className={`mini-stat-chip ${isMythic ? 'mythic-stat' : isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                          {(isMythic || isRare) && <Sparkles size={9} />}
                                           {lbl}
                                         </span>
                                       );
@@ -3534,6 +3545,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           const isIndest =
                             rarity === 'mythic' ||
                             hasTerminalStat(inst?.stats, 'term_indestructible');
+                          const mythicStatId =
+                            rarity === 'mythic' ? getMythicStatId(inst?.stats) : null;
+                          const mythicLoc = mythicStatId
+                            ? getLocalizedTerminalStat(mythicStatId, lang)
+                            : null;
                           const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                           const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                           const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
@@ -3577,13 +3593,16 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 )}
                               >
                                 <div className="chip-title">{rg.name}</div>
+                                {mythicLoc && (
+                                  <div className="rig-compact-mythic-tag">✦ {mythicLoc.short}</div>
+                                )}
                                 <div className="rig-compact-meta">
                                   {inst?.weightG && inst.weightG > 0 ? (
                                     <span className="rig-compact-wt">{inst.weightG}g</span>
                                   ) : null}
                                   <span className="rig-compact-qty">×{qty}</span>
                                   {isLocked && <Lock size={9} aria-hidden="true" />}
-                                  {inst && inst.stats.length > 0 && (
+                                  {!mythicLoc && inst && inst.stats.length > 0 && (
                                     <span className="rig-compact-rpg" style={{ color: rm.color }}>
                                       ✦{inst.stats.length}
                                     </span>
@@ -3616,6 +3635,30 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           );
                       })}
                     </div>
+                    {(() => {
+                      const activeRigRow = ownedRigRows.find((r) =>
+                        r.inst && rigInstanceId
+                          ? r.inst.instanceId === rigInstanceId
+                          : r.rg.id === loadout.rig.id && (!r.inst || !rigInstanceId)
+                      );
+                      const activeMythicId =
+                        activeRigRow?.inst?.rarity === 'mythic'
+                          ? getMythicStatId(activeRigRow.inst.stats)
+                          : null;
+                      const activeMythicLoc = activeMythicId
+                        ? getLocalizedTerminalStat(activeMythicId, lang)
+                        : null;
+                      if (!activeMythicLoc) return null;
+                      return (
+                        <div className="active-mythic-rig-banner">
+                          <div className="active-mythic-rig-head">
+                            <Sparkles size={11} aria-hidden="true" />
+                            <strong>{activeMythicLoc.label}</strong>
+                          </div>
+                          <p className="active-mythic-rig-desc">{activeMythicLoc.desc}</p>
+                        </div>
+                      );
+                    })()}
                     </>
                   )}
                 </div>
@@ -3691,6 +3734,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                       const isIndest =
                             rarity === 'mythic' ||
                             hasTerminalStat(inst?.stats, 'term_indestructible');
+                      const mythicStatId =
+                        rarity === 'mythic' ? getMythicStatId(inst?.stats) : null;
+                      const mythicLoc = mythicStatId
+                        ? getLocalizedTerminalStat(mythicStatId, lang)
+                        : null;
                       const qty = inst ? inst.qty : getRigStockQty(profile, rg.id);
                       const durPct = isIndest ? 100 : Math.round(inst ? inst.durability : getRigDurability(profile, rg.id));
                       const durTier = isIndest ? 'indestructible' : durPct > 60 ? 'ok' : durPct > 25 ? 'warn' : 'danger';
@@ -3776,7 +3824,11 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                               )}
                               {rg.name}
                             </div>
-                            <div className="chip-sub term-desc-clamp">{translateRigDesc(rg.id, rg.description, lang)}</div>
+                            {mythicLoc ? (
+                              <div className="chip-sub mythic-card-desc">{mythicLoc.desc}</div>
+                            ) : (
+                              <div className="chip-sub term-desc-clamp">{translateRigDesc(rg.id, rg.description, lang)}</div>
+                            )}
                             {(innateLabels.length > 0 || rolledStats.length > 0) && (
                               <div className="chip-rpg-stats term-bonuses">
                                 {innateLabels.map((lbl, i) => (
@@ -3784,13 +3836,14 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 ))}
                                 {rolledStats.map((st) => {
                                   const def = getTerminalStatDef(st.id);
+                                  const isMythic = def?.tier === 'mythic';
                                   const isRare = def?.tier === 'chase' || def?.tier === 'rare';
                                   return (
                                     <span
                                       key={st.id}
-                                      className={`mini-stat-chip ${isRare ? 'extra-rare' : ''}`}
+                                      className={`mini-stat-chip ${isMythic ? 'mythic-stat' : isRare ? 'extra-rare' : ''}`}
                                     >
-                                      {isRare && <Sparkles size={9} />}
+                                      {(isMythic || isRare) && <Sparkles size={9} />}
                                       {formatTerminalStatLabel(st, lang)}
                                     </span>
                                   );

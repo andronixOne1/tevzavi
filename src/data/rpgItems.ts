@@ -1454,6 +1454,18 @@ export function isMythicRigInstance(inst?: OwnedTerminalInstance | null): boolea
   return Boolean(inst && inst.kind === 'rig' && inst.rarity === 'mythic');
 }
 
+export function getMythicStatId(
+  stats?: ReadonlyArray<{ id: string }> | null
+): TerminalStatId | null {
+  if (!stats || stats.length === 0) return null;
+  for (const st of stats) {
+    if ((MYTHIC_RIG_STAT_IDS as readonly string[]).includes(st.id)) {
+      return st.id as TerminalStatId;
+    }
+  }
+  return null;
+}
+
 export interface TerminalStatDef {
   id: TerminalStatId;
   label: string;

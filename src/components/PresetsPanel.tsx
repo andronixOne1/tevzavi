@@ -30,6 +30,7 @@ import {
 } from '../data/tackle';
 import {
   getGearSetDef,
+  getMythicStatId,
   RARITY_META,
   type ItemRarity,
 } from '../data/rpgItems';
@@ -53,6 +54,7 @@ import {
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { translatePowerClass, translateRarity, translateRodAction } from '../i18n/translations';
+import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
 import { PresetIconGlyph } from './PresetIconGlyph';
 import {
@@ -1046,37 +1048,45 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                   .map((inst) => ({ inst, rg: RIGS.find((r) => r.id === inst.baseId && r.requiresSoftbait) }))
                                   .filter((x): x is { inst: NonNullable<typeof profile.rigInstances>[number]; rg: (typeof RIGS)[number] } => Boolean(x.rg))
                                   .sort((a, b) => ((a.inst.weightG ?? Infinity) - (b.inst.weightG ?? Infinity)) || a.rg.name.localeCompare(b.rg.name))
-                                  .map(({ inst, rg }) => (
-                                    <button
-                                      key={inst.instanceId}
-                                      type="button"
-                                      className={`tab-btn ${
-                                        (editing.rigInstanceId
-                                          ? editing.rigInstanceId === inst.instanceId
-                                          : editing.rigId === rg.id &&
-                                            (!editing.weightId || editing.weightId === inst.weightId))
-                                          ? 'active'
-                                          : ''
-                                      }`}
-                                      onClick={() =>
-                                        setEditing((cur) =>
-                                          cur
-                                            ? {
-                                                ...cur,
-                                                rigId: rg.id,
-                                                rigInstanceId: inst.instanceId,
-                                                ...(inst.weightId ? { weightId: inst.weightId } : {}),
-                                              }
-                                            : null
-                                        )
-                                      }
-                                    >
-                                      {inst.weightG && inst.weightG > 0 ? `${inst.weightG}g ` : ''}
-                                      {inst.rarity !== 'basic' ? rarityDot(inst.rarity) : null}{' '}
-                                      {rg.name}
-                                      <span className="preset-tab-qty">×{inst.qty}</span>
-                                    </button>
-                                  ))}
+                                  .map(({ inst, rg }) => {
+                                    const mythicStatId =
+                                      inst.rarity === 'mythic' ? getMythicStatId(inst.stats) : null;
+                                    const mythicLoc = mythicStatId
+                                      ? getLocalizedTerminalStat(mythicStatId, lang)
+                                      : null;
+                                    return (
+                                      <button
+                                        key={inst.instanceId}
+                                        type="button"
+                                        className={`tab-btn ${
+                                          (editing.rigInstanceId
+                                            ? editing.rigInstanceId === inst.instanceId
+                                            : editing.rigId === rg.id &&
+                                              (!editing.weightId || editing.weightId === inst.weightId))
+                                            ? 'active'
+                                            : ''
+                                        }`}
+                                        onClick={() =>
+                                          setEditing((cur) =>
+                                            cur
+                                              ? {
+                                                  ...cur,
+                                                  rigId: rg.id,
+                                                  rigInstanceId: inst.instanceId,
+                                                  ...(inst.weightId ? { weightId: inst.weightId } : {}),
+                                                }
+                                              : null
+                                          )
+                                        }
+                                      >
+                                        {inst.weightG && inst.weightG > 0 ? `${inst.weightG}g ` : ''}
+                                        {inst.rarity !== 'basic' ? rarityDot(inst.rarity) : null}{' '}
+                                        {rg.name}
+                                        {mythicLoc ? ` · ${mythicLoc.short}` : ''}
+                                        <span className="preset-tab-qty">×{inst.qty}</span>
+                                      </button>
+                                    );
+                                  })}
                               </div>
                             ) : ownedSoftRigs.length > 0 && (
                               <div className="tab-row" style={{ flexWrap: 'wrap' }}>

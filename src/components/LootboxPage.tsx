@@ -21,6 +21,7 @@ import {
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getMythicStatId,
   getTerminalStatDef,
   type LootboxCrateId,
   type PlaystyleLootboxSpec,
@@ -34,6 +35,7 @@ import {
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
+import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 import { LootboxViewer3D } from './LootboxViewer3D';
 import {
   playErrorSfx,
@@ -557,6 +559,8 @@ export function LootboxPage({
               {reward.bonusTerminal && (() => {
                 const term = reward.bonusTerminal;
                 const rMeta = RARITY_META[term.rarity] ?? RARITY_META.basic;
+                const mythicStatId = term.rarity === 'mythic' ? getMythicStatId(term.stats) : null;
+                const mythicLoc = mythicStatId ? getLocalizedTerminalStat(mythicStatId, lang) : null;
                 return (
                   <div
                     className={`loot-bonus-terminal-chip rarity-${term.rarity}`}
@@ -586,18 +590,22 @@ export function LootboxPage({
                       <div className="rpg-stat-chips center">
                         {term.stats.map((st) => {
                           const def = getTerminalStatDef(st.id);
+                          const isMythic = def?.tier === 'mythic';
                           const isSpecial = def?.tier === 'chase' || def?.tier === 'rare';
                           return (
                             <span
                               key={st.id}
-                              className={`rpg-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
+                              className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isSpecial ? 'extra-rare' : ''}`}
                             >
-                              {isSpecial ? <Sparkles size={9} /> : null}
+                              {isMythic || isSpecial ? <Sparkles size={9} /> : null}
                               {formatTerminalStatLabel(st, lang)}
                             </span>
                           );
                         })}
                       </div>
+                    )}
+                    {mythicLoc && (
+                      <p className="mythic-inline-desc">{mythicLoc.desc}</p>
                     )}
                   </div>
                 );
