@@ -94,6 +94,7 @@ export const TERMINAL_SUPPLY_VERSION = 1;
 export const TERMINAL_RPG_VERSION = 4;
 export const SET_REWORK_VERSION = 1;
 export const INDESTRUCTIBLE_REFUND_VERSION = 1;
+export const GOLDEN_RING_REFUND_VERSION = 1;
 export const MYTHIC_GOLDEN_RING_TARGET_CATCHES = 35;
 export const REMOVED_RIG_REMAP: Record<string, RigId> = {
   ned_rig: 'dropshot',
@@ -201,6 +202,7 @@ export interface PlayerProfile {
   rpgProfileVersion?: number;
   setReworkVersion?: number;
   indestructibleRefundVersion?: number;
+  goldenRingRefundVersion?: number;
   presets?: TacklePreset[];
   bestPerchKg: number;
   bestPerchCm: number;
@@ -1005,9 +1007,30 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     refundMigrated = true;
   }
 
+  let goldenRingRefundMigrated = false;
+  if ((working.goldenRingRefundVersion ?? 0) < GOLDEN_RING_REFUND_VERSION) {
+    const isAffectedRingPlayer =
+      working.playerId === 'd3667bb4-3a78-48a1-93ea-361a48988c61';
+    working = {
+      ...working,
+      ...(isAffectedRingPlayer
+        ? { mythicGoldenRingCatches: Math.max(working.mythicGoldenRingCatches ?? 0, 33) }
+        : {}),
+      goldenRingRefundVersion: GOLDEN_RING_REFUND_VERSION,
+      ...(isAffectedRingPlayer ? { updatedAt: Date.now() } : {}),
+    };
+    goldenRingRefundMigrated = true;
+  }
+
   return {
     profile: working,
-    migrated: anyMigrated || rpgRes.migrated || termRpgMigrated || setReworkMigrated || refundMigrated,
+    migrated:
+      anyMigrated ||
+      rpgRes.migrated ||
+      termRpgMigrated ||
+      setReworkMigrated ||
+      refundMigrated ||
+      goldenRingRefundMigrated,
   };
 }
 
@@ -4339,6 +4362,7 @@ export function createStarterProfile(name: string): PlayerProfile {
     terminalRpgVersion: TERMINAL_RPG_VERSION,
     setReworkVersion: SET_REWORK_VERSION,
     indestructibleRefundVersion: INDESTRUCTIBLE_REFUND_VERSION,
+    goldenRingRefundVersion: GOLDEN_RING_REFUND_VERSION,
     bestPerchKg: 0,
     bestPerchCm: 0,
     bestPikeKg: 0,

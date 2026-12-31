@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.9';
+export const APP_VERSION = '1.9.10';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.10',
+    date: 'Dec 31, 2026',
+    title: 'Guaranteed Golden Ring Bite & Charge Protection',
+    highlights: [
+      'Fixed a bug where landing a Golden Ring cast consumed all 35 charges immediately on splashdown before a fish actually bit, allowing short casts (~14m) to finish with zero fish and a wiped charge.',
+      'Golden Cast now blocks snags until strike, resets bite cooldown, boosts activity to 5.5×, guarantees a strike within 2.8s (or ≤4m from shore) with 35% Goldfish upgrade odds, and only consumes the 35-catch charge once a fish actually strikes.',
+      'Restored ტყვნარტურჩიკ’s Golden Ring catch counter to 33/35.',
+    ],
+  },
   {
     version: '1.9.9',
     date: 'Dec 31, 2026',

@@ -880,6 +880,7 @@ export default function App() {
     goldenRingTimerS: 0,
     goldenRingRetryCooldownS: 0,
     goldenCastActive: false,
+    goldenCastElapsedS: 0,
   });
 
   const sceneContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1246,6 +1247,7 @@ export default function App() {
               (cloud.terminalRpgVersion ?? 0) < (workingLocal.terminalRpgVersion ?? 0) ||
               (cloud.setReworkVersion ?? 0) < (workingLocal.setReworkVersion ?? 0) ||
               (cloud.indestructibleRefundVersion ?? 0) < (workingLocal.indestructibleRefundVersion ?? 0) ||
+              (cloud.goldenRingRefundVersion ?? 0) < (workingLocal.goldenRingRefundVersion ?? 0) ||
               (cloud.updatedAt ?? 0) < (workingLocal.updatedAt ?? 0) ||
               cloud.deviceId !== deviceId
             ) {
@@ -1398,6 +1400,7 @@ export default function App() {
     s.moveForward = 0;
     s.moveStrafe = 0;
     s.goldenCastActive = false;
+    s.goldenCastElapsedS = 0;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -3144,23 +3147,18 @@ export default function App() {
             const distToRing = Math.hypot(landX - s.goldenRingX, landZ - s.goldenRingZ);
             if (distToRing <= s.goldenRingRadiusM + 1.2) {
               s.goldenCastActive = true;
+              s.goldenCastElapsedS = 0;
+              s.biteCooldownS = 0;
               s.goldenRingActive = false;
               s.goldenRingTimerS = 0;
               s.goldenRingRetryCooldownS = 0;
-              const curProfRing = latestPropsRef.current.profile;
-              if (curProfRing) {
-                updateProfile({
-                  ...curProfRing,
-                  mythicGoldenRingCatches: 0,
-                  updatedAt: Date.now(),
-                });
-              }
               playCatchFanfareSfx('trophy');
               showToast(latestPropsRef.current.t('hud.goldenCastHit'), 'success', 4800);
             }
           }
           const reedHit = isInsideReedBedFor(activeLakeId, landX, landZ);
           if (
+            !s.goldenCastActive &&
             reedHit.inReeds &&
             evaluateReedCastSnag(ld, reedHit.isHeavyMarsh, latestPropsRef.current.rpgBonuses)
           ) {
@@ -3428,7 +3426,7 @@ export default function App() {
           const isMovingLure = isReeling || s.recentJigEnergy > 0.16;
           const rpgCur = latestPropsRef.current.rpgBonuses;
           const snagRes =
-            s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
+            !s.goldenCastActive && s.snagGraceS <= 0 && s.lureDistanceM > 1.6 && isMovingLure
               ? evaluateSnagEvent(
                   ld,
                   lureWorldX,
@@ -3523,6 +3521,9 @@ export default function App() {
               evLive.current.lakeId === activeLakeId;
             const goldfishPerkMult =
               1 + (latestPropsRef.current.rpgBonuses.goldfishEncounterPct ?? 0) / 100;
+            if (s.goldenCastActive) {
+              s.goldenCastElapsedS += dt;
+            }
             const eventModifiers =
               isEventBonusActive || goldfishPerkMult > 1.001 || s.goldenCastActive
                 ? {
@@ -3535,7 +3536,7 @@ export default function App() {
                     activityMult:
                       (isEventBonusActive && evLive.current.bonusType === 'activity_plus_30'
                         ? 1.3
-                        : 1.0) * (s.goldenCastActive ? 2.4 : 1.0),
+                        : 1.0) * (s.goldenCastActive ? 5.5 : 1.0),
                   }
                 : undefined;
             const rawStruck =
@@ -3561,13 +3562,48 @@ export default function App() {
                     eventModifiers
                   )
                 : null;
-            const struck =
+            let struck =
               rawStruck && s.goldenCastActive && Math.random() < 0.35
                 ? FISH_SPECIES.goldfish
                 : rawStruck;
+            // Guaranteed bite safety net on a Golden Cast so short 14m casts can never whiff!
+            if (
+              !struck &&
+              s.goldenCastActive &&
+              s.lureDistanceM > 1.3 &&
+              (s.goldenCastElapsedS >= 2.8 || s.lureDistanceM <= 4.0)
+            ) {
+              if (Math.random() < 0.35) {
+                struck = FISH_SPECIES.goldfish;
+              } else {
+                const lakeAllowed = getLakeConfig(activeLakeId).allowedSpecies;
+                const adultPool = lakeAllowed.filter(
+                  (id) => id !== 'small_perch' && id !== 'small_pike' && id !== 'goldfish'
+                );
+                const pool = adultPool.length > 0 ? adultPool : lakeAllowed;
+                const matched = pool.filter((id) => {
+                  const mm = FISH_SPECIES[id]?.preferredLureMm;
+                  return mm && ld.lure.lengthMm >= mm[0] * 0.7 && ld.lure.lengthMm <= mm[1] * 1.4;
+                });
+                const pickFrom = matched.length > 0 ? matched : pool;
+                const pickedId = pickFrom[Math.floor(Math.random() * pickFrom.length)] ?? pool[0] ?? lakeAllowed[0];
+                struck = FISH_SPECIES[pickedId] ?? FISH_SPECIES.big_perch;
+              }
+            }
             if (struck) {
               const wasGoldenCast = s.goldenCastActive;
-              if (wasGoldenCast) s.goldenCastActive = false;
+              if (wasGoldenCast) {
+                s.goldenCastActive = false;
+                s.goldenCastElapsedS = 0;
+                const curProfRing = latestPropsRef.current.profile;
+                if (curProfRing) {
+                  updateProfile({
+                    ...curProfRing,
+                    mythicGoldenRingCatches: 0,
+                    updatedAt: Date.now(),
+                  });
+                }
+              }
               s.phase = 'bite';
               s.biteSpecies = struck;
               const biteShoreDistM = getEffectiveShoreDistanceM(
