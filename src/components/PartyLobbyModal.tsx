@@ -331,7 +331,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
               {copiedCode ? <Check size={12} /> : <Copy size={12} />}
             </button>
             <span className="party-status-pill">
-              {activeParty.status === 'in_game' ? 'Fishing Live' : 'In Lobby'}
+              {activeParty.status === 'in_game' ? t('party.fishingLive') : t('party.inLobby')}
             </span>
             <span className="party-lake-badge">
               <MapPin size={11} /> {lakeCfg.shortName}
@@ -601,7 +601,9 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
           {activeParty.status === 'lobby' && (
             <div className="party-lobby-lake-section">
               <div className="party-section-label">
-                {isLeader ? 'Choose Lake to Fish' : `Selected Lake: ${lakeCfg.name}`}
+                {isLeader
+                  ? t('party.chooseLake')
+                  : `${t('party.selectedLake')}: ${translateLakeName(activeParty.lakeId, lang)}`}
               </div>
               {isLeader ? (
                 <>
@@ -873,7 +875,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                             {isChallengeLocked
                               ? 'Challenge'
                               : p.status === 'in_game'
-                              ? 'In Game'
+                              ? t('party.inGame')
                               : 'Lobby'}
                           </span>
                           <span className="party-count-pill">
@@ -887,7 +889,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                           <input
                             type="password"
                             className="party-input"
-                            placeholder="Party password"
+                            placeholder={t('party.pwPlaceholder')}
                             value={pendingPassword}
                             onChange={(e) => setPendingPassword(e.target.value)}
                             autoFocus
@@ -929,10 +931,10 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                           {isChallengeLocked
                             ? 'Challenge in Progress — Locked'
                             : isFull
-                            ? 'Party Full (4/4)'
+                            ? t('party.full')
                             : p.status === 'in_game'
                             ? `Join Live on ${lakeCfg.shortName}`
-                            : 'Join Lobby'}
+                            : t('party.joinLobby')}
                         </button>
                       )}
                     </div>
@@ -989,7 +991,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
                 <input
                   type="password"
                   className="party-input"
-                  placeholder="Enter party password"
+                  placeholder={t('party.pwPlaceholder')}
                   maxLength={32}
                   value={createPassword}
                   onChange={(e) => setCreatePassword(e.target.value)}

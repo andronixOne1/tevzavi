@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.1';
+export const APP_VERSION = '1.9.2';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.2',
+    date: 'Dec 31, 2026',
+    title: 'Full EN / RU / KA Localization for In-Game Messages & Toasts',
+    highlights: [
+      'Translated over 100 in-game messages, warnings, and toast notifications into Russian and Georgian — including bites, hooksets, pike/trout candle leaps, ambush attacks, snags, line snaps, lucky finds, loot drops, and Hardcore escrow notices.',
+      'Localized party, challenge, marketplace, workshop, Fishpedia, contract, timed event, scanner summary, and account recovery notifications.',
+      'Replaced remaining hardcoded English HUD and Party Lobby labels (Max cast distance, Drag label, You, In Game, Party Full, Join Lobby, password placeholders, and lake selection).',
+    ],
+  },
   {
     version: '1.9.1',
     date: 'Dec 31, 2026',

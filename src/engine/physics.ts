@@ -1458,7 +1458,7 @@ export function evaluateHooksetSuccess(
   scanner: LisiScannerSnapshot | null,
   remainingWindowFrac: number,
   rpg?: AggregatedRpgBonuses
-): { hooked: boolean; missMessage: string; secondChance?: boolean } {
+): { hooked: boolean; missMessage: string; missReason?: 'short_large' | 'short_basic'; secondChance?: boolean } {
   if (rpg?.setZeroMissStrike) {
     return { hooked: true, missMessage: '' };
   }
@@ -1525,7 +1525,11 @@ export function evaluateHooksetSuccess(
     ? 'Short strike! A fish nipped the tail of your large bait without taking the hook.'
     : 'Short strike! A fish hit the lure without hooking.';
 
-  return { hooked: false, missMessage };
+  return {
+    hooked: false,
+    missMessage,
+    missReason: isTwoHalfOrBigger ? 'short_large' : 'short_basic',
+  };
 }
 
 /**

@@ -222,7 +222,13 @@ import {
   type NotifPermissionState,
 } from './services/notifications';
 import { useI18n } from './i18n/I18nContext';
-import { LANG_OPTIONS, translateLakeName, translateSpeciesName } from './i18n/translations';
+import {
+  LANG_OPTIONS,
+  translateLakeName,
+  translateRarity,
+  translateSpeciesName,
+  translateWeatherCondition,
+} from './i18n/translations';
 import type { SurfaceStrikeStyle } from './scene/LakeScene';
 import { getLureColorById } from './data/lureColors';
 import {
@@ -901,6 +907,7 @@ export default function App() {
     activeParty,
     partyMembersVisual: [] as ScenePartyMemberVisual[],
     t,
+    lang,
   });
 
   const partyMembersVisual = useMemo<ScenePartyMemberVisual[]>(() => {
@@ -947,6 +954,7 @@ export default function App() {
     activeParty,
     partyMembersVisual,
     t,
+    lang,
   };
 
   const updateProfile = useCallback((next: PlayerProfile) => {
@@ -1124,7 +1132,11 @@ export default function App() {
         };
         syncProfileToCloud(recovered);
         showToast(
-          `Recovered unsold ${pending.speciesName} (${pending.weightKg.toFixed(2)}kg): +${pending.sellPriceFc} FC credited!`,
+          t('toast.recoveredUnsold', {
+            species: translateSpeciesName(pending.speciesName, lang),
+            kg: pending.weightKg.toFixed(2),
+            fc: pending.sellPriceFc,
+          }),
           'success',
           4800
         );
@@ -1164,7 +1176,7 @@ export default function App() {
             if (!hasPlayableLoadout(recovered).ready) {
               setShowShop(true);
             }
-            showToast(`Welcome back, ${recovered.name}! Account restored for this phone.`, 'success', 3600);
+            showToast(t('toast.welcomeBack', { name: recovered.name }), 'success', 3600);
           }
         } finally {
           if (active) setCheckingDeviceAccount(false);
@@ -1416,6 +1428,10 @@ export default function App() {
       s.rodPitchImpulse = 0.45;
       s.biteCooldownS = 2.8 + Math.random() * 1.8;
 
+      const missTxt =
+        strikeCheck.missReason === 'short_large'
+          ? t('toast.shortStrikeLarge')
+          : t('toast.shortStrike');
       // Softbait durability wear & tiny hit-loss chance on short strike!
       const curProf = latestPropsRef.current.profile;
       if (curProf && ld.lure.category === 'softbait') {
@@ -1431,7 +1447,11 @@ export default function App() {
         updateProfile(wear.profile);
         if (wear.rippedOff) {
           showToast(
-            `${strikeCheck.missMessage} Fish ripped your ${ld.lure.name} off the hook! (${wear.remainingQty} left)`,
+            t('toast.shortStrikeRipped', {
+              miss: missTxt,
+              lure: ld.lure.name,
+              left: wear.remainingQty,
+            }),
             'warn',
             3600
           );
@@ -1445,7 +1465,10 @@ export default function App() {
           return;
         } else if (wear.wornOut) {
           showToast(
-            `${strikeCheck.missMessage} Softbait tore apart — fresh one rigged (${wear.remainingQty} left).`,
+            t('toast.shortStrikeTorn', {
+              miss: missTxt,
+              left: wear.remainingQty,
+            }),
             'warn',
             3200
           );
@@ -1460,7 +1483,7 @@ export default function App() {
         }
       }
 
-      showToast(strikeCheck.missMessage, 'info', 2600);
+      showToast(missTxt, 'info', 2600);
       return;
     }
 
@@ -1514,12 +1537,12 @@ export default function App() {
     }
     showToast(
       strikeCheck.secondChance
-        ? 'Second-Chance Strike! Fish hooked!'
-        : 'Fish on! Manage your drag!',
+        ? t('toast.secondChanceHooked')
+        : t('toast.fishOn'),
       'warn',
       2400
     );
-  }, [showToast, updateProfile, resetToIdle]);
+  }, [showToast, updateProfile, resetToIdle, t]);
 
   const handleCutSnag = useCallback(() => {
     const s = simRef.current;
@@ -1544,14 +1567,14 @@ export default function App() {
       const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
       if (lost.protected) {
         showToast(
-          `Line cut${extraNote}, but your Indestructible ${ld.lure.name} survived!`,
+          t('toast.lineCutIndestructible', { extra: extraNote, lure: ld.lure.name }),
           'warn',
           4000
         );
         return;
       }
       showToast(
-        `Line cut! Lost ${ld.lure.name} (${lost.remainingQty} left)${extraNote}.`,
+        t('toast.lineCutLost', { lure: ld.lure.name, left: lost.remainingQty, extra: extraNote }),
         'danger',
         4400
       );
@@ -1562,9 +1585,9 @@ export default function App() {
         });
       }
     } else {
-      showToast(`Line cut! Lost ${ld.lure.name}.`, 'danger', 3400);
+      showToast(t('toast.lineCutSimple', { lure: ld.lure.name }), 'danger', 3400);
     }
-  }, [resetToIdle, showToast, updateProfile]);
+  }, [resetToIdle, showToast, updateProfile, t]);
 
   const applyJigImpulse = useCallback(
     (strength = 0.85, lateral = 0, isHardStrike = false, isMicroTwitch = false) => {
@@ -1774,7 +1797,7 @@ export default function App() {
       window.clearTimeout(safetyTimer);
       setMapLoading({ active: false, progressPct: 0 });
       showToast(
-        '3D WebGL renderer failed to start on this device — try switching Graphics Quality to Low or using Chrome.',
+        latestPropsRef.current.t('toast.webglFailed'),
         'danger',
         6000
       );
@@ -1802,7 +1825,7 @@ export default function App() {
     simRef.current.gyroRoll = 0;
     simRef.current.castGyroYaw = 0;
     sceneRef.current?.recenterView();
-    showToast('Gyroscope view recentered', 'info', 1400);
+    showToast(t('toast.gyroRecentered'), 'info', 1400);
   }, [showToast]);
 
   // Cleanup gyroscope on unmount
@@ -1871,7 +1894,7 @@ export default function App() {
   const handlePrimaryDown = useCallback(() => {
     if (mapLoadingRef.current) return;
     if (challengeLockedRef.current) {
-      showToast('Wait for the countdown to reach GO!', 'warn', 1400);
+      showToast(t('toast.waitCountdown'), 'warn', 1400);
       return;
     }
     const s = simRef.current;
@@ -1900,12 +1923,12 @@ export default function App() {
         }
         const rigStatus = isLoadoutRiggedToFish(ld);
         if (!rigStatus.ok) {
-          showToast(rigStatus.reason ?? 'Equip a weighted softbait rig first!', 'warn', 2600);
+          showToast(t('toast.needWeightedRig'), 'warn', 2600);
           return;
         }
       }
       if (latestPropsRef.current.remainingLineM < 4 || ph.maxCastDistanceM < 3.5) {
-        showToast('Out of braided line! Refill your spool in Shop → Lines.', 'warn', 2600);
+        showToast(t('toast.outOfBraid'), 'warn', 2600);
         return;
       }
       const totalYaw = sp.facingYaw + s.aimYawOffsetRad + s.gyroYaw;
@@ -1916,7 +1939,13 @@ export default function App() {
         sceneRef.current
       );
       if (waterAhead < 3.5) {
-        showToast(`Turn toward ${getLakeConfig(latestPropsRef.current.lakeId).shortName} water to cast!`, 'warn', 2000);
+        showToast(
+          t('toast.turnTowardWater', {
+            lake: translateLakeName(latestPropsRef.current.lakeId, lang, true),
+          }),
+          'warn',
+          2000
+        );
         return;
       }
       s.moveForward = 0;
@@ -1944,7 +1973,7 @@ export default function App() {
       const waterAhead = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId, sceneRef.current);
       if (waterAhead < 3.5) {
         resetToIdle();
-        showToast('Cannot cast onto land — face the water!', 'warn', 2200);
+        showToast(t('toast.cannotCastLand'), 'warn', 2200);
         return;
       }
 
@@ -1955,7 +1984,7 @@ export default function App() {
         if (cur > 0 && next <= 0) {
           triggerSnapHaptic();
           showToast(
-            `REEL BROKEN! ${ld.reel.name} gears stripped from heavy loads (${ph.totalWeightG}g).`,
+            t('toast.reelBroken', { reel: ld.reel.name, g: ph.totalWeightG }),
             'danger',
             4500
           );
@@ -1969,7 +1998,12 @@ export default function App() {
         triggerSnapHaptic();
         resetToIdle();
         showToast(
-          `ROD SNAPPED! ${ld.rod.name} (${ld.rod.minTestG}–${ld.rod.maxTestG}g) overloaded with ${ph.totalWeightG}g!`,
+          t('toast.rodSnapped', {
+            rod: ld.rod.name,
+            min: ld.rod.minTestG,
+            max: ld.rod.maxTestG,
+            g: ph.totalWeightG,
+          }),
           'danger',
           5000
         );
@@ -2016,11 +2050,16 @@ export default function App() {
             ...termLoss.summaryParts,
           ];
           if (parts.length > 0) {
-            extraNote = ` Lost: ${parts.join(', ')}.`;
+            extraNote = t('toast.lostItemsSuffix', { items: parts.join(', ') });
           }
         }
         showToast(
-          `LINE CRACK-OFF! ${ld.braid.label} (${ld.braid.breakKg}kg) snapped casting ${ph.totalWeightG}g!${extraNote}`,
+          t('toast.lineCrackOff', {
+            braid: ld.braid.label,
+            kg: ld.braid.breakKg,
+            g: ph.totalWeightG,
+            extra: extraNote,
+          }),
           'danger',
           4800
         );
@@ -2086,7 +2125,7 @@ export default function App() {
   const handleRepairGear = useCallback(() => {
     setRodBroken(false);
     setReelDurability((prev) => ({ ...prev, [loadout.reel.id]: 100 }));
-    showToast('Gear repaired and ready!', 'success', 2000);
+    showToast(t('toast.gearRepaired'), 'success', 2000);
   }, [loadout.reel.id, showToast]);
 
   const handleMoveInput = useCallback((forward: number, strafe: number) => {
@@ -2102,7 +2141,7 @@ export default function App() {
     if (simRef.current.phase !== 'aiming') return;
     resetToIdle();
     triggerCastCancelHaptic();
-    showToast('Cast cancelled', 'info', 1400);
+    showToast(t('toast.castCancelled'), 'info', 1400);
   }, [resetToIdle, showToast]);
 
   const handleTeleportSpot = useCallback(
@@ -2122,7 +2161,7 @@ export default function App() {
       if (curParty && curProf) {
         updatePartyMemberSpot(curParty.id, curProf.playerId, nextSpot);
       }
-      showToast(`Teleported to ${nextSpot.label}`, 'success', 2200);
+      showToast(t('toast.teleportedSpot', { spot: nextSpot.label }), 'success', 2200);
     },
     [resetToIdle, showToast]
   );
@@ -2157,7 +2196,7 @@ export default function App() {
         });
       }
       refreshLiveScanner(nextLakeId);
-      showToast(`Traveled to ${cfg.name}`, 'success', 2400);
+      showToast(t('toast.traveledLake', { lake: translateLakeName(nextLakeId, lang) }), 'success', 2400);
     },
     [resetToIdle, updateProfile, refreshLiveScanner, showToast]
   );
@@ -2181,7 +2220,7 @@ export default function App() {
           handleChangeLake(found.lakeId);
         }
       }
-      showToast(`Reconnected to party "${found.name}".`, 'info', 2600);
+      showToast(latestPropsRef.current.t('toast.partyReconnected', { party: found.name }), 'info', 2600);
     });
     return () => {
       cancelled = true;
@@ -2205,7 +2244,7 @@ export default function App() {
       if (!party) {
         setActiveParty(null);
         setActivePartyId(null);
-        showToast('Party was disbanded.', 'info', 2600);
+        showToast(latestPropsRef.current.t('toast.partyDisbanded'), 'info', 2600);
         return;
       }
       const myPid = latestPropsRef.current.profile?.playerId;
@@ -2261,7 +2300,10 @@ export default function App() {
         setShowPartyModal(false);
         setScreen('fishing');
         showToast(
-          `Joined ${activeParty.name} on ${getLakeConfig(activeParty.lakeId).name}!`,
+          latestPropsRef.current.t('toast.partyJoinedLake', {
+            party: activeParty.name,
+            lake: translateLakeName(activeParty.lakeId, latestPropsRef.current.lang),
+          }),
           'success',
           3000
         );
@@ -2284,7 +2326,11 @@ export default function App() {
       window.clearTimeout(partyCatchTimeoutRef.current);
     }
     setPartyCatchToast({
-      text: `${c.playerName} caught a ${c.speciesLabel} of ${c.lengthCm.toFixed(1)} cm`,
+      text: latestPropsRef.current.t('toast.partyCatchBroadcast', {
+        player: c.playerName,
+        species: translateSpeciesName(c.speciesLabel, latestPropsRef.current.lang),
+        cm: c.lengthCm.toFixed(1),
+      }),
       colorSlot: c.colorSlot,
     });
     partyCatchTimeoutRef.current = window.setTimeout(() => {
@@ -2369,7 +2415,7 @@ export default function App() {
       coins: nextCoins,
       updatedAt: Date.now(),
     });
-    showToast(`Challenge bet locked: −${ch.betFc.toLocaleString()} FC`, 'warn', 2400);
+    showToast(t('toast.challengeBetLocked', { fc: ch.betFc.toLocaleString() }), 'warn', 2400);
   }, [activeParty?.challenge?.id, activeParty?.challenge?.status, profile, resetToIdle, updateProfile, showToast]);
 
   // Atomically claim winner payout (or 0-catch refund) once per settled challenge
@@ -2408,10 +2454,13 @@ export default function App() {
             playCoinsSfx();
             showToast(
               ch.refundedAll
-                ? `Challenge refunded: +${payoutFc.toLocaleString()} FC`
+                ? latestPropsRef.current.t('toast.challengeRefunded', { fc: payoutFc.toLocaleString() })
                 : lootCount > 0
-                ? `HARDCORE WON! +${payoutFc.toLocaleString()} FC & +${lootCount} drops!`
-                : `CHALLENGE WON! +${payoutFc.toLocaleString()} FC!`,
+                ? latestPropsRef.current.t('toast.challengeHardcoreWon', {
+                    fc: payoutFc.toLocaleString(),
+                    count: lootCount,
+                  })
+                : latestPropsRef.current.t('toast.challengeWon', { fc: payoutFc.toLocaleString() }),
               'success',
               5200
             );
@@ -2437,7 +2486,7 @@ export default function App() {
         autoJoinedPartyRef.current = null;
         setActiveParty(p);
         setActivePartyId(p.id);
-        showToast(`Party "${p.name}" created · Code ${p.code}`, 'success', 3200);
+        showToast(t('toast.partyCreated', { party: p.name, code: p.code }), 'success', 3200);
         return null;
       } catch (err) {
         console.error('[Party] create failed:', err);
@@ -2468,7 +2517,7 @@ export default function App() {
         setShowPartyModal(false);
         setScreen('fishing');
       }
-      showToast(`Joined ${res.party.name}!`, 'success', 2600);
+      showToast(t('toast.partyJoined', { party: res.party.name }), 'success', 2600);
       return null;
     },
     [profile, lakeId, spot, handleChangeLake, showToast]
@@ -2502,8 +2551,8 @@ export default function App() {
     }, 4000);
     showToast(
       forfeited
-        ? `Left party — forfeited ${ch?.betFc.toLocaleString() ?? ''} FC bet.`
-        : 'Left the party.',
+        ? t('toast.partyLeftForfeit', { fc: ch?.betFc.toLocaleString() ?? '' })
+        : t('toast.partyLeft'),
       forfeited ? 'warn' : 'info',
       3000
     );
@@ -2514,7 +2563,7 @@ export default function App() {
     const pId = activePartyId;
     const res = await disbandParty(pId, profile.playerId);
     if (!res.ok) {
-      showToast(res.error ?? 'Could not disband party.', 'danger', 2800);
+      showToast(res.error ?? t('toast.partyDisbandFail'), 'danger', 2800);
       return;
     }
     skipAutoReconnectPartyRef.current = true;
@@ -2526,7 +2575,7 @@ export default function App() {
     window.setTimeout(() => {
       skipAutoReconnectPartyRef.current = false;
     }, 4000);
-    showToast('Party disbanded.', 'info', 2600);
+    showToast(t('toast.partyDisbanded'), 'info', 2600);
   }, [activePartyId, profile, showToast]);
 
   const handleKickPartyMember = useCallback(
@@ -2597,8 +2646,8 @@ export default function App() {
       if (!res.ok) return res.error ?? 'Could not send challenge.';
       showToast(
         opts.hardcore
-          ? '🔥 Hardcore Challenge invite sent!'
-          : 'Challenge invite sent to party!',
+          ? t('toast.challengeHardcoreSent')
+          : t('toast.challengeInviteSent'),
         'success',
         2600
       );
@@ -2617,7 +2666,7 @@ export default function App() {
   const handleForfeitHardcoreRoll = useCallback(async () => {
     if (!activePartyId || !profile || !activeParty?.challenge?.id) return;
     await forfeitHardcoreRoll(activePartyId, activeParty.challenge.id, profile.playerId);
-    showToast('Forfeited — your rewards remain in the pool.', 'warn', 3200);
+    showToast(t('toast.challengeForfeited'), 'warn', 3200);
   }, [activePartyId, profile, activeParty?.challenge?.id, showToast]);
 
   const handleRespondChallenge = useCallback(
@@ -2625,7 +2674,7 @@ export default function App() {
       if (!activePartyId || !profile) return;
       await respondToChallenge(activePartyId, profile.playerId, accept);
       if (!accept) {
-        showToast('Challenge cancelled.', 'info', 2000);
+        showToast(t('toast.challengeCancelled'), 'info', 2000);
       }
     },
     [activePartyId, profile, showToast]
@@ -2717,9 +2766,9 @@ export default function App() {
     const next = await requestNotificationPermission();
     setNotifPermission(next);
     if (next === 'granted') {
-      showToast('Push alerts enabled for party invites!', 'success', 2600);
+      showToast(t('toast.pushEnabled'), 'success', 2600);
     } else if (next === 'denied') {
-      showToast('Notifications blocked in browser/device settings.', 'warn', 3200);
+      showToast(t('toast.pushBlocked'), 'warn', 3200);
     }
   }, [showToast]);
 
@@ -2739,7 +2788,7 @@ export default function App() {
           ...prev,
           [invitee.playerId]: (res.createdAt ?? Date.now()) + INVITE_COOLDOWN_MS,
         }));
-        showToast(`Invited ${invitee.name} to ${activeParty.name}!`, 'success', 2800);
+        showToast(t('toast.partyInvited', { name: invitee.name, party: activeParty.name }), 'success', 2800);
       } else if (res.cooldownRemainingSec) {
         setInviteCooldowns((prev) => ({
           ...prev,
@@ -2757,11 +2806,7 @@ export default function App() {
       if (activeParty && activeParty.id !== invite.partyId) {
         const ch = activeParty.challenge;
         if (ch && (ch.status === 'countdown' || ch.status === 'active')) {
-          showToast(
-            'Cannot switch parties while your current challenge is active.',
-            'warn',
-            3200
-          );
+          showToast(t('toast.partySwitchBlocked'), 'warn', 3200);
           return;
         }
       }
@@ -2779,7 +2824,7 @@ export default function App() {
           initialSpot: spot,
         });
         if (res.error || !res.party) {
-          showToast(res.error ?? 'Could not join invited party.', 'danger', 3200);
+          showToast(res.error ?? t('toast.partyJoinInviteFail'), 'danger', 3200);
           return;
         }
         setIncomingInvites((prev) => prev.filter((x) => x.id !== invite.id));
@@ -2793,7 +2838,7 @@ export default function App() {
           handleChangeLake(res.party.lakeId);
           setScreen('fishing');
         }
-        showToast(`Joined ${res.party.name}!`, 'success', 2800);
+        showToast(t('toast.partyJoined', { party: res.party.name }), 'success', 2800);
       } finally {
         setJoiningInviteId(null);
       }
@@ -2924,7 +2969,7 @@ export default function App() {
         );
         if (moved.hitZoneLimit && now - lastWalkLimitToastMsRef.current > 5000) {
           lastWalkLimitToastMsRef.current = now;
-          showToast('30m shore zone edge — open Map to move to another spot.', 'info', 2600);
+          showToast(latestPropsRef.current.t('toast.shoreZoneEdge'), 'info', 2600);
         }
         if (moved.moved) {
           sp.x = Number(moved.x.toFixed(2));
@@ -3109,20 +3154,20 @@ export default function App() {
                 latestPropsRef.current.rpgBonuses.snagFreePct >= 15;
               showToast(
                 canBreak
-                  ? 'DEAD SNAG! Wedged solid — your Un-Snag / Unbreakable bonus lets you pry it free!'
-                  : 'DEAD SNAG! Wedged solid — needs Un-Snag (15%+) or Unbreakable to free. Cut Line or risk snapping!',
+                  ? latestPropsRef.current.t('toast.deadSnagCanBreak')
+                  : latestPropsRef.current.t('toast.deadSnagBlocked'),
                 canBreak ? 'warn' : 'danger',
                 canBreak ? 4400 : 4800
               );
             } else if (sev === 'light') {
               showToast(
-                'LIGHT SNAG! Pop the rod or pulse REEL to free your lure.',
+                latestPropsRef.current.t('toast.lightSnag'),
                 'warn',
                 3600
               );
             } else {
               showToast(
-                'HEAVY SNAG! Pulse carefully and rest between pulls so the line does not snap!',
+                latestPropsRef.current.t('toast.heavySnag'),
                 'warn',
                 4000
               );
@@ -3391,20 +3436,20 @@ export default function App() {
                 latestPropsRef.current.rpgBonuses.snagFreePct >= 15;
               showToast(
                 canBreak
-                  ? 'DEAD SNAG! Wedged solid — your Un-Snag / Unbreakable bonus lets you pry it free!'
-                  : 'DEAD SNAG! Wedged solid — needs Un-Snag (15%+) or Unbreakable to free. Cut Line or risk snapping!',
+                  ? latestPropsRef.current.t('toast.deadSnagCanBreak')
+                  : latestPropsRef.current.t('toast.deadSnagBlocked'),
                 canBreak ? 'warn' : 'danger',
                 canBreak ? 4400 : 4800
               );
             } else if (sev === 'light') {
               showToast(
-                'LIGHT SNAG! Pop the rod or pulse REEL to free your lure.',
+                latestPropsRef.current.t('toast.lightSnag'),
                 'warn',
                 3600
               );
             } else {
               showToast(
-                'HEAVY SNAG! Pulse carefully and rest between pulls so the line does not snap!',
+                latestPropsRef.current.t('toast.heavySnag'),
                 'warn',
                 4000
               );
@@ -3438,7 +3483,7 @@ export default function App() {
             s.biteCooldownS = 8.0;
             triggerBottomTapHaptic(10, ph.tackleSensitivity, true);
             showToast(
-              'Something heavy on the line! Feels like a light tug — reel it in!',
+              latestPropsRef.current.t('toast.heavyTug'),
               'warn',
               3000
             );
@@ -3565,7 +3610,7 @@ export default function App() {
             s.pendingBiteFish = null;
             s.tipBiteDip = 0;
             s.biteCooldownS = 3.2 + Math.random() * 2.0;
-            showToast('Missed the bite! Twitch or reel right when the rod tip dips.', 'info', 2100);
+            showToast(latestPropsRef.current.t('toast.missedBite'), 'info', 2100);
           }
         }
       } else if (s.phase === 'snagged') {
@@ -3694,8 +3739,8 @@ export default function App() {
             s.snagProgress = Math.min(1, s.snagProgress + (sev === 'deadlock' ? 0.24 : 0.18));
             showToast(
               sev === 'deadlock'
-                ? 'Unbreakable Line pried the dead snag!'
-                : 'Unbreakable Line held strong against the snag!',
+                ? latestPropsRef.current.t('toast.unbreakableDeadSnag')
+                : latestPropsRef.current.t('toast.unbreakableSnag'),
               'success',
               2200
             );
@@ -3737,9 +3782,18 @@ export default function App() {
       });
                 nextProf = termLoss.profile;
                 updateProfile(nextProf);
-                const extraNote = termLoss.summaryParts.length > 0 ? ` Lost: ${termLoss.summaryParts.join(', ')}.` : '';
+                const extraNote =
+                  termLoss.summaryParts.length > 0
+                    ? latestPropsRef.current.t('toast.lostItemsSuffix', {
+                        items: termLoss.summaryParts.join(', '),
+                      })
+                    : '';
                 showToast(
-                  `SNAG SNAPPED${lineNote} — Lucky Salvage saved your ${ld.lure.name}!${extraNote}`,
+                  latestPropsRef.current.t('toast.snagSnappedSalvage', {
+                    line: lineNote,
+                    lure: ld.lure.name,
+                    extra: extraNote,
+                  }),
                   'success',
                   4200
                 );
@@ -3760,14 +3814,23 @@ export default function App() {
                 const extraNote = termLoss.summaryParts.length > 0 ? ` + ${termLoss.summaryParts.join(' + ')}` : '';
                 if (lost.protected) {
                   showToast(
-                    `SNAG SNAPPED${lineNote}${extraNote} — Indestructible ${ld.lure.name} survived!`,
+                    latestPropsRef.current.t('toast.snagSnappedIndestructible', {
+                      line: lineNote,
+                      extra: extraNote,
+                      lure: ld.lure.name,
+                    }),
                     'warn',
                     4400
                   );
                   return;
                 }
                 showToast(
-                  `SNAG SNAPPED! Lost ${ld.lure.name} (${lost.remainingQty} left)${extraNote}${lineNote}.`,
+                  latestPropsRef.current.t('toast.snagSnappedLost', {
+                    lure: ld.lure.name,
+                    left: lost.remainingQty,
+                    extra: extraNote,
+                    line: lineNote,
+                  }),
                   'danger',
                   4800
                 );
@@ -3779,7 +3842,11 @@ export default function App() {
                 }
               }
             } else {
-              showToast(`SNAG SNAPPED! Lost your ${ld.lure.name}.`, 'danger', 3800);
+              showToast(
+                latestPropsRef.current.t('toast.snagSnappedSimple', { lure: ld.lure.name }),
+                'danger',
+                3800
+              );
             }
             return;
           }
@@ -3828,7 +3895,14 @@ export default function App() {
                 latestPropsRef.current.activeLeaderInstance?.instanceId
               );
               nextSnagProf = ldWear.profile;
-              if (ldWear.wornOut) wornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
+              if (ldWear.wornOut) {
+                wornMsgs.push(
+                  latestPropsRef.current.t('toast.woreOutItem', {
+                    item: ld.leader.name,
+                    left: ldWear.remainingQty,
+                  })
+                );
+              }
             }
             if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
               const rgWear = damageRigDurability(
@@ -3838,7 +3912,14 @@ export default function App() {
                 latestPropsRef.current.activeRigInstance?.instanceId
               );
               nextSnagProf = rgWear.profile;
-              if (rgWear.wornOut) wornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
+              if (rgWear.wornOut) {
+                wornMsgs.push(
+                  latestPropsRef.current.t('toast.woreOutItem', {
+                    item: ld.rig.name,
+                    left: rgWear.remainingQty,
+                  })
+                );
+              }
             }
             updateProfile(nextSnagProf);
             const stillHasSoftRig =
@@ -3849,7 +3930,9 @@ export default function App() {
             if (!stillHasSoftRig) {
               resetToIdle();
               showToast(
-                `${wornMsgs.length > 0 ? wornMsgs.join(' · ') + ' — ' : ''}Out of softbait rigs! Buy a weighted rig in Shop → Rigs.`,
+                latestPropsRef.current.t('toast.outOfSoftbaitRigs', {
+                  prefix: wornMsgs.length > 0 ? `${wornMsgs.join(' · ')} — ` : '',
+                }),
                 'warn',
                 4200
               );
@@ -3880,7 +3963,7 @@ export default function App() {
               elapsedS: 0,
             };
             showToast(
-              'Snag popped free — something is still hanging on the line! Reel it in!',
+              latestPropsRef.current.t('toast.snagPoppedHanging'),
               'warn',
               3200
             );
@@ -3890,8 +3973,8 @@ export default function App() {
             playSnagFreeSfx();
             showToast(
               foundKey
-                ? 'Popped free from the snag + found 🔑 1 Lootbox Key!'
-                : 'Popped free from the snag! Lure saved.',
+                ? latestPropsRef.current.t('toast.snagPoppedKey')
+                : latestPropsRef.current.t('toast.snagPoppedSaved'),
               'success',
               2800
             );
@@ -4014,10 +4097,16 @@ export default function App() {
               ...termLoss.summaryParts,
             ];
             if (parts.length > 0) {
-              extraNote = ` Lost: ${parts.join(', ')}.`;
+              extraNote = latestPropsRef.current.t('toast.lostItemsSuffix', {
+                items: parts.join(', '),
+              });
             }
           }
-          showToast(`Line snapped before landing the snagged object!${extraNote}`, 'danger', 4200);
+          showToast(
+            latestPropsRef.current.t('toast.snagLineSnappedObject', { extra: extraNote }),
+            'danger',
+            4200
+          );
           return;
         }
 
@@ -4042,15 +4131,22 @@ export default function App() {
           );
           resetToIdle();
           s.biteCooldownS = 4.0;
-          const rarityTag = obj.rarity !== 'basic' ? `[${obj.rarity.toUpperCase()}] ` : '';
+          const rarityTag =
+            obj.rarity !== 'basic'
+              ? `[${translateRarity(obj.rarity, latestPropsRef.current.lang).toUpperCase()}] `
+              : '';
           const statTxt =
             obj.stats.length > 0
               ? ` (${obj.stats.map((x) => formatLureStatLabel(x)).join(' · ')})`
               : '';
           showToast(
-            isSoft
-              ? `LUCKY FIND! Reeled in 1× lost ${rarityTag}${obj.lure.brand} ${obj.lure.name} (${obj.colorName})${statTxt}!`
-              : `LUCKY FIND! Reeled in a lost ${rarityTag}${obj.lure.brand} ${obj.lure.name} (${obj.colorName})${statTxt}!`,
+            latestPropsRef.current.t(isSoft ? 'toast.luckyFindSoft' : 'toast.luckyFindHard', {
+              rarity: rarityTag,
+              brand: obj.lure.brand,
+              lure: obj.lure.name,
+              color: obj.colorName,
+              stats: statTxt,
+            }),
             'success',
             5600
           );
@@ -4184,7 +4280,7 @@ export default function App() {
             s.nextHeadShakeTimer = Math.max(s.nextHeadShakeTimer, 1.1);
             triggerBigFishInitialPushHaptic(ambushed.species.baseSpecies, ambushed.weightKg, ambushBig, 1.0);
             showToast(
-              '⚡ PREDATOR AMBUSH! Something huge slammed your hooked fish — keep steady tension to land BOTH!',
+              latestPropsRef.current.t('toast.predatorAmbush'),
               'danger',
               4800
             );
@@ -4524,7 +4620,10 @@ export default function App() {
                 const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
                 showToast(
-                  `LINE SNAPPED (-${Math.round(lostMeters)}m)! Never reel while pulling the rod up — pause reeling to pump!${lossSummary}`,
+                  latestPropsRef.current.t('toast.lineSnappedPump', {
+                    m: Math.round(lostMeters),
+                    loss: lossSummary,
+                  }),
                   'danger',
                   5400
                 );
@@ -4916,8 +5015,8 @@ export default function App() {
               resetToIdle();
               showToast(
                 isTrout
-                  ? 'BROWN TROUT THREW THE LURE during its acrobatic leap! Keep steady tension!'
-                  : 'PIKE THREW THE LURE during its candle jump! Keep steady tension when a pike leaps!',
+                  ? latestPropsRef.current.t('toast.troutThrewLure')
+                  : latestPropsRef.current.t('toast.pikeThrewLure'),
                 'warn',
                 4200
               );
@@ -4954,8 +5053,8 @@ export default function App() {
               triggerFishHeadShakeHaptic(spId, fish.weightKg, 1.0);
               showToast(
                 isTrout
-                  ? '⚡ BROWN TROUT CANDLE LEAP! Keep steady tension through the jump!'
-                  : '⚡ PIKE CANDLE! Keep steady tension while it shakes its head in mid-air!',
+                  ? latestPropsRef.current.t('toast.troutCandleLeap')
+                  : latestPropsRef.current.t('toast.pikeCandleLeap'),
                 'warn',
                 3200
               );
@@ -5083,7 +5182,11 @@ export default function App() {
               }
             }
             showToast(
-              `PIKE BITE-OFF! Razor teeth severed your ${ld.leader.name} & took ${ld.lure.name}${extraNote} — use a Wire / Titanium or heavy Shock Fluoro leader!`,
+              latestPropsRef.current.t('toast.pikeBiteOff', {
+                leader: ld.leader.name,
+                lure: ld.lure.name,
+                extra: extraNote,
+              }),
               'danger',
               5600
             );
@@ -5107,8 +5210,14 @@ export default function App() {
             `${
               fightFactors.isThinLine
                 ? latestPropsRef.current.t('toast.lineSnappedThin', { pe: ld.braid.pe })
-                : `LINE SNAPPED! Tension (${snapTensionKg.toFixed(1)}kg) exceeded fight limit (${effectiveLimitKg.toFixed(1)}kg). Lower drag or pump during fatigue!`
-            } (-${Math.round(lostMeters)}m line)${lossSummary}`,
+                : latestPropsRef.current.t('toast.lineSnappedLimit', {
+                    t: snapTensionKg.toFixed(1),
+                    limit: effectiveLimitKg.toFixed(1),
+                  })
+            }${latestPropsRef.current.t('toast.lineLossSuffix', {
+              m: Math.round(lostMeters),
+              loss: lossSummary,
+            })}`,
             'danger',
             5400
           );
@@ -5142,7 +5251,7 @@ export default function App() {
               s.tensionKg = 0.02;
               s.biteCooldownS = 3.0;
               showToast(
-                'HOOK PULLED AT THE ARBOR! Unbreakable line saved your braid & lure, but the giant ripped free at the end of the spool!',
+                latestPropsRef.current.t('toast.arborHookPulled'),
                 'warn',
                 4200
               );
@@ -5211,7 +5320,7 @@ export default function App() {
           s.tensionKg = Math.max(0.15, prey.weightKg * 0.45);
           s.rodBendLoad = 0.16;
           showToast(
-            'The giant predator let go on slack line! Keep reeling to save your original fish!',
+            latestPropsRef.current.t('toast.predatorLetGo'),
             'warn',
             3600
           );
@@ -5266,8 +5375,8 @@ export default function App() {
             s.biteCooldownS = 3.0;
             showToast(
               wasSlack
-                ? 'FISH CAME OFF! Slack line let the fish shake the hook free — keep steady tension!'
-                : 'FISH CAME OFF! The fish threw the hook mid-fight.',
+                ? latestPropsRef.current.t('toast.fishCameOffSlack')
+                : latestPropsRef.current.t('toast.fishCameOff'),
               'warn',
               3600
             );
@@ -5583,7 +5692,12 @@ export default function App() {
               );
               updatedProf = ldWear.profile;
               if (ldWear.wornOut) {
-                termWornMsgs.push(`${ld.leader.name} wore out (${ldWear.remainingQty} left)`);
+                termWornMsgs.push(
+                  latestPropsRef.current.t('toast.woreOutItem', {
+                    item: ld.leader.name,
+                    left: ldWear.remainingQty,
+                  })
+                );
               }
             }
             if (ld.lure.supportsRig && ld.rig.id !== 'direct') {
@@ -5596,7 +5710,12 @@ export default function App() {
               );
               updatedProf = rgWear.profile;
               if (rgWear.wornOut) {
-                termWornMsgs.push(`${ld.rig.name} wore out (${rgWear.remainingQty} left)`);
+                termWornMsgs.push(
+                  latestPropsRef.current.t('toast.woreOutItem', {
+                    item: ld.rig.name,
+                    left: rgWear.remainingQty,
+                  })
+                );
               }
             }
             updateProfile(updatedProf);
@@ -5604,40 +5723,61 @@ export default function App() {
               showToast(termWornMsgs.join(' · '), 'warn', 3800);
             }
             if (ctRes.newlyCompletedCount > 0) {
-              showToast(`Contract complete! Open Contracts to claim reward.`, 'success', 3800);
+              showToast(latestPropsRef.current.t('toast.contractComplete'), 'success', 3800);
             } else if (fpRes.newStamp) {
-              showToast(`Fishpedia: New ${sizeCategory.toUpperCase()} stamp!`, 'info', 3000);
+              const sizeKey =
+                sizeCategory === 'trophy'
+                  ? 'toast.sizeTrophy'
+                  : sizeCategory === 'big'
+                  ? 'toast.sizeBig'
+                  : 'toast.sizeSmall';
+              showToast(
+                latestPropsRef.current.t('toast.fishpediaStamp', {
+                  size: latestPropsRef.current.t(sizeKey),
+                }),
+                'info',
+                3000
+              );
             }
 
             const bonusNotes: string[] = [];
-            if (doubled) bonusNotes.push('2x PAYOUT!');
+            if (doubled) bonusNotes.push(latestPropsRef.current.t('toast.bonusDoublePayout'));
             if (dropRes.drops.keysFound > 0) {
               bonusNotes.push(
-                `🔑 +${dropRes.drops.keysFound} Lootbox Key${dropRes.drops.keysFound > 1 ? 's' : ''}`
+                dropRes.drops.keysFound > 1
+                  ? latestPropsRef.current.t('toast.bonusKeys', { count: dropRes.drops.keysFound })
+                  : latestPropsRef.current.t('toast.bonusKeyOne')
               );
             }
             if (dropRes.drops.bonusLure) {
               const bl = dropRes.drops.bonusLure;
               const statTxt = bl.stats.map((x) => formatLureStatLabel(x)).join(', ');
               bonusNotes.push(
-                `🎁 [${bl.rarity.toUpperCase()}] ${bl.lure.name} ×${bl.qty}${statTxt ? ` (${statTxt})` : ''}`
+                `🎁 [${translateRarity(bl.rarity, latestPropsRef.current.lang).toUpperCase()}] ${bl.lure.name} ×${bl.qty}${statTxt ? ` (${statTxt})` : ''}`
               );
             }
             if (dropRes.drops.giantDrops && dropRes.drops.giantDrops.length > 0) {
               bonusNotes.push(
-                `🏆 +${dropRes.drops.giantDrops.length} Giant Catch Drop${dropRes.drops.giantDrops.length > 1 ? 's' : ''}!`
+                latestPropsRef.current.t('toast.bonusGiantDrops', {
+                  count: dropRes.drops.giantDrops.length,
+                })
               );
             }
             if (dropRes.drops.specimenDrops && dropRes.drops.specimenDrops.length > 0) {
               bonusNotes.push(
-                `💎 +${dropRes.drops.specimenDrops.length} Specimen Finesse Drop${dropRes.drops.specimenDrops.length > 1 ? 's' : ''}!`
+                latestPropsRef.current.t('toast.bonusSpecimenDrops', {
+                  count: dropRes.drops.specimenDrops.length,
+                })
               );
             }
             if (dropRes.drops.mythicRigDrop) {
               playLootboxRevealSfx('mythic');
               showToast(
                 hardcoreChallengeMode
-                  ? `🔥 ESCROWED! ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`
+                  ? latestPropsRef.current.t('toast.escrowedMythic', {
+                      w: dropRes.drops.mythicRigDrop.weightG,
+                      name: dropRes.drops.mythicRigDrop.name,
+                    })
                   : `${latestPropsRef.current.t('catch.mythicDrop')} ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`,
                 'success',
                 7000
@@ -5645,16 +5785,26 @@ export default function App() {
             } else if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
               showToast(
                 hardcoreChallengeMode
-                  ? `🔥 ESCROWED GOLDFISH LOOT! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} Drops → Winner Pool!`
-                  : `✨ MYTHIC GOLDFISH! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} High-Tier Unique/Set Drops!`,
+                  ? latestPropsRef.current.t('toast.escrowedGoldfish', {
+                      keys: dropRes.drops.keysFound,
+                      count: dropRes.drops.goldfishBundle.length,
+                    })
+                  : latestPropsRef.current.t('toast.mythicGoldfishDrop', {
+                      keys: dropRes.drops.keysFound,
+                      count: dropRes.drops.goldfishBundle.length,
+                    }),
                 'success',
                 6500
               );
             } else if (bonusNotes.length > 0) {
               showToast(
                 hardcoreChallengeMode
-                  ? `🔥 ESCROWED TO POOL! ${bonusNotes.join(' · ')}`
-                  : `LOOT DROP! ${bonusNotes.join(' · ')}`,
+                  ? latestPropsRef.current.t('toast.escrowedPoolBanner', {
+                      notes: bonusNotes.join(' · '),
+                    })
+                  : latestPropsRef.current.t('toast.lootDropBanner', {
+                      notes: bonusNotes.join(' · '),
+                    }),
                 hardcoreChallengeMode ? 'warn' : 'success',
                 5200
               );
@@ -6002,7 +6152,14 @@ export default function App() {
       updateProfile(res.profile);
       setLoadout((cur) => applySavedLoadoutIds(res.profile, cur, res.lastLoadout));
       setShowShop(false);
-      showToast(`Equipped ${bundleId.toUpperCase()} starter setup! (${res.costFc.toLocaleString()} FC)`, 'success', 3200);
+      showToast(
+        t('toast.equippedStarter', {
+          bundle: bundleId.toUpperCase(),
+          fc: res.costFc.toLocaleString(),
+        }),
+        'success',
+        3200
+      );
     },
     [profile, showToast, updateProfile]
   );
@@ -6024,7 +6181,7 @@ export default function App() {
       }
       playCoinsSfx();
       updateProfile(res.profile);
-      showToast(`Sold item for +${res.refundFc.toLocaleString()} FC!`, 'success', 2600);
+      showToast(t('toast.soldItem', { fc: res.refundFc.toLocaleString() }), 'success', 2600);
     },
     [profile, showToast, updateProfile]
   );
@@ -6040,7 +6197,11 @@ export default function App() {
       updateProfile(res.profile);
       if (res.promoted && res.newRarity) {
         triggerCatchHaptic();
-        showToast(`UPGRADE PROMOTED to ${res.newRarity.toUpperCase()}!`, 'success', 3800);
+        showToast(
+          t('toast.upgradePromoted', { rarity: translateRarity(res.newRarity, lang).toUpperCase() }),
+          'success',
+          3800
+        );
       } else {
         triggerJigFlickHaptic(0.55, 0.9);
       }
@@ -6095,7 +6256,7 @@ export default function App() {
       updateProfile(res.profile);
       triggerJigFlickHaptic(0.5, 0.85);
       showToast(
-        `Bought ${res.addedKeys}× Lootbox Key${res.addedKeys === 1 ? '' : 's'}!`,
+        t('toast.boughtKeys', { count: res.addedKeys }),
         'success',
         2400
       );
@@ -6244,7 +6405,9 @@ export default function App() {
       });
       setScreen('setup');
       showToast(
-        `Equipped ${equippedNames.length > 0 ? equippedNames.join(' + ') : reward.name}!`,
+        t('toast.equippedItem', {
+          name: equippedNames.length > 0 ? equippedNames.join(' + ') : reward.name,
+        }),
         'success',
         2600
       );
@@ -6260,7 +6423,10 @@ export default function App() {
     handledShowcaseRef.current = caughtShowcase;
     if (caughtShowcase.challengePotMode) {
       showToast(
-        `Saved ${caughtShowcase.speciesName} (+${caughtShowcase.sellPriceFc} FC) to the challenge pot!`,
+        t('toast.savedToPot', {
+          species: translateSpeciesName(caughtShowcase.speciesName, lang),
+          fc: caughtShowcase.sellPriceFc,
+        }),
         'success',
         3200
       );
@@ -6271,8 +6437,16 @@ export default function App() {
       const earned = caughtShowcase.sellPriceFc;
       showToast(
         caughtShowcase.ambushPrey
-          ? `Sold DOUBLE CATCH: ${caughtShowcase.speciesName} + ${caughtShowcase.ambushPrey.speciesName} for +${earned} FC!`
-          : `Sold ${caughtShowcase.speciesName} (${caughtShowcase.weightKg.toFixed(2)}kg) for +${earned} FC!`,
+          ? t('toast.soldDoubleCatch', {
+              p1: translateSpeciesName(caughtShowcase.speciesName, lang),
+              p2: translateSpeciesName(caughtShowcase.ambushPrey.speciesName, lang),
+              fc: earned,
+            })
+          : t('toast.soldCatch', {
+              species: translateSpeciesName(caughtShowcase.speciesName, lang),
+              kg: caughtShowcase.weightKg.toFixed(2),
+              fc: earned,
+            }),
         'success',
         3400
       );
@@ -6313,7 +6487,7 @@ export default function App() {
         syncProfileToCloud(updated, { immediate: true });
         if (res.importedCount > 0) {
           showToast(
-            `Fishpedia synced: ${res.importedCount} past catches imported!`,
+            t('toast.fishpediaSynced', { count: res.importedCount }),
             'success',
             3800
           );
@@ -6373,13 +6547,21 @@ export default function App() {
           if (res.claimed.length === 1) {
             const c = res.claimed[0];
             showToast(
-              `🏆 Timed Event #${c.rank}! +${c.coins.toLocaleString()} FC${c.keys > 0 ? ` + ${c.keys} Key(s)` : ''}`,
+              t('toast.timedEventPrize', {
+                rank: c.rank,
+                fc: c.coins.toLocaleString(),
+                keys: c.keys > 0 ? t('toast.keysSuffix', { count: c.keys }) : '',
+              }),
               'success',
               5600
             );
           } else {
             showToast(
-              `🏆 ${res.claimed.length} Timed Event Prizes! +${totalCoins.toLocaleString()} FC${totalKeys > 0 ? ` + ${totalKeys} Key(s)` : ''}`,
+              t('toast.timedEventPrizesMulti', {
+                count: res.claimed.length,
+                fc: totalCoins.toLocaleString(),
+                keys: totalKeys > 0 ? t('toast.keysSuffix', { count: totalKeys }) : '',
+              }),
               'success',
               5600
             );
@@ -6464,7 +6646,10 @@ export default function App() {
       updateProfile(res.profile);
       playCoinsSfx();
       showToast(
-        `Fishpedia Reward! +${res.coins.toLocaleString()} FC${res.keys > 0 ? ` + ${res.keys} Key` : ''}`,
+        t('toast.fishpediaReward', {
+          fc: res.coins.toLocaleString(),
+          keys: res.keys > 0 ? t('toast.keysSuffix', { count: res.keys }) : '',
+        }),
         'success',
         4200
       );
@@ -6483,7 +6668,10 @@ export default function App() {
       updateProfile(res.profile);
       playCoinsSfx();
       showToast(
-        `Contract claimed!${res.coins > 0 ? ` +${res.coins.toLocaleString()} FC` : ''}${res.keys > 0 ? ` + ${res.keys} Key(s)` : ''}`,
+        t('toast.contractClaimed', {
+          fc: res.coins > 0 ? ` +${res.coins.toLocaleString()} FC` : '',
+          keys: res.keys > 0 ? t('toast.keysSuffix', { count: res.keys }) : '',
+        }),
         'success',
         4000
       );
@@ -6500,7 +6688,7 @@ export default function App() {
         return;
       }
       updateProfile(res.profile);
-      showToast('Daily contract rerolled!', 'info', 2500);
+      showToast(t('toast.contractRerolled'), 'info', 2500);
     },
     [profile, updateProfile, showToast]
   );
@@ -6522,9 +6710,7 @@ export default function App() {
           setScreen('fishing');
         } else {
           showToast(
-            rigStatus.ok
-              ? 'Equip a rod, reel, braid, and lure first!'
-              : (rigStatus.reason ?? 'Equip a softbait rig and sinker first!'),
+            rigStatus.ok ? t('toast.needFullLoadout') : t('toast.needWeightedRig'),
             'warn',
             3200
           );
@@ -6533,7 +6719,7 @@ export default function App() {
       const res = await joinTimedEventAtomic(def, profile.playerId, profile.name);
       if (res.ok) {
         showToast(
-          `Joined LIVE Event! (${res.count} ${res.count === 1 ? 'angler' : 'anglers'})`,
+          t('toast.joinedLiveEvent', { count: res.count }),
           'success',
           4200
         );
@@ -6556,7 +6742,10 @@ export default function App() {
         totalCoins: res.totalCoins,
       });
       showToast(
-        `Marketplace sale! +${res.totalCoins.toLocaleString()} FC (${res.claimedListings.length} sold)`,
+        t('toast.mktSale', {
+          fc: res.totalCoins.toLocaleString(),
+          count: res.claimedListings.length,
+        }),
         'success',
         4600
       );
@@ -6568,14 +6757,16 @@ export default function App() {
       saveLocalProfile(trdRes.profile);
       if (trdRes.acceptedCount > 0) {
         showToast(
-          `Trade accepted! Received ${trdRes.receivedNames.join(', ')}`,
+          t('toast.mktTradeReceived', { items: trdRes.receivedNames.join(', ') }),
           'success',
           4800
         );
         playCoinsSfx();
       } else if (trdRes.refundedCount > 0) {
         showToast(
-          `Trade offer closed — items${trdRes.refundedCoins > 0 ? ` + ${trdRes.refundedCoins.toLocaleString()} FC` : ''} returned.`,
+          t('toast.mktTradeClosed', {
+            fc: trdRes.refundedCoins > 0 ? ` + ${trdRes.refundedCoins.toLocaleString()} FC` : '',
+          }),
           'info',
           4400
         );
@@ -6639,7 +6830,7 @@ export default function App() {
           tradeOnly: params.tradeOnly,
         });
         if (!res.ok || !res.profile) {
-          showToast(res.error ?? 'Could not list item.', 'warn', 3800);
+          showToast(res.error ?? t('toast.mktListFail'), 'warn', 3800);
           return false;
         }
         const nextProf = res.profile;
@@ -6681,8 +6872,11 @@ export default function App() {
         });
         showToast(
           params.tradeOnly
-            ? 'Listed on Marketplace (Trades Only)!'
-            : `Listed on Marketplace for ${Math.round(params.priceFc).toLocaleString()} FC (-${(res.feeFc ?? 0).toLocaleString()} FC fee)`,
+            ? t('toast.mktListedTradeOnly')
+            : t('toast.mktListedForFc', {
+                fc: Math.round(params.priceFc).toLocaleString(),
+                fee: (res.feeFc ?? 0).toLocaleString(),
+              }),
           'success',
           4200
         );
@@ -6710,14 +6904,17 @@ export default function App() {
         });
         if (!res.ok || !res.profile) {
           playErrorSfx();
-          showToast(res.error ?? 'Purchase failed.', 'warn', 4000);
+          showToast(res.error ?? t('toast.mktBuyFail'), 'warn', 4000);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
         playPurchaseSfx();
         showToast(
-          `Bought ${listing.itemName} for ${listing.priceFc.toLocaleString()} FC!`,
+          t('toast.mktBought', {
+            item: listing.itemName,
+            fc: listing.priceFc.toLocaleString(),
+          }),
           'success',
           4200
         );
@@ -6745,12 +6942,12 @@ export default function App() {
           if (res.alreadySold) {
             await handleClaimMarketplaceSales();
           }
-          showToast(res.error ?? 'Could not remove listing.', 'warn', 3800);
+          showToast(res.error ?? t('toast.mktRemoveFail'), 'warn', 3800);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
-        showToast(`${listing.itemName} returned to your inventory.`, 'success', 3400);
+        showToast(t('toast.mktReturned', { item: listing.itemName }), 'success', 3400);
         return true;
       } finally {
         marketplaceBusyRef.current = false;
@@ -6783,13 +6980,13 @@ export default function App() {
         });
         if (!res.ok || !res.profile) {
           playErrorSfx();
-          showToast(res.error ?? 'Could not send trade offer.', 'warn', 4000);
+          showToast(res.error ?? t('toast.mktOfferFail'), 'warn', 4000);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
         setLoadout((cur) => resolveOwnedLoadout(res.profile!, cur));
-        showToast(`Trade offer sent for ${params.listing.itemName}!`, 'success', 3800);
+        showToast(t('toast.mktOfferSent', { item: params.listing.itemName }), 'success', 3800);
         return true;
       } finally {
         marketplaceBusyRef.current = false;
@@ -6814,14 +7011,17 @@ export default function App() {
         });
         if (!res.ok || !res.profile) {
           playErrorSfx();
-          showToast(res.error ?? 'Could not accept trade.', 'warn', 4200);
+          showToast(res.error ?? t('toast.mktAcceptFail'), 'warn', 4200);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
         playCoinsSfx();
         showToast(
-          `Trade accepted! Received ${offer.offeredItems.length} item(s)${offer.offeredFc > 0 ? ` + ${offer.offeredFc.toLocaleString()} FC` : ''}.`,
+          t('toast.mktTradeAccepted', {
+            count: offer.offeredItems.length,
+            fc: offer.offeredFc > 0 ? ` + ${offer.offeredFc.toLocaleString()} FC` : '',
+          }),
           'success',
           4600
         );
@@ -6845,10 +7045,10 @@ export default function App() {
           sellerId: profile.playerId,
         });
         if (!res.ok) {
-          showToast(res.error ?? 'Could not decline offer.', 'warn', 3600);
+          showToast(res.error ?? t('toast.mktDeclineFail'), 'warn', 3600);
           return false;
         }
-        showToast('Trade offer declined.', 'info', 2800);
+        showToast(t('toast.mktOfferDeclined'), 'info', 2800);
         return true;
       } finally {
         marketplaceBusyRef.current = false;
@@ -6870,12 +7070,12 @@ export default function App() {
           offererId: profile.playerId,
         });
         if (!res.ok || !res.profile) {
-          showToast(res.error ?? 'Could not withdraw offer.', 'warn', 3800);
+          showToast(res.error ?? t('toast.mktWithdrawFail'), 'warn', 3800);
           return false;
         }
         setProfile(res.profile);
         saveLocalProfile(res.profile);
-        showToast('Trade offer withdrawn — items returned.', 'success', 3400);
+        showToast(t('toast.mktOfferWithdrawn'), 'success', 3400);
         return true;
       } finally {
         marketplaceBusyRef.current = false;
@@ -7100,7 +7300,7 @@ export default function App() {
             setShowShop(true);
           }
           showToast(
-            `Account restored! Welcome back, ${restored.name}.`,
+            t('toast.accountRestored', { name: restored.name }),
             'success',
             3800
           );
@@ -7208,7 +7408,7 @@ export default function App() {
                     }),
                     updatedAt: Date.now(),
                   });
-                  showToast(`Equipped ${rod.name}!`, 'success', 2000);
+                  showToast(t('toast.equippedItem', { name: rod.name }), 'success', 2000);
                 }
               } else {
                 const inst = profile.reelInstances?.find((i) => i.instanceId === instanceId);
@@ -7230,7 +7430,7 @@ export default function App() {
                     }),
                     updatedAt: Date.now(),
                   });
-                  showToast(`Equipped ${reel.name}!`, 'success', 2000);
+                  showToast(t('toast.equippedItem', { name: reel.name }), 'success', 2000);
                 }
               }
             }}
@@ -7768,7 +7968,18 @@ export default function App() {
         onRecenterGyro={handleRecenterGyro}
         onShowScannerTip={() => {
           showToast(
-            `${getLakeConfig(lakeId).name} (${scanner.weatherLabel}, ${scanner.waterTempC}°C, ${scanner.overallActivityScore}% act): ${scanner.tacticsSummary}`,
+            t('toast.scannerSummary', {
+              lake: translateLakeName(lakeId, lang),
+              weather: translateWeatherCondition(scanner.weatherLabel, lang),
+              temp: scanner.waterTempC,
+              score: scanner.overallActivityScore,
+              tip:
+                activity === 'active'
+                  ? t('tactic.active')
+                  : activity === 'passive'
+                  ? t('tactic.passive')
+                  : t('tactic.neutral'),
+            }),
             'info',
             4500
           );
@@ -7895,7 +8106,11 @@ export default function App() {
                   updateProfile(res.profile);
                   setLowLinePrompt(null);
                   showToast(
-                    `Refilled ${lowLinePrompt.braidName} (+${res.refilledM}m) for ${res.costFc.toLocaleString()} FC!`,
+                    t('toast.refilledBraid', {
+                      braid: lowLinePrompt.braidName,
+                      m: res.refilledM,
+                      fc: res.costFc.toLocaleString(),
+                    }),
                     'success',
                     3600
                   );

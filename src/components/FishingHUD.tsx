@@ -1124,7 +1124,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                       </span>
                     )}
                     {mine && mine.playerId !== leader?.playerId && (
-                      <span className="ch-hud-mine">You {scoreTxt(mine)}</span>
+                      <span className="ch-hud-mine">{t('ch.hcYou')} {scoreTxt(mine)}</span>
                     )}
                   </>
                 )}
@@ -1322,7 +1322,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               {phase === 'aiming'
                 ? `${crosshairDistanceM.toFixed(1)}m`
                 : phase === 'idle'
-                ? `Max ${physics.maxCastDistanceM}m`
+                ? t('hud.maxCast', { m: physics.maxCastDistanceM })
                 : `${lureDistanceM.toFixed(1)}m`}
             </span>
             <span className="sonar-depth-val">
@@ -1548,7 +1548,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 if (e.detail === 0) setShowDragDrawer((v) => !v);
               }}
             >
-              <Sliders size={12} /> Drag {dragPercent}% ({dragKg}kg)
+              <Sliders size={12} /> {t('hud.dragLabel')} {dragPercent}% ({dragKg}kg)
             </button>
             {showDragDrawer && (
               <div className="drag-popover">
