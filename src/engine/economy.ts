@@ -27,10 +27,12 @@ import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
   ALL_GEAR_SET_IDS,
+  BRAID_STAT_DEFS,
   EXTRA_RARE_GEAR_STATS,
   GEAR_SETS,
   LEGACY_GEAR_SET_MIGRATION,
   LOOTBOX_SET_PITY_THRESHOLD,
+  LURE_SPECIAL_STATS,
   MAX_ITEM_UPGRADES,
   MAX_TEMPER_LEVEL,
   MYTHIC_LEADER_STAT_IDS,
@@ -38,20 +40,18 @@ import {
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
   STANDARD_GEAR_STATS,
+  TERMINAL_STAT_DEFS,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
   getBraidEffectiveMaxLengthM,
-  getBraidStatDef,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
   getGearSetDef,
   getGearStatDef,
-  getLureStatDef,
   getSetsForTier,
   getStatRerollCostFc,
   getTemperStatStep,
   getTerminalInstanceSellRefundFc,
-  getTerminalStatDef,
   getTerminalStatValue,
   getUpgradeCostFc,
   getUpgradeCount,
@@ -6456,58 +6456,63 @@ export function getBlackMarketOdds(
     category === 'softbait';
   const canRollMythic = category === 'wire' || category === 'fluoro';
 
-  const ranks = inputRarities.map((r) => Math.min(3, getBlackMarketRarityRank(r)));
-  const avgRank = ranks.length > 0 ? ranks.reduce((a, b) => a + b, 0) / ranks.length : 0;
-  const setCount = inputRarities.filter((r) => r === 'set').length;
+  const tier: ItemRarity = inputRarities[0] ?? 'basic';
+  let raw: BlackMarketOdds;
 
-  const anchors: BlackMarketOdds[] = [
-    { basic: 0.30, uncommon: 0.55, rare: 0.12, unique: 0.03, set: 0, mythic: 0 },
-    {
-      basic: 0,
-      uncommon: 0.42,
-      rare: 0.44,
-      unique: canRollSet ? 0.11 : 0.14,
-      set: canRollSet ? 0.03 : 0,
-      mythic: 0,
-    },
-    {
-      basic: 0,
-      uncommon: 0,
-      rare: 0.48,
-      unique: canRollSet ? 0.36 : 0.52,
-      set: canRollSet ? 0.16 : 0,
-      mythic: 0,
-    },
-    canRollSet
-      ? setCount >= 2
-        ? { basic: 0, uncommon: 0, rare: 0, unique: 0.45, set: 0.55, mythic: 0 }
-        : { basic: 0, uncommon: 0, rare: 0, unique: 0.68, set: 0.32, mythic: 0 }
-      : {
+  if (canRollSet) {
+    switch (tier) {
+      case 'uncommon':
+        raw = { basic: 0, uncommon: 0.40, rare: 0.42, unique: 0.11, set: 0.07, mythic: 0 };
+        break;
+      case 'rare':
+        raw = { basic: 0, uncommon: 0, rare: 0.44, unique: 0.36, set: 0.20, mythic: 0 };
+        break;
+      case 'unique':
+        raw = { basic: 0, uncommon: 0, rare: 0, unique: 0.62, set: 0.38, mythic: 0 };
+        break;
+      case 'set':
+        raw = { basic: 0, uncommon: 0, rare: 0, unique: 0.35, set: 0.65, mythic: 0 };
+        break;
+      case 'basic':
+      default:
+        raw = { basic: 0.28, uncommon: 0.54, rare: 0.12, unique: 0.03, set: 0.03, mythic: 0 };
+        break;
+    }
+  } else {
+    switch (tier) {
+      case 'uncommon':
+        raw = { basic: 0, uncommon: 0.42, rare: 0.44, unique: 0.14, set: 0, mythic: 0 };
+        break;
+      case 'rare':
+        raw = {
+          basic: 0,
+          uncommon: 0,
+          rare: 0.48,
+          unique: 0.50,
+          set: 0,
+          mythic: canRollMythic ? 0.02 : 0,
+        };
+        break;
+      case 'unique':
+      case 'set':
+        raw = {
           basic: 0,
           uncommon: 0,
           rare: 0,
-          unique: canRollMythic ? 0.95 : 1.0,
+          unique: canRollMythic ? 0.93 : 1.0,
           set: 0,
-          mythic: canRollMythic ? 0.05 : 0,
-        },
-  ];
+          mythic: canRollMythic ? 0.07 : 0,
+        };
+        break;
+      case 'basic':
+      default:
+        raw = { basic: 0.30, uncommon: 0.55, rare: 0.12, unique: 0.03, set: 0, mythic: 0 };
+        break;
+    }
+  }
 
-  const clamped = Math.max(0, Math.min(3, avgRank));
-  const lo = Math.floor(clamped);
-  const hi = Math.min(3, lo + 1);
-  const t = clamped - lo;
-  const a = anchors[lo];
-  const b = anchors[hi];
-  const raw: BlackMarketOdds = {
-    basic: a.basic + (b.basic - a.basic) * t,
-    uncommon: a.uncommon + (b.uncommon - a.uncommon) * t,
-    rare: a.rare + (b.rare - a.rare) * t,
-    unique: a.unique + (b.unique - a.unique) * t,
-    set: a.set + (b.set - a.set) * t,
-    mythic: a.mythic + (b.mythic - a.mythic) * t,
-  };
   const sum = raw.basic + raw.uncommon + raw.rare + raw.unique + raw.set + raw.mythic;
-  if (sum <= 0) return anchors[0];
+  if (sum <= 0) return { basic: 0.28, uncommon: 0.54, rare: 0.12, unique: 0.03, set: 0.03, mythic: 0 };
   return {
     basic: raw.basic / sum,
     uncommon: raw.uncommon / sum,
@@ -6572,37 +6577,201 @@ function pickWeightedBlackMarketModel<T extends { id: string; priceFc: number }>
   return finalPool[finalPool.length - 1];
 }
 
-function scoreBraidStats(stats: RolledBraidStat[]): number {
-  return stats.reduce((sum, s) => {
-    const def = getBraidStatDef(s.id);
-    if (!def) return sum + s.value;
-    if (def.isBoolean) return sum + 35;
-    if (def.isMultiplier) return sum + s.value * 1.4;
-    if (def.tier === 'chase') return sum + s.value + 30;
-    if (def.tier === 'rare') return sum + s.value + 20;
-    return sum + s.value;
-  }, 0);
+function pickWeightedCount(entries: ReadonlyArray<[number, number]>): number {
+  const total = entries.reduce((s, [, w]) => s + w, 0);
+  let r = Math.random() * total;
+  for (const [val, w] of entries) {
+    r -= w;
+    if (r <= 0) return val;
+  }
+  return entries[entries.length - 1][0];
 }
 
-function scoreTerminalStats(stats: RolledTerminalStat[]): number {
-  return stats.reduce((sum, s) => {
-    const def = getTerminalStatDef(s.id);
-    if (!def) return sum + s.value;
-    if (def.isBoolean) return sum + 40;
-    if (def.tier === 'rare') return sum + s.value + 20;
-    return sum + s.value;
-  }, 0);
+function rollBlackMarketBonusCount(rarity: ItemRarity): number {
+  switch (rarity) {
+    case 'basic':
+      return pickWeightedCount([[0, 0.35], [1, 0.45], [2, 0.20]]);
+    case 'uncommon':
+      return pickWeightedCount([[1, 0.45], [2, 0.40], [3, 0.15]]);
+    case 'rare':
+      return pickWeightedCount([[1, 0.20], [2, 0.42], [3, 0.28], [4, 0.10]]);
+    case 'set':
+      return pickWeightedCount([[1, 0.15], [2, 0.40], [3, 0.32], [4, 0.13]]);
+    case 'unique':
+      return pickWeightedCount([[2, 0.25], [3, 0.48], [4, 0.27]]);
+    case 'mythic':
+      return pickWeightedCount([[0, 0.35], [1, 0.45], [2, 0.20]]);
+    default:
+      return 1;
+  }
 }
 
-function scoreLureStats(stats: RolledLureStat[]): number {
-  return stats.reduce((sum, s) => {
-    const def = getLureStatDef(s.id);
-    if (!def) return sum + s.value;
-    if (def.isBoolean) return sum + 35;
-    if (def.uniqueOnly) return sum + s.value + 25;
-    if (def.isChase) return sum + s.value + 18;
-    return sum + s.value;
-  }, 0);
+function rollIntInclusive(min: number, max: number): number {
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  return Math.floor(lo + Math.random() * (hi - lo + 1));
+}
+
+function pickTierIndex(weights: [number, number, number]): 0 | 1 | 2 {
+  const sum = weights[0] + weights[1] + weights[2];
+  let r = Math.random() * sum;
+  if (r < weights[0]) return 0;
+  r -= weights[0];
+  if (r < weights[1]) return 1;
+  return 2;
+}
+
+function rollBlackMarketBraidStats(outRarity: ItemRarity): RolledBraidStat[] {
+  const count = rollBlackMarketBonusCount(outRarity);
+  if (count <= 0) return [];
+  const tierWeights: [number, number, number] =
+    outRarity === 'unique'
+      ? [0.40, 0.28, 0.32]
+      : outRarity === 'set'
+      ? [0.48, 0.27, 0.25]
+      : outRarity === 'rare'
+      ? [0.52, 0.26, 0.22]
+      : outRarity === 'uncommon'
+      ? [0.65, 0.22, 0.13]
+      : [0.75, 0.17, 0.08];
+
+  const out: RolledBraidStat[] = [];
+  const used = new Set<string>();
+  const stdPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  const rarePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'rare');
+  const chasePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase');
+  const pools = [stdPool, rarePool, chasePool];
+
+  for (let i = 0; i < count; i++) {
+    const canPick = (d: (typeof BRAID_STAT_DEFS)[number]) =>
+      !used.has(d.id) &&
+      !(used.has('braid_infinite_spool') && d.id === 'braid_spool_capacity') &&
+      !(used.has('braid_spool_capacity') && d.id === 'braid_infinite_spool');
+    const ti = pickTierIndex(tierWeights);
+    let avail = pools[ti].filter(canPick);
+    if (avail.length === 0) avail = BRAID_STAT_DEFS.filter(canPick);
+    if (avail.length === 0) break;
+    const def = avail[Math.floor(Math.random() * avail.length)];
+    used.add(def.id);
+    out.push({
+      id: def.id,
+      value: def.isBoolean ? 1 : rollIntInclusive(def.minVal, def.maxVal),
+    });
+  }
+  return out;
+}
+
+function rollBlackMarketLeaderStats(
+  outRarity: ItemRarity,
+  isWireLeader: boolean
+): RolledTerminalStat[] {
+  const matches = (d: (typeof TERMINAL_STAT_DEFS)[number]) =>
+    (d.forKind === 'both' || d.forKind === 'leader') &&
+    !(isWireLeader && d.id === 'term_razor_guard');
+
+  if (outRarity === 'mythic') {
+    const perkId =
+      MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
+    const out: RolledTerminalStat[] = [{ id: perkId, value: 1 }];
+    const extraCount = rollBlackMarketBonusCount('mythic');
+    const used = new Set<string>([perkId]);
+    const stdPool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'standard' && matches(d));
+    const rarePool = TERMINAL_STAT_DEFS.filter(
+      (d) => d.tier === 'rare' && matches(d) && d.id !== 'term_indestructible'
+    );
+    for (let i = 0; i < extraCount; i++) {
+      const wantRare = Math.random() < 0.45;
+      let avail = (wantRare ? rarePool : stdPool).filter((d) => !used.has(d.id));
+      if (avail.length === 0) {
+        avail = [...stdPool, ...rarePool].filter((d) => !used.has(d.id));
+      }
+      if (avail.length === 0) break;
+      const def = avail[Math.floor(Math.random() * avail.length)];
+      used.add(def.id);
+      out.push({
+        id: def.id,
+        value: def.isBoolean ? 1 : rollIntInclusive(def.minVal, def.maxVal),
+      });
+    }
+    return out;
+  }
+
+  const count = rollBlackMarketBonusCount(outRarity);
+  if (count <= 0) return [];
+  const tierWeights: [number, number, number] =
+    outRarity === 'unique'
+      ? [0.42, 0.34, 0.24]
+      : outRarity === 'rare'
+      ? [0.52, 0.30, 0.18]
+      : outRarity === 'uncommon'
+      ? [0.64, 0.25, 0.11]
+      : [0.75, 0.19, 0.06];
+
+  const stdPool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'standard' && matches(d));
+  const rarePool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'rare' && matches(d));
+  const chasePool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'chase' && matches(d));
+  const pools = [stdPool, rarePool, chasePool];
+  const allNonMythic = [...stdPool, ...rarePool, ...chasePool];
+  const used = new Set<string>();
+  const out: RolledTerminalStat[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const ti = pickTierIndex(tierWeights);
+    let avail = pools[ti].filter((d) => !used.has(d.id));
+    if (avail.length === 0) avail = allNonMythic.filter((d) => !used.has(d.id));
+    if (avail.length === 0) break;
+    const def = avail[Math.floor(Math.random() * avail.length)];
+    used.add(def.id);
+    out.push({
+      id: def.id,
+      value: def.isBoolean ? 1 : rollIntInclusive(def.minVal, def.maxVal),
+    });
+  }
+  return out;
+}
+
+function rollBlackMarketLureStats(
+  outRarity: ItemRarity,
+  lure: { category: 'softbait' | 'hardbait' | 'spoon'; lengthMm: number; weightG: number }
+): RolledLureStat[] {
+  const count = rollBlackMarketBonusCount(outRarity);
+  if (count <= 0) return [];
+  const tierWeights: [number, number, number] =
+    outRarity === 'unique'
+      ? [0.38, 0.28, 0.34]
+      : outRarity === 'set'
+      ? [0.48, 0.26, 0.26]
+      : outRarity === 'rare'
+      ? [0.52, 0.26, 0.22]
+      : outRarity === 'uncommon'
+      ? [0.64, 0.22, 0.14]
+      : [0.76, 0.16, 0.08];
+
+  const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
+  const generalChase = LURE_SPECIAL_STATS.filter((s) => s.isChase && !s.uniqueOnly);
+  const isLight = lure.category === 'softbait' ? lure.lengthMm <= 76 : lure.weightG <= 15;
+  const isHeavy = lure.category === 'softbait' ? lure.lengthMm >= 76 : lure.weightG >= 15;
+  const speciesChase = LURE_SPECIAL_STATS.filter(
+    (s) => s.uniqueOnly && ((s.lurePool === 'light' && isLight) || (s.lurePool === 'heavy' && isHeavy))
+  );
+  const pools = [regular, generalChase, speciesChase];
+  const allValid = [...regular, ...generalChase, ...speciesChase];
+  const used = new Set<string>();
+  const out: RolledLureStat[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const ti = pickTierIndex(tierWeights);
+    let avail = pools[ti].filter((s) => !used.has(s.id));
+    if (avail.length === 0) avail = allValid.filter((s) => !used.has(s.id));
+    if (avail.length === 0) break;
+    const def = avail[Math.floor(Math.random() * avail.length)];
+    used.add(def.id);
+    out.push({
+      id: def.id,
+      value: def.isBoolean ? 1 : rollIntInclusive(def.minPct, def.maxPct),
+    });
+  }
+  return out;
 }
 
 export function getBlackMarketItemMaxSelect(
@@ -6708,6 +6877,7 @@ export function exchangeBlackMarketItems(
   const counts = new Map<string, number>();
   const inputRarities: ItemRarity[] = [];
   const inputBaseIds = new Set<string>();
+  const inputSetIds = new Set<string>();
   let totalInputPriceFc = 0;
 
   for (const key of itemKeys) {
@@ -6726,6 +6896,7 @@ export function exchangeBlackMarketItems(
       const spec = BRAIDS.find((b) => b.id === inst.baseId);
       inputRarities.push(inst.rarity ?? 'basic');
       inputBaseIds.add(inst.baseId);
+      if (inst.setId) inputSetIds.add(inst.setId);
       totalInputPriceFc += spec?.priceFc ?? 100;
     } else if (category === 'wire' || category === 'fluoro') {
       const inst = (profile.leaderInstances ?? []).find((l) => l.instanceId === key)!;
@@ -6738,16 +6909,19 @@ export function exchangeBlackMarketItems(
       const spec = LURES.find((l) => l.id === stack.lureId);
       inputRarities.push(stack.rarity ?? 'basic');
       inputBaseIds.add(stack.lureId);
+      if (stack.setId) inputSetIds.add(stack.setId);
       totalInputPriceFc += spec?.priceFc ?? 80;
     }
   }
 
+  if (inputRarities[0] !== inputRarities[1] || inputRarities[1] !== inputRarities[2]) {
+    return { profile, error: 'All 3 items must have the same quality.' };
+  }
+
+  const inputRarity = inputRarities[0];
   const avgInputPriceFc = totalInputPriceFc / 3;
-  const avgRank =
-    inputRarities.reduce((s, r) => s + Math.min(3, getBlackMarketRarityRank(r)), 0) / 3;
   const odds = getBlackMarketOdds(category, inputRarities);
   const outRarity = rollRarityFromBlackMarketOdds(odds);
-  const useBestOfTwo = outRarity !== 'basic' && getBlackMarketRarityRank(outRarity) >= Math.round(avgRank);
 
   // Consume sacrificed items cleanly
   const removedNewKeys: string[] = [];
@@ -6839,8 +7013,8 @@ export function exchangeBlackMarketItems(
   }
 
   const upgraded =
-    getBlackMarketRarityRank(outRarity) > Math.floor(avgRank) ||
-    outRarity === 'set' ||
+    getBlackMarketRarityRank(outRarity) > getBlackMarketRarityRank(inputRarity) ||
+    (outRarity === 'set' && inputRarity !== 'set') ||
     outRarity === 'mythic';
 
   let result: BlackMarketResultItem;
@@ -6848,15 +7022,18 @@ export function exchangeBlackMarketItems(
   if (category === 'line') {
     let chosenBraid = pickWeightedBlackMarketModel(BRAIDS, inputBaseIds, avgInputPriceFc, outRarity);
     let setId: GearSetId | undefined;
-    let stats: RolledBraidStat[] = [];
 
     if (outRarity === 'set') {
       const setsWithBraid = ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter(
         (s) => s.braidIds.length > 0
       );
-      const preferredSets = setsWithBraid.filter((s) =>
-        s.braidIds.some((bid) => !inputBaseIds.has(bid))
+      const diffSetAndBraid = setsWithBraid.filter(
+        (s) => !inputSetIds.has(s.id) && s.braidIds.some((bid) => !inputBaseIds.has(bid))
       );
+      const preferredSets =
+        diffSetAndBraid.length > 0
+          ? diffSetAndBraid
+          : setsWithBraid.filter((s) => s.braidIds.some((bid) => !inputBaseIds.has(bid)));
       const setPool = preferredSets.length > 0 ? preferredSets : setsWithBraid;
       const pickedSet = setPool[Math.floor(Math.random() * setPool.length)];
       if (pickedSet) {
@@ -6866,14 +7043,9 @@ export function exchangeBlackMarketItems(
           chosenBraid = pickWeightedBlackMarketModel(braidCands, inputBaseIds, avgInputPriceFc, outRarity);
         }
       }
-      const s1 = rollSetItemStatsForBraid();
-      const s2 = useBestOfTwo ? rollSetItemStatsForBraid() : s1;
-      stats = scoreBraidStats(s2) > scoreBraidStats(s1) ? s2 : s1;
-    } else if (outRarity !== 'basic') {
-      const s1 = rollBraidStatsForRarity(outRarity);
-      const s2 = useBestOfTwo ? rollBraidStatsForRarity(outRarity) : s1;
-      stats = scoreBraidStats(s2) > scoreBraidStats(s1) ? s2 : s1;
     }
+
+    const stats = rollBlackMarketBraidStats(outRarity);
 
     const added = addBraidInstance(working, chosenBraid.id, {
       rarity: outRarity,
@@ -6905,32 +7077,7 @@ export function exchangeBlackMarketItems(
     const leaderPool = LEADERS.filter((l) => l.category === targetLeaderCat);
     const chosenLeader = pickWeightedBlackMarketModel(leaderPool, inputBaseIds, avgInputPriceFc, outRarity);
     const qty = Math.max(1, chosenLeader.packSize ?? LEADER_PACK_SIZE);
-    let stats: RolledTerminalStat[] = [];
-
-    if (outRarity === 'mythic') {
-      const perkId =
-        MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
-      stats = [{ id: perkId, value: 1 }];
-    } else if (outRarity !== 'basic') {
-      const s1 = rollTerminalStatsForRarity('leader', outRarity, {
-        isWireLeader: category === 'wire',
-      });
-      const s2 = useBestOfTwo
-        ? rollTerminalStatsForRarity('leader', outRarity, {
-            isWireLeader: category === 'wire',
-          })
-        : s1;
-      stats = scoreTerminalStats(s2) > scoreTerminalStats(s1) ? s2 : s1;
-      if (
-        outRarity === 'unique' &&
-        avgRank >= 3 &&
-        !stats.some((s) => s.id === 'term_indestructible') &&
-        Math.random() < 0.25 &&
-        stats.length > 0
-      ) {
-        stats = [...stats.slice(0, -1), { id: 'term_indestructible', value: 1 }];
-      }
-    }
+    const stats = rollBlackMarketLeaderStats(outRarity, category === 'wire');
 
     const added = addTerminalInstanceToInventory(
       working,
@@ -6958,20 +7105,32 @@ export function exchangeBlackMarketItems(
     const lurePool = LURES.filter((l) => l.category === category);
     let chosenLure = pickWeightedBlackMarketModel(lurePool, inputBaseIds, avgInputPriceFc, outRarity);
     let setId: GearSetId | undefined;
-    let stats: RolledLureStat[] = [];
 
     if (outRarity === 'set') {
       const setsWithCat = ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) =>
         LURES.some((l) => l.category === category && s.lureGroups.includes(l.modelGroup))
       );
-      const preferredSets = setsWithCat.filter((s) =>
-        LURES.some(
-          (l) =>
-            l.category === category &&
-            s.lureGroups.includes(l.modelGroup) &&
-            !inputBaseIds.has(l.id)
-        )
+      const diffSetAndLure = setsWithCat.filter(
+        (s) =>
+          !inputSetIds.has(s.id) &&
+          LURES.some(
+            (l) =>
+              l.category === category &&
+              s.lureGroups.includes(l.modelGroup) &&
+              !inputBaseIds.has(l.id)
+          )
       );
+      const preferredSets =
+        diffSetAndLure.length > 0
+          ? diffSetAndLure
+          : setsWithCat.filter((s) =>
+              LURES.some(
+                (l) =>
+                  l.category === category &&
+                  s.lureGroups.includes(l.modelGroup) &&
+                  !inputBaseIds.has(l.id)
+              )
+            );
       const setPool = preferredSets.length > 0 ? preferredSets : setsWithCat;
       const pickedSet = setPool[Math.floor(Math.random() * setPool.length)];
       if (pickedSet) {
@@ -6988,14 +7147,9 @@ export function exchangeBlackMarketItems(
           );
         }
       }
-      const s1 = rollSetItemStatsForLure();
-      const s2 = useBestOfTwo ? rollSetItemStatsForLure() : s1;
-      stats = scoreLureStats(s2) > scoreLureStats(s1) ? s2 : s1;
-    } else if (outRarity !== 'basic') {
-      const s1 = rollLureStatsForRarity(outRarity, chosenLure);
-      const s2 = useBestOfTwo ? rollLureStatsForRarity(outRarity, chosenLure) : s1;
-      stats = scoreLureStats(s2) > scoreLureStats(s1) ? s2 : s1;
     }
+
+    const stats = rollBlackMarketLureStats(outRarity, chosenLure);
 
     const colors = getColorsForCategory(chosenLure.category);
     const chosenColor =

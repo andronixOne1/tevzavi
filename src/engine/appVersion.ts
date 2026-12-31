@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.12';
+export const APP_VERSION = '1.9.13';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.13',
+    date: 'Dec 31, 2026',
+    title: 'Black Market Same-Quality Fusion & Random Bonus Rolls',
+    highlights: [
+      'Black Market Trader now strictly requires 3 items of the exact same quality (Basic, Uncommon, Rare, Unique, or Set) — mismatched qualities dim automatically and Auto-Fill 3 respects your active quality.',
+      'Set items can now drop from every Black Market tier for lines, spoons, hardbaits, and softbaits (starting at 3% on 3× Basic up to 65% on 3× Set), with Mythic leaders rolling on 3× Rare (2%) and 3× Unique (7%).',
+      'Output bonus count (0–4 stats; Mythic perk + 0–2 bonus leader stats) and bonus tier (standard / rare / chase) now roll randomly independently of item rarity.',
+    ],
+  },
   {
     version: '1.9.12',
     date: 'Dec 31, 2026',

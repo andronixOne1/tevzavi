@@ -3669,6 +3669,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .bm-odds-label { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
 .bm-odds-pills { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .bm-odds-pill { font-size: 0.6rem; font-weight: 800; padding: 2px 7px; border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: rgba(0, 0, 0, 0.3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bm-bonus-note { margin: -2px 0 0; font-size: 0.6rem; color: var(--text-muted); line-height: 1.32; overflow-wrap: break-word; }
 
 .bm-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
 .bm-sec-btn { flex: 0 0 auto; min-height: 38px; padding: 7px 12px; border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: rgba(255, 255, 255, 0.06); color: var(--text-secondary); font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
@@ -3678,6 +3679,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 
 .bm-inv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .bm-inv-hint { font-size: 0.64rem; color: var(--text-muted); min-width: 0; flex: 1 1 160px; overflow-wrap: break-word; }
+.bm-inv-hint.locked { color: #f9a8d4; font-weight: 700; }
 .bm-sort-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .bm-sort-pill { min-height: 34px; padding: 4px 10px; border-radius: var(--r-pill); border: 1px solid var(--border-hair); background: var(--bg-card); color: var(--text-muted); font-size: 0.62rem; font-weight: 700; white-space: nowrap; }
 .bm-sort-pill.active { border-color: rgba(244, 114, 182, 0.7); background: rgba(190, 24, 93, 0.22); color: #fff; }
@@ -3687,6 +3689,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .bm-item-card:has(.new-item-badge) { padding-top: 10px; }
 .bm-item-card.selected { background: rgba(190, 24, 93, 0.14); box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.28); }
 .bm-item-card.protected { opacity: 0.5; cursor: not-allowed; }
+.bm-item-card.quality-mismatch { opacity: 0.38; filter: grayscale(0.55); cursor: not-allowed; animation: none !important; }
 .bm-item-card:active:not(:disabled) { transform: scale(0.98); }
 .bm-item-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
 .bm-item-top .rarity-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

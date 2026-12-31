@@ -37,6 +37,7 @@ import {
   getEffectiveGearRarity,
   getGearSetDef,
   getGearStatDef,
+  getMythicStatId,
   getStatRerollCostFc,
   getTemperStatStep,
   getUpgradeCostFc,
@@ -445,6 +446,28 @@ export function CustomizePage({
     [bmEntryMap, bmSelectedKeys]
   );
 
+  const bmLockedRarity: ItemRarity | null =
+    bmSelectedKeys.length > 0 ? (bmEntryMap.get(bmSelectedKeys[0])?.rarity ?? null) : null;
+
+  const bmCountsByRarity = useMemo(() => {
+    const m = new Map<ItemRarity, number>();
+    for (const e of bmEntriesByCategory[bmCategory]) {
+      if (e.maxSelect > 0) {
+        m.set(e.rarity, (m.get(e.rarity) ?? 0) + e.maxSelect);
+      }
+    }
+    return m;
+  }, [bmCategory, bmEntriesByCategory]);
+
+  const hasAnyFusableTriplet = useMemo(
+    () => Array.from(bmCountsByRarity.values()).some((c) => c >= 3),
+    [bmCountsByRarity]
+  );
+
+  const canAutoFill = bmLockedRarity !== null
+    ? (bmCountsByRarity.get(bmLockedRarity) ?? 0) >= 3 && bmSelectedKeys.length < 3
+    : hasAnyFusableTriplet;
+
   const bmOdds = useMemo(
     () => getBlackMarketOdds(bmCategory, bmSelectedRarities),
     [bmCategory, bmSelectedRarities]
@@ -473,21 +496,43 @@ export function CustomizePage({
   };
 
   const handleBmAutoFill = () => {
-    const pool = [...bmEntriesByCategory[bmCategory]]
-      .filter((e) => e.maxSelect > 0)
-      .sort((a, b) => (BM_RARITY_SORT_RANK[a.rarity] ?? 0) - (BM_RARITY_SORT_RANK[b.rarity] ?? 0));
-    const picks: string[] = [];
-    for (const e of pool) {
-      if (picks.length >= 3) break;
-      const take = Math.min(e.maxSelect, 3 - picks.length);
-      for (let i = 0; i < take; i++) picks.push(e.key);
+    const eligible = bmEntriesByCategory[bmCategory].filter((e) => e.maxSelect > 0);
+    if (bmLockedRarity !== null) {
+      const next = [...bmSelectedKeys];
+      const usedCount = new Map<string, number>();
+      for (const k of next) usedCount.set(k, (usedCount.get(k) ?? 0) + 1);
+      for (const e of eligible) {
+        if (next.length >= 3) break;
+        if (e.rarity !== bmLockedRarity) continue;
+        const already = usedCount.get(e.key) ?? 0;
+        const take = Math.min(e.maxSelect - already, 3 - next.length);
+        for (let i = 0; i < take; i++) next.push(e.key);
+      }
+      setBmSelectedKeys(next);
+      setBmFeedback(null);
+      return;
     }
-    setBmSelectedKeys(picks);
-    setBmFeedback(null);
+    const order: ItemRarity[] = ['basic', 'uncommon', 'rare', 'unique', 'set'];
+    for (const r of order) {
+      if ((bmCountsByRarity.get(r) ?? 0) < 3) continue;
+      const picks: string[] = [];
+      for (const e of eligible) {
+        if (picks.length >= 3) break;
+        if (e.rarity !== r) continue;
+        const take = Math.min(e.maxSelect, 3 - picks.length);
+        for (let i = 0; i < take; i++) picks.push(e.key);
+      }
+      if (picks.length === 3) {
+        setBmSelectedKeys(picks);
+        setBmFeedback(null);
+        return;
+      }
+    }
   };
 
   const handleBmToggleEntry = (entry: BlackMarketEntry) => {
     if (entry.maxSelect <= 0) return;
+    if (bmLockedRarity !== null && entry.rarity !== bmLockedRarity) return;
     setBmFeedback(null);
     setBmSelectedKeys((prev) => {
       const count = prev.filter((k) => k === entry.key).length;
@@ -767,11 +812,15 @@ export function CustomizePage({
                         ))}
                       </div>
                     )}
-                    {bmResult.rarity === 'mythic' && bmResult.leaderInstance?.stats?.[0] && (
-                      <p className="bm-mythic-desc">
-                        {getLocalizedTerminalStat(bmResult.leaderInstance.stats[0].id, lang).desc}
-                      </p>
-                    )}
+                    {bmResult.rarity === 'mythic' &&
+                      (() => {
+                        const mythicPerk = getMythicStatId(bmResult.leaderInstance?.stats);
+                        return mythicPerk ? (
+                          <p className="bm-mythic-desc">
+                            {getLocalizedTerminalStat(mythicPerk, lang).desc}
+                          </p>
+                        ) : null;
+                      })()}
                   </div>
                 </div>
                 {onEquipBlackMarketResult && (
@@ -852,6 +901,7 @@ export function CustomizePage({
                     ))}
                 </div>
               </div>
+              <p className="bm-bonus-note">{t('ws.bmRandomBonusNote')}</p>
 
               {bmFeedback && (
                 <div className={`rpg-feedback ${bmFeedback.tone}`}>{bmFeedback.text}</div>
@@ -861,7 +911,7 @@ export function CustomizePage({
                 <button
                   type="button"
                   className="bm-sec-btn"
-                  disabled={bmEligibleCounts[bmCategory] < 3}
+                  disabled={!canAutoFill}
                   onClick={handleBmAutoFill}
                 >
                   {t('ws.bmAutoFill')}
@@ -893,8 +943,13 @@ export function CustomizePage({
             </div>
 
             <div className="bm-inv-head">
-              <span className="bm-inv-hint">
-                {bmEligibleCounts[bmCategory] < 3
+              <span className={`bm-inv-hint ${bmLockedRarity !== null && bmSelectedKeys.length < 3 ? 'locked' : ''}`}>
+                {bmLockedRarity !== null && bmSelectedKeys.length < 3
+                  ? t('ws.bmSameQualityHint', {
+                      remaining: 3 - bmSelectedKeys.length,
+                      rarity: translateRarity(bmLockedRarity, lang),
+                    })
+                  : !hasAnyFusableTriplet
                   ? t('ws.bmNoEligible')
                   : t('ws.bmSelectHint')}
               </span>
@@ -927,14 +982,18 @@ export function CustomizePage({
                 {bmSortedEntries.map((entry) => {
                   const selCount = bmSelectedCountMap.get(entry.key) ?? 0;
                   const rm = RARITY_META[entry.rarity];
-                  const disabled = entry.maxSelect <= 0;
+                  const qualityMismatch =
+                    entry.maxSelect > 0 &&
+                    bmLockedRarity !== null &&
+                    entry.rarity !== bmLockedRarity;
+                  const disabled = entry.maxSelect <= 0 || qualityMismatch;
                   return (
                     <button
                       key={entry.key}
                       type="button"
                       disabled={disabled}
                       aria-pressed={selCount > 0}
-                      className={`bm-item-card rarity-${entry.rarity} ${selCount > 0 ? 'selected' : ''} ${disabled ? 'protected' : ''}`}
+                      className={`bm-item-card rarity-${entry.rarity} ${selCount > 0 ? 'selected' : ''} ${disabled ? 'protected' : ''} ${qualityMismatch ? 'quality-mismatch' : ''}`}
                       style={
                         entry.rarity === 'set'
                           ? undefined
@@ -982,7 +1041,7 @@ export function CustomizePage({
                       </div>
                       {entry.statLabels.length > 0 && (
                         <div className="bm-item-stats">
-                          {entry.statLabels.slice(0, 3).map((lbl, i) => (
+                          {entry.statLabels.slice(0, 4).map((lbl, i) => (
                             <span key={i} className="bm-stat-chip">
                               {lbl}
                             </span>
