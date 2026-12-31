@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.11';
+export const APP_VERSION = '1.9.12';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.12',
+    date: 'Dec 31, 2026',
+    title: 'Workshop Black Market Trader (3-for-1 Exchange)',
+    highlights: [
+      'Added the Black Market Trader tab inside the Workshop to turn clutter into upgrades: trade 3 unlocked, unequipped items of the same type (Lines, Wire, Fluoro, Spoons, Hardbaits, Softbaits) for 1 fresh item of the same type with live upgrade odds.',
+      'Higher-rarity inputs boost output rarity odds (up to Set drops for lines/lures and 5% Mythic Leader chance on 3× Unique leaders), with best-of-2 bonus rolling on upgrades and Auto-Fill 3 for fast cleanup.',
+      'Full EN / RU / KA localization, 1-Mythic equip protection on quick-equip, and preset/lock safety checks.',
+    ],
+  },
   {
     version: '1.9.11',
     date: 'Dec 31, 2026',

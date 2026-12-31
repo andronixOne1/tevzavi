@@ -26,6 +26,7 @@ import { isInsideReedBedFor, type LakeId } from '../data/lakesRegistry';
 import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
+  ALL_GEAR_SET_IDS,
   EXTRA_RARE_GEAR_STATS,
   GEAR_SETS,
   LEGACY_GEAR_SET_MIGRATION,
@@ -40,14 +41,17 @@ import {
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
   getBraidEffectiveMaxLengthM,
+  getBraidStatDef,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
   getGearSetDef,
   getGearStatDef,
+  getLureStatDef,
   getSetsForTier,
   getStatRerollCostFc,
   getTemperStatStep,
   getTerminalInstanceSellRefundFc,
+  getTerminalStatDef,
   getTerminalStatValue,
   getUpgradeCostFc,
   getUpgradeCount,
@@ -1312,7 +1316,7 @@ export function addBraidInstance(
     rarity?: ItemRarity;
     setId?: GearSetId;
     stats?: RolledBraidStat[];
-    source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+    source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace' | 'black_market';
     instanceId?: string;
     maxLengthM?: number;
     remainingLengthM?: number;
@@ -6391,4 +6395,649 @@ export function applyHardcoreLootPoolToProfile(
     ...next,
     updatedAt: Date.now(),
   };
+}
+
+// ==================== BLACK MARKET TRADER (3-TO-1 EXCHANGE) ====================
+
+export type BlackMarketCategory =
+  | 'line'
+  | 'wire'
+  | 'fluoro'
+  | 'spoon'
+  | 'hardbait'
+  | 'softbait';
+
+export interface BlackMarketOdds {
+  basic: number;
+  uncommon: number;
+  rare: number;
+  unique: number;
+  set: number;
+  mythic: number;
+}
+
+export interface BlackMarketResultItem {
+  category: BlackMarketCategory;
+  kind: 'braid' | 'leader' | 'lure';
+  baseId: string;
+  name: string;
+  subtitle: string;
+  rarity: ItemRarity;
+  setId?: GearSetId;
+  qty: number;
+  upgraded: boolean;
+  braidInstance?: OwnedBraidInstance;
+  leaderInstance?: OwnedTerminalInstance;
+  lureStackKey?: string;
+  lureColorId?: string;
+  lureStats?: RolledLureStat[];
+}
+
+function getBlackMarketRarityRank(r: ItemRarity): number {
+  switch (r) {
+    case 'basic': return 0;
+    case 'uncommon': return 1;
+    case 'rare': return 2;
+    case 'unique': return 3;
+    case 'set': return 3;
+    case 'mythic': return 4;
+    default: return 0;
+  }
+}
+
+export function getBlackMarketOdds(
+  category: BlackMarketCategory,
+  inputRarities: ItemRarity[]
+): BlackMarketOdds {
+  const canRollSet =
+    category === 'line' ||
+    category === 'spoon' ||
+    category === 'hardbait' ||
+    category === 'softbait';
+  const canRollMythic = category === 'wire' || category === 'fluoro';
+
+  const ranks = inputRarities.map((r) => Math.min(3, getBlackMarketRarityRank(r)));
+  const avgRank = ranks.length > 0 ? ranks.reduce((a, b) => a + b, 0) / ranks.length : 0;
+  const setCount = inputRarities.filter((r) => r === 'set').length;
+
+  const anchors: BlackMarketOdds[] = [
+    { basic: 0.30, uncommon: 0.55, rare: 0.12, unique: 0.03, set: 0, mythic: 0 },
+    {
+      basic: 0,
+      uncommon: 0.42,
+      rare: 0.44,
+      unique: canRollSet ? 0.11 : 0.14,
+      set: canRollSet ? 0.03 : 0,
+      mythic: 0,
+    },
+    {
+      basic: 0,
+      uncommon: 0,
+      rare: 0.48,
+      unique: canRollSet ? 0.36 : 0.52,
+      set: canRollSet ? 0.16 : 0,
+      mythic: 0,
+    },
+    canRollSet
+      ? setCount >= 2
+        ? { basic: 0, uncommon: 0, rare: 0, unique: 0.45, set: 0.55, mythic: 0 }
+        : { basic: 0, uncommon: 0, rare: 0, unique: 0.68, set: 0.32, mythic: 0 }
+      : {
+          basic: 0,
+          uncommon: 0,
+          rare: 0,
+          unique: canRollMythic ? 0.95 : 1.0,
+          set: 0,
+          mythic: canRollMythic ? 0.05 : 0,
+        },
+  ];
+
+  const clamped = Math.max(0, Math.min(3, avgRank));
+  const lo = Math.floor(clamped);
+  const hi = Math.min(3, lo + 1);
+  const t = clamped - lo;
+  const a = anchors[lo];
+  const b = anchors[hi];
+  const raw: BlackMarketOdds = {
+    basic: a.basic + (b.basic - a.basic) * t,
+    uncommon: a.uncommon + (b.uncommon - a.uncommon) * t,
+    rare: a.rare + (b.rare - a.rare) * t,
+    unique: a.unique + (b.unique - a.unique) * t,
+    set: a.set + (b.set - a.set) * t,
+    mythic: a.mythic + (b.mythic - a.mythic) * t,
+  };
+  const sum = raw.basic + raw.uncommon + raw.rare + raw.unique + raw.set + raw.mythic;
+  if (sum <= 0) return anchors[0];
+  return {
+    basic: raw.basic / sum,
+    uncommon: raw.uncommon / sum,
+    rare: raw.rare / sum,
+    unique: raw.unique / sum,
+    set: raw.set / sum,
+    mythic: raw.mythic / sum,
+  };
+}
+
+function rollRarityFromBlackMarketOdds(odds: BlackMarketOdds): ItemRarity {
+  const order: ItemRarity[] = ['mythic', 'set', 'unique', 'rare', 'uncommon', 'basic'];
+  let roll = Math.random();
+  for (const r of order) {
+    const p = odds[r];
+    if (p <= 0) continue;
+    roll -= p;
+    if (roll <= 0) return r;
+  }
+  return 'uncommon';
+}
+
+function pickWeightedBlackMarketModel<T extends { id: string; priceFc: number }>(
+  pool: T[],
+  inputBaseIds: Set<string>,
+  avgInputPriceFc: number,
+  outRarity: ItemRarity
+): T {
+  const excluding = pool.filter((item) => !inputBaseIds.has(item.id));
+  const finalPool = excluding.length > 0 ? excluding : pool;
+  const minPrice = Math.max(1, avgInputPriceFc * 0.65);
+  const maxPrice = Math.max(minPrice + 10, avgInputPriceFc * 2.2);
+  const highBoost =
+    outRarity === 'mythic' || outRarity === 'set' || outRarity === 'unique'
+      ? 1.65
+      : outRarity === 'rare'
+      ? 1.25
+      : 1.0;
+
+  const weighted = finalPool.map((item) => {
+    const price = Math.max(1, item.priceFc);
+    let w = 0.45;
+    if (price >= minPrice && price <= maxPrice) {
+      w = 2.6;
+    } else if (price > maxPrice) {
+      w = 0.9 * highBoost;
+    } else {
+      w = 0.35;
+    }
+    if (price > avgInputPriceFc && highBoost > 1) {
+      w *= highBoost;
+    }
+    return { item, w };
+  });
+
+  const totalW = weighted.reduce((s, e) => s + e.w, 0);
+  let r = Math.random() * totalW;
+  for (const e of weighted) {
+    r -= e.w;
+    if (r <= 0) return e.item;
+  }
+  return finalPool[finalPool.length - 1];
+}
+
+function scoreBraidStats(stats: RolledBraidStat[]): number {
+  return stats.reduce((sum, s) => {
+    const def = getBraidStatDef(s.id);
+    if (!def) return sum + s.value;
+    if (def.isBoolean) return sum + 35;
+    if (def.isMultiplier) return sum + s.value * 1.4;
+    if (def.tier === 'chase') return sum + s.value + 30;
+    if (def.tier === 'rare') return sum + s.value + 20;
+    return sum + s.value;
+  }, 0);
+}
+
+function scoreTerminalStats(stats: RolledTerminalStat[]): number {
+  return stats.reduce((sum, s) => {
+    const def = getTerminalStatDef(s.id);
+    if (!def) return sum + s.value;
+    if (def.isBoolean) return sum + 40;
+    if (def.tier === 'rare') return sum + s.value + 20;
+    return sum + s.value;
+  }, 0);
+}
+
+function scoreLureStats(stats: RolledLureStat[]): number {
+  return stats.reduce((sum, s) => {
+    const def = getLureStatDef(s.id);
+    if (!def) return sum + s.value;
+    if (def.isBoolean) return sum + 35;
+    if (def.uniqueOnly) return sum + s.value + 25;
+    if (def.isChase) return sum + s.value + 18;
+    return sum + s.value;
+  }, 0);
+}
+
+export function getBlackMarketItemMaxSelect(
+  profile: PlayerProfile,
+  category: BlackMarketCategory,
+  itemKey: string,
+  equipped: {
+    braidInstanceId?: string;
+    leaderInstanceId?: string;
+    lureStackKey?: string;
+  }
+): { max: number; consumeQtyPerSlot: number; reason?: string } {
+  if (category === 'line') {
+    const inst = (profile.braidInstances ?? []).find((b) => b.instanceId === itemKey);
+    if (!inst) return { max: 0, consumeQtyPerSlot: 1, reason: 'Item not found.' };
+    if (inst.instanceId === equipped.braidInstanceId) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Equipped item cannot be traded.' };
+    }
+    if (isItemLocked(profile, 'braid', inst.instanceId)) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Locked item cannot be traded.' };
+    }
+    if (inst.rarity === 'mythic') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Mythic items are protected.' };
+    }
+    return { max: 1, consumeQtyPerSlot: 1 };
+  }
+
+  if (category === 'wire' || category === 'fluoro') {
+    const inst = (profile.leaderInstances ?? []).find((l) => l.instanceId === itemKey && l.qty > 0);
+    if (!inst || inst.baseId === 'none') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Item not found.' };
+    }
+    const spec = LEADERS.find((l) => l.id === inst.baseId);
+    const expectedCat = category === 'wire' ? 'string_steel' : 'fluorocarbon';
+    if (!spec || spec.category !== expectedCat) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Wrong leader type.' };
+    }
+    if (inst.instanceId === equipped.leaderInstanceId) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Equipped item cannot be traded.' };
+    }
+    if (isItemLocked(profile, 'leader', inst.instanceId)) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Locked item cannot be traded.' };
+    }
+    if (inst.rarity === 'mythic') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Mythic items are protected.' };
+    }
+    const packSize = Math.max(1, spec.packSize ?? LEADER_PACK_SIZE);
+    const isPlainBasic = inst.rarity === 'basic' && (inst.stats?.length ?? 0) === 0;
+    if (isPlainBasic && inst.qty > packSize) {
+      return { max: Math.floor(inst.qty / packSize), consumeQtyPerSlot: packSize };
+    }
+    return { max: 1, consumeQtyPerSlot: inst.qty };
+  }
+
+  const stack = profile.ownedLures?.[itemKey];
+  if (!stack || stack.qty <= 0) {
+    return { max: 0, consumeQtyPerSlot: 1, reason: 'Item not found.' };
+  }
+  const spec = LURES.find((l) => l.id === stack.lureId);
+  if (!spec || spec.category !== category) {
+    return { max: 0, consumeQtyPerSlot: 1, reason: 'Wrong lure type.' };
+  }
+  if (itemKey === equipped.lureStackKey) {
+    return { max: 0, consumeQtyPerSlot: 1, reason: 'Equipped item cannot be traded.' };
+  }
+  if (isItemLocked(profile, 'lure', itemKey)) {
+    return { max: 0, consumeQtyPerSlot: 1, reason: 'Locked item cannot be traded.' };
+  }
+  if (stack.rarity === 'mythic') {
+    return { max: 0, consumeQtyPerSlot: 1, reason: 'Mythic items are protected.' };
+  }
+  const isPlainBasic =
+    (!stack.rarity || stack.rarity === 'basic') &&
+    !stack.setId &&
+    (!stack.stats || stack.stats.length === 0);
+  if (category === 'softbait') {
+    const packSize = Math.max(1, spec.packSize || 10);
+    if (isPlainBasic && stack.qty > packSize) {
+      return { max: Math.floor(stack.qty / packSize), consumeQtyPerSlot: packSize };
+    }
+    return { max: 1, consumeQtyPerSlot: stack.qty };
+  }
+  if (isPlainBasic && stack.qty > 1) {
+    return { max: stack.qty, consumeQtyPerSlot: 1 };
+  }
+  return { max: 1, consumeQtyPerSlot: stack.qty };
+}
+
+export function exchangeBlackMarketItems(
+  profile: PlayerProfile,
+  category: BlackMarketCategory,
+  itemKeys: string[],
+  equipped: {
+    braidInstanceId?: string;
+    leaderInstanceId?: string;
+    lureStackKey?: string;
+  }
+): { profile: PlayerProfile; result?: BlackMarketResultItem; error?: string } {
+  if (itemKeys.length !== 3) {
+    return { profile, error: 'Select exactly 3 items to exchange.' };
+  }
+
+  const counts = new Map<string, number>();
+  const inputRarities: ItemRarity[] = [];
+  const inputBaseIds = new Set<string>();
+  let totalInputPriceFc = 0;
+
+  for (const key of itemKeys) {
+    const check = getBlackMarketItemMaxSelect(profile, category, key, equipped);
+    if (check.max <= 0) {
+      return { profile, error: check.reason ?? 'Invalid item selected.' };
+    }
+    const nextCount = (counts.get(key) ?? 0) + 1;
+    if (nextCount > check.max) {
+      return { profile, error: 'Not enough copies available for this item.' };
+    }
+    counts.set(key, nextCount);
+
+    if (category === 'line') {
+      const inst = (profile.braidInstances ?? []).find((b) => b.instanceId === key)!;
+      const spec = BRAIDS.find((b) => b.id === inst.baseId);
+      inputRarities.push(inst.rarity ?? 'basic');
+      inputBaseIds.add(inst.baseId);
+      totalInputPriceFc += spec?.priceFc ?? 100;
+    } else if (category === 'wire' || category === 'fluoro') {
+      const inst = (profile.leaderInstances ?? []).find((l) => l.instanceId === key)!;
+      const spec = LEADERS.find((l) => l.id === inst.baseId);
+      inputRarities.push(inst.rarity ?? 'basic');
+      inputBaseIds.add(inst.baseId);
+      totalInputPriceFc += spec?.priceFc ?? 80;
+    } else {
+      const stack = profile.ownedLures[key];
+      const spec = LURES.find((l) => l.id === stack.lureId);
+      inputRarities.push(stack.rarity ?? 'basic');
+      inputBaseIds.add(stack.lureId);
+      totalInputPriceFc += spec?.priceFc ?? 80;
+    }
+  }
+
+  const avgInputPriceFc = totalInputPriceFc / 3;
+  const avgRank =
+    inputRarities.reduce((s, r) => s + Math.min(3, getBlackMarketRarityRank(r)), 0) / 3;
+  const odds = getBlackMarketOdds(category, inputRarities);
+  const outRarity = rollRarityFromBlackMarketOdds(odds);
+  const useBestOfTwo = outRarity !== 'basic' && getBlackMarketRarityRank(outRarity) >= Math.round(avgRank);
+
+  // Consume sacrificed items cleanly
+  const removedNewKeys: string[] = [];
+  const removedLockedKeys: string[] = [];
+  const removedBraidIds = new Set<string>();
+  const removedLeaderIds = new Set<string>();
+  const removedLureKeys = new Set<string>();
+
+  let working: PlayerProfile = { ...profile };
+
+  if (category === 'line') {
+    const braidInstances = (working.braidInstances ?? []).filter((b) => {
+      if (counts.has(b.instanceId)) {
+        removedBraidIds.add(b.instanceId);
+        removedNewKeys.push(makeNewItemKey('braid', b.instanceId));
+        removedLockedKeys.push(`braid:${b.instanceId}`);
+        return false;
+      }
+      return true;
+    });
+    const ownedBraids = Array.from(new Set(braidInstances.map((b) => b.baseId)));
+    working = { ...working, braidInstances, ownedBraids };
+  } else if (category === 'wire' || category === 'fluoro') {
+    const leaderInstances = [...(working.leaderInstances ?? [])];
+    for (const [key, count] of counts.entries()) {
+      const idx = leaderInstances.findIndex((l) => l.instanceId === key);
+      if (idx < 0) continue;
+      const inst = leaderInstances[idx];
+      const info = getBlackMarketItemMaxSelect(profile, category, key, equipped);
+      const removeQty = info.consumeQtyPerSlot * count;
+      if (removeQty >= inst.qty) {
+        leaderInstances.splice(idx, 1);
+        removedLeaderIds.add(key);
+        removedNewKeys.push(makeNewItemKey('leader', key));
+        removedLockedKeys.push(`leader:${key}`);
+      } else {
+        leaderInstances[idx] = { ...inst, qty: inst.qty - removeQty };
+      }
+    }
+    working = syncTerminalFieldsFromInstances(working, leaderInstances, working.rigInstances ?? []);
+  } else {
+    const ownedLures = { ...working.ownedLures };
+    for (const [key, count] of counts.entries()) {
+      const stack = ownedLures[key];
+      if (!stack) continue;
+      const info = getBlackMarketItemMaxSelect(profile, category, key, equipped);
+      const removeQty = info.consumeQtyPerSlot * count;
+      if (removeQty >= stack.qty) {
+        delete ownedLures[key];
+        removedLureKeys.add(key);
+        removedNewKeys.push(makeNewItemKey('lure', key));
+        removedLockedKeys.push(`lure:${key}`);
+      } else {
+        ownedLures[key] = { ...stack, qty: stack.qty - removeQty };
+      }
+    }
+    working = { ...working, ownedLures };
+  }
+
+  if (removedNewKeys.length > 0 && working.newItemKeys?.length) {
+    const rm = new Set(removedNewKeys);
+    working = { ...working, newItemKeys: working.newItemKeys.filter((k) => !rm.has(k)) };
+  }
+  if (removedLockedKeys.length > 0 && working.lockedItemKeys?.length) {
+    const rm = new Set(removedLockedKeys);
+    working = { ...working, lockedItemKeys: working.lockedItemKeys.filter((k) => !rm.has(k)) };
+  }
+  if (working.presets?.length) {
+    working = {
+      ...working,
+      presets: working.presets.map((p) => {
+        let changed = false;
+        let next = p;
+        if (next.braidInstanceId && removedBraidIds.has(next.braidInstanceId)) {
+          next = { ...next, braidInstanceId: undefined };
+          changed = true;
+        }
+        if (next.leaderInstanceId && removedLeaderIds.has(next.leaderInstanceId)) {
+          next = { ...next, leaderInstanceId: undefined };
+          changed = true;
+        }
+        if (next.lureStackKey && removedLureKeys.has(next.lureStackKey)) {
+          next = { ...next, lureStackKey: undefined };
+          changed = true;
+        }
+        return changed ? next : p;
+      }),
+    };
+  }
+
+  const upgraded =
+    getBlackMarketRarityRank(outRarity) > Math.floor(avgRank) ||
+    outRarity === 'set' ||
+    outRarity === 'mythic';
+
+  let result: BlackMarketResultItem;
+
+  if (category === 'line') {
+    let chosenBraid = pickWeightedBlackMarketModel(BRAIDS, inputBaseIds, avgInputPriceFc, outRarity);
+    let setId: GearSetId | undefined;
+    let stats: RolledBraidStat[] = [];
+
+    if (outRarity === 'set') {
+      const setsWithBraid = ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter(
+        (s) => s.braidIds.length > 0
+      );
+      const preferredSets = setsWithBraid.filter((s) =>
+        s.braidIds.some((bid) => !inputBaseIds.has(bid))
+      );
+      const setPool = preferredSets.length > 0 ? preferredSets : setsWithBraid;
+      const pickedSet = setPool[Math.floor(Math.random() * setPool.length)];
+      if (pickedSet) {
+        setId = pickedSet.id;
+        const braidCands = BRAIDS.filter((b) => pickedSet.braidIds.includes(b.id));
+        if (braidCands.length > 0) {
+          chosenBraid = pickWeightedBlackMarketModel(braidCands, inputBaseIds, avgInputPriceFc, outRarity);
+        }
+      }
+      const s1 = rollSetItemStatsForBraid();
+      const s2 = useBestOfTwo ? rollSetItemStatsForBraid() : s1;
+      stats = scoreBraidStats(s2) > scoreBraidStats(s1) ? s2 : s1;
+    } else if (outRarity !== 'basic') {
+      const s1 = rollBraidStatsForRarity(outRarity);
+      const s2 = useBestOfTwo ? rollBraidStatsForRarity(outRarity) : s1;
+      stats = scoreBraidStats(s2) > scoreBraidStats(s1) ? s2 : s1;
+    }
+
+    const added = addBraidInstance(working, chosenBraid.id, {
+      rarity: outRarity,
+      setId,
+      stats,
+      source: 'black_market',
+      markNew: true,
+    });
+    working = added.profile;
+    const setDef = getGearSetDef(setId);
+    result = {
+      category,
+      kind: 'braid',
+      baseId: chosenBraid.id,
+      name: `${chosenBraid.brand} ${chosenBraid.label}`,
+      subtitle: `${setDef ? `[${setDef.name}] · ` : ''}PE #${chosenBraid.pe} · ${chosenBraid.breakKg}kg · ${
+        stats.some((s) => s.id === 'braid_infinite_spool')
+          ? '∞ m'
+          : `${added.instance.maxLengthM}m`
+      }`,
+      rarity: outRarity,
+      setId,
+      qty: 1,
+      upgraded,
+      braidInstance: added.instance,
+    };
+  } else if (category === 'wire' || category === 'fluoro') {
+    const targetLeaderCat = category === 'wire' ? 'string_steel' : 'fluorocarbon';
+    const leaderPool = LEADERS.filter((l) => l.category === targetLeaderCat);
+    const chosenLeader = pickWeightedBlackMarketModel(leaderPool, inputBaseIds, avgInputPriceFc, outRarity);
+    const qty = Math.max(1, chosenLeader.packSize ?? LEADER_PACK_SIZE);
+    let stats: RolledTerminalStat[] = [];
+
+    if (outRarity === 'mythic') {
+      const perkId =
+        MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
+      stats = [{ id: perkId, value: 1 }];
+    } else if (outRarity !== 'basic') {
+      const s1 = rollTerminalStatsForRarity('leader', outRarity, {
+        isWireLeader: category === 'wire',
+      });
+      const s2 = useBestOfTwo
+        ? rollTerminalStatsForRarity('leader', outRarity, {
+            isWireLeader: category === 'wire',
+          })
+        : s1;
+      stats = scoreTerminalStats(s2) > scoreTerminalStats(s1) ? s2 : s1;
+      if (
+        outRarity === 'unique' &&
+        avgRank >= 3 &&
+        !stats.some((s) => s.id === 'term_indestructible') &&
+        Math.random() < 0.25 &&
+        stats.length > 0
+      ) {
+        stats = [...stats.slice(0, -1), { id: 'term_indestructible', value: 1 }];
+      }
+    }
+
+    const added = addTerminalInstanceToInventory(
+      working,
+      'leader',
+      chosenLeader.id,
+      outRarity,
+      qty,
+      'black_market',
+      true,
+      stats
+    );
+    working = added.profile;
+    result = {
+      category,
+      kind: 'leader',
+      baseId: chosenLeader.id,
+      name: chosenLeader.name,
+      subtitle: `${chosenLeader.diameterMm}mm · ${chosenLeader.breakKg}kg · ×${qty}`,
+      rarity: outRarity,
+      qty,
+      upgraded,
+      leaderInstance: added.instance,
+    };
+  } else {
+    const lurePool = LURES.filter((l) => l.category === category);
+    let chosenLure = pickWeightedBlackMarketModel(lurePool, inputBaseIds, avgInputPriceFc, outRarity);
+    let setId: GearSetId | undefined;
+    let stats: RolledLureStat[] = [];
+
+    if (outRarity === 'set') {
+      const setsWithCat = ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) =>
+        LURES.some((l) => l.category === category && s.lureGroups.includes(l.modelGroup))
+      );
+      const preferredSets = setsWithCat.filter((s) =>
+        LURES.some(
+          (l) =>
+            l.category === category &&
+            s.lureGroups.includes(l.modelGroup) &&
+            !inputBaseIds.has(l.id)
+        )
+      );
+      const setPool = preferredSets.length > 0 ? preferredSets : setsWithCat;
+      const pickedSet = setPool[Math.floor(Math.random() * setPool.length)];
+      if (pickedSet) {
+        setId = pickedSet.id;
+        const setLureCands = LURES.filter(
+          (l) => l.category === category && pickedSet.lureGroups.includes(l.modelGroup)
+        );
+        if (setLureCands.length > 0) {
+          chosenLure = pickWeightedBlackMarketModel(
+            setLureCands,
+            inputBaseIds,
+            avgInputPriceFc,
+            outRarity
+          );
+        }
+      }
+      const s1 = rollSetItemStatsForLure();
+      const s2 = useBestOfTwo ? rollSetItemStatsForLure() : s1;
+      stats = scoreLureStats(s2) > scoreLureStats(s1) ? s2 : s1;
+    } else if (outRarity !== 'basic') {
+      const s1 = rollLureStatsForRarity(outRarity, chosenLure);
+      const s2 = useBestOfTwo ? rollLureStatsForRarity(outRarity, chosenLure) : s1;
+      stats = scoreLureStats(s2) > scoreLureStats(s1) ? s2 : s1;
+    }
+
+    const colors = getColorsForCategory(chosenLure.category);
+    const chosenColor =
+      colors[Math.floor(Math.random() * colors.length)] ??
+      getLureColorById(chosenLure.defaultColorId);
+    const qty = chosenLure.category === 'softbait' ? Math.max(1, chosenLure.packSize || 10) : 1;
+    const added = addSpecialLureStack(
+      working,
+      chosenLure.id,
+      chosenColor.id,
+      qty,
+      outRarity,
+      stats,
+      setId,
+      undefined,
+      true
+    );
+    working = added.profile;
+    const setDef = getGearSetDef(setId);
+    result = {
+      category,
+      kind: 'lure',
+      baseId: chosenLure.id,
+      name: chosenLure.name,
+      subtitle: `${setDef ? `[${setDef.name}] · ` : ''}${chosenColor.name} · ${
+        chosenLure.category === 'softbait' ? `${qty}-pack` : `${chosenLure.weightG}g`
+      }`,
+      rarity: outRarity,
+      setId,
+      qty,
+      upgraded,
+      lureStackKey: added.stackKey,
+      lureColorId: chosenColor.id,
+      lureStats: stats,
+    };
+  }
+
+  working = {
+    ...working,
+    marketplaceRevision: (working.marketplaceRevision ?? 0) + 1,
+    updatedAt: Date.now(),
+  };
+
+  return { profile: working, result };
 }

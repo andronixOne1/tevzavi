@@ -265,10 +265,13 @@ import {
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
   evaluateSnagEvent,
+  exchangeBlackMarketItems,
   extractHardcoreLootDelta,
   fuseGearDuplicate,
   rerollGearInstanceStat,
   rollSnagSeverity,
+  type BlackMarketCategory,
+  type BlackMarketResultItem,
   type SnagSeverity,
   extractLoadoutIds,
   getBraidInstanceById,
@@ -514,7 +517,7 @@ export default function App() {
   const [gyroGate, setGyroGate] = useState<'prompt' | 'checking' | 'granted' | 'denied'>('prompt');
   const [gyroError, setGyroError] = useState<string | null>(null);
   const [screen, setScreen] = useState<'setup' | 'fishing' | 'customize' | 'lootbox'>('setup');
-  const [customizeInitialKind, setCustomizeInitialKind] = useState<'rod' | 'reel'>('rod');
+  const [customizeInitialKind, setCustomizeInitialKind] = useState<'rod' | 'reel' | 'black_market'>('rod');
   const [rodInstanceId, setRodInstanceId] = useState<string | undefined>(
     () => initialMigratedProfile?.lastLoadout?.rodInstanceId ?? initialMigratedProfile?.rodInstances?.[0]?.instanceId
   );
@@ -6384,6 +6387,134 @@ export default function App() {
     [activeReelInstance?.instanceId, activeRodInstance?.instanceId, profile, updateProfile]
   );
 
+  const handleBlackMarketExchange = useCallback(
+    (
+      category: BlackMarketCategory,
+      itemKeys: string[]
+    ): { ok: boolean; result?: BlackMarketResultItem; error?: string } => {
+      if (!profile) return { ok: false, error: 'Profile not loaded.' };
+      const res = exchangeBlackMarketItems(profile, category, itemKeys, {
+        braidInstanceId: activeBraidInstance?.instanceId,
+        leaderInstanceId: activeLeaderInstance?.instanceId,
+        lureStackKey: activeLureStackObj?.stackKey,
+      });
+      if (res.error || !res.result) {
+        return { ok: false, error: res.error ?? 'Exchange failed.' };
+      }
+      updateProfile(res.profile);
+      triggerCatchHaptic();
+      return { ok: true, result: res.result };
+    },
+    [
+      activeBraidInstance?.instanceId,
+      activeLeaderInstance?.instanceId,
+      activeLureStackObj?.stackKey,
+      profile,
+      updateProfile,
+    ]
+  );
+
+  const handleEquipBlackMarketResult = useCallback(
+    (result: BlackMarketResultItem) => {
+      if (!profile) return;
+      let nextLd = { ...loadout };
+      let nextBraidId = activeBraidInstance?.instanceId;
+      let nextLeaderId = activeLeaderInstance?.instanceId;
+      let nextRigId = activeRigInstance?.instanceId;
+      let nextLureKey = activeLureStackObj?.stackKey;
+      let clearKey = '';
+      let equippedLabel = result.name;
+      let swappedRig = false;
+
+      if (result.kind === 'braid' && result.braidInstance) {
+        const braid = BRAIDS.find((b) => b.id === result.baseId);
+        if (!braid) return;
+        nextLd = { ...nextLd, braid };
+        nextBraidId = result.braidInstance.instanceId;
+        setBraidInstanceId(nextBraidId);
+        clearKey = makeNewItemKey('braid', nextBraidId);
+        equippedLabel = `${braid.brand} ${braid.label}`;
+      } else if (result.kind === 'leader' && result.leaderInstance) {
+        const leader = LEADERS.find((l) => l.id === result.baseId);
+        if (!leader) return;
+        nextLd = { ...nextLd, leader };
+        nextLeaderId = result.leaderInstance.instanceId;
+        setLeaderInstanceId(nextLeaderId);
+        clearKey = makeNewItemKey('leader', nextLeaderId);
+        equippedLabel = leader.name;
+        if (
+          nextLd.lure.supportsRig &&
+          isMythicTerminalInstance(result.leaderInstance) &&
+          isMythicTerminalInstance(activeRigInstance)
+        ) {
+          const safeRigInst = profile.rigInstances?.find(
+            (i) =>
+              i.qty > 0 &&
+              !isMythicTerminalInstance(i) &&
+              RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+          );
+          nextRigId = safeRigInst?.instanceId;
+          const safeRig =
+            (safeRigInst && RIGS.find((r) => r.id === safeRigInst.baseId)) || RIGS[0];
+          nextLd = { ...nextLd, rig: safeRig };
+          if (safeRigInst?.weightId) {
+            const wSpec = WEIGHTS.find((w) => w.id === safeRigInst.weightId);
+            if (wSpec) nextLd = { ...nextLd, weight: wSpec };
+          }
+          setRigInstanceId(nextRigId);
+          swappedRig = true;
+        }
+      } else if (result.kind === 'lure' && result.lureStackKey && result.lureColorId) {
+        const lure = LURES.find((l) => l.id === result.baseId);
+        if (!lure) return;
+        nextLd = { ...nextLd, lure, lureColorId: result.lureColorId };
+        nextLureKey = result.lureStackKey;
+        setLureStackKey(nextLureKey);
+        if (!lure.supportsRig) {
+          nextRigId = undefined;
+          setRigInstanceId(undefined);
+        }
+        clearKey = makeNewItemKey('lure', nextLureKey);
+        equippedLabel = lure.name;
+      } else {
+        return;
+      }
+
+      setLoadout(nextLd);
+      const cleared = clearKey ? clearNewItemKeys(profile, [clearKey]) : profile;
+      updateProfile({
+        ...cleared,
+        lastLoadout: extractLoadoutIds(nextLd, {
+          rodInstanceId: activeRodInstance?.instanceId,
+          reelInstanceId: activeReelInstance?.instanceId,
+          braidInstanceId: nextBraidId,
+          leaderInstanceId: nextLeaderId,
+          rigInstanceId: nextRigId,
+          lureStackKey: nextLureKey,
+        }),
+        updatedAt: Date.now(),
+      });
+      if (swappedRig) {
+        showToast(t('toast.mythicSwapRig'), 'info', 3600);
+      } else {
+        showToast(t('toast.equippedItem', { name: equippedLabel }), 'success', 2000);
+      }
+    },
+    [
+      activeBraidInstance?.instanceId,
+      activeLeaderInstance?.instanceId,
+      activeLureStackObj?.stackKey,
+      activeReelInstance?.instanceId,
+      activeRigInstance,
+      activeRodInstance?.instanceId,
+      loadout,
+      profile,
+      showToast,
+      t,
+      updateProfile,
+    ]
+  );
+
   const handleBuyKeys = useCallback(
     (packId: string): { ok: boolean; error?: string; addedKeys?: number } => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
@@ -7525,9 +7656,14 @@ export default function App() {
             initialKind={customizeInitialKind}
             equippedRodInstanceId={activeRodInstance?.instanceId}
             equippedReelInstanceId={activeReelInstance?.instanceId}
+            equippedBraidInstanceId={activeBraidInstance?.instanceId}
+            equippedLeaderInstanceId={activeLeaderInstance?.instanceId}
+            equippedLureStackKey={activeLureStackObj?.stackKey}
             onUpgrade={handleUpgradeGear}
             onRerollStat={handleRerollGearStat}
             onFuseDuplicate={handleFuseGearDuplicate}
+            onBlackMarketExchange={handleBlackMarketExchange}
+            onEquipBlackMarketResult={handleEquipBlackMarketResult}
             onEquipInstance={(kind, instanceId) => {
               if (kind === 'rod') {
                 const inst = profile.rodInstances?.find((i) => i.instanceId === instanceId);

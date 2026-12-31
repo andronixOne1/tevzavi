@@ -692,7 +692,10 @@
 .active-set-row,
 .catch-bonus-lure-row.rarity-set,
 .jackpot-drop-row.rarity-set,
-.loot-bonus-lure-box.rarity-set {
+.loot-bonus-lure-box.rarity-set,
+.bm-item-card.rarity-set,
+.bm-slot.filled.rarity-set,
+.bm-result-card.rarity-set {
   border: 1.5px solid transparent !important;
   background:
     var(--irid-wash) padding-box,
@@ -723,6 +726,17 @@
     0 0 0 1px rgba(240, 171, 252, 0.34),
     0 0 22px rgba(232, 121, 249, 0.32),
     0 0 12px rgba(94, 234, 212, 0.22);
+  animation: iridShift 3.6s ease-in-out infinite;
+}
+
+.bm-item-card.rarity-set.selected {
+  border: 2px solid transparent !important;
+  background:
+    var(--irid-wash-active) padding-box,
+    linear-gradient(180deg, #241932 0%, #161326 100%) padding-box,
+    var(--irid-grad) border-box !important;
+  background-size: 100% 100%, 100% 100%, 280% 280% !important;
+  box-shadow: 0 0 0 2px #f472b6, 0 0 18px rgba(232, 121, 249, 0.35);
   animation: iridShift 3.6s ease-in-out infinite;
 }
 
@@ -758,7 +772,8 @@
 /* 4. Small Pills & Badges (crisp #fdf4ff text on obsidian + moving iridescent rim) */
 .rarity-pill.rarity-set,
 .rarity-mini-tag.rarity-set,
-.set-name-pill.iridescent {
+.set-name-pill.iridescent,
+.bm-odds-pill.rarity-set {
   border: 1.25px solid transparent !important;
   background:
     linear-gradient(135deg, rgba(240, 171, 252, 0.16), rgba(94, 234, 212, 0.12)) padding-box,
@@ -817,6 +832,10 @@
   .catch-bonus-lure-row.rarity-set,
   .jackpot-drop-row.rarity-set,
   .loot-bonus-lure-box.rarity-set,
+  .bm-item-card.rarity-set,
+  .bm-item-card.rarity-set.selected,
+  .bm-slot.filled.rarity-set,
+  .bm-result-card.rarity-set,
   .item-info-modal.rarity-set,
   .loot-reveal-stage.rarity-set,
   .select-chip.rarity-set .item-thumb-frame,
@@ -824,7 +843,8 @@
   .trade-inv-row.rarity-set .item-thumb-frame,
   .rarity-pill.rarity-set,
   .rarity-mini-tag.rarity-set,
-  .set-name-pill.iridescent {
+  .set-name-pill.iridescent,
+  .bm-odds-pill.rarity-set {
     animation: none !important;
     background-position: 0% 50%, 0% 50%, 30% 50% !important;
   }

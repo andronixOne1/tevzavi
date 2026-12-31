@@ -1410,7 +1410,7 @@ export interface OwnedBraidInstance {
   maxLengthM: number;
   remainingLengthM: number;
   obtainedAt: number;
-  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace' | 'black_market';
 }
 
 // ==================== TERMINAL TACKLE (LEADERS & RIGS) RPG SYSTEM ====================
@@ -1521,7 +1521,7 @@ export interface OwnedTerminalInstance {
   weightId?: string;
   weightG?: number;
   obtainedAt: number;
-  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
+  source: 'shop' | 'lootbox' | 'migrated' | 'marketplace' | 'black_market';
 }
 
 export const TERMINAL_STAT_DEFS: TerminalStatDef[] = [

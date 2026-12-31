@@ -6,12 +6,18 @@ import {
   Coins,
   Disc,
   GitMerge,
+  Lock,
   RefreshCw,
+  Repeat2,
   Sliders,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react';
-import { REELS, RODS } from '../data/tackle';
+import { BRAIDS, LEADERS, LURES, REELS, RODS } from '../data/tackle';
+import { getLureColorById } from '../data/lureColors';
+import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
+import { ItemThumbnail } from './ItemThumbnail';
 import { Workshop3DPreview } from './Workshop3DPreview';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity, translateRodAction } from '../i18n/translations';
@@ -19,9 +25,14 @@ import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatUpgradePartBonus,
   getLocalizedGearStat,
+  getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 import {
+  formatBraidStatLabel,
+  formatLureStatLabel,
+  formatStatLabel,
+  formatTerminalStatLabel,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
   getGearSetDef,
@@ -31,19 +42,23 @@ import {
   getUpgradeCostFc,
   getUpgradeCount,
   getUpgradeSlotsForKind,
-  formatStatLabel,
   MASTERWORK_STAT_BONUS_PCT,
   MAX_ITEM_UPGRADES,
   MAX_TEMPER_LEVEL,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
+  type GearSetId,
   type ItemRarity,
   type OwnedGearInstance,
   type RolledStat,
 } from '../data/rpgItems';
 import {
+  getBlackMarketItemMaxSelect,
+  getBlackMarketOdds,
   isItemLocked,
   isItemNew,
+  type BlackMarketCategory,
+  type BlackMarketResultItem,
   type NewItemKind,
   type PlayerProfile,
 } from '../engine/economy';
@@ -65,11 +80,52 @@ import {
 } from '../data/lureSort';
 import { ReelSortBar, RodSortBar } from './LureSortBar';
 
+type WorkshopTab = 'rod' | 'reel' | 'black_market';
+
+interface BlackMarketEntry {
+  key: string;
+  baseId: string;
+  name: string;
+  subtitle: string;
+  rarity: ItemRarity;
+  setId?: GearSetId;
+  qty: number;
+  maxSelect: number;
+  isEquipped: boolean;
+  isLocked: boolean;
+  isMythic: boolean;
+  isNew: boolean;
+  statLabels: string[];
+  visual: Item3DVisualSpec;
+  accentColor: string;
+}
+
+const BM_CATEGORIES: { id: BlackMarketCategory; labelKey: string }[] = [
+  { id: 'line', labelKey: 'ws.bmCatLine' },
+  { id: 'wire', labelKey: 'ws.bmCatWire' },
+  { id: 'fluoro', labelKey: 'ws.bmCatFluoro' },
+  { id: 'spoon', labelKey: 'ws.bmCatSpoon' },
+  { id: 'hardbait', labelKey: 'ws.bmCatHardbait' },
+  { id: 'softbait', labelKey: 'ws.bmCatSoftbait' },
+];
+
+const BM_RARITY_SORT_RANK: Record<ItemRarity, number> = {
+  basic: 0,
+  uncommon: 1,
+  rare: 2,
+  set: 3,
+  unique: 4,
+  mythic: 5,
+};
+
 interface CustomizePageProps {
   profile: PlayerProfile;
-  initialKind?: 'rod' | 'reel';
+  initialKind?: WorkshopTab;
   equippedRodInstanceId?: string;
   equippedReelInstanceId?: string;
+  equippedBraidInstanceId?: string;
+  equippedLeaderInstanceId?: string;
+  equippedLureStackKey?: string;
   onUpgrade: (
     kind: 'rod' | 'reel',
     instanceId: string,
@@ -103,6 +159,15 @@ interface CustomizePageProps {
     costFc?: number;
     error?: string;
   };
+  onBlackMarketExchange?: (
+    category: BlackMarketCategory,
+    itemKeys: string[]
+  ) => {
+    ok: boolean;
+    result?: BlackMarketResultItem;
+    error?: string;
+  };
+  onEquipBlackMarketResult?: (result: BlackMarketResultItem) => void;
   onEquipInstance: (kind: 'rod' | 'reel', instanceId: string) => void;
   onMarkItemSeen?: (kind: NewItemKind, idOrKey: string) => void;
   onBack: () => void;
@@ -113,15 +178,26 @@ export function CustomizePage({
   initialKind = 'rod',
   equippedRodInstanceId,
   equippedReelInstanceId,
+  equippedBraidInstanceId,
+  equippedLeaderInstanceId,
+  equippedLureStackKey,
   onUpgrade,
   onRerollStat,
   onFuseDuplicate,
+  onBlackMarketExchange,
+  onEquipBlackMarketResult,
   onEquipInstance,
   onMarkItemSeen,
   onBack,
 }: CustomizePageProps) {
   const { lang, t } = useI18n();
-  const [kind, setKind] = useState<'rod' | 'reel'>(initialKind);
+  const [kind, setKind] = useState<WorkshopTab>(initialKind);
+  const [bmCategory, setBmCategory] = useState<BlackMarketCategory>('softbait');
+  const [bmSelectedKeys, setBmSelectedKeys] = useState<string[]>([]);
+  const [bmSort, setBmSort] = useState<'clutter' | 'best' | 'name'>('clutter');
+  const [bmResult, setBmResult] = useState<BlackMarketResultItem | null>(null);
+  const [bmFeedback, setBmFeedback] = useState<{ text: string; tone: 'ok' | 'promote' | 'err' } | null>(null);
+  const gearKind: 'rod' | 'reel' = kind === 'reel' ? 'reel' : 'rod';
   const [rodSort, setRodSort] = useState<RodSortState>(() => loadRodSortState());
   const handleRodSortChange = (next: RodSortState) => {
     setRodSort(next);
@@ -133,7 +209,7 @@ export function CustomizePage({
     saveReelSortState(next);
   };
   const instances = useMemo<OwnedGearInstance[]>(() => {
-    if (kind === 'rod') {
+    if (gearKind === 'rod') {
       return [...(profile.rodInstances ?? [])].sort((a, b) => {
         const ra = RODS.find((r) => r.id === a.baseId);
         const rb = RODS.find((r) => r.id === b.baseId);
@@ -147,15 +223,15 @@ export function CustomizePage({
       if (!ra || !rb) return 0;
       return compareReels(ra, rb, reelSort, a.instanceId, b.instanceId, a, b);
     });
-  }, [kind, profile.rodInstances, profile.reelInstances, rodSort, reelSort]);
+  }, [gearKind, profile.rodInstances, profile.reelInstances, rodSort, reelSort]);
 
   const [selectedId, setSelectedId] = useState<string>(() => {
-    if (kind === 'rod' && equippedRodInstanceId) return equippedRodInstanceId;
-    if (kind === 'reel' && equippedReelInstanceId) return equippedReelInstanceId;
+    if (gearKind === 'rod' && equippedRodInstanceId) return equippedRodInstanceId;
+    if (gearKind === 'reel' && equippedReelInstanceId) return equippedReelInstanceId;
     return instances[0]?.instanceId ?? '';
   });
   const [selectedSlotId, setSelectedSlotId] = useState<string>(() =>
-    getUpgradeSlotsForKind(initialKind)[0].id
+    getUpgradeSlotsForKind(initialKind === 'reel' ? 'reel' : 'rod')[0].id
   );
   const [selectedStatIdx, setSelectedStatIdx] = useState<number | null>(null);
   const [selectedDonorId, setSelectedDonorId] = useState<string | null>(null);
@@ -170,15 +246,15 @@ export function CustomizePage({
 
   const activeInst =
     instances.find((i) => i.instanceId === selectedId) ?? instances[0] ?? null;
-  const slots = getUpgradeSlotsForKind(kind);
+  const slots = getUpgradeSlotsForKind(gearKind);
   const activeSlot = slots.find((s) => s.id === selectedSlotId) ?? slots[0];
   const equippedId =
-    kind === 'rod' ? equippedRodInstanceId : equippedReelInstanceId;
+    gearKind === 'rod' ? equippedRodInstanceId : equippedReelInstanceId;
 
   const baseRod =
-    kind === 'rod' && activeInst ? RODS.find((r) => r.id === activeInst.baseId) : undefined;
+    gearKind === 'rod' && activeInst ? RODS.find((r) => r.id === activeInst.baseId) : undefined;
   const baseReel =
-    kind === 'reel' && activeInst ? REELS.find((r) => r.id === activeInst.baseId) : undefined;
+    gearKind === 'reel' && activeInst ? REELS.find((r) => r.id === activeInst.baseId) : undefined;
   const basePriceFc = baseRod?.priceFc ?? baseReel?.priceFc ?? 200;
   const baseName = baseRod?.name ?? baseReel?.name ?? 'Gear';
   const baseSub = baseRod
@@ -205,12 +281,12 @@ export function CustomizePage({
       const er = getEffectiveGearRarity(inst);
       if (er === 'basic') continue;
       if (inst.instanceId === equippedId) continue;
-      if (isItemLocked(profile, kind, inst.instanceId)) continue;
+      if (isItemLocked(profile, gearKind, inst.instanceId)) continue;
       const key = `${inst.baseId}::${er}`;
       map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
-  }, [equippedId, instances, kind, profile]);
+  }, [equippedId, gearKind, instances, profile]);
 
   const eligibleDonors = useMemo(() => {
     if (!activeInst || effRarity === 'basic' || curTemper >= MAX_TEMPER_LEVEL) {
@@ -219,29 +295,269 @@ export function CustomizePage({
     return instances.filter((inst) => {
       if (inst.instanceId === activeInst.instanceId) return false;
       if (inst.instanceId === equippedId) return false;
-      if (isItemLocked(profile, kind, inst.instanceId)) return false;
+      if (isItemLocked(profile, gearKind, inst.instanceId)) return false;
       return inst.baseId === activeInst.baseId && getEffectiveGearRarity(inst) === effRarity;
     });
-  }, [activeInst, curTemper, effRarity, equippedId, instances, kind, profile]);
+  }, [activeInst, curTemper, effRarity, equippedId, gearKind, instances, profile]);
 
   const activeDonor =
     eligibleDonors.find((d) => d.instanceId === selectedDonorId) ?? null;
 
-  const switchKind = (next: 'rod' | 'reel') => {
+  const bmEquipped = useMemo(
+    () => ({
+      braidInstanceId: equippedBraidInstanceId,
+      leaderInstanceId: equippedLeaderInstanceId,
+      lureStackKey: equippedLureStackKey,
+    }),
+    [equippedBraidInstanceId, equippedLeaderInstanceId, equippedLureStackKey]
+  );
+
+  const bmEntriesByCategory = useMemo<Record<BlackMarketCategory, BlackMarketEntry[]>>(() => {
+    const map: Record<BlackMarketCategory, BlackMarketEntry[]> = {
+      line: [],
+      wire: [],
+      fluoro: [],
+      spoon: [],
+      hardbait: [],
+      softbait: [],
+    };
+
+    for (const b of profile.braidInstances ?? []) {
+      const spec = BRAIDS.find((x) => x.id === b.baseId);
+      if (!spec) continue;
+      const check = getBlackMarketItemMaxSelect(profile, 'line', b.instanceId, bmEquipped);
+      const rar = b.rarity ?? 'basic';
+      map.line.push({
+        key: b.instanceId,
+        baseId: b.baseId,
+        name: `${spec.brand} ${spec.label}`,
+        subtitle: `PE #${spec.pe} · ${b.stats.some((s) => s.id === 'braid_infinite_spool') ? '∞ m' : `${b.remainingLengthM}/${b.maxLengthM}m`}`,
+        rarity: rar,
+        setId: b.setId,
+        qty: 1,
+        maxSelect: check.max,
+        isEquipped: b.instanceId === equippedBraidInstanceId,
+        isLocked: isItemLocked(profile, 'braid', b.instanceId),
+        isMythic: rar === 'mythic',
+        isNew: isItemNew(profile, 'braid', b.instanceId),
+        statLabels: b.stats.map((s) => formatBraidStatLabel(s, lang)),
+        visual: { kind: 'braid', spec },
+        accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
+      });
+    }
+
+    for (const ld of profile.leaderInstances ?? []) {
+      if (ld.qty <= 0 || ld.baseId === 'none') continue;
+      const spec = LEADERS.find((x) => x.id === ld.baseId);
+      if (!spec || spec.category === 'none') continue;
+      const cat: BlackMarketCategory = spec.category === 'string_steel' ? 'wire' : 'fluoro';
+      const check = getBlackMarketItemMaxSelect(profile, cat, ld.instanceId, bmEquipped);
+      const rar = ld.rarity ?? 'basic';
+      map[cat].push({
+        key: ld.instanceId,
+        baseId: ld.baseId,
+        name: spec.name,
+        subtitle: `${spec.diameterMm}mm · ${spec.breakKg}kg · ×${ld.qty}`,
+        rarity: rar,
+        qty: ld.qty,
+        maxSelect: check.max,
+        isEquipped: ld.instanceId === equippedLeaderInstanceId,
+        isLocked: isItemLocked(profile, 'leader', ld.instanceId),
+        isMythic: rar === 'mythic',
+        isNew: isItemNew(profile, 'leader', ld.instanceId),
+        statLabels: (ld.stats ?? []).map((s) => formatTerminalStatLabel(s, lang)),
+        visual: { kind: 'leader', spec },
+        accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
+      });
+    }
+
+    for (const [key, stack] of Object.entries(profile.ownedLures ?? {})) {
+      if (!stack || stack.qty <= 0) continue;
+      const spec = LURES.find((x) => x.id === stack.lureId);
+      if (!spec) continue;
+      const cat: BlackMarketCategory = spec.category;
+      const check = getBlackMarketItemMaxSelect(profile, cat, key, bmEquipped);
+      const rar = stack.rarity ?? 'basic';
+      const color = getLureColorById(stack.colorId);
+      map[cat].push({
+        key,
+        baseId: spec.id,
+        name: spec.name,
+        subtitle: `${color.name} · ${cat === 'softbait' ? `×${stack.qty}` : stack.qty > 1 ? `×${stack.qty}` : `${spec.weightG}g`}`,
+        rarity: rar,
+        setId: stack.setId,
+        qty: stack.qty,
+        maxSelect: check.max,
+        isEquipped: key === equippedLureStackKey,
+        isLocked: isItemLocked(profile, 'lure', key),
+        isMythic: rar === 'mythic',
+        isNew: isItemNew(profile, 'lure', key),
+        statLabels: (stack.stats ?? []).map((s) => formatLureStatLabel(s, lang)),
+        visual: { kind: 'lure', spec, colorId: stack.colorId },
+        accentColor: color.primaryHex || (RARITY_META[rar]?.color ?? '#94a3b8'),
+      });
+    }
+
+    return map;
+  }, [bmEquipped, equippedBraidInstanceId, equippedLeaderInstanceId, equippedLureStackKey, lang, profile]);
+
+  const bmEligibleCounts = useMemo<Record<BlackMarketCategory, number>>(() => {
+    const out: Record<BlackMarketCategory, number> = {
+      line: 0, wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
+    };
+    for (const { id } of BM_CATEGORIES) {
+      out[id] = bmEntriesByCategory[id].reduce((sum, e) => sum + e.maxSelect, 0);
+    }
+    return out;
+  }, [bmEntriesByCategory]);
+
+  const bmSortedEntries = useMemo(() => {
+    const list = [...bmEntriesByCategory[bmCategory]];
+    list.sort((a, b) => {
+      if (a.maxSelect > 0 !== b.maxSelect > 0) return a.maxSelect > 0 ? -1 : 1;
+      if (bmSort === 'name') return a.name.localeCompare(b.name);
+      const ra = BM_RARITY_SORT_RANK[a.rarity] ?? 0;
+      const rb = BM_RARITY_SORT_RANK[b.rarity] ?? 0;
+      if (bmSort === 'best') {
+        if (rb !== ra) return rb - ra;
+        return a.name.localeCompare(b.name);
+      }
+      if (ra !== rb) return ra - rb;
+      return a.name.localeCompare(b.name);
+    });
+    return list;
+  }, [bmCategory, bmEntriesByCategory, bmSort]);
+
+  const bmEntryMap = useMemo(() => {
+    const m = new Map<string, BlackMarketEntry>();
+    for (const e of bmEntriesByCategory[bmCategory]) m.set(e.key, e);
+    return m;
+  }, [bmCategory, bmEntriesByCategory]);
+
+  const bmSelectedCountMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const k of bmSelectedKeys) m.set(k, (m.get(k) ?? 0) + 1);
+    return m;
+  }, [bmSelectedKeys]);
+
+  const bmSelectedRarities = useMemo<ItemRarity[]>(
+    () => bmSelectedKeys.map((k) => bmEntryMap.get(k)?.rarity ?? 'basic'),
+    [bmEntryMap, bmSelectedKeys]
+  );
+
+  const bmOdds = useMemo(
+    () => getBlackMarketOdds(bmCategory, bmSelectedRarities),
+    [bmCategory, bmSelectedRarities]
+  );
+
+  const switchKind = (next: WorkshopTab) => {
     setKind(next);
-    const list = next === 'rod' ? profile.rodInstances ?? [] : profile.reelInstances ?? [];
-    const pref = next === 'rod' ? equippedRodInstanceId : equippedReelInstanceId;
-    setSelectedId((pref && list.some((i) => i.instanceId === pref) ? pref : list[0]?.instanceId) ?? '');
-    setSelectedSlotId(getUpgradeSlotsForKind(next)[0].id);
-    setSelectedStatIdx(null);
-    setSelectedDonorId(null);
-    setFeedback(null);
-    setFusionFeedback(null);
+    if (next === 'rod' || next === 'reel') {
+      const list = next === 'rod' ? profile.rodInstances ?? [] : profile.reelInstances ?? [];
+      const pref = next === 'rod' ? equippedRodInstanceId : equippedReelInstanceId;
+      setSelectedId((pref && list.some((i) => i.instanceId === pref) ? pref : list[0]?.instanceId) ?? '');
+      setSelectedSlotId(getUpgradeSlotsForKind(next)[0].id);
+      setSelectedStatIdx(null);
+      setSelectedDonorId(null);
+      setFeedback(null);
+      setFusionFeedback(null);
+    } else {
+      setBmFeedback(null);
+    }
   };
+
+  const handleSelectBmCategory = (cat: BlackMarketCategory) => {
+    setBmCategory(cat);
+    setBmSelectedKeys([]);
+    setBmFeedback(null);
+  };
+
+  const handleBmAutoFill = () => {
+    const pool = [...bmEntriesByCategory[bmCategory]]
+      .filter((e) => e.maxSelect > 0)
+      .sort((a, b) => (BM_RARITY_SORT_RANK[a.rarity] ?? 0) - (BM_RARITY_SORT_RANK[b.rarity] ?? 0));
+    const picks: string[] = [];
+    for (const e of pool) {
+      if (picks.length >= 3) break;
+      const take = Math.min(e.maxSelect, 3 - picks.length);
+      for (let i = 0; i < take; i++) picks.push(e.key);
+    }
+    setBmSelectedKeys(picks);
+    setBmFeedback(null);
+  };
+
+  const handleBmToggleEntry = (entry: BlackMarketEntry) => {
+    if (entry.maxSelect <= 0) return;
+    setBmFeedback(null);
+    setBmSelectedKeys((prev) => {
+      const count = prev.filter((k) => k === entry.key).length;
+      if (count < entry.maxSelect && prev.length < 3) {
+        return [...prev, entry.key];
+      }
+      if (count > 0) {
+        const idx = prev.lastIndexOf(entry.key);
+        const next = [...prev];
+        next.splice(idx, 1);
+        return next;
+      }
+      return prev;
+    });
+  };
+
+  const handleBmRemoveSlot = (slotIdx: number) => {
+    setBmSelectedKeys((prev) => prev.filter((_, i) => i !== slotIdx));
+    setBmFeedback(null);
+  };
+
+  const handleBmExchange = () => {
+    if (bmSelectedKeys.length !== 3 || !onBlackMarketExchange) return;
+    const res = onBlackMarketExchange(bmCategory, bmSelectedKeys);
+    if (!res.ok || !res.result) {
+      playErrorSfx();
+      setBmFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
+      return;
+    }
+    if (res.result.upgraded) {
+      playWorkshopPromoteSfx();
+    } else {
+      playWorkshopInstallSfx();
+    }
+    setBmResult(res.result);
+    setBmSelectedKeys([]);
+    setBmFeedback(null);
+  };
+
+  const bmResultVisual = useMemo<Item3DVisualSpec | null>(() => {
+    if (!bmResult) return null;
+    if (bmResult.kind === 'braid') {
+      const spec = BRAIDS.find((b) => b.id === bmResult.baseId);
+      return spec ? { kind: 'braid', spec } : null;
+    }
+    if (bmResult.kind === 'leader') {
+      const spec = LEADERS.find((l) => l.id === bmResult.baseId);
+      return spec ? { kind: 'leader', spec } : null;
+    }
+    const spec = LURES.find((l) => l.id === bmResult.baseId);
+    return spec ? { kind: 'lure', spec, colorId: bmResult.lureColorId } : null;
+  }, [bmResult]);
+
+  const bmResultStatLabels = useMemo<string[]>(() => {
+    if (!bmResult) return [];
+    if (bmResult.kind === 'braid' && bmResult.braidInstance) {
+      return bmResult.braidInstance.stats.map((s) => formatBraidStatLabel(s, lang));
+    }
+    if (bmResult.kind === 'leader' && bmResult.leaderInstance) {
+      return bmResult.leaderInstance.stats.map((s) => formatTerminalStatLabel(s, lang));
+    }
+    if (bmResult.kind === 'lure' && bmResult.lureStats) {
+      return bmResult.lureStats.map((s) => formatLureStatLabel(s, lang));
+    }
+    return [];
+  }, [bmResult, lang]);
 
   const handleInstall = (optionId: string) => {
     if (!activeInst) return;
-    const res = onUpgrade(kind, activeInst.instanceId, activeSlot.id, optionId);
+    const res = onUpgrade(gearKind, activeInst.instanceId, activeSlot.id, optionId);
     if (!res.ok) {
       playErrorSfx();
       setFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
@@ -260,7 +576,7 @@ export function CustomizePage({
       playWorkshopInstallSfx();
       setFeedback({
         text: t('ws.installedUpgrade', {
-          slot: getLocalizedUpgradeSlot(kind, activeSlot.id, lang).label,
+          slot: getLocalizedUpgradeSlot(gearKind, activeSlot.id, lang).label,
           count: curUpgrades + 1,
           max: MAX_ITEM_UPGRADES,
         }),
@@ -271,7 +587,7 @@ export function CustomizePage({
 
   const handleReroll = () => {
     if (!activeInst || selectedStatIdx === null) return;
-    const res = onRerollStat(kind, activeInst.instanceId, selectedStatIdx);
+    const res = onRerollStat(gearKind, activeInst.instanceId, selectedStatIdx);
     if (!res.ok) {
       playErrorSfx();
       setFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
@@ -288,7 +604,7 @@ export function CustomizePage({
 
   const handleFuse = () => {
     if (!activeInst || !activeDonor) return;
-    const res = onFuseDuplicate(kind, activeInst.instanceId, activeDonor.instanceId);
+    const res = onFuseDuplicate(gearKind, activeInst.instanceId, activeDonor.instanceId);
     if (!res.ok) {
       playErrorSfx();
       setFusionFeedback({ text: res.error ?? t('ws.upgradeFailed'), tone: 'err' });
@@ -304,8 +620,8 @@ export function CustomizePage({
 
   const isEquipped =
     activeInst &&
-    ((kind === 'rod' && activeInst.instanceId === equippedRodInstanceId) ||
-      (kind === 'reel' && activeInst.instanceId === equippedReelInstanceId));
+    ((gearKind === 'rod' && activeInst.instanceId === equippedRodInstanceId) ||
+      (gearKind === 'reel' && activeInst.instanceId === equippedReelInstanceId));
 
   return (
     <div className="rpg-page-screen">
@@ -324,31 +640,368 @@ export function CustomizePage({
         </div>
       </div>
 
-      <div className="rpg-tab-row">
+      <div className="rpg-tab-row rpg-tab-row-3">
         <button
           type="button"
           className={`rpg-tab-btn ${kind === 'rod' ? 'active' : ''}`}
           onClick={() => switchKind('rod')}
         >
-          <Sliders size={14} strokeWidth={1.7} /> {t('setup.rods')} ({profile.rodInstances?.length ?? 0})
+          <Sliders size={14} strokeWidth={1.7} />
+          <span className="rpg-tab-label">{t('setup.rods')} ({profile.rodInstances?.length ?? 0})</span>
         </button>
         <button
           type="button"
           className={`rpg-tab-btn ${kind === 'reel' ? 'active' : ''}`}
           onClick={() => switchKind('reel')}
         >
-          <Disc size={14} strokeWidth={1.7} /> {t('setup.reels')} ({profile.reelInstances?.length ?? 0})
+          <Disc size={14} strokeWidth={1.7} />
+          <span className="rpg-tab-label">{t('setup.reels')} ({profile.reelInstances?.length ?? 0})</span>
+        </button>
+        <button
+          type="button"
+          className={`rpg-tab-btn bm-tab-btn ${kind === 'black_market' ? 'active' : ''}`}
+          onClick={() => switchKind('black_market')}
+        >
+          <Repeat2 size={14} strokeWidth={1.8} />
+          <span className="rpg-tab-label">{t('ws.bmTab')}</span>
         </button>
       </div>
 
       <div className="rpg-page-scroll">
-        {instances.length === 0 ? (
+        {kind === 'black_market' ? (
+          <div className="bm-panel">
+            <div className="bm-banner">
+              <div className="bm-banner-icon" aria-hidden="true">
+                <Repeat2 size={18} strokeWidth={2} />
+              </div>
+              <div className="bm-banner-copy">
+                <h3>{t('ws.bmTitle')}</h3>
+                <p>{t('ws.bmSub')}</p>
+              </div>
+            </div>
+
+            <div className="bm-cat-grid" role="tablist">
+              {BM_CATEGORIES.map((cat) => {
+                const active = bmCategory === cat.id;
+                const count = bmEligibleCounts[cat.id];
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`bm-cat-pill ${active ? 'active' : ''}`}
+                    onClick={() => handleSelectBmCategory(cat.id)}
+                  >
+                    <span className="bm-cat-label">{t(cat.labelKey)}</span>
+                    <span className="bm-cat-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {bmResult && bmResultVisual && (
+              <div
+                className={`bm-result-card rarity-${bmResult.rarity}`}
+                style={
+                  bmResult.rarity === 'set'
+                    ? undefined
+                    : {
+                        borderColor: RARITY_META[bmResult.rarity].borderColor,
+                        boxShadow: RARITY_META[bmResult.rarity].glow,
+                      }
+                }
+              >
+                <div className="bm-result-head">
+                  <span className="bm-result-title">
+                    <Sparkles size={13} /> {t('ws.bmResultTitle')}
+                  </span>
+                  {bmResult.upgraded && (
+                    <span className="bm-upgraded-pill">{t('ws.bmUpgraded')}</span>
+                  )}
+                  <button
+                    type="button"
+                    className="bm-result-close"
+                    aria-label={t('common.close')}
+                    onClick={() => setBmResult(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="bm-result-body">
+                  <ItemThumbnail
+                    item={bmResultVisual}
+                    accentColor={RARITY_META[bmResult.rarity].color}
+                    size="md"
+                  />
+                  <div className="bm-result-info">
+                    <div className="bm-result-badges">
+                      <span
+                        className={`rarity-pill rarity-${bmResult.rarity}`}
+                        style={
+                          bmResult.rarity === 'set'
+                            ? undefined
+                            : {
+                                color: RARITY_META[bmResult.rarity].color,
+                                borderColor: RARITY_META[bmResult.rarity].borderColor,
+                                background: RARITY_META[bmResult.rarity].bgTint,
+                              }
+                        }
+                      >
+                        {translateRarity(bmResult.rarity, lang)}
+                      </span>
+                      {bmResult.setId && getGearSetDef(bmResult.setId) && (
+                        <span className="set-name-pill iridescent">
+                          {getGearSetDef(bmResult.setId)!.shortName}
+                        </span>
+                      )}
+                    </div>
+                    <div className="bm-result-name">{bmResult.name}</div>
+                    <div className="bm-result-sub">{bmResult.subtitle}</div>
+                    {bmResultStatLabels.length > 0 && (
+                      <div className="bm-result-stats">
+                        {bmResultStatLabels.map((lbl, idx) => (
+                          <span key={idx} className="bm-stat-chip">
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {bmResult.rarity === 'mythic' && bmResult.leaderInstance?.stats?.[0] && (
+                      <p className="bm-mythic-desc">
+                        {getLocalizedTerminalStat(bmResult.leaderInstance.stats[0].id, lang).desc}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {onEquipBlackMarketResult && (
+                  <button
+                    type="button"
+                    className="bm-equip-result-btn"
+                    onClick={() => {
+                      playEquipSfx();
+                      onEquipBlackMarketResult(bmResult);
+                    }}
+                  >
+                    {t('lb.equipNow')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="bm-altar">
+              <div className="bm-slots-row">
+                <div className="bm-offer-slots">
+                  {[0, 1, 2].map((idx) => {
+                    const key = bmSelectedKeys[idx];
+                    const entry = key ? bmEntryMap.get(key) : undefined;
+                    if (!entry) {
+                      return (
+                        <div key={idx} className="bm-slot empty">
+                          <span className="bm-slot-plus">+</span>
+                          <span className="bm-slot-empty-lbl">{t('ws.bmSlotEmpty')}</span>
+                        </div>
+                      );
+                    }
+                    const rm = RARITY_META[entry.rarity];
+                    return (
+                      <button
+                        key={`${key}-${idx}`}
+                        type="button"
+                        className={`bm-slot filled rarity-${entry.rarity}`}
+                        style={entry.rarity === 'set' ? undefined : { borderColor: rm.borderColor }}
+                        onClick={() => handleBmRemoveSlot(idx)}
+                        title={entry.name}
+                      >
+                        <span className="bm-slot-remove" aria-hidden="true">
+                          <X size={10} strokeWidth={2.5} />
+                        </span>
+                        <ItemThumbnail item={entry.visual} accentColor={entry.accentColor} size="sm" />
+                        <span className="bm-slot-name">{entry.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <ArrowRight size={16} className="bm-arrow" aria-hidden="true" />
+                <div className={`bm-slot-output ${bmSelectedKeys.length === 3 ? 'ready' : ''}`}>
+                  <Sparkles size={18} />
+                  <span>{t('ws.bmMystery')}</span>
+                </div>
+              </div>
+
+              <div className="bm-odds-strip">
+                <span className="bm-odds-label">{t('ws.bmOddsLabel')}:</span>
+                <div className="bm-odds-pills">
+                  {(['basic', 'uncommon', 'rare', 'unique', 'set', 'mythic'] as ItemRarity[])
+                    .filter((r) => bmOdds[r] >= 0.005)
+                    .map((r) => (
+                      <span
+                        key={r}
+                        className={`bm-odds-pill rarity-${r}`}
+                        style={
+                          r === 'set'
+                            ? undefined
+                            : {
+                                color: RARITY_META[r].color,
+                                borderColor: RARITY_META[r].borderColor,
+                              }
+                        }
+                      >
+                        {translateRarity(r, lang)} {Math.round(bmOdds[r] * 100)}%
+                      </span>
+                    ))}
+                </div>
+              </div>
+
+              {bmFeedback && (
+                <div className={`rpg-feedback ${bmFeedback.tone}`}>{bmFeedback.text}</div>
+              )}
+
+              <div className="bm-actions">
+                <button
+                  type="button"
+                  className="bm-sec-btn"
+                  disabled={bmEligibleCounts[bmCategory] < 3}
+                  onClick={handleBmAutoFill}
+                >
+                  {t('ws.bmAutoFill')}
+                </button>
+                {bmSelectedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    className="bm-sec-btn"
+                    onClick={() => {
+                      setBmSelectedKeys([]);
+                      setBmFeedback(null);
+                    }}
+                  >
+                    {t('ws.bmClear')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="bm-exchange-btn"
+                  disabled={bmSelectedKeys.length !== 3}
+                  onClick={handleBmExchange}
+                >
+                  <Repeat2 size={14} strokeWidth={2.2} />
+                  {bmSelectedKeys.length === 3
+                    ? t('ws.bmExchangeBtn', { count: 3 })
+                    : t('ws.bmNeedThree')}
+                </button>
+              </div>
+            </div>
+
+            <div className="bm-inv-head">
+              <span className="bm-inv-hint">
+                {bmEligibleCounts[bmCategory] < 3
+                  ? t('ws.bmNoEligible')
+                  : t('ws.bmSelectHint')}
+              </span>
+              <div className="bm-sort-row">
+                {(
+                  [
+                    ['clutter', 'ws.bmSortClutter'],
+                    ['best', 'ws.bmSortBest'],
+                    ['name', 'ws.bmSortName'],
+                  ] as const
+                ).map(([id, lbl]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`bm-sort-pill ${bmSort === id ? 'active' : ''}`}
+                    onClick={() => setBmSort(id)}
+                  >
+                    {t(lbl)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {bmSortedEntries.length === 0 ? (
+              <div className="rpg-empty-card">
+                <p>{t('ws.bmEmpty')}</p>
+              </div>
+            ) : (
+              <div className="bm-grid">
+                {bmSortedEntries.map((entry) => {
+                  const selCount = bmSelectedCountMap.get(entry.key) ?? 0;
+                  const rm = RARITY_META[entry.rarity];
+                  const disabled = entry.maxSelect <= 0;
+                  return (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={selCount > 0}
+                      className={`bm-item-card rarity-${entry.rarity} ${selCount > 0 ? 'selected' : ''} ${disabled ? 'protected' : ''}`}
+                      style={
+                        entry.rarity === 'set'
+                          ? undefined
+                          : { borderColor: selCount > 0 ? '#f472b6' : rm.borderColor }
+                      }
+                      onClick={() => handleBmToggleEntry(entry)}
+                    >
+                      {entry.isNew && <span className="new-item-badge">{t('common.new')}</span>}
+                      <div className="bm-item-top">
+                        <span
+                          className={`rarity-pill rarity-${entry.rarity}`}
+                          style={
+                            entry.rarity === 'set'
+                              ? undefined
+                              : { color: rm.color, borderColor: rm.borderColor }
+                          }
+                        >
+                          {translateRarity(entry.rarity, lang)}
+                        </span>
+                        {selCount > 0 ? (
+                          <span className="bm-sel-badge">×{selCount}</span>
+                        ) : entry.isEquipped ? (
+                          <span className="rpg-eq-tag">{t('ws.eq')}</span>
+                        ) : entry.isLocked ? (
+                          <span className="bm-lock-tag" title={t('ws.bmLocked')}>
+                            <Lock size={10} />
+                          </span>
+                        ) : entry.isMythic ? (
+                          <span className="bm-lock-tag" title={t('ws.bmMythicProtected')}>
+                            <Sparkles size={10} />
+                          </span>
+                        ) : entry.maxSelect > 1 ? (
+                          <span className="bm-avail-tag">×{entry.maxSelect}</span>
+                        ) : null}
+                      </div>
+                      <div className="bm-item-main">
+                        <ItemThumbnail item={entry.visual} accentColor={entry.accentColor} size="sm" />
+                        <div className="bm-item-copy">
+                          <div className="bm-item-name">{entry.name}</div>
+                          <div className="bm-item-sub">{entry.subtitle}</div>
+                          {entry.setId && getGearSetDef(entry.setId) && (
+                            <span className="rpg-set-mini">{getGearSetDef(entry.setId)!.shortName}</span>
+                          )}
+                        </div>
+                      </div>
+                      {entry.statLabels.length > 0 && (
+                        <div className="bm-item-stats">
+                          {entry.statLabels.slice(0, 3).map((lbl, i) => (
+                            <span key={i} className="bm-stat-chip">
+                              {lbl}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : instances.length === 0 ? (
           <div className="rpg-empty-card">
-            <p>{t('ws.noGear', { kind: kind === 'rod' ? t('ws.rodWord') : t('ws.reelWord') })}</p>
+            <p>{t('ws.noGear', { kind: gearKind === 'rod' ? t('ws.rodWord') : t('ws.reelWord') })}</p>
           </div>
         ) : (
           <>
-            {kind === 'rod' ? (
+            {gearKind === 'rod' ? (
               <RodSortBar value={rodSort} onChange={handleRodSortChange} compact />
             ) : (
               <ReelSortBar value={reelSort} onChange={handleReelSortChange} compact />
@@ -356,8 +1009,8 @@ export function CustomizePage({
             {/* Horizontal instance selector (flex-shrink: 0 so it never collapses!) */}
             <div className="rpg-instance-strip">
               {instances.map((inst) => {
-                const rodSpec = kind === 'rod' ? RODS.find((r) => r.id === inst.baseId) : undefined;
-                const reelSpec = kind === 'reel' ? REELS.find((r) => r.id === inst.baseId) : undefined;
+                const rodSpec = gearKind === 'rod' ? RODS.find((r) => r.id === inst.baseId) : undefined;
+                const reelSpec = gearKind === 'reel' ? REELS.find((r) => r.id === inst.baseId) : undefined;
                 const spec = rodSpec ?? reelSpec;
                 if (!spec) return null;
                 const cardRarity = getEffectiveGearRarity(inst);
@@ -365,11 +1018,11 @@ export function CustomizePage({
                 const upCount = getUpgradeCount(inst);
                 const instTemper = Math.max(0, inst.temperLevel ?? 0);
                 const eq = inst.instanceId === equippedId;
-                const isNew = isItemNew(profile, kind, inst.instanceId);
+                const isNew = isItemNew(profile, gearKind, inst.instanceId);
                 const isSel = activeInst?.instanceId === inst.instanceId;
                 const groupKey = `${inst.baseId}::${cardRarity}`;
                 const totalFreeSame = dupCountMap.get(groupKey) ?? 0;
-                const selfCountsAsFree = !eq && !isItemLocked(profile, kind, inst.instanceId);
+                const selfCountsAsFree = !eq && !isItemLocked(profile, gearKind, inst.instanceId);
                 const hasFuseDup =
                   cardRarity !== 'basic' &&
                   instTemper < MAX_TEMPER_LEVEL &&
@@ -396,7 +1049,7 @@ export function CustomizePage({
                       setSelectedDonorId(null);
                       setFeedback(null);
                       setFusionFeedback(null);
-                      if (isNew) onMarkItemSeen?.(kind, inst.instanceId);
+                      if (isNew) onMarkItemSeen?.(gearKind, inst.instanceId);
                     }}
                   >
                     {isNew && <span className="new-item-badge">{t('common.new')}</span>}
@@ -480,7 +1133,7 @@ export function CustomizePage({
                       className="rpg-equip-btn"
                       onClick={() => {
                         playEquipSfx();
-                        onEquipInstance(kind, activeInst.instanceId);
+                        onEquipInstance(gearKind, activeInst.instanceId);
                       }}
                     >
                       {t('common.equip')}
@@ -491,7 +1144,7 @@ export function CustomizePage({
                 {/* Real 3D Rod / Reel preview with 5 clickable upgrade pins overlaid */}
                 <div className="rpg-svg-stage workshop-3d-stage">
                   <Workshop3DPreview
-                    kind={kind}
+                    kind={gearKind}
                     rodSpec={baseRod}
                     reelSpec={baseReel}
                     instance={activeInst}
@@ -501,7 +1154,7 @@ export function CustomizePage({
                     {slots.map((slot) => {
                       const installed = Boolean(activeInst.upgrades?.[slot.id]);
                       const isSel = activeSlot.id === slot.id;
-                      const slotLabel = getLocalizedUpgradeSlot(kind, slot.id, lang).label;
+                      const slotLabel = getLocalizedUpgradeSlot(gearKind, slot.id, lang).label;
                       return (
                         <button
                           key={slot.id}
@@ -537,7 +1190,7 @@ export function CustomizePage({
                           }}
                         >
                           {installed ? <Check size={11} strokeWidth={2.2} /> : null}
-                          {getLocalizedUpgradeSlot(kind, slot.id, lang).label}
+                          {getLocalizedUpgradeSlot(gearKind, slot.id, lang).label}
                         </button>
                       );
                     })}
@@ -725,8 +1378,8 @@ export function CustomizePage({
                 <div className="rpg-slot-panel">
                   <div className="rpg-slot-head">
                     <div className="rpg-slot-head-copy">
-                      <h4>{getLocalizedUpgradeSlot(kind, activeSlot.id, lang).label}</h4>
-                      <p>{getLocalizedUpgradeSlot(kind, activeSlot.id, lang).desc}</p>
+                      <h4>{getLocalizedUpgradeSlot(gearKind, activeSlot.id, lang).label}</h4>
+                      <p>{getLocalizedUpgradeSlot(gearKind, activeSlot.id, lang).desc}</p>
                     </div>
                     <div className="rpg-cost-badge">
                       {slotInstalledOptId
