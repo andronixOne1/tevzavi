@@ -6399,6 +6399,7 @@ export function applyHardcoreLootPoolToProfile(
 // ==================== BLACK MARKET TRADER (3-TO-1 EXCHANGE) ====================
 
 export type BlackMarketCategory =
+  | 'rig'
   | 'wire'
   | 'fluoro'
   | 'spoon'
@@ -6416,7 +6417,7 @@ export interface BlackMarketOdds {
 
 export interface BlackMarketResultItem {
   category: BlackMarketCategory;
-  kind: 'leader' | 'lure';
+  kind: 'leader' | 'rig' | 'lure';
   baseId: string;
   name: string;
   subtitle: string;
@@ -6425,6 +6426,7 @@ export interface BlackMarketResultItem {
   qty: number;
   upgraded: boolean;
   leaderInstance?: OwnedTerminalInstance;
+  rigInstance?: OwnedTerminalInstance;
   lureStackKey?: string;
   lureColorId?: string;
   lureStats?: RolledLureStat[];
@@ -6450,7 +6452,7 @@ export function getBlackMarketOdds(
     category === 'spoon' ||
     category === 'hardbait' ||
     category === 'softbait';
-  const canRollMythic = category === 'wire' || category === 'fluoro';
+  const canRollMythic = category === 'rig' || category === 'wire' || category === 'fluoro';
 
   const tier: ItemRarity = inputRarities[0] ?? 'basic';
   let raw: BlackMarketOdds;
@@ -6475,34 +6477,21 @@ export function getBlackMarketOdds(
         break;
     }
   } else {
+    const mythicChance = canRollMythic ? 0.0001 : 0;
     switch (tier) {
       case 'uncommon':
-        raw = { basic: 0, uncommon: 0.42, rare: 0.44, unique: 0.14, set: 0, mythic: 0 };
+        raw = { basic: 0, uncommon: 0.42 - mythicChance, rare: 0.44, unique: 0.14, set: 0, mythic: mythicChance };
         break;
       case 'rare':
-        raw = {
-          basic: 0,
-          uncommon: 0,
-          rare: 0.48,
-          unique: 0.50,
-          set: 0,
-          mythic: canRollMythic ? 0.02 : 0,
-        };
+        raw = { basic: 0, uncommon: 0, rare: 0.48 - mythicChance, unique: 0.52, set: 0, mythic: mythicChance };
         break;
       case 'unique':
       case 'set':
-        raw = {
-          basic: 0,
-          uncommon: 0,
-          rare: 0,
-          unique: canRollMythic ? 0.93 : 1.0,
-          set: 0,
-          mythic: canRollMythic ? 0.07 : 0,
-        };
+        raw = { basic: 0, uncommon: 0, rare: 0, unique: 1.0 - mythicChance, set: 0, mythic: mythicChance };
         break;
       case 'basic':
       default:
-        raw = { basic: 0.30, uncommon: 0.55, rare: 0.12, unique: 0.03, set: 0, mythic: 0 };
+        raw = { basic: 0.30 - mythicChance, uncommon: 0.55, rare: 0.12, unique: 0.03, set: 0, mythic: mythicChance };
         break;
     }
   }
@@ -6617,17 +6606,18 @@ function pickTierIndex(weights: [number, number, number]): 0 | 1 | 2 {
   return 2;
 }
 
-function rollBlackMarketLeaderStats(
+function rollBlackMarketTerminalStats(
+  termKind: 'leader' | 'rig',
   outRarity: ItemRarity,
-  isWireLeader: boolean
+  isWireLeader = false
 ): RolledTerminalStat[] {
   const matches = (d: (typeof TERMINAL_STAT_DEFS)[number]) =>
-    (d.forKind === 'both' || d.forKind === 'leader') &&
-    !(isWireLeader && d.id === 'term_razor_guard');
+    (d.forKind === 'both' || d.forKind === termKind) &&
+    !(termKind === 'leader' && isWireLeader && d.id === 'term_razor_guard');
 
   if (outRarity === 'mythic') {
-    const perkId =
-      MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
+    const mythicPool = termKind === 'rig' ? MYTHIC_RIG_STAT_IDS : MYTHIC_LEADER_STAT_IDS;
+    const perkId = mythicPool[Math.floor(Math.random() * mythicPool.length)];
     const out: RolledTerminalStat[] = [{ id: perkId, value: 1 }];
     const extraCount = rollBlackMarketBonusCount('mythic');
     const used = new Set<string>([perkId]);
@@ -6736,9 +6726,36 @@ export function getBlackMarketItemMaxSelect(
   itemKey: string,
   equipped: {
     leaderInstanceId?: string;
+    rigInstanceId?: string;
     lureStackKey?: string;
   }
 ): { max: number; consumeQtyPerSlot: number; reason?: string } {
+  if (category === 'rig') {
+    const inst = (profile.rigInstances ?? []).find((r) => r.instanceId === itemKey && r.qty > 0);
+    if (!inst || inst.baseId === 'direct') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Item not found.' };
+    }
+    const spec = RIGS.find((r) => r.id === inst.baseId);
+    if (!spec || !spec.requiresSoftbait) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Wrong rig type.' };
+    }
+    if (inst.instanceId === equipped.rigInstanceId) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Equipped item cannot be traded.' };
+    }
+    if (isItemLocked(profile, 'rig', inst.instanceId)) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Locked item cannot be traded.' };
+    }
+    if (inst.rarity === 'mythic') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Mythic items are protected.' };
+    }
+    const packSize = Math.max(1, spec.packSize ?? RIG_PACK_SIZE);
+    const isPlainBasic = inst.rarity === 'basic' && (inst.stats?.length ?? 0) === 0;
+    if (isPlainBasic && inst.qty > packSize) {
+      return { max: Math.floor(inst.qty / packSize), consumeQtyPerSlot: packSize };
+    }
+    return { max: 1, consumeQtyPerSlot: inst.qty };
+  }
+
   if (category === 'wire' || category === 'fluoro') {
     const inst = (profile.leaderInstances ?? []).find((l) => l.instanceId === itemKey && l.qty > 0);
     if (!inst || inst.baseId === 'none') {
@@ -6806,6 +6823,7 @@ export function exchangeBlackMarketItems(
   itemKeys: string[],
   equipped: {
     leaderInstanceId?: string;
+    rigInstanceId?: string;
     lureStackKey?: string;
   }
 ): { profile: PlayerProfile; result?: BlackMarketResultItem; error?: string } {
@@ -6830,7 +6848,13 @@ export function exchangeBlackMarketItems(
     }
     counts.set(key, nextCount);
 
-    if (category === 'wire' || category === 'fluoro') {
+    if (category === 'rig') {
+      const inst = (profile.rigInstances ?? []).find((r) => r.instanceId === key)!;
+      const spec = RIGS.find((r) => r.id === inst.baseId);
+      inputRarities.push(inst.rarity ?? 'basic');
+      inputBaseIds.add(inst.baseId);
+      totalInputPriceFc += spec?.priceFc ?? 40;
+    } else if (category === 'wire' || category === 'fluoro') {
       const inst = (profile.leaderInstances ?? []).find((l) => l.instanceId === key)!;
       const spec = LEADERS.find((l) => l.id === inst.baseId);
       inputRarities.push(inst.rarity ?? 'basic');
@@ -6859,11 +6883,30 @@ export function exchangeBlackMarketItems(
   const removedNewKeys: string[] = [];
   const removedLockedKeys: string[] = [];
   const removedLeaderIds = new Set<string>();
+  const removedRigIds = new Set<string>();
   const removedLureKeys = new Set<string>();
 
   let working: PlayerProfile = { ...profile };
 
-  if (category === 'wire' || category === 'fluoro') {
+  if (category === 'rig') {
+    const rigInstances = [...(working.rigInstances ?? [])];
+    for (const [key, count] of counts.entries()) {
+      const idx = rigInstances.findIndex((r) => r.instanceId === key);
+      if (idx < 0) continue;
+      const inst = rigInstances[idx];
+      const info = getBlackMarketItemMaxSelect(profile, category, key, equipped);
+      const removeQty = info.consumeQtyPerSlot * count;
+      if (removeQty >= inst.qty) {
+        rigInstances.splice(idx, 1);
+        removedRigIds.add(key);
+        removedNewKeys.push(makeNewItemKey('rig', key));
+        removedLockedKeys.push(`rig:${key}`);
+      } else {
+        rigInstances[idx] = { ...inst, qty: inst.qty - removeQty };
+      }
+    }
+    working = syncTerminalFieldsFromInstances(working, working.leaderInstances ?? [], rigInstances);
+  } else if (category === 'wire' || category === 'fluoro') {
     const leaderInstances = [...(working.leaderInstances ?? [])];
     for (const [key, count] of counts.entries()) {
       const idx = leaderInstances.findIndex((l) => l.instanceId === key);
@@ -6918,6 +6961,10 @@ export function exchangeBlackMarketItems(
           next = { ...next, leaderInstanceId: undefined };
           changed = true;
         }
+        if (next.rigInstanceId && removedRigIds.has(next.rigInstanceId)) {
+          next = { ...next, rigInstanceId: undefined };
+          changed = true;
+        }
         if (next.lureStackKey && removedLureKeys.has(next.lureStackKey)) {
           next = { ...next, lureStackKey: undefined };
           changed = true;
@@ -6934,12 +6981,60 @@ export function exchangeBlackMarketItems(
 
   let result: BlackMarketResultItem;
 
-  if (category === 'wire' || category === 'fluoro') {
+  if (category === 'rig') {
+    const stats = rollBlackMarketTerminalStats('rig', outRarity);
+    const mythicPerk = outRarity === 'mythic' ? stats[0]?.id : undefined;
+    const heavyPerk =
+      mythicPerk === 'mythic_drag_50kg' || mythicPerk === 'mythic_cast_200m';
+    const heavyIds = ['cheburashka', 'jighead', 'jig_rig', 'carolina', 'texas'];
+    const rigPool = RIGS.filter(
+      (r) => r.id !== 'direct' && r.requiresSoftbait && (!heavyPerk || heavyIds.includes(r.id))
+    );
+    const chosenRig = pickWeightedBlackMarketModel(
+      rigPool.length > 0 ? rigPool : RIGS.filter((r) => r.id !== 'direct'),
+      inputBaseIds,
+      avgInputPriceFc,
+      outRarity
+    );
+    const heavyWeightPool = ['w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60']
+      .map((id) => WEIGHTS.find((w) => w.id === id && w.grams > 0))
+      .filter((w): w is WeightSpec => Boolean(w));
+    const weightPool = heavyPerk ? heavyWeightPool : getWeightPoolForRig(chosenRig.id);
+    const wSpec =
+      weightPool.length > 0
+        ? weightPool[Math.floor(Math.random() * weightPool.length)]
+        : getDefaultWeightForRig(chosenRig.id);
+    const qty = outRarity === 'mythic' ? 1 : RIG_DROP_PACK_SIZE;
+
+    const added = addTerminalInstanceToInventory(
+      working,
+      'rig',
+      chosenRig.id,
+      outRarity,
+      qty,
+      'black_market',
+      true,
+      stats,
+      { weightId: wSpec.id, weightG: wSpec.grams }
+    );
+    working = added.profile;
+    result = {
+      category,
+      kind: 'rig',
+      baseId: chosenRig.id,
+      name: chosenRig.name,
+      subtitle: `${wSpec.grams}g · ×${qty}`,
+      rarity: outRarity,
+      qty,
+      upgraded,
+      rigInstance: added.instance,
+    };
+  } else if (category === 'wire' || category === 'fluoro') {
     const targetLeaderCat = category === 'wire' ? 'string_steel' : 'fluorocarbon';
     const leaderPool = LEADERS.filter((l) => l.category === targetLeaderCat);
     const chosenLeader = pickWeightedBlackMarketModel(leaderPool, inputBaseIds, avgInputPriceFc, outRarity);
     const qty = Math.max(1, chosenLeader.packSize ?? LEADER_PACK_SIZE);
-    const stats = rollBlackMarketLeaderStats(outRarity, category === 'wire');
+    const stats = rollBlackMarketTerminalStats('leader', outRarity, category === 'wire');
 
     const added = addTerminalInstanceToInventory(
       working,

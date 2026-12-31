@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.15';
+export const APP_VERSION = '1.9.16';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.16',
+    date: 'Dec 31, 2026',
+    title: 'Black Market Rigs & 0.01% Mythic Chance',
+    highlights: [
+      'Added Rigs to the Black Market Trader alongside Wire, Fluoro, Spoons, Hardbaits, and Softbaits (6 categories total) with built-in weights and 10-pack output.',
+      'Set the Mythic drop chance across Rigs, Wire, and Fluoro to 0.01% on every tier (now displayed accurately in the live odds strip as 0.01% / 99.99%).',
+      'Enforced the 1-Mythic equip limit when quick-equipping a Mythic rig from the trader.',
+    ],
+  },
   {
     version: '1.9.15',
     date: 'Dec 31, 2026',

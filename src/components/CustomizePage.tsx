@@ -14,7 +14,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { LEADERS, LURES, REELS, RODS } from '../data/tackle';
+import { LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { ItemThumbnail } from './ItemThumbnail';
@@ -103,6 +103,7 @@ interface BlackMarketEntry {
 }
 
 const BM_CATEGORIES: { id: BlackMarketCategory; labelKey: string }[] = [
+  { id: 'rig', labelKey: 'ws.bmCatRig' },
   { id: 'wire', labelKey: 'ws.bmCatWire' },
   { id: 'fluoro', labelKey: 'ws.bmCatFluoro' },
   { id: 'spoon', labelKey: 'ws.bmCatSpoon' },
@@ -125,6 +126,7 @@ interface CustomizePageProps {
   equippedRodInstanceId?: string;
   equippedReelInstanceId?: string;
   equippedLeaderInstanceId?: string;
+  equippedRigInstanceId?: string;
   equippedLureStackKey?: string;
   onUpgrade: (
     kind: 'rod' | 'reel',
@@ -179,6 +181,7 @@ export function CustomizePage({
   equippedRodInstanceId,
   equippedReelInstanceId,
   equippedLeaderInstanceId,
+  equippedRigInstanceId,
   equippedLureStackKey,
   onUpgrade,
   onRerollStat,
@@ -305,19 +308,48 @@ export function CustomizePage({
   const bmEquipped = useMemo(
     () => ({
       leaderInstanceId: equippedLeaderInstanceId,
+      rigInstanceId: equippedRigInstanceId,
       lureStackKey: equippedLureStackKey,
     }),
-    [equippedLeaderInstanceId, equippedLureStackKey]
+    [equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey]
   );
 
   const bmEntriesByCategory = useMemo<Record<BlackMarketCategory, BlackMarketEntry[]>>(() => {
     const map: Record<BlackMarketCategory, BlackMarketEntry[]> = {
+      rig: [],
       wire: [],
       fluoro: [],
       spoon: [],
       hardbait: [],
       softbait: [],
     };
+
+    for (const rg of profile.rigInstances ?? []) {
+      if (rg.qty <= 0 || rg.baseId === 'direct') continue;
+      const spec = RIGS.find((x) => x.id === rg.baseId);
+      if (!spec || !spec.requiresSoftbait) continue;
+      const check = getBlackMarketItemMaxSelect(profile, 'rig', rg.instanceId, bmEquipped);
+      const rar = rg.rarity ?? 'basic';
+      map.rig.push({
+        key: rg.instanceId,
+        baseId: rg.baseId,
+        name: spec.name,
+        subtitle: `${rg.weightG ? `${rg.weightG}g · ` : ''}×${rg.qty}`,
+        rarity: rar,
+        qty: rg.qty,
+        maxSelect: check.max,
+        isEquipped: rg.instanceId === equippedRigInstanceId,
+        isLocked: isItemLocked(profile, 'rig', rg.instanceId),
+        isMythic: rar === 'mythic',
+        isNew: isItemNew(profile, 'rig', rg.instanceId),
+        statChips: (rg.stats ?? []).map((s) => ({
+          label: formatTerminalStatLabel(s, lang),
+          tier: getBonusHighlightTier('rig', s.id),
+        })),
+        visual: { kind: 'rig', spec },
+        accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
+      });
+    }
 
     for (const ld of profile.leaderInstances ?? []) {
       if (ld.qty <= 0 || ld.baseId === 'none') continue;
@@ -378,11 +410,11 @@ export function CustomizePage({
     }
 
     return map;
-  }, [bmEquipped, equippedLeaderInstanceId, equippedLureStackKey, lang, profile]);
+  }, [bmEquipped, equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey, lang, profile]);
 
   const bmEligibleCounts = useMemo<Record<BlackMarketCategory, number>>(() => {
     const out: Record<BlackMarketCategory, number> = {
-      wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
+      rig: 0, wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
     };
     for (const { id } of BM_CATEGORIES) {
       out[id] = bmEntriesByCategory[id].reduce((sum, e) => sum + e.maxSelect, 0);
@@ -552,6 +584,10 @@ export function CustomizePage({
 
   const bmResultVisual = useMemo<Item3DVisualSpec | null>(() => {
     if (!bmResult) return null;
+    if (bmResult.kind === 'rig') {
+      const spec = RIGS.find((r) => r.id === bmResult.baseId);
+      return spec ? { kind: 'rig', spec } : null;
+    }
     if (bmResult.kind === 'leader') {
       const spec = LEADERS.find((l) => l.id === bmResult.baseId);
       return spec ? { kind: 'leader', spec } : null;
@@ -562,6 +598,12 @@ export function CustomizePage({
 
   const bmResultStatChips = useMemo<Array<{ label: string; tier: BonusHighlightTier }>>(() => {
     if (!bmResult) return [];
+    if (bmResult.kind === 'rig' && bmResult.rigInstance) {
+      return bmResult.rigInstance.stats.map((s) => ({
+        label: formatTerminalStatLabel(s, lang),
+        tier: getBonusHighlightTier('rig', s.id),
+      }));
+    }
     if (bmResult.kind === 'leader' && bmResult.leaderInstance) {
       return bmResult.leaderInstance.stats.map((s) => ({
         label: formatTerminalStatLabel(s, lang),
@@ -795,7 +837,9 @@ export function CustomizePage({
                     )}
                     {bmResult.rarity === 'mythic' &&
                       (() => {
-                        const mythicPerk = getMythicStatId(bmResult.leaderInstance?.stats);
+                        const mythicPerk = getMythicStatId(
+                          bmResult.leaderInstance?.stats ?? bmResult.rigInstance?.stats
+                        );
                         return mythicPerk ? (
                           <p className="bm-mythic-desc">
                             {getLocalizedTerminalStat(mythicPerk, lang).desc}
@@ -863,23 +907,32 @@ export function CustomizePage({
                 <span className="bm-odds-label">{t('ws.bmOddsLabel')}:</span>
                 <div className="bm-odds-pills">
                   {(['basic', 'uncommon', 'rare', 'unique', 'set', 'mythic'] as ItemRarity[])
-                    .filter((r) => bmOdds[r] >= 0.005)
-                    .map((r) => (
-                      <span
-                        key={r}
-                        className={`bm-odds-pill rarity-${r}`}
-                        style={
-                          r === 'set'
-                            ? undefined
-                            : {
-                                color: RARITY_META[r].color,
-                                borderColor: RARITY_META[r].borderColor,
-                              }
-                        }
-                      >
-                        {translateRarity(r, lang)} {Math.round(bmOdds[r] * 100)}%
-                      </span>
-                    ))}
+                    .filter((r) => bmOdds[r] > 0)
+                    .map((r) => {
+                      const pct = bmOdds[r] * 100;
+                      const pctLabel =
+                        pct < 1
+                          ? `${pct.toFixed(2).replace(/\.?0+$/, '')}%`
+                          : Math.abs(pct - Math.round(pct)) < 0.005
+                          ? `${Math.round(pct)}%`
+                          : `${pct.toFixed(2).replace(/\.?0+$/, '')}%`;
+                      return (
+                        <span
+                          key={r}
+                          className={`bm-odds-pill rarity-${r}`}
+                          style={
+                            r === 'set'
+                              ? undefined
+                              : {
+                                  color: RARITY_META[r].color,
+                                  borderColor: RARITY_META[r].borderColor,
+                                }
+                          }
+                        >
+                          {translateRarity(r, lang)} {pctLabel}
+                        </span>
+                      );
+                    })}
                 </div>
               </div>
               <p className="bm-bonus-note">{t('ws.bmRandomBonusNote')}</p>

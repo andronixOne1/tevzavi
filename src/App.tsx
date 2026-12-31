@@ -6395,6 +6395,7 @@ export default function App() {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
       const res = exchangeBlackMarketItems(profile, category, itemKeys, {
         leaderInstanceId: activeLeaderInstance?.instanceId,
+        rigInstanceId: activeRigInstance?.instanceId,
         lureStackKey: activeLureStackObj?.stackKey,
       });
       if (res.error || !res.result) {
@@ -6407,6 +6408,7 @@ export default function App() {
     [
       activeLeaderInstance?.instanceId,
       activeLureStackObj?.stackKey,
+      activeRigInstance?.instanceId,
       profile,
       updateProfile,
     ]
@@ -6422,8 +6424,36 @@ export default function App() {
       let clearKey = '';
       let equippedLabel = result.name;
       let swappedRig = false;
+      let swappedLeader = false;
 
-      if (result.kind === 'leader' && result.leaderInstance) {
+      if (result.kind === 'rig' && result.rigInstance) {
+        const rig = RIGS.find((r) => r.id === result.baseId);
+        if (!rig) return;
+        nextLd = { ...nextLd, rig };
+        if (result.rigInstance.weightId) {
+          const wSpec = WEIGHTS.find((w) => w.id === result.rigInstance!.weightId);
+          if (wSpec) nextLd = { ...nextLd, weight: wSpec };
+        }
+        nextRigId = result.rigInstance.instanceId;
+        setRigInstanceId(nextRigId);
+        clearKey = makeNewItemKey('rig', nextRigId);
+        equippedLabel = rig.name;
+        if (
+          isMythicTerminalInstance(result.rigInstance) &&
+          isMythicTerminalInstance(activeLeaderInstance)
+        ) {
+          const safeLeaderInst = profile.leaderInstances?.find(
+            (i) => i.qty > 0 && !isMythicTerminalInstance(i)
+          );
+          nextLeaderId = safeLeaderInst?.instanceId;
+          const safeLeader =
+            (safeLeaderInst && LEADERS.find((l) => l.id === safeLeaderInst.baseId)) ||
+            LEADERS[0];
+          nextLd = { ...nextLd, leader: safeLeader };
+          setLeaderInstanceId(nextLeaderId);
+          swappedLeader = true;
+        }
+      } else if (result.kind === 'leader' && result.leaderInstance) {
         const leader = LEADERS.find((l) => l.id === result.baseId);
         if (!leader) return;
         nextLd = { ...nextLd, leader };
@@ -6485,13 +6515,15 @@ export default function App() {
       });
       if (swappedRig) {
         showToast(t('toast.mythicSwapRig'), 'info', 3600);
+      } else if (swappedLeader) {
+        showToast(t('toast.mythicSwapLeader'), 'info', 3600);
       } else {
         showToast(t('toast.equippedItem', { name: equippedLabel }), 'success', 2000);
       }
     },
     [
       activeBraidInstance?.instanceId,
-      activeLeaderInstance?.instanceId,
+      activeLeaderInstance,
       activeLureStackObj?.stackKey,
       activeReelInstance?.instanceId,
       activeRigInstance,
@@ -7646,6 +7678,7 @@ export default function App() {
             equippedRodInstanceId={activeRodInstance?.instanceId}
             equippedReelInstanceId={activeReelInstance?.instanceId}
             equippedLeaderInstanceId={activeLeaderInstance?.instanceId}
+            equippedRigInstanceId={activeRigInstance?.instanceId}
             equippedLureStackKey={activeLureStackObj?.stackKey}
             onUpgrade={handleUpgradeGear}
             onRerollStat={handleRerollGearStat}

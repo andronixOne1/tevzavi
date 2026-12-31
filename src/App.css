@@ -3626,13 +3626,9 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .bm-banner-copy h3 { margin: 0; font-family: var(--font-display); font-size: clamp(0.84rem, 3.6vw, 0.96rem); color: #fff; }
 .bm-banner-copy p { margin: 2px 0 0; font-size: clamp(0.64rem, 2.7vw, 0.7rem); color: var(--text-secondary); line-height: 1.36; overflow-wrap: break-word; }
 
-.bm-cat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-.bm-cat-grid .bm-cat-pill:nth-child(1),
-.bm-cat-grid .bm-cat-pill:nth-child(2) { grid-column: span 3; }
-.bm-cat-grid .bm-cat-pill:nth-child(n+3) { grid-column: span 2; }
+.bm-cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 @media (min-width: 640px) {
-  .bm-cat-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .bm-cat-grid .bm-cat-pill:nth-child(n) { grid-column: span 1; }
+  .bm-cat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 .bm-cat-pill { min-width: 0; min-height: 38px; padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--border-hair); background: var(--bg-card); color: var(--text-secondary); display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: clamp(0.64rem, 2.7vw, 0.72rem); font-weight: 700; transition: border-color 0.14s ease, background 0.14s ease; }
 .bm-cat-pill.active { border-color: rgba(244, 114, 182, 0.72); background: rgba(190, 24, 93, 0.22); color: #fff; }
@@ -3673,6 +3669,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .bm-odds-label { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
 .bm-odds-pills { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .bm-odds-pill { font-size: 0.6rem; font-weight: 800; padding: 2px 7px; border-radius: var(--r-pill); border: 1px solid var(--border-subtle); background: rgba(0, 0, 0, 0.3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bm-odds-pill.rarity-mythic { background: rgba(220, 38, 38, 0.2); box-shadow: 0 0 8px rgba(255, 77, 61, 0.22); }
 .bm-bonus-note { margin: -2px 0 0; font-size: 0.6rem; color: var(--text-muted); line-height: 1.32; overflow-wrap: break-word; }
 
 .bm-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
@@ -3737,6 +3734,7 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 }
 @media (max-width: 345px) {
   .rpg-tab-row-3 .rpg-tab-btn svg { display: none; }
+  .bm-cat-pill { padding: 6px 5px; font-size: 0.58rem; }
 }
 
 .rpg-page-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px calc(28px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 11px; }
