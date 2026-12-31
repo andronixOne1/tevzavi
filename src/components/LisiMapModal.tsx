@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, MapPin, Maximize2, Minimize2, Navigation, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Compass, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { FishingSpot } from '../data/tackle';
 import {
   ALL_LAKE_IDS,
@@ -273,27 +273,6 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
         </div>
 
         {blockedNote && <div className="map-blocked-note">{blockedNote}</div>}
-
-        <div className="map-spot-chips">
-          {lakeCfg.presetSpots.map((p, idx) => {
-            const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 6;
-            return (
-              <button
-                key={p.id}
-                className={`map-spot-chip ${isHere ? 'active' : ''}`}
-                onClick={() => {
-                  onTeleport(p);
-                  onClose();
-                }}
-              >
-                {isHere ? <Navigation size={11} /> : <MapPin size={11} />}
-                <span>
-                  {idx + 1}. {p.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

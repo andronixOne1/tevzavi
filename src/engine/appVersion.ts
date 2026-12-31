@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.8';
+export const APP_VERSION = '1.9.9';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.9',
+    date: 'Dec 31, 2026',
+    title: 'Cleaner Lake Map Modal',
+    highlights: [
+      'Removed the horizontal bottom preset spot pill bar from the lake map modal — map pins and tap-anywhere shoreline teleport stay intact.',
+      'Tightened safe-area height and title truncation polish on compact 320px–390px viewports.',
+    ],
+  },
   {
     version: '1.9.8',
     date: 'Dec 31, 2026',
