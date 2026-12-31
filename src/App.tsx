@@ -190,6 +190,7 @@ import {
   disbandParty,
   findActivePartyForPlayer,
   findPartyByCode,
+  forfeitHardcoreRoll,
   joinParty,
   kickPartyMember,
   leaveParty,
@@ -202,6 +203,7 @@ import {
   sendPartyInvite,
   settleChallengeIfReady,
   startPartySession,
+  submitHardcoreRoll,
   subscribeIncomingInvites,
   subscribeOpenParties,
   subscribeParty,
@@ -238,12 +240,14 @@ import {
   addLootboxKeys,
   addSpecialLureStack,
   applyGearUpgrade,
+  applyHardcoreLootPoolToProfile,
   applySavedLoadoutIds,
   applySoftbaitHitWear,
   applyTerminalTackleLoss,
   calculateFishSellPrice,
   consumeBraidLength,
   consumeOneLureUnit,
+  countHardcoreLootItems,
   createStarterProfile,
   damageLeaderDurability,
   damageRigDurability,
@@ -251,6 +255,7 @@ import {
   ensureWeightStockMigrated,
   evaluateReedCastSnag,
   evaluateSnagEvent,
+  extractHardcoreLootDelta,
   fuseGearDuplicate,
   rerollGearInstanceStat,
   rollSnagSeverity,
@@ -2287,11 +2292,15 @@ export default function App() {
     }, 4500);
   }, [activeParty?.lastCatch?.id, profile?.playerId]);
 
-  // High-resolution local timer only during challenge countdown / active phase
+  // High-resolution local timer during challenge countdown / active / rolling phase
   const chStatus = activeParty?.challenge?.status;
   const chId = activeParty?.challenge?.id;
   useEffect(() => {
-    if (!activeParty || !chStatus || (chStatus !== 'countdown' && chStatus !== 'active')) {
+    if (
+      !activeParty ||
+      !chStatus ||
+      (chStatus !== 'countdown' && chStatus !== 'active' && chStatus !== 'rolling')
+    ) {
       challengeLockedRef.current = false;
       return;
     }
@@ -2311,6 +2320,14 @@ export default function App() {
       if (ch.status === 'active' && ch.endsAt && now >= ch.endsAt) {
         settleChallengeIfReady(activeParty.id);
       }
+      if (
+        ch.status === 'rolling' &&
+        ch.hardcore &&
+        ch.hardcoreRoll &&
+        now >= ch.hardcoreRoll.roundDeadlineAt
+      ) {
+        settleChallengeIfReady(activeParty.id);
+      }
     };
     tick();
     const iv = window.setInterval(tick, 120);
@@ -2318,7 +2335,14 @@ export default function App() {
       window.clearInterval(iv);
       challengeLockedRef.current = false;
     };
-  }, [activeParty?.id, chId, chStatus, activeParty?.challenge?.countdownEndsAt, activeParty?.challenge?.endsAt]);
+  }, [
+    activeParty?.id,
+    chId,
+    chStatus,
+    activeParty?.challenge?.countdownEndsAt,
+    activeParty?.challenge?.endsAt,
+    activeParty?.challenge?.hardcoreRoll?.roundDeadlineAt,
+  ]);
 
   // Deduct bet upfront the moment challenge enters countdown (guarantees leave/refresh loses bet!)
   useEffect(() => {
@@ -2359,28 +2383,42 @@ export default function App() {
       return;
     }
     claimedChallengeIdsRef.current.add(ch.id);
-    claimChallengePayout(activeParty.id, ch.id, profile.playerId).then((payout) => {
-      if (payout > 0) {
-        const cur = latestPropsRef.current.profile;
-        if (cur) {
-          updateProfile({
-            ...cur,
-            coins: cur.coins + payout,
-            totalEarnedCoins: cur.totalEarnedCoins + (ch.refundedAll ? 0 : payout),
-            updatedAt: Date.now(),
-          });
-          triggerCatchHaptic();
-          playCoinsSfx();
-          showToast(
-            ch.refundedAll
-              ? `Challenge refunded: +${payout.toLocaleString()} FC`
-              : `CHALLENGE WON! +${payout.toLocaleString()} FC!`,
-            'success',
-            4500
-          );
+    claimChallengePayout(activeParty.id, ch.id, profile.playerId).then(
+      ({ payoutFc, hardcoreLootPool }) => {
+        const lootCount = countHardcoreLootItems(hardcoreLootPool);
+        if (payoutFc > 0 || lootCount > 0) {
+          const cur = latestPropsRef.current.profile;
+          if (cur) {
+            const withLoot =
+              hardcoreLootPool && lootCount > 0
+                ? applyHardcoreLootPoolToProfile(cur, hardcoreLootPool)
+                : cur;
+            updateProfile({
+              ...withLoot,
+              coins: withLoot.coins + payoutFc,
+              totalEarnedCoins: withLoot.totalEarnedCoins + (ch.refundedAll ? 0 : payoutFc),
+              updatedAt: Date.now(),
+            });
+            triggerCatchHaptic();
+            if (hardcoreLootPool && lootCount > 0) {
+              playLootboxRevealSfx(
+                hardcoreLootPool.rigInstances?.some((r) => r.rarity === 'mythic') ? 'mythic' : 'set'
+              );
+            }
+            playCoinsSfx();
+            showToast(
+              ch.refundedAll
+                ? `Challenge refunded: +${payoutFc.toLocaleString()} FC`
+                : lootCount > 0
+                ? `HARDCORE WON! +${payoutFc.toLocaleString()} FC & +${lootCount} drops!`
+                : `CHALLENGE WON! +${payoutFc.toLocaleString()} FC!`,
+              'success',
+              5200
+            );
+          }
         }
       }
-    });
+    );
   }, [activeParty?.id, activeParty?.challenge?.id, activeParty?.challenge?.status, profile?.playerId, updateProfile, showToast]);
 
   const handleCreateParty = useCallback(
@@ -2551,16 +2589,36 @@ export default function App() {
       ruleMode: ChallengeRuleMode;
       targetSpecies: BaseSpeciesId | null;
       targetSpeciesLabel: string | null;
+      hardcore?: boolean;
     }): Promise<string | null> => {
       if (!activePartyId || !profile) return 'Not in a party.';
       if (profile.coins < opts.betFc) return 'Not enough FC for that bet.';
       const res = await proposeChallenge(activePartyId, profile.playerId, opts);
       if (!res.ok) return res.error ?? 'Could not send challenge.';
-      showToast('Challenge invite sent to party!', 'success', 2400);
+      showToast(
+        opts.hardcore
+          ? '🔥 Hardcore Challenge invite sent!'
+          : 'Challenge invite sent to party!',
+        'success',
+        2600
+      );
       return null;
     },
     [activePartyId, profile, showToast]
   );
+
+  const handleSubmitHardcoreRoll = useCallback(async () => {
+    if (!activePartyId || !profile || !activeParty?.challenge?.id) {
+      return { ok: false, error: 'Not in an active showdown.' };
+    }
+    return submitHardcoreRoll(activePartyId, activeParty.challenge.id, profile.playerId);
+  }, [activePartyId, profile, activeParty?.challenge?.id]);
+
+  const handleForfeitHardcoreRoll = useCallback(async () => {
+    if (!activePartyId || !profile || !activeParty?.challenge?.id) return;
+    await forfeitHardcoreRoll(activePartyId, activeParty.challenge.id, profile.playerId);
+    showToast('Forfeited — your rewards remain in the pool.', 'warn', 3200);
+  }, [activePartyId, profile, activeParty?.challenge?.id, showToast]);
 
   const handleRespondChallenge = useCallback(
     async (accept: boolean) => {
@@ -5314,6 +5372,8 @@ export default function App() {
               caughtAtLanding >= (activeChForPot.countdownEndsAt ?? 0) &&
               caughtAtLanding <= (activeChForPot.endsAt ?? Infinity)
           );
+          const hardcoreChallengeMode = Boolean(challengePotMode && activeChForPot?.hardcore);
+          let hcLootDelta: ReturnType<typeof extractHardcoreLootDelta> = null;
           let caughtBonusDrops: CaughtFishDetails['bonusDrops'];
           let displaySellFc = totalSellPriceFc;
           if (curProf) {
@@ -5342,6 +5402,12 @@ export default function App() {
               sizeCategory,
               fish.weightKg
             );
+            if (hardcoreChallengeMode) {
+              hcLootDelta = extractHardcoreLootDelta(wear.profile, dropRes.profile, curProf.name);
+            }
+            // In Hardcore Challenge mode, keep wear.profile so the catcher keeps ZERO drops locally —
+            // all rolled drops go straight into the shared Firestore escrow pool!
+            const postDropProfile = hardcoreChallengeMode ? wear.profile : dropRes.profile;
             if (
               dropRes.drops.keysFound > 0 ||
               doubled ||
@@ -5369,7 +5435,7 @@ export default function App() {
                 mythicRigDrop: dropRes.drops.mythicRigDrop,
               };
             }
-            const fpRes = recordCatchInFishpedia(dropRes.profile.fishpedia, {
+            const fpRes = recordCatchInFishpedia(postDropProfile.fishpedia, {
               lakeId: activeLakeId,
               baseSpecies: fish.species.baseSpecies,
               lengthCm: fish.lengthCm,
@@ -5388,7 +5454,7 @@ export default function App() {
                 })
               : fpRes;
             let v15Prof: PlayerProfile = {
-              ...dropRes.profile,
+              ...postDropProfile,
               fishpedia: fpFinal.nextState,
             };
             const isTopwaterCatch =
@@ -5560,18 +5626,28 @@ export default function App() {
             if (dropRes.drops.mythicRigDrop) {
               playLootboxRevealSfx('mythic');
               showToast(
-                `${latestPropsRef.current.t('catch.mythicDrop')} ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`,
+                hardcoreChallengeMode
+                  ? `🔥 ESCROWED! ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`
+                  : `${latestPropsRef.current.t('catch.mythicDrop')} ${dropRes.drops.mythicRigDrop.weightG}g ${dropRes.drops.mythicRigDrop.name}`,
                 'success',
                 7000
               );
             } else if (dropRes.drops.goldfishBundle && dropRes.drops.goldfishBundle.length > 0) {
               showToast(
-                `✨ MYTHIC GOLDFISH! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} High-Tier Unique/Set Drops!`,
+                hardcoreChallengeMode
+                  ? `🔥 ESCROWED GOLDFISH LOOT! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} Drops → Winner Pool!`
+                  : `✨ MYTHIC GOLDFISH! +${dropRes.drops.keysFound} Keys + ${dropRes.drops.goldfishBundle.length} High-Tier Unique/Set Drops!`,
                 'success',
                 6500
               );
             } else if (bonusNotes.length > 0) {
-              showToast(`LOOT DROP! ${bonusNotes.join(' · ')}`, 'success', 5200);
+              showToast(
+                hardcoreChallengeMode
+                  ? `🔥 ESCROWED TO POOL! ${bonusNotes.join(' · ')}`
+                  : `LOOT DROP! ${bonusNotes.join(' · ')}`,
+                hardcoreChallengeMode ? 'warn' : 'success',
+                5200
+              );
             }
 
             // Submit catch(es) to Firebase species Leaderboard & per-lake cumulative length leaderboard
@@ -5673,7 +5749,8 @@ export default function App() {
                   caughtAt: caughtAtNow,
                 },
                 eligibleLengths,
-                isChallengeCatchNow ? totalSellPriceFc : 0
+                isChallengeCatchNow ? totalSellPriceFc : 0,
+                hardcoreChallengeMode ? hcLootDelta : null
               );
             }
           }
@@ -7563,6 +7640,45 @@ export default function App() {
           </Suspense>
         )}
         {incomingInviteBannerNode}
+        {activeParty?.challenge?.status === 'pending' && (
+          <PartyChallengeModal
+            mode="prompt"
+            profile={profile}
+            party={activeParty}
+            onRespond={handleRespondChallenge}
+            onClose={() => {}}
+          />
+        )}
+        {activeParty?.challenge?.status === 'rolling' &&
+          activeParty.challenge.hardcore &&
+          activeParty.challenge.participantIds.includes(profile.playerId) &&
+          !(activeParty.challenge.forfeitedIds ?? []).includes(profile.playerId) && (
+            <PartyChallengeModal
+              mode="rolling"
+              profile={profile}
+              party={activeParty}
+              nowMs={nowTickMs}
+              onSubmitRoll={handleSubmitHardcoreRoll}
+              onForfeitRoll={handleForfeitHardcoreRoll}
+              onClose={() => {}}
+            />
+          )}
+        {activeParty?.challenge?.status === 'settled' &&
+          dismissedResultId !== activeParty.challenge.id && (
+            <PartyChallengeModal
+              mode="result"
+              profile={profile}
+              party={activeParty}
+              onDismissResult={() => {
+                const cid = activeParty.challenge?.id ?? null;
+                setDismissedResultId(cid);
+                if (activeParty.leaderId === profile.playerId) {
+                  clearSettledChallenge(activeParty.id, profile.playerId);
+                }
+              }}
+              onClose={() => setDismissedResultId(activeParty.challenge?.id ?? null)}
+            />
+          )}
         {ariNaninaOverlayNode}
         {globalToastNode}
       </>
@@ -7858,6 +7974,20 @@ export default function App() {
           onClose={() => {}}
         />
       )}
+      {activeParty?.challenge?.status === 'rolling' &&
+        activeParty.challenge.hardcore &&
+        activeParty.challenge.participantIds.includes(profile.playerId) &&
+        !(activeParty.challenge.forfeitedIds ?? []).includes(profile.playerId) && (
+          <PartyChallengeModal
+            mode="rolling"
+            profile={profile}
+            party={activeParty}
+            nowMs={nowTickMs}
+            onSubmitRoll={handleSubmitHardcoreRoll}
+            onForfeitRoll={handleForfeitHardcoreRoll}
+            onClose={() => {}}
+          />
+        )}
       {activeParty?.challenge?.status === 'settled' &&
         dismissedResultId !== activeParty.challenge.id && (
           <PartyChallengeModal

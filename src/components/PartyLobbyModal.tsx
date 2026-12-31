@@ -283,7 +283,7 @@ export const PartyLobbyModal: React.FC<PartyLobbyModalProps> = ({
     const lakeCfg = getLakeConfig(activeParty.lakeId);
     const ch = activeParty.challenge;
     const isChallengeRunning = Boolean(
-      ch && (ch.status === 'countdown' || ch.status === 'active')
+      ch && (ch.status === 'countdown' || ch.status === 'active' || ch.status === 'rolling')
     );
     const isChallengeBlocking = isChallengeBlockingJoin(activeParty);
     const slots = [0, 1, 2, 3].map((slotIdx) => {

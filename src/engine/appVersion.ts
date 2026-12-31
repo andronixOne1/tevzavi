@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.8.2';
+export const APP_VERSION = '1.9.0';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.0',
+    date: 'Dec 31, 2026',
+    title: 'Hardcore Challenge Mode — Escrowed Drops & D100 Showdown',
+    highlights: [
+      'New Hardcore toggle when creating a party challenge: all caught fish FC AND every bonus loot drop (keys, rods, reels, braids, leaders, rigs, lures) are escrowed into one shared winner-takes-all pool.',
+      'High-anticipation final 1–100 D100 dice showdown when the timer hits 0:00 — animated roll reveal with audio/haptics, 45s round timer, and live contender board.',
+      'Sudden-death tiebreaker rounds automatically advance tied top rollers until a sole winner claims the entire pot and all escrowed drops.',
+      'Leaving, closing, or timing out forfeits your rewards straight into the pool for the remaining anglers. Full EN / RU / KA localization and compact mobile polish.',
+    ],
+  },
   {
     version: '1.8.2',
     date: 'Dec 31, 2026',

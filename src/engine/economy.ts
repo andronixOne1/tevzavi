@@ -5884,3 +5884,294 @@ export function resolvePresetToLoadout(
     missingSlots,
   };
 }
+
+// ==================== HARDCORE CHALLENGE ESCROWED LOOT POOL ====================
+
+export interface HardcoreEscrowedLure {
+  stackKey: string;
+  stack: OwnedLureStack;
+  deltaQty: number;
+}
+
+export interface HardcoreLootSummaryLine {
+  label: string;
+  rarity?: ItemRarity;
+  qty?: number;
+  catcherName?: string;
+}
+
+export interface HardcoreLootPool {
+  lootboxKeys: number;
+  rodInstances: OwnedGearInstance[];
+  reelInstances: OwnedGearInstance[];
+  braidInstances: OwnedBraidInstance[];
+  leaderInstances: OwnedTerminalInstance[];
+  rigInstances: OwnedTerminalInstance[];
+  lureStacks: HardcoreEscrowedLure[];
+  summaryLines: HardcoreLootSummaryLine[];
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export function createEmptyHardcoreLootPool(): HardcoreLootPool {
+  return {
+    lootboxKeys: 0,
+    rodInstances: [],
+    reelInstances: [],
+    braidInstances: [],
+    leaderInstances: [],
+    rigInstances: [],
+    lureStacks: [],
+    summaryLines: [],
+  };
+}
+
+export function countHardcoreLootItems(pool: HardcoreLootPool | null | undefined): number {
+  if (!pool) return 0;
+  return (
+    Math.max(0, pool.lootboxKeys ?? 0) +
+    (pool.rodInstances?.length ?? 0) +
+    (pool.reelInstances?.length ?? 0) +
+    (pool.braidInstances?.length ?? 0) +
+    (pool.leaderInstances?.length ?? 0) +
+    (pool.rigInstances?.length ?? 0) +
+    (pool.lureStacks?.length ?? 0)
+  );
+}
+
+/**
+ * Computes the exact positive loot delta between a pre-drop profile and post-drop
+ * profile so Hardcore Challenges can escrow every caught fish drop into Firestore.
+ * Returns null if nothing dropped.
+ */
+export function extractHardcoreLootDelta(
+  before: PlayerProfile,
+  after: PlayerProfile,
+  catcherName?: string
+): HardcoreLootPool | null {
+  const pool = createEmptyHardcoreLootPool();
+  const keysDiff = Math.max(0, (after.lootboxKeys ?? 0) - (before.lootboxKeys ?? 0));
+  if (keysDiff > 0) {
+    pool.lootboxKeys = keysDiff;
+    pool.summaryLines.push({
+      label: `Lootbox Key${keysDiff > 1 ? 's' : ''}`,
+      qty: keysDiff,
+      catcherName,
+    });
+  }
+
+  const beforeRodIds = new Set((before.rodInstances ?? []).map((i) => i.instanceId));
+  for (const inst of after.rodInstances ?? []) {
+    if (!beforeRodIds.has(inst.instanceId)) {
+      pool.rodInstances.push(stripUndefinedDeep(inst));
+      const spec = RODS.find((r) => r.id === inst.baseId);
+      pool.summaryLines.push({
+        label: spec ? `${spec.brand} ${spec.name}` : inst.baseId,
+        rarity: getEffectiveGearRarity(inst),
+        qty: 1,
+        catcherName,
+      });
+    }
+  }
+
+  const beforeReelIds = new Set((before.reelInstances ?? []).map((i) => i.instanceId));
+  for (const inst of after.reelInstances ?? []) {
+    if (!beforeReelIds.has(inst.instanceId)) {
+      pool.reelInstances.push(stripUndefinedDeep(inst));
+      const spec = REELS.find((r) => r.id === inst.baseId);
+      pool.summaryLines.push({
+        label: spec ? `${spec.brand} ${spec.name}` : inst.baseId,
+        rarity: getEffectiveGearRarity(inst),
+        qty: 1,
+        catcherName,
+      });
+    }
+  }
+
+  const beforeBraidIds = new Set((before.braidInstances ?? []).map((i) => i.instanceId));
+  for (const inst of after.braidInstances ?? []) {
+    if (!beforeBraidIds.has(inst.instanceId)) {
+      pool.braidInstances.push(stripUndefinedDeep(inst));
+      const spec = BRAIDS.find((b) => b.id === inst.baseId);
+      pool.summaryLines.push({
+        label: spec ? spec.label : inst.baseId,
+        rarity: inst.rarity,
+        qty: 1,
+        catcherName,
+      });
+    }
+  }
+
+  const beforeLeaderMap = new Map<string, number>();
+  for (const inst of before.leaderInstances ?? []) {
+    beforeLeaderMap.set(inst.instanceId, inst.qty);
+  }
+  for (const inst of after.leaderInstances ?? []) {
+    const prevQty = beforeLeaderMap.get(inst.instanceId) ?? 0;
+    const diffQty = inst.qty - prevQty;
+    if (diffQty > 0) {
+      const cloned = stripUndefinedDeep({ ...inst, qty: diffQty });
+      pool.leaderInstances.push(cloned);
+      const spec = LEADERS.find((l) => l.id === inst.baseId);
+      pool.summaryLines.push({
+        label: spec ? spec.name : inst.baseId,
+        rarity: inst.rarity,
+        qty: diffQty,
+        catcherName,
+      });
+    }
+  }
+
+  const beforeRigMap = new Map<string, number>();
+  for (const inst of before.rigInstances ?? []) {
+    beforeRigMap.set(inst.instanceId, inst.qty);
+  }
+  for (const inst of after.rigInstances ?? []) {
+    const prevQty = beforeRigMap.get(inst.instanceId) ?? 0;
+    const diffQty = inst.qty - prevQty;
+    if (diffQty > 0) {
+      const cloned = stripUndefinedDeep({ ...inst, qty: diffQty });
+      pool.rigInstances.push(cloned);
+      const spec = RIGS.find((r) => r.id === inst.baseId);
+      const wPrefix = inst.weightG && inst.weightG > 0 ? `${inst.weightG}g ` : '';
+      pool.summaryLines.push({
+        label: `${wPrefix}${spec ? spec.name : inst.baseId}`,
+        rarity: inst.rarity,
+        qty: diffQty,
+        catcherName,
+      });
+    }
+  }
+
+  const beforeLures = before.ownedLures ?? {};
+  for (const [key, st] of Object.entries(after.ownedLures ?? {})) {
+    const prevQty = beforeLures[key]?.qty ?? 0;
+    const diffQty = (st?.qty ?? 0) - prevQty;
+    if (diffQty > 0) {
+      const cleanStack = stripUndefinedDeep({ ...st, qty: diffQty, durability: 100 });
+      pool.lureStacks.push({ stackKey: key, stack: cleanStack, deltaQty: diffQty });
+      const lure = LURES.find((l) => l.id === st.lureId);
+      pool.summaryLines.push({
+        label: lure ? lure.name : st.lureId,
+        rarity: st.rarity ?? 'basic',
+        qty: diffQty,
+        catcherName,
+      });
+    }
+  }
+
+  if (countHardcoreLootItems(pool) === 0) return null;
+  return stripUndefinedDeep(pool);
+}
+
+export function mergeHardcoreLootPools(
+  a?: HardcoreLootPool | null,
+  b?: HardcoreLootPool | null
+): HardcoreLootPool {
+  const baseA = a ?? createEmptyHardcoreLootPool();
+  const baseB = b ?? createEmptyHardcoreLootPool();
+  return stripUndefinedDeep({
+    lootboxKeys: Math.max(0, baseA.lootboxKeys ?? 0) + Math.max(0, baseB.lootboxKeys ?? 0),
+    rodInstances: [...(baseA.rodInstances ?? []), ...(baseB.rodInstances ?? [])],
+    reelInstances: [...(baseA.reelInstances ?? []), ...(baseB.reelInstances ?? [])],
+    braidInstances: [...(baseA.braidInstances ?? []), ...(baseB.braidInstances ?? [])],
+    leaderInstances: [...(baseA.leaderInstances ?? []), ...(baseB.leaderInstances ?? [])],
+    rigInstances: [...(baseA.rigInstances ?? []), ...(baseB.rigInstances ?? [])],
+    lureStacks: [...(baseA.lureStacks ?? []), ...(baseB.lureStacks ?? [])],
+    summaryLines: [...(baseA.summaryLines ?? []), ...(baseB.summaryLines ?? [])],
+  });
+}
+
+export function applyHardcoreLootPoolToProfile(
+  profile: PlayerProfile,
+  pool: HardcoreLootPool | null | undefined
+): PlayerProfile {
+  if (!pool || countHardcoreLootItems(pool) === 0) return profile;
+  let next: PlayerProfile = { ...profile };
+
+  if (pool.lootboxKeys > 0) {
+    next = addLootboxKeys(next, pool.lootboxKeys);
+  }
+
+  if (pool.rodInstances?.length) {
+    const ownedRods = [...next.ownedRods];
+    const rodInstances = [...(next.rodInstances ?? [])];
+    for (const inst of pool.rodInstances) {
+      const freshId = makeInstanceId('rod');
+      rodInstances.push({ ...inst, instanceId: freshId });
+      if (!ownedRods.includes(inst.baseId)) ownedRods.push(inst.baseId);
+      next = markItemNew(next, 'rod', freshId);
+    }
+    next = { ...next, ownedRods, rodInstances };
+  }
+
+  if (pool.reelInstances?.length) {
+    const ownedReels = [...next.ownedReels];
+    const reelInstances = [...(next.reelInstances ?? [])];
+    for (const inst of pool.reelInstances) {
+      const freshId = makeInstanceId('reel');
+      reelInstances.push({ ...inst, instanceId: freshId });
+      if (!ownedReels.includes(inst.baseId)) ownedReels.push(inst.baseId);
+      next = markItemNew(next, 'reel', freshId);
+    }
+    next = { ...next, ownedReels, reelInstances };
+  }
+
+  if (pool.braidInstances?.length) {
+    const ownedBraids = [...next.ownedBraids];
+    const braidInstances = [...(next.braidInstances ?? [])];
+    for (const inst of pool.braidInstances) {
+      const freshId = makeInstanceId('brd');
+      braidInstances.push({ ...inst, instanceId: freshId });
+      if (!ownedBraids.includes(inst.baseId)) ownedBraids.push(inst.baseId);
+      next = markItemNew(next, 'braid', freshId);
+    }
+    next = { ...next, ownedBraids, braidInstances };
+  }
+
+  if (pool.leaderInstances?.length || pool.rigInstances?.length) {
+    const leaderInstances = [...(next.leaderInstances ?? [])];
+    const rigInstances = [...(next.rigInstances ?? [])];
+    for (const inst of pool.leaderInstances ?? []) {
+      const freshId = generateTerminalInstanceId('leader');
+      leaderInstances.push({ ...inst, instanceId: freshId });
+      next = markItemNew(next, 'leader', freshId);
+    }
+    for (const inst of pool.rigInstances ?? []) {
+      const freshId = generateTerminalInstanceId('rig');
+      rigInstances.push({ ...inst, instanceId: freshId });
+      next = markItemNew(next, 'rig', freshId);
+    }
+    next = syncTerminalFieldsFromInstances(next, leaderInstances, rigInstances);
+  }
+
+  for (const entry of pool.lureStacks ?? []) {
+    const st = entry.stack;
+    const qty = Math.max(1, entry.deltaQty || st.qty || 1);
+    const hasSpecial =
+      (st.rarity && st.rarity !== 'basic') || Boolean(st.setId) || Boolean(st.stats?.length);
+    if (hasSpecial) {
+      const added = addSpecialLureStack(
+        next,
+        st.lureId,
+        st.colorId,
+        qty,
+        st.rarity ?? 'uncommon',
+        st.stats ?? [],
+        st.setId,
+        undefined,
+        true
+      );
+      next = added.profile;
+    } else {
+      next = addLureToInventory(next, st.lureId, st.colorId, qty, true);
+    }
+  }
+
+  return {
+    ...next,
+    updatedAt: Date.now(),
+  };
+}
