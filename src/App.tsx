@@ -3020,27 +3020,32 @@ export default function App() {
       s.goldenRingRetryCooldownS = Math.max(0, s.goldenRingRetryCooldownS - dt);
       if (rpgRing.mythicGoldenRing && profRing && (profRing.mythicGoldenRingCatches ?? 0) >= MYTHIC_GOLDEN_RING_TARGET_CATCHES) {
         if (s.goldenRingActive) {
-          s.goldenRingTimerS -= dt;
+          if (s.phase !== 'casting') {
+            s.goldenRingTimerS -= dt;
+          } else {
+            s.goldenRingTimerS = Math.max(0.15, s.goldenRingTimerS - dt * 0.25);
+          }
           if (s.goldenRingTimerS <= 0) {
             s.goldenRingActive = false;
             s.goldenRingTimerS = 0;
-            s.goldenRingRetryCooldownS = 30;
+            s.goldenRingRetryCooldownS = 10;
           }
         } else if (
           (s.phase === 'idle' || s.phase === 'aiming') &&
           !s.goldenCastActive &&
           s.goldenRingRetryCooldownS <= 0 &&
-          maxLakeRay >= 11
+          maxLakeRay >= 7.5
         ) {
-          const ringYawOffset = (Math.random() - 0.5) * 0.42;
+          const ringYawOffset = (Math.random() - 0.5) * 0.14;
           const ringYaw = totalYaw + ringYawOffset;
           const rayWater = getMaxWaterDistanceAlongRay(sp, ringYaw, activeLakeId, sceneRef.current);
-          const useYaw = rayWater >= 11 ? ringYaw : totalYaw;
-          const useMaxWater = rayWater >= 11 ? rayWater : maxLakeRay;
-          const dist = Math.min(
-            Math.max(8, useMaxWater * 0.45),
-            Math.min(36, Math.max(8, useMaxWater - 4))
-          );
+          const useYaw = rayWater >= 7.5 ? ringYaw : totalYaw;
+          const useMaxWater = rayWater >= 7.5 ? rayWater : maxLakeRay;
+          const maxCastable = Math.min(useMaxWater - 2.5, Math.max(6.5, ph.maxCastDistanceM * 0.8));
+          const maxVisibleDist = Math.min(18, maxCastable);
+          const minVisibleDist = Math.min(7.5, Math.max(5.0, maxVisibleDist * 0.52));
+          const dist =
+            minVisibleDist + Math.random() * Math.max(0, maxVisibleDist - minVisibleDist);
           s.goldenRingX = sp.x - Math.sin(useYaw) * dist;
           s.goldenRingZ = sp.z - Math.cos(useYaw) * dist;
           s.goldenRingRadiusM = 3.2;
@@ -5683,7 +5688,7 @@ export default function App() {
                 ? {
                     mythicGoldenRingCatches: Math.min(
                       MYTHIC_GOLDEN_RING_TARGET_CATCHES,
-                      (v15Prof.mythicGoldenRingCatches ?? 0) + 1
+                      (v15Prof.mythicGoldenRingCatches ?? 0) + (ambushPrey ? 2 : 1)
                     ),
                   }
                 : {}),

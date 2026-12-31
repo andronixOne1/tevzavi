@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.4';
+export const APP_VERSION = '1.9.5';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.5',
+    date: 'Dec 31, 2026',
+    title: 'Golden Ring Visibility & Cast-Range Spawn Fix',
+    highlights: [
+      'Clamped Mythic Golden Ring spawn distance to 7.5–18m (and within 80% of rod max cast distance) and tightened spawn yaw to ±4° so it always appears dead-center inside portrait phone view and within easy cast range.',
+      'Added a vertical additive golden light pillar and rising golden halo ring above the water surface so the Golden Ring is unmistakable in waves, rain, and daylight.',
+      'Slowed ring expiry while a cast is mid-air, reduced missed-ring retry cooldown from 30s to 10s, lowered minimum water ray requirement to 7.5m, and credited double catches toward the 35-catch charge.',
+    ],
+  },
   {
     version: '1.9.4',
     date: 'Dec 31, 2026',

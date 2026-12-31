@@ -1000,6 +1000,8 @@ export class LakeScene {
   private goldenBeaconTimerRing: THREE.Mesh;
   private goldenBeaconOuterMat: THREE.MeshBasicMaterial;
   private goldenBeaconFillMat: THREE.MeshBasicMaterial;
+  private goldenBeaconBeamMat: THREE.MeshBasicMaterial;
+  private goldenBeaconHaloRing: THREE.Mesh;
 
   // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
@@ -1375,42 +1377,97 @@ export class LakeScene {
       color: '#f59e0b',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
     const goldenFill = new THREE.Mesh(
-      new THREE.CircleGeometry(0.92, 40),
+      new THREE.CircleGeometry(0.92, 48),
       this.goldenBeaconFillMat
     );
     goldenFill.rotation.x = -Math.PI / 2;
+    goldenFill.renderOrder = 6;
     this.goldenBeaconOuterMat = new THREE.MeshBasicMaterial({
-      color: '#fbbf24',
+      color: '#fde047',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.96,
       depthWrite: false,
     });
     const goldenOuter = new THREE.Mesh(
-      new THREE.RingGeometry(0.86, 1.0, 44),
+      new THREE.RingGeometry(0.82, 1.02, 48),
       this.goldenBeaconOuterMat
     );
     goldenOuter.rotation.x = -Math.PI / 2;
     goldenOuter.position.y = 0.02;
+    goldenOuter.renderOrder = 6;
     this.goldenBeaconTimerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.72, 0.81, 44),
+      new THREE.RingGeometry(0.68, 0.79, 48),
       new THREE.MeshBasicMaterial({
-        color: '#ff4d3d',
+        color: '#ff5a3c',
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.95,
         depthWrite: false,
       })
     );
     this.goldenBeaconTimerRing.rotation.x = -Math.PI / 2;
     this.goldenBeaconTimerRing.position.y = 0.04;
-    this.goldenBeaconGroup.add(goldenFill, goldenOuter, this.goldenBeaconTimerRing);
-    this.goldenBeaconGroup.position.y = 0.14;
-    this.goldenBeaconGroup.renderOrder = 2;
+    this.goldenBeaconTimerRing.renderOrder = 6;
+
+    const beamCanvas = document.createElement('canvas');
+    beamCanvas.width = 32;
+    beamCanvas.height = 128;
+    const beamCtx = beamCanvas.getContext('2d');
+    if (beamCtx) {
+      const grad = beamCtx.createLinearGradient(0, beamCanvas.height, 0, 0);
+      grad.addColorStop(0.0, 'rgba(253, 224, 71, 0.68)');
+      grad.addColorStop(0.5, 'rgba(245, 158, 11, 0.24)');
+      grad.addColorStop(1.0, 'rgba(245, 158, 11, 0.0)');
+      beamCtx.fillStyle = grad;
+      beamCtx.fillRect(0, 0, beamCanvas.width, beamCanvas.height);
+    }
+    const beamTex = new THREE.CanvasTexture(beamCanvas);
+    beamTex.colorSpace = THREE.SRGBColorSpace;
+    this.goldenBeaconBeamMat = new THREE.MeshBasicMaterial({
+      map: beamTex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const goldenBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.95, 3.2, 32, 1, true),
+      this.goldenBeaconBeamMat
+    );
+    goldenBeam.position.y = 1.6;
+    goldenBeam.renderOrder = 6;
+
+    this.goldenBeaconHaloRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.76, 0.90, 44),
+      new THREE.MeshBasicMaterial({
+        color: '#fef08a',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.goldenBeaconHaloRing.rotation.x = -Math.PI / 2;
+    this.goldenBeaconHaloRing.position.y = 0.1;
+    this.goldenBeaconHaloRing.renderOrder = 6;
+
+    this.goldenBeaconGroup.add(
+      goldenFill,
+      goldenOuter,
+      this.goldenBeaconTimerRing,
+      goldenBeam,
+      this.goldenBeaconHaloRing
+    );
+    this.goldenBeaconGroup.position.y = 0.18;
+    this.goldenBeaconGroup.renderOrder = 6;
     this.goldenBeaconGroup.visible = false;
     this.scene.add(this.goldenBeaconGroup);
 
@@ -5227,15 +5284,21 @@ if (uwWeedWp.y > -0.06) {
         this.goldenBeaconGroup.visible = true;
         this.goldenBeaconGroup.position.set(
           st.goldenRing.x,
-          0.14 + Math.sin(elapsed * 5.2) * 0.035,
+          0.18 + Math.sin(elapsed * 5.2) * 0.03,
           st.goldenRing.z
         );
         const rPulse = st.goldenRing.radiusM * (1 + Math.sin(elapsed * 7.5) * 0.045);
-        this.goldenBeaconGroup.scale.setScalar(rPulse);
+        this.goldenBeaconGroup.scale.set(rPulse, 1, rPulse);
         const rem = Math.max(0.05, Math.min(1, st.goldenRing.remainingFrac));
         this.goldenBeaconTimerRing.scale.setScalar(0.25 + 0.75 * rem);
-        this.goldenBeaconOuterMat.opacity = 0.78 + Math.sin(elapsed * 10) * 0.18;
-        this.goldenBeaconFillMat.opacity = 0.18 + Math.sin(elapsed * 6) * 0.08;
+        this.goldenBeaconOuterMat.opacity = 0.82 + Math.sin(elapsed * 10) * 0.16;
+        this.goldenBeaconFillMat.opacity = 0.24 + Math.sin(elapsed * 6) * 0.08;
+        this.goldenBeaconBeamMat.opacity = 0.65 + Math.sin(elapsed * 6.5) * 0.2;
+        const haloPhase = (elapsed * 0.75) % 1;
+        this.goldenBeaconHaloRing.position.y = 0.1 + haloPhase * 2.2;
+        this.goldenBeaconHaloRing.scale.setScalar(0.95 - haloPhase * 0.35);
+        (this.goldenBeaconHaloRing.material as THREE.MeshBasicMaterial).opacity =
+          (1 - haloPhase) * 0.78;
       } else {
         this.goldenBeaconGroup.visible = false;
       }
