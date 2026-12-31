@@ -1241,6 +1241,7 @@ export default function App() {
               (workingLocal.presets?.length ?? 0) > (cloud.presets?.length ?? 0) ||
               (cloud.terminalRpgVersion ?? 0) < (workingLocal.terminalRpgVersion ?? 0) ||
               (cloud.setReworkVersion ?? 0) < (workingLocal.setReworkVersion ?? 0) ||
+              (cloud.indestructibleRefundVersion ?? 0) < (workingLocal.indestructibleRefundVersion ?? 0) ||
               (cloud.updatedAt ?? 0) < (workingLocal.updatedAt ?? 0) ||
               cloud.deviceId !== deviceId
             ) {
@@ -1547,7 +1548,7 @@ export default function App() {
   const handleCutSnag = useCallback(() => {
     const s = simRef.current;
     if (s.phase !== 'snagged') return;
-    const { loadout: ld, profile: curProf } = latestPropsRef.current;
+    const { loadout: ld, profile: curProf, rpgBonuses: rpgCut } = latestPropsRef.current;
     triggerSnapHaptic();
     resetToIdle();
     if (curProf) {
@@ -1555,7 +1556,9 @@ export default function App() {
         curProf,
         ld.lure.id,
         ld.lureColorId,
-        latestPropsRef.current.activeLureStackKey
+        latestPropsRef.current.activeLureStackKey,
+        false,
+        rpgCut.lureCannotLose
       );
       let nextProf = lost.protected ? curProf : lost.profile;
       const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag', {
@@ -2030,7 +2033,9 @@ export default function App() {
               nextProf,
               ld.lure.id,
               ld.lureColorId,
-              latestPropsRef.current.activeLureStackKey
+              latestPropsRef.current.activeLureStackKey,
+              false,
+              rpgCast.lureCannotLose
             );
             nextProf = lostLure.profile;
             if (lostLure.remainingQty === 0) {
@@ -3802,7 +3807,9 @@ export default function App() {
                   nextProf,
                   ld.lure.id,
                   ld.lureColorId,
-                  latestPropsRef.current.activeLureStackKey
+                  latestPropsRef.current.activeLureStackKey,
+                  false,
+                  rpgSnag.lureCannotLose
                 );
                 nextProf = lost.protected ? nextProf : lost.profile;
                 const termLoss = applyTerminalTackleLoss(nextProf, ld, 'snag', {
@@ -4077,7 +4084,9 @@ export default function App() {
                 nextProf,
                 ld.lure.id,
                 ld.lureColorId,
-                latestPropsRef.current.activeLureStackKey
+                latestPropsRef.current.activeLureStackKey,
+                false,
+                rpgObj.lureCannotLose
               );
               nextProf = lostLure.profile;
               if (lostLure.remainingQty === 0) {
@@ -4205,7 +4214,9 @@ export default function App() {
                 nextProf,
                 ld.lure.id,
                 ld.lureColorId,
-                latestPropsRef.current.activeLureStackKey
+                latestPropsRef.current.activeLureStackKey,
+                false,
+                rpgSnap.lureCannotLose
               );
               nextProf = lostLure.profile;
               if (lostLure.remainingQty === 0) {
@@ -5162,7 +5173,9 @@ export default function App() {
                 curProf,
                 ld.lure.id,
                 ld.lureColorId,
-                latestPropsRef.current.activeLureStackKey
+                latestPropsRef.current.activeLureStackKey,
+                false,
+                rpgEnd.lureCannotLose
               );
               let nextProf = lost.profile;
               const termLoss = applyTerminalTackleLoss(nextProf, ld, 'pike_cutoff', {

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.2';
+export const APP_VERSION = '1.9.3';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.3',
+    date: 'Dec 31, 2026',
+    title: 'Fix Indestructible Lure Loss in Snags & Set-Bonus Protection',
+    highlights: [
+      'Fixed a bug where Indestructible lures granted by 3pc/4pc Gear Sets (Topwater Phantom, Apex Surface King, Zephyr Overlord, Apex Leviathan, Ambush Stalker) could still be lost when cutting or snapping a snag.',
+      'Updated consumeOneLureUnit and applySoftbaitHitWear to honor set-granted Indestructible alongside rolled Indestructible stats across all snag, cut, crack-off, snap, and pike bite-off checks.',
+      'Restored affected set lures to Soulkalmakhi and Qouva in Firestore.',
+    ],
+  },
   {
     version: '1.9.2',
     date: 'Dec 31, 2026',

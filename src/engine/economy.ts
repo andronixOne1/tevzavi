@@ -92,6 +92,7 @@ export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
 export const TERMINAL_RPG_VERSION = 4;
 export const SET_REWORK_VERSION = 1;
+export const INDESTRUCTIBLE_REFUND_VERSION = 1;
 export const MYTHIC_GOLDEN_RING_TARGET_CATCHES = 35;
 export const REMOVED_RIG_REMAP: Record<string, RigId> = {
   ned_rig: 'dropshot',
@@ -198,6 +199,7 @@ export interface PlayerProfile {
   braidInstances?: OwnedBraidInstance[];
   rpgProfileVersion?: number;
   setReworkVersion?: number;
+  indestructibleRefundVersion?: number;
   presets?: TacklePreset[];
   bestPerchKg: number;
   bestPerchCm: number;
@@ -861,9 +863,150 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     setReworkMigrated = true;
   }
 
+  let refundMigrated = false;
+  // Self-healing guard for any ownedLures entry missing numeric qty or durability
+  if (working.ownedLures) {
+    let repairedAny = false;
+    const repairedLures: Record<string, OwnedLureStack> = { ...working.ownedLures };
+    for (const [k, st] of Object.entries(working.ownedLures)) {
+      if (!st) continue;
+      const qtyOk = typeof st.qty === 'number' && Number.isFinite(st.qty);
+      const durOk = typeof st.durability === 'number' && Number.isFinite(st.durability);
+      if (!qtyOk || !durOk) {
+        const lureSpec = LURES.find((l) => l.id === st.lureId);
+        const fallbackQty = lureSpec?.category === 'softbait' ? lureSpec.packSize : 1;
+        repairedLures[k] = {
+          ...st,
+          qty: qtyOk ? st.qty : fallbackQty,
+          durability: durOk ? st.durability : 100,
+        };
+        repairedAny = true;
+      }
+    }
+    if (repairedAny) {
+      working = {
+        ...working,
+        ownedLures: repairedLures,
+        updatedAt: Date.now(),
+      };
+      refundMigrated = true;
+    }
+  }
+
+  // One-time idempotent v1.9.3 refund for set-granted Indestructible lures lost in snags
+  if ((working.indestructibleRefundVersion ?? 0) < INDESTRUCTIBLE_REFUND_VERSION) {
+    const nextLures: Record<string, OwnedLureStack> = { ...(working.ownedLures ?? {}) };
+    const restoredKeys: string[] = [];
+
+    if (working.playerId === '7654ebd2-31b0-4311-82a4-2a1294c9b7a8') {
+      const k = 'hb_mb_diamante_120f::mat_tiger::set_l63a6';
+      if (!nextLures[k] || nextLures[k].qty <= 0) {
+        nextLures[k] = {
+          lureId: 'hb_mb_diamante_120f',
+          colorId: 'mat_tiger',
+          stackKey: k,
+          qty: 1,
+          durability: 100,
+          rarity: 'set',
+          setId: 'set_topwater_phantom',
+          stats: [
+            { id: 'lure_predator_strike', value: 18 },
+            { id: 'lure_cast_distance', value: 12 },
+          ],
+        };
+        restoredKeys.push(k);
+      }
+    } else if (working.playerId === '37a6e801-de0e-418c-b733-0367bdfff0b0') {
+      const kRudra = 'hb_osp_rudra_130s::pearl_white::set_vvfhm';
+      if (!nextLures[kRudra] || nextLures[kRudra].qty <= 0) {
+        nextLures[kRudra] = {
+          lureId: 'hb_osp_rudra_130s',
+          colorId: 'pearl_white',
+          stackKey: kRudra,
+          qty: 1,
+          durability: 100,
+          rarity: 'set',
+          setId: 'set_apex_surface',
+          stats: [
+            { id: 'lure_predator_strike', value: 18 },
+            { id: 'lure_attract_more', value: 16 },
+          ],
+        };
+        restoredKeys.push(kRudra);
+      }
+      const kPig = 'sb_pigshad_7::perch_stripe::set_1qvw1';
+      const curPig = nextLures[kPig];
+      if (curPig) {
+        const curQty = Number(curPig.qty) || 0;
+        if (curQty < 10 || curPig.durability !== 100) {
+          nextLures[kPig] = {
+            ...curPig,
+            qty: Math.max(10, curQty),
+            durability: 100,
+          };
+          restoredKeys.push(kPig);
+        }
+      }
+    }
+
+    // Generic safeguard for any other player whose preset lost a set lure while wearing 3pc+ Indestructible set gear
+    const INDEST_SET_IDS = new Set<GearSetId>([
+      'set_topwater_phantom',
+      'set_apex_surface',
+      'set_zephyr_overlord',
+      'set_apex_leviathan',
+      'set_ambush_stalker',
+    ]);
+    for (const preset of working.presets ?? []) {
+      const pKey = preset.lureStackKey;
+      if (!pKey || !pKey.includes('::set_')) continue;
+      if (nextLures[pKey] && nextLures[pKey].qty > 0) continue;
+      const rodSet = working.rodInstances?.find((i) => i.instanceId === preset.rodInstanceId)?.setId;
+      const reelSet = working.reelInstances?.find((i) => i.instanceId === preset.reelInstanceId)?.setId;
+      const braidSet = working.braidInstances?.find((i) => i.instanceId === preset.braidInstanceId)?.setId;
+      const counts = new Map<GearSetId, number>();
+      for (const sId of [rodSet, reelSet, braidSet]) {
+        if (!sId || !INDEST_SET_IDS.has(sId)) continue;
+        counts.set(sId, (counts.get(sId) ?? 0) + 1);
+      }
+      let matchedSetId: GearSetId | null = null;
+      for (const [sId, c] of counts.entries()) {
+        if (c >= 3) {
+          matchedSetId = sId;
+          break;
+        }
+      }
+      if (!matchedSetId) continue;
+      const lureSpec = LURES.find((l) => l.id === preset.lureId);
+      if (!lureSpec) continue;
+      nextLures[pKey] = {
+        lureId: lureSpec.id,
+        colorId: preset.lureColorId || lureSpec.defaultColorId,
+        stackKey: pKey,
+        qty: lureSpec.category === 'softbait' ? lureSpec.packSize : 1,
+        durability: 100,
+        rarity: 'set',
+        setId: matchedSetId,
+        stats: rollSetItemStatsForLure(),
+      };
+      restoredKeys.push(pKey);
+    }
+
+    working = {
+      ...working,
+      ownedLures: nextLures,
+      indestructibleRefundVersion: INDESTRUCTIBLE_REFUND_VERSION,
+      updatedAt: Date.now(),
+    };
+    for (const rk of restoredKeys) {
+      working = markItemNew(working, 'lure', rk);
+    }
+    refundMigrated = true;
+  }
+
   return {
     profile: working,
-    migrated: anyMigrated || rpgRes.migrated || termRpgMigrated || setReworkMigrated,
+    migrated: anyMigrated || rpgRes.migrated || termRpgMigrated || setReworkMigrated || refundMigrated,
   };
 }
 
@@ -4158,6 +4301,7 @@ export function createStarterProfile(name: string): PlayerProfile {
     rpgProfileVersion: RPG_PROFILE_VERSION,
     terminalRpgVersion: TERMINAL_RPG_VERSION,
     setReworkVersion: SET_REWORK_VERSION,
+    indestructibleRefundVersion: INDESTRUCTIBLE_REFUND_VERSION,
     bestPerchKg: 0,
     bestPerchCm: 0,
     bestPikeKg: 0,
@@ -5187,15 +5331,16 @@ export function consumeOneLureUnit(
   lureId: string,
   colorId: string,
   stackKey?: string,
-  forceSell = false
+  forceSell = false,
+  indestructibleFromSet = false
 ): { profile: PlayerProfile; remainingQty: number; protected?: boolean } {
   const key = stackKey || makeLureStackKey(lureId, colorId);
   const existing = profile.ownedLures[key];
   if (!existing || existing.qty <= 0) {
     return { profile, remainingQty: 0 };
   }
-  // Indestructible lures can NEVER be lost in water/snags/pike bite-offs (only manually sold if non-softbait)
-  if (!forceSell && hasLureStat(existing.stats, 'lure_cannot_lose')) {
+  // Indestructible lures (rolled OR set-bonus) can NEVER be lost in water/snags/pike bite-offs (only manually sold)
+  if (!forceSell && (indestructibleFromSet || hasLureStat(existing.stats, 'lure_cannot_lose'))) {
     return { profile, remainingQty: existing.qty, protected: true };
   }
   const nextQty = Math.max(0, existing.qty - 1);
@@ -5260,7 +5405,7 @@ export function applySoftbaitHitWear(
   const ripChance =
     (event === 'catch_pike' ? 0.05 : event === 'short_strike' ? 0.02 : 0.015) * wearScale;
   if (Math.random() < ripChance) {
-    const res = consumeOneLureUnit(profile, lure.id, colorId, key);
+    const res = consumeOneLureUnit(profile, lure.id, colorId, key, false, indestructibleFromSet);
     return {
       profile: res.profile,
       rippedOff: true,
@@ -5280,7 +5425,7 @@ export function applySoftbaitHitWear(
 
   const nextDur = existing.durability - damage;
   if (nextDur <= 0) {
-    const res = consumeOneLureUnit(profile, lure.id, colorId, key);
+    const res = consumeOneLureUnit(profile, lure.id, colorId, key, false, indestructibleFromSet);
     return {
       profile: res.profile,
       rippedOff: false,
