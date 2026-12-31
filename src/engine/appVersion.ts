@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.10';
+export const APP_VERSION = '1.9.11';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.11',
+    date: 'Dec 31, 2026',
+    title: 'Marketplace Bonus Search & Set Names on New Filter',
+    highlights: [
+      'Marketplace (Browse & Sell tabs) and Trade Offer modal now search across rolled RPG stats, Mythic perks, Set bonuses, and installed rod/reel upgrades in EN / RU / KA with amber-gold match highlighting on matching chips.',
+      'Fixed missing Set names on Inventory New-filter and unified search cards for rods, reels, lines, and lures — they now display the iridescent Set · ShortName pill and accent color just like regular tabs.',
+    ],
+  },
   {
     version: '1.9.10',
     date: 'Dec 31, 2026',

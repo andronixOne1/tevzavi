@@ -2128,10 +2128,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   <span className="new-item-badge">{t('common.new')}</span>
                                 )}
                                 <div className="gear-card-visual-row">
-                                  <ItemThumbnail item={{ kind: 'rod', spec: r }} accentColor={rm.color} />
+                                  <ItemThumbnail item={{ kind: 'rod', spec: r }} accentColor={getGearSetDef(inst?.setId)?.accentColor ?? rm.color} />
                                   <div className="gear-card-badge-col">
-                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(effRarity, lang)}
+                                    <span
+                                      className={`rarity-mini-tag ${effRarity === 'set' ? 'rarity-set' : ''}`}
+                                      style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
+                                    >
+                                      {getGearSetDef(inst?.setId)
+                                        ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
+                                        : translateRarity(effRarity, lang)}
                                     </span>
                                   </div>
                                 </div>
@@ -2216,10 +2221,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   <span className="new-item-badge">{t('common.new')}</span>
                                 )}
                                 <div className="gear-card-visual-row">
-                                  <ItemThumbnail item={{ kind: 'reel', spec: r }} accentColor={rm.color} />
+                                  <ItemThumbnail item={{ kind: 'reel', spec: r }} accentColor={getGearSetDef(inst?.setId)?.accentColor ?? rm.color} />
                                   <div className="gear-card-badge-col">
-                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(effRarity, lang)}
+                                    <span
+                                      className={`rarity-mini-tag ${effRarity === 'set' ? 'rarity-set' : ''}`}
+                                      style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
+                                    >
+                                      {getGearSetDef(inst?.setId)
+                                        ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
+                                        : translateRarity(effRarity, lang)}
                                     </span>
                                   </div>
                                 </div>
@@ -2302,10 +2312,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   <span className="new-item-badge">{t('common.new')}</span>
                                 )}
                                 <div className="gear-card-visual-row">
-                                  <ItemThumbnail item={{ kind: 'braid', spec: b }} accentColor={rm.color} />
+                                  <ItemThumbnail item={{ kind: 'braid', spec: b }} accentColor={getGearSetDef(inst?.setId)?.accentColor ?? rm.color} />
                                   <div className="gear-card-badge-col">
-                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(effRarity, lang)}
+                                    <span
+                                      className={`rarity-mini-tag ${effRarity === 'set' ? 'rarity-set' : ''}`}
+                                      style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
+                                    >
+                                      {getGearSetDef(inst?.setId)
+                                        ? `${translateRarity('set', lang)} · ${getGearSetDef(inst?.setId)?.shortName}`
+                                        : translateRarity(effRarity, lang)}
                                     </span>
                                   </div>
                                 </div>
@@ -2534,10 +2549,15 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                   <span className="new-item-badge">{t('common.new')}</span>
                                 )}
                                 <div className="gear-card-visual-row">
-                                  <ItemThumbnail item={{ kind: 'lure', spec: lure, colorId: stack.colorId }} accentColor={rm.color} />
+                                  <ItemThumbnail item={{ kind: 'lure', spec: lure, colorId: stack.colorId }} accentColor={getGearSetDef(stack.setId)?.accentColor ?? rm.color} />
                                   <div className="gear-card-badge-col">
-                                    <span className="rarity-mini-tag" style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}>
-                                      {translateRarity(effRarity, lang)}
+                                    <span
+                                      className={`rarity-mini-tag ${effRarity === 'set' ? 'rarity-set' : ''}`}
+                                      style={effRarity === 'set' ? undefined : { color: rm.color, borderColor: rm.borderColor }}
+                                    >
+                                      {getGearSetDef(stack.setId)
+                                        ? `${translateRarity('set', lang)} · ${getGearSetDef(stack.setId)?.shortName}`
+                                        : translateRarity(effRarity, lang)}
                                     </span>
                                     <span className="term-stock-pill">×{stack.qty}</span>
                                   </div>

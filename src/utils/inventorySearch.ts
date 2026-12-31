@@ -10,6 +10,7 @@ import { getLureColorById } from '../data/lureColors';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   getGearSetDef,
+  resolveGearSetId,
   RARITY_META,
   findUpgradeOption,
   formatBraidStatLabel,
@@ -25,6 +26,10 @@ import {
   type OwnedBraidInstance,
   type OwnedGearInstance,
   type OwnedTerminalInstance,
+  type RolledBraidStat,
+  type RolledLureStat,
+  type RolledStat,
+  type RolledTerminalStat,
 } from '../data/rpgItems';
 import type { OwnedLureStack } from '../engine/economy';
 import {
@@ -359,4 +364,94 @@ export function buildRigSearchMeta(
     statParts.join(' '),
   ];
   return { text: parts.join(' ').toLowerCase() };
+}
+
+export function buildMarketplaceSearchText(params: {
+  kind: 'rod' | 'reel' | 'braid' | 'leader' | 'rig' | 'lure';
+  itemName: string;
+  subtitle: string;
+  sellerName?: string;
+  rarity?: ItemRarity;
+  setId?: GearSetId | string;
+  stats?: ReadonlyArray<
+    RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat
+  >;
+  upgrades?: Record<string, string>;
+  lang: AppLang;
+}): string {
+  const { kind, itemName, subtitle, sellerName, rarity, setId, stats, upgrades, lang } = params;
+  const effRarity: ItemRarity = setId ? 'set' : rarity ?? 'basic';
+  const parts: string[] = [
+    itemName,
+    subtitle,
+    sellerName ?? '',
+    kind,
+    effRarity,
+    RARITY_META[effRarity]?.label ?? '',
+    translateRarity(effRarity, lang),
+    translateRarity(effRarity, 'en'),
+  ];
+  const resolvedSetId = resolveGearSetId(setId);
+  if (resolvedSetId) {
+    parts.push(collectSetSearchMeta(resolvedSetId, lang, []).text);
+  }
+  for (const st of stats ?? []) {
+    if (kind === 'rod' || kind === 'reel') {
+      const gs = st as RolledStat;
+      const loc = getLocalizedGearStat(gs.id, lang);
+      parts.push(
+        formatStatLabel(gs, lang),
+        formatStatLabel(gs, 'en'),
+        loc.label,
+        loc.short,
+        getGearStatDef(gs.id)?.label ?? '',
+        gs.id.replace(/_/g, ' ')
+      );
+    } else if (kind === 'braid') {
+      const bs = st as RolledBraidStat;
+      const loc = getLocalizedBraidStat(bs.id, lang);
+      parts.push(
+        formatBraidStatLabel(bs, lang),
+        formatBraidStatLabel(bs, 'en'),
+        loc.label,
+        loc.short,
+        getBraidStatDef(bs.id)?.label ?? '',
+        bs.id.replace(/_/g, ' ')
+      );
+    } else if (kind === 'lure') {
+      const ls = st as RolledLureStat;
+      const loc = getLocalizedLureStat(ls.id, lang);
+      parts.push(
+        formatLureStatLabel(ls, lang),
+        formatLureStatLabel(ls, 'en'),
+        loc.label,
+        loc.short,
+        getLureStatDef(ls.id)?.label ?? '',
+        ls.id.replace(/_/g, ' ')
+      );
+    } else {
+      const ts = st as RolledTerminalStat;
+      const loc = getLocalizedTerminalStat(ts.id, lang);
+      parts.push(
+        formatTerminalStatLabel(ts, lang),
+        formatTerminalStatLabel(ts, 'en'),
+        loc.label,
+        loc.short,
+        getTerminalStatDef(ts.id)?.label ?? '',
+        ts.id.replace(/_/g, ' ')
+      );
+    }
+  }
+  if (upgrades && (kind === 'rod' || kind === 'reel')) {
+    for (const [slotId, optId] of Object.entries(upgrades)) {
+      const opt = findUpgradeOption(kind, slotId, optId);
+      if (!opt) continue;
+      parts.push(
+        opt.label,
+        formatUpgradePartBonus(opt.bonus, lang),
+        formatUpgradePartBonus(opt.bonus, 'en')
+      );
+    }
+  }
+  return parts.filter(Boolean).join(' ').toLowerCase();
 }

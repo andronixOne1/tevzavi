@@ -77,6 +77,12 @@ import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import {
+  buildMarketplaceSearchText,
+  matchesAllTokens,
+  normalizeSearchTokens,
+  textMatchesAnyToken,
+} from '../utils/inventorySearch';
 
 export type MarketplaceTab = 'market' | 'offers' | 'sell' | 'mine' | 'history';
 
@@ -440,21 +446,27 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
     });
   }, [onClaimSales, loadAll]);
 
+  const searchTokens = useMemo(() => normalizeSearchTokens(searchQuery), [searchQuery]);
+
   const filteredMarket = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return activeListings.filter((l) => {
       if (kindFilter !== 'all' && l.kind !== kindFilter) return false;
       if (rarityFilter !== 'all' && l.rarity !== rarityFilter) return false;
-      if (!q) return true;
-      const setName = getGearSetDef(l.setId)?.name.toLowerCase() ?? '';
-      return (
-        l.itemName.toLowerCase().includes(q) ||
-        l.subtitle.toLowerCase().includes(q) ||
-        l.sellerName.toLowerCase().includes(q) ||
-        setName.includes(q)
-      );
+      if (searchTokens.length === 0) return true;
+      const hay = buildMarketplaceSearchText({
+        kind: l.kind,
+        itemName: l.itemName,
+        subtitle: l.subtitle,
+        sellerName: l.sellerName,
+        rarity: l.setId ? 'set' : l.rarity,
+        setId: l.setId,
+        stats: l.stats,
+        upgrades: l.upgrades,
+        lang,
+      });
+      return matchesAllTokens(hay, searchTokens);
     });
-  }, [activeListings, kindFilter, rarityFilter, searchQuery]);
+  }, [activeListings, kindFilter, rarityFilter, searchTokens, lang]);
 
   const listableInventory = useMemo<ListableInventoryItem[]>(() => {
     const out: ListableInventoryItem[] = [];
@@ -612,19 +624,22 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
   }, [profile]);
 
   const filteredSellItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return listableInventory.filter((item) => {
       if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
       if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
-      if (!q) return true;
-      const setName = getGearSetDef(item.setId)?.name.toLowerCase() ?? '';
-      return (
-        item.itemName.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q) ||
-        setName.includes(q)
-      );
+      if (searchTokens.length === 0) return true;
+      const hay = buildMarketplaceSearchText({
+        kind: item.kind,
+        itemName: item.itemName,
+        subtitle: item.subtitle,
+        rarity: item.setId ? 'set' : item.rarity,
+        setId: item.setId,
+        stats: item.stats,
+        lang,
+      });
+      return matchesAllTokens(hay, searchTokens);
     });
-  }, [listableInventory, kindFilter, rarityFilter, searchQuery]);
+  }, [listableInventory, kindFilter, rarityFilter, searchTokens, lang]);
 
   const openListDialog = (item: ListableInventoryItem) => {
     setListingDraft(item);
@@ -795,13 +810,18 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
               <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
                 {listing.stats.map((st, idx) => {
                   const isMythic = Boolean(mythicId && st.id === mythicId);
+                  const lbl = renderListingStatLabel(listing.kind, st, lang);
+                  const isHit =
+                    searchTokens.length > 0 &&
+                    (textMatchesAnyToken(lbl, searchTokens) ||
+                      textMatchesAnyToken(renderListingStatLabel(listing.kind, st, 'en'), searchTokens));
                   return (
                     <span
                       key={`${listing.id}_${idx}`}
-                      className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                      className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
                     >
                       {isMythic && <Sparkles size={9} />}
-                      {renderListingStatLabel(listing.kind, st, lang)}
+                      {lbl}
                     </span>
                   );
                 })}
@@ -1519,13 +1539,18 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                           <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
                             {item.stats.map((st, idx) => {
                               const isMythic = Boolean(mythicId && st.id === mythicId);
+                              const lbl = renderListingStatLabel(item.kind, st, lang);
+                              const isHit =
+                                searchTokens.length > 0 &&
+                                (textMatchesAnyToken(lbl, searchTokens) ||
+                                  textMatchesAnyToken(renderListingStatLabel(item.kind, st, 'en'), searchTokens));
                               return (
                                 <span
                                   key={`${item.key}_st_${idx}`}
-                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
                                 >
                                   {isMythic && <Sparkles size={9} />}
-                                  {renderListingStatLabel(item.kind, st, lang)}
+                                  {lbl}
                                 </span>
                               );
                             })}

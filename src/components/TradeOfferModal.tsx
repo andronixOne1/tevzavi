@@ -49,6 +49,12 @@ import type { MarketplaceListing } from '../services/marketplaceService';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
 import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import {
+  buildMarketplaceSearchText,
+  matchesAllTokens,
+  normalizeSearchTokens,
+  textMatchesAnyToken,
+} from '../utils/inventorySearch';
 
 const MAX_TRADE_ITEMS = 8;
 
@@ -260,19 +266,24 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
     return out;
   }, [profile]);
 
+  const searchTokens = useMemo(() => normalizeSearchTokens(searchQuery), [searchQuery]);
+
   const filteredRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return inventoryRows.filter((row) => {
       if (kindFilter !== 'all' && row.kind !== kindFilter) return false;
-      if (!q) return true;
-      const setName = getGearSetDef(row.setId)?.name.toLowerCase() ?? '';
-      return (
-        row.itemName.toLowerCase().includes(q) ||
-        row.subtitle.toLowerCase().includes(q) ||
-        setName.includes(q)
-      );
+      if (searchTokens.length === 0) return true;
+      const hay = buildMarketplaceSearchText({
+        kind: row.kind,
+        itemName: row.itemName,
+        subtitle: row.subtitle,
+        rarity: row.setId ? 'set' : row.rarity,
+        setId: row.setId,
+        stats: row.stats,
+        lang,
+      });
+      return matchesAllTokens(hay, searchTokens);
     });
-  }, [inventoryRows, kindFilter, searchQuery]);
+  }, [inventoryRows, kindFilter, searchTokens, lang]);
 
   const selectedRows = useMemo(
     () => inventoryRows.filter((r) => selectedKeys.includes(r.key)),
@@ -650,13 +661,18 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                             <div className="rpg-stat-chips" style={{ marginTop: 2 }}>
                               {row.stats.slice(0, 3).map((st, idx) => {
                                 const isMythic = Boolean(mythicId && st.id === mythicId);
+                                const lbl = renderStat(row.kind, st, lang);
+                                const isHit =
+                                  searchTokens.length > 0 &&
+                                  (textMatchesAnyToken(lbl, searchTokens) ||
+                                    textMatchesAnyToken(renderStat(row.kind, st, 'en'), searchTokens));
                                 return (
                                   <span
                                     key={`${row.key}_s_${idx}`}
-                                    className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                    className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
                                   >
                                     {isMythic && <Sparkles size={9} />}
-                                    {renderStat(row.kind, st, lang)}
+                                    {lbl}
                                   </span>
                                 );
                               })}

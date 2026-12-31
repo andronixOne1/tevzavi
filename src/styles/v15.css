@@ -3223,11 +3223,23 @@
   color: var(--text-muted);
 }
 
-.mini-stat-chip.search-hit {
+.mini-stat-chip.search-hit,
+.rpg-stat-chip.search-hit {
   background: rgba(245, 158, 11, 0.24) !important;
   border: 1px solid rgba(251, 191, 36, 0.78) !important;
   color: #fef08a !important;
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.28);
+}
+.market-search-box svg {
+  flex-shrink: 0;
+}
+.market-search-box input {
+  min-width: 0;
+}
+.gear-card-badge-col .rarity-mini-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==================== v1.6.32 BATCH SELL, 7-PILL MARKET FILTERS & TERMINAL LOCKS ==================== */
