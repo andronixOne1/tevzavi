@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.14';
+export const APP_VERSION = '1.9.15';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.15',
+    date: 'Dec 31, 2026',
+    title: 'Highlight Unique Bonuses in Market & Workshop',
+    highlights: [
+      'Extra-rare, chase, and mythic bonuses now glow amber-gold / crimson-orange with a sparkles icon inside the Black Market Trader, Duplicate Fusion donor cards, Marketplace (Browse, Offers & Sell), and Trade Offer modal — matching inventory and lootboxes so good rolls stand out.',
+      'Trade Offer modal now displays up to 4 stat chips per item so no unique bonus is hidden.',
+    ],
+  },
   {
     version: '1.9.14',
     date: 'Dec 31, 2026',

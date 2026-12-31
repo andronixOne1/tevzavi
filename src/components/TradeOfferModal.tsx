@@ -24,6 +24,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getBonusHighlightTier,
   getMythicStatId,
   getTerminalInstanceSellRefundFc,
   type ItemRarity,
@@ -426,14 +427,17 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                 return (
                   <>
                     <div className="rpg-stat-chips">
-                      {listing.stats.slice(0, 3).map((st, idx) => {
-                        const isMythic = Boolean(mythicId && st.id === mythicId);
+                      {listing.stats.slice(0, 4).map((st, idx) => {
+                        const tier = getBonusHighlightTier(listing.kind, st.id);
+                        const isMythic =
+                          tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                        const isExtraRare = !isMythic && tier === 'extra_rare';
                         return (
                           <span
                             key={`tg_${idx}`}
-                            className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                            className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isExtraRare ? 'extra-rare' : ''}`}
                           >
-                            {isMythic && <Sparkles size={9} />}
+                            {(isMythic || isExtraRare) && <Sparkles size={9} strokeWidth={2} />}
                             {renderStat(listing.kind, st, lang)}
                           </span>
                         );
@@ -659,8 +663,11 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                         return (
                           <>
                             <div className="rpg-stat-chips" style={{ marginTop: 2 }}>
-                              {row.stats.slice(0, 3).map((st, idx) => {
-                                const isMythic = Boolean(mythicId && st.id === mythicId);
+                              {row.stats.slice(0, 4).map((st, idx) => {
+                                const tier = getBonusHighlightTier(row.kind, st.id);
+                                const isMythic =
+                                  tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                                const isExtraRare = !isMythic && tier === 'extra_rare';
                                 const lbl = renderStat(row.kind, st, lang);
                                 const isHit =
                                   searchTokens.length > 0 &&
@@ -669,9 +676,11 @@ export const TradeOfferModal: React.FC<TradeOfferModalProps> = ({
                                 return (
                                   <span
                                     key={`${row.key}_s_${idx}`}
-                                    className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
+                                    className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isExtraRare ? 'extra-rare' : ''} ${isHit ? 'search-hit' : ''}`}
                                   >
-                                    {isMythic && <Sparkles size={9} />}
+                                    {(isMythic || isExtraRare) && (
+                                      <Sparkles size={9} strokeWidth={2} />
+                                    )}
                                     {lbl}
                                   </span>
                                 );

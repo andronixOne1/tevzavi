@@ -3250,6 +3250,13 @@
   color: #fef08a !important;
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.28);
 }
+.mini-stat-chip.mythic-stat.search-hit,
+.rpg-stat-chip.mythic-stat.search-hit {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.42), rgba(234, 88, 12, 0.34)) !important;
+  border-color: #fde047 !important;
+  color: #fffbeb !important;
+  box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.55), 0 0 12px rgba(251, 191, 36, 0.38);
+}
 .market-search-box svg {
   flex-shrink: 0;
 }
@@ -3437,7 +3444,9 @@
   background: rgba(220, 38, 38, 0.34);
 }
 .mini-stat-chip.mythic-stat,
-.rpg-stat-chip.mythic-stat {
+.rpg-stat-chip.mythic-stat,
+.bm-stat-chip.mythic-stat,
+.rpg-donor-chip.mythic-stat {
   color: #fecaca;
   border: 1px solid rgba(255, 77, 61, 0.8);
   background: linear-gradient(135deg, rgba(220, 38, 38, 0.34), rgba(234, 88, 12, 0.24));
@@ -3447,7 +3456,9 @@
   text-align: left;
 }
 .mini-stat-chip.mythic-stat svg,
-.rpg-stat-chip.mythic-stat svg {
+.rpg-stat-chip.mythic-stat svg,
+.bm-stat-chip.mythic-stat svg,
+.rpg-donor-chip.mythic-stat svg {
   flex-shrink: 0;
 }
 .mythic-card-desc {

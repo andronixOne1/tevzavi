@@ -39,6 +39,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getBonusHighlightTier,
   getMythicStatId,
   hasTerminalStat,
   isMythicTerminalInstance,
@@ -809,7 +810,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
             <>
               <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
                 {listing.stats.map((st, idx) => {
-                  const isMythic = Boolean(mythicId && st.id === mythicId);
+                  const tier = getBonusHighlightTier(listing.kind, st.id);
+                  const isMythic = tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                  const isExtraRare = !isMythic && tier === 'extra_rare';
                   const lbl = renderListingStatLabel(listing.kind, st, lang);
                   const isHit =
                     searchTokens.length > 0 &&
@@ -818,9 +821,9 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                   return (
                     <span
                       key={`${listing.id}_${idx}`}
-                      className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
+                      className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isExtraRare ? 'extra-rare' : ''} ${isHit ? 'search-hit' : ''}`}
                     >
-                      {isMythic && <Sparkles size={9} />}
+                      {(isMythic || isExtraRare) && <Sparkles size={9} strokeWidth={2} />}
                       {lbl}
                     </span>
                   );
@@ -1330,13 +1333,20 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                         <>
                                           <div className="rpg-stat-chips">
                                             {it.stats.map((st, sIdx) => {
-                                              const isMythic = Boolean(mythicId && st.id === mythicId);
+                                              const tier = getBonusHighlightTier(it.kind, st.id);
+                                              const isMythic =
+                                                tier === 'mythic' ||
+                                                Boolean(mythicId && st.id === mythicId);
+                                              const isExtraRare =
+                                                !isMythic && tier === 'extra_rare';
                                               return (
                                                 <span
                                                   key={`${offer.id}_it_${idx}_s_${sIdx}`}
-                                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''}`}
+                                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isExtraRare ? 'extra-rare' : ''}`}
                                                 >
-                                                  {isMythic && <Sparkles size={9} />}
+                                                  {(isMythic || isExtraRare) && (
+                                                    <Sparkles size={9} strokeWidth={2} />
+                                                  )}
                                                   {renderListingStatLabel(it.kind, st, lang)}
                                                 </span>
                                               );
@@ -1538,7 +1548,10 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                         <>
                           <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
                             {item.stats.map((st, idx) => {
-                              const isMythic = Boolean(mythicId && st.id === mythicId);
+                              const tier = getBonusHighlightTier(item.kind, st.id);
+                              const isMythic =
+                                tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                              const isExtraRare = !isMythic && tier === 'extra_rare';
                               const lbl = renderListingStatLabel(item.kind, st, lang);
                               const isHit =
                                 searchTokens.length > 0 &&
@@ -1547,9 +1560,11 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                               return (
                                 <span
                                   key={`${item.key}_st_${idx}`}
-                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : ''} ${isHit ? 'search-hit' : ''}`}
+                                  className={`rpg-stat-chip ${isMythic ? 'mythic-stat' : isExtraRare ? 'extra-rare' : ''} ${isHit ? 'search-hit' : ''}`}
                                 >
-                                  {isMythic && <Sparkles size={9} />}
+                                  {(isMythic || isExtraRare) && (
+                                    <Sparkles size={9} strokeWidth={2} />
+                                  )}
                                   {lbl}
                                 </span>
                               );

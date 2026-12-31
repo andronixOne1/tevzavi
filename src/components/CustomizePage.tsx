@@ -32,6 +32,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getBonusHighlightTier,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
   getGearSetDef,
@@ -47,6 +48,7 @@ import {
   MAX_TEMPER_LEVEL,
   RARITY_META,
   UPGRADE_RARITY_PROMOTE_CHANCE,
+  type BonusHighlightTier,
   type GearSetId,
   type ItemRarity,
   type OwnedGearInstance,
@@ -95,7 +97,7 @@ interface BlackMarketEntry {
   isLocked: boolean;
   isMythic: boolean;
   isNew: boolean;
-  statLabels: string[];
+  statChips: Array<{ label: string; tier: BonusHighlightTier }>;
   visual: Item3DVisualSpec;
   accentColor: string;
 }
@@ -336,7 +338,10 @@ export function CustomizePage({
         isLocked: isItemLocked(profile, 'leader', ld.instanceId),
         isMythic: rar === 'mythic',
         isNew: isItemNew(profile, 'leader', ld.instanceId),
-        statLabels: (ld.stats ?? []).map((s) => formatTerminalStatLabel(s, lang)),
+        statChips: (ld.stats ?? []).map((s) => ({
+          label: formatTerminalStatLabel(s, lang),
+          tier: getBonusHighlightTier('leader', s.id),
+        })),
         visual: { kind: 'leader', spec },
         accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
       });
@@ -363,7 +368,10 @@ export function CustomizePage({
         isLocked: isItemLocked(profile, 'lure', key),
         isMythic: rar === 'mythic',
         isNew: isItemNew(profile, 'lure', key),
-        statLabels: (stack.stats ?? []).map((s) => formatLureStatLabel(s, lang)),
+        statChips: (stack.stats ?? []).map((s) => ({
+          label: formatLureStatLabel(s, lang),
+          tier: getBonusHighlightTier('lure', s.id),
+        })),
         visual: { kind: 'lure', spec, colorId: stack.colorId },
         accentColor: color.primaryHex || (RARITY_META[rar]?.color ?? '#94a3b8'),
       });
@@ -552,13 +560,19 @@ export function CustomizePage({
     return spec ? { kind: 'lure', spec, colorId: bmResult.lureColorId } : null;
   }, [bmResult]);
 
-  const bmResultStatLabels = useMemo<string[]>(() => {
+  const bmResultStatChips = useMemo<Array<{ label: string; tier: BonusHighlightTier }>>(() => {
     if (!bmResult) return [];
     if (bmResult.kind === 'leader' && bmResult.leaderInstance) {
-      return bmResult.leaderInstance.stats.map((s) => formatTerminalStatLabel(s, lang));
+      return bmResult.leaderInstance.stats.map((s) => ({
+        label: formatTerminalStatLabel(s, lang),
+        tier: getBonusHighlightTier('leader', s.id),
+      }));
     }
     if (bmResult.kind === 'lure' && bmResult.lureStats) {
-      return bmResult.lureStats.map((s) => formatLureStatLabel(s, lang));
+      return bmResult.lureStats.map((s) => ({
+        label: formatLureStatLabel(s, lang),
+        tier: getBonusHighlightTier('lure', s.id),
+      }));
     }
     return [];
   }, [bmResult, lang]);
@@ -766,11 +780,15 @@ export function CustomizePage({
                     </div>
                     <div className="bm-result-name">{bmResult.name}</div>
                     <div className="bm-result-sub">{bmResult.subtitle}</div>
-                    {bmResultStatLabels.length > 0 && (
+                    {bmResultStatChips.length > 0 && (
                       <div className="bm-result-stats">
-                        {bmResultStatLabels.map((lbl, idx) => (
-                          <span key={idx} className="bm-stat-chip">
-                            {lbl}
+                        {bmResultStatChips.map((chip, idx) => (
+                          <span
+                            key={idx}
+                            className={`bm-stat-chip ${chip.tier === 'mythic' ? 'mythic-stat' : chip.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                          >
+                            {chip.tier && <Sparkles size={9} strokeWidth={2} />}
+                            {chip.label}
                           </span>
                         ))}
                       </div>
@@ -1002,11 +1020,15 @@ export function CustomizePage({
                           )}
                         </div>
                       </div>
-                      {entry.statLabels.length > 0 && (
+                      {entry.statChips.length > 0 && (
                         <div className="bm-item-stats">
-                          {entry.statLabels.slice(0, 4).map((lbl, i) => (
-                            <span key={i} className="bm-stat-chip">
-                              {lbl}
+                          {entry.statChips.slice(0, 4).map((chip, i) => (
+                            <span
+                              key={i}
+                              className={`bm-stat-chip ${chip.tier === 'mythic' ? 'mythic-stat' : chip.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                            >
+                              {chip.tier && <Sparkles size={9} strokeWidth={2} />}
+                              {chip.label}
                             </span>
                           ))}
                         </div>
@@ -1360,11 +1382,19 @@ export function CustomizePage({
                                     }}
                                   >
                                     <div className="rpg-donor-stats">
-                                      {donor.stats.map((st, idx) => (
-                                        <span key={`${st.id}-d-${idx}`} className="rpg-donor-chip">
-                                          {formatStatLabel(st, lang)}
-                                        </span>
-                                      ))}
+                                      {donor.stats.map((st, idx) => {
+                                        const isExtra =
+                                          getBonusHighlightTier(gearKind, st.id) === 'extra_rare';
+                                        return (
+                                          <span
+                                            key={`${st.id}-d-${idx}`}
+                                            className={`rpg-donor-chip ${isExtra ? 'extra-rare' : ''}`}
+                                          >
+                                            {isExtra && <Sparkles size={9} strokeWidth={2} />}
+                                            {formatStatLabel(st, lang)}
+                                          </span>
+                                        );
+                                      })}
                                     </div>
                                     <div className="rpg-donor-meta">
                                       <span>{getUpgradeCount(donor)}/5</span>

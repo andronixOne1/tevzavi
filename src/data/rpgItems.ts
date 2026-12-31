@@ -1573,6 +1573,28 @@ export function getTerminalStatDef(id: TerminalStatId): TerminalStatDef | undefi
   return TERMINAL_STAT_MAP.get(id);
 }
 
+export type BonusHighlightTier = 'mythic' | 'extra_rare' | null;
+
+export function getBonusHighlightTier(
+  kind: 'rod' | 'reel' | 'braid' | 'lure' | 'leader' | 'rig',
+  statId: string
+): BonusHighlightTier {
+  if (kind === 'rod' || kind === 'reel') {
+    return getGearStatDef(statId as GearStatId)?.tier === 'extra_rare' ? 'extra_rare' : null;
+  }
+  if (kind === 'braid') {
+    const t = getBraidStatDef(statId as BraidStatId)?.tier;
+    return t === 'chase' || t === 'rare' ? 'extra_rare' : null;
+  }
+  if (kind === 'lure') {
+    return getLureStatDef(statId as LureStatId)?.isChase ? 'extra_rare' : null;
+  }
+  const t = getTerminalStatDef(statId as TerminalStatId)?.tier;
+  if (t === 'mythic') return 'mythic';
+  if (t === 'chase' || t === 'rare') return 'extra_rare';
+  return null;
+}
+
 export function hasTerminalStat(
   stats: RolledTerminalStat[] | undefined,
   id: TerminalStatId
