@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.13';
+export const APP_VERSION = '1.9.14';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,15 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.14',
+    date: 'Dec 31, 2026',
+    title: 'Black Market Trader — Lines Removed',
+    highlights: [
+      'Removed braided lines from the Black Market Trader. Tradeable categories are now Wire, Fluoro, Spoons, Hardbaits, and Softbaits.',
+      'Balanced the 5-category selector cleanly as a 2+3 grid on mobile and a single 5-column row on wider screens.',
+    ],
+  },
   {
     version: '1.9.13',
     date: 'Dec 31, 2026',

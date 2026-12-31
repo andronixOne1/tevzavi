@@ -14,7 +14,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { BRAIDS, LEADERS, LURES, REELS, RODS } from '../data/tackle';
+import { LEADERS, LURES, REELS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { ItemThumbnail } from './ItemThumbnail';
@@ -29,7 +29,6 @@ import {
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 import {
-  formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
@@ -102,7 +101,6 @@ interface BlackMarketEntry {
 }
 
 const BM_CATEGORIES: { id: BlackMarketCategory; labelKey: string }[] = [
-  { id: 'line', labelKey: 'ws.bmCatLine' },
   { id: 'wire', labelKey: 'ws.bmCatWire' },
   { id: 'fluoro', labelKey: 'ws.bmCatFluoro' },
   { id: 'spoon', labelKey: 'ws.bmCatSpoon' },
@@ -124,7 +122,6 @@ interface CustomizePageProps {
   initialKind?: WorkshopTab;
   equippedRodInstanceId?: string;
   equippedReelInstanceId?: string;
-  equippedBraidInstanceId?: string;
   equippedLeaderInstanceId?: string;
   equippedLureStackKey?: string;
   onUpgrade: (
@@ -179,7 +176,6 @@ export function CustomizePage({
   initialKind = 'rod',
   equippedRodInstanceId,
   equippedReelInstanceId,
-  equippedBraidInstanceId,
   equippedLeaderInstanceId,
   equippedLureStackKey,
   onUpgrade,
@@ -306,46 +302,20 @@ export function CustomizePage({
 
   const bmEquipped = useMemo(
     () => ({
-      braidInstanceId: equippedBraidInstanceId,
       leaderInstanceId: equippedLeaderInstanceId,
       lureStackKey: equippedLureStackKey,
     }),
-    [equippedBraidInstanceId, equippedLeaderInstanceId, equippedLureStackKey]
+    [equippedLeaderInstanceId, equippedLureStackKey]
   );
 
   const bmEntriesByCategory = useMemo<Record<BlackMarketCategory, BlackMarketEntry[]>>(() => {
     const map: Record<BlackMarketCategory, BlackMarketEntry[]> = {
-      line: [],
       wire: [],
       fluoro: [],
       spoon: [],
       hardbait: [],
       softbait: [],
     };
-
-    for (const b of profile.braidInstances ?? []) {
-      const spec = BRAIDS.find((x) => x.id === b.baseId);
-      if (!spec) continue;
-      const check = getBlackMarketItemMaxSelect(profile, 'line', b.instanceId, bmEquipped);
-      const rar = b.rarity ?? 'basic';
-      map.line.push({
-        key: b.instanceId,
-        baseId: b.baseId,
-        name: `${spec.brand} ${spec.label}`,
-        subtitle: `PE #${spec.pe} · ${b.stats.some((s) => s.id === 'braid_infinite_spool') ? '∞ m' : `${b.remainingLengthM}/${b.maxLengthM}m`}`,
-        rarity: rar,
-        setId: b.setId,
-        qty: 1,
-        maxSelect: check.max,
-        isEquipped: b.instanceId === equippedBraidInstanceId,
-        isLocked: isItemLocked(profile, 'braid', b.instanceId),
-        isMythic: rar === 'mythic',
-        isNew: isItemNew(profile, 'braid', b.instanceId),
-        statLabels: b.stats.map((s) => formatBraidStatLabel(s, lang)),
-        visual: { kind: 'braid', spec },
-        accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
-      });
-    }
 
     for (const ld of profile.leaderInstances ?? []) {
       if (ld.qty <= 0 || ld.baseId === 'none') continue;
@@ -400,11 +370,11 @@ export function CustomizePage({
     }
 
     return map;
-  }, [bmEquipped, equippedBraidInstanceId, equippedLeaderInstanceId, equippedLureStackKey, lang, profile]);
+  }, [bmEquipped, equippedLeaderInstanceId, equippedLureStackKey, lang, profile]);
 
   const bmEligibleCounts = useMemo<Record<BlackMarketCategory, number>>(() => {
     const out: Record<BlackMarketCategory, number> = {
-      line: 0, wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
+      wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
     };
     for (const { id } of BM_CATEGORIES) {
       out[id] = bmEntriesByCategory[id].reduce((sum, e) => sum + e.maxSelect, 0);
@@ -574,10 +544,6 @@ export function CustomizePage({
 
   const bmResultVisual = useMemo<Item3DVisualSpec | null>(() => {
     if (!bmResult) return null;
-    if (bmResult.kind === 'braid') {
-      const spec = BRAIDS.find((b) => b.id === bmResult.baseId);
-      return spec ? { kind: 'braid', spec } : null;
-    }
     if (bmResult.kind === 'leader') {
       const spec = LEADERS.find((l) => l.id === bmResult.baseId);
       return spec ? { kind: 'leader', spec } : null;
@@ -588,9 +554,6 @@ export function CustomizePage({
 
   const bmResultStatLabels = useMemo<string[]>(() => {
     if (!bmResult) return [];
-    if (bmResult.kind === 'braid' && bmResult.braidInstance) {
-      return bmResult.braidInstance.stats.map((s) => formatBraidStatLabel(s, lang));
-    }
     if (bmResult.kind === 'leader' && bmResult.leaderInstance) {
       return bmResult.leaderInstance.stats.map((s) => formatTerminalStatLabel(s, lang));
     }
