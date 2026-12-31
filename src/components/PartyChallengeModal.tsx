@@ -22,8 +22,11 @@ import { FISH_SPECIES, type BaseSpeciesId } from '../data/tackle';
 import {
   CHALLENGE_DURATIONS_MIN,
   PARTY_COLOR_SCHEMES,
+  getChallengeFormat,
+  isLootEscrowChallenge,
   rankChallengeContenders,
   type ChallengeDurationMin,
+  type ChallengeFormat,
   type ChallengeRuleMode,
   type PartyDoc,
 } from '../services/partyService';
@@ -43,6 +46,7 @@ interface PartyChallengeModalProps {
     ruleMode: ChallengeRuleMode;
     targetSpecies: BaseSpeciesId | null;
     targetSpeciesLabel: string | null;
+    format?: ChallengeFormat;
     hardcore?: boolean;
   }) => Promise<string | null>;
   onRespond?: (accept: boolean) => Promise<void>;
@@ -112,7 +116,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
   );
   const [durationMin, setDurationMin] = useState<ChallengeDurationMin>(5);
   const [betFc, setBetFc] = useState<number>(Math.min(250, Math.max(10, profile.coins)));
-  const [hardcore, setHardcore] = useState(false);
+  const [format, setFormat] = useState<ChallengeFormat>('standard');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -207,6 +211,9 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     const memberCount = party.memberIds.length;
     const potFc = Math.max(0, betFc) * memberCount;
     const canAfford = profile.coins >= betFc && betFc >= 10;
+    const isHc = format === 'hardcore';
+    const isRl = format === 'roulette';
+    const escrowsLoot = isHc || isRl;
 
     const handleSend = async () => {
       if (!onPropose) return;
@@ -217,9 +224,10 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
         betFc,
         durationMin,
         ruleMode,
-        targetSpecies: !hardcore && ruleMode === 'species' ? targetSpecies : null,
-        targetSpeciesLabel: !hardcore && ruleMode === 'species' ? spObj?.label ?? targetSpecies : null,
-        hardcore,
+        targetSpecies: !isRl && ruleMode === 'species' ? targetSpecies : null,
+        targetSpeciesLabel: !isRl && ruleMode === 'species' ? spObj?.label ?? targetSpecies : null,
+        format,
+        hardcore: escrowsLoot,
       });
       setBusy(false);
       if (err) setError(err);
@@ -229,13 +237,17 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     return (
       <div className="modal-backdrop" onClick={onClose}>
         <div
-          className={`modal-card challenge-modal-card ${hardcore ? 'hardcore-theme' : ''}`}
+          className={`modal-card challenge-modal-card ${
+            isHc ? 'hardcore-theme' : isRl ? 'roulette-theme' : ''
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="modal-header">
             <div className="modal-title-row">
-              {hardcore ? (
+              {isHc ? (
                 <Flame size={17} className="text-crimson" />
+              ) : isRl ? (
+                <Dices size={17} className="text-roulette" />
               ) : (
                 <Swords size={17} className="text-amber" />
               )}
@@ -248,32 +260,60 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
 
           {error && <div className="party-error-box">{error}</div>}
 
-          {/* Hardcore Mode Toggle */}
-          <button
-            type="button"
-            className={`hardcore-toggle-card ${hardcore ? 'active' : ''}`}
-            aria-pressed={hardcore}
-            onClick={() => {
-              triggerDragMicroFeedback(0.9, 0.8, 0.55);
-              setHardcore((v) => !v);
-            }}
-          >
-            <div className="hc-toggle-icon" aria-hidden="true">
-              <Flame size={18} />
+          {/* 3-Way Challenge Mode Selector: Standard | Hardcore | Roulette */}
+          <div className="party-field">
+            <span>{t('ch.formatLabel')}</span>
+            <div className="ch-format-grid" role="radiogroup" aria-label={t('ch.formatLabel')}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={format === 'standard'}
+                className={`ch-format-btn standard ${format === 'standard' ? 'active' : ''}`}
+                onClick={() => {
+                  triggerDragMicroFeedback(0.8, 0.7, 0.45);
+                  setFormat('standard');
+                }}
+              >
+                <Swords size={15} />
+                <span>{t('ch.formatStandard')}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isHc}
+                className={`ch-format-btn hardcore ${isHc ? 'active' : ''}`}
+                onClick={() => {
+                  triggerDragMicroFeedback(0.95, 0.8, 0.55);
+                  setFormat('hardcore');
+                }}
+              >
+                <Flame size={15} />
+                <span>{t('ch.formatHardcore')}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isRl}
+                className={`ch-format-btn roulette ${isRl ? 'active' : ''}`}
+                onClick={() => {
+                  triggerDragMicroFeedback(0.95, 0.8, 0.55);
+                  setFormat('roulette');
+                }}
+              >
+                <Dices size={15} />
+                <span>{t('ch.formatRoulette')}</span>
+              </button>
             </div>
-            <div className="hc-toggle-text">
-              <div className="hc-toggle-title-row">
-                <strong>{t('ch.hardcoreToggleTitle')}</strong>
-                {hardcore && <span className="hc-mini-badge">{t('ch.hardcoreBadge')}</span>}
-              </div>
-              <span>{t('ch.hardcoreToggleSub')}</span>
-            </div>
-            <span className={`hc-toggle-switch ${hardcore ? 'on' : ''}`} aria-hidden="true">
-              <span className="hc-toggle-knob" />
-            </span>
-          </button>
+          </div>
 
-          {!hardcore && (
+          {(isHc || isRl) && (
+            <div className={`ch-mode-desc-banner ${isHc ? 'hardcore' : 'roulette'}`}>
+              {isHc ? <Flame size={14} /> : <Dices size={14} />}
+              <span>{isHc ? t('ch.hardcoreModeDesc') : t('ch.rouletteModeDesc')}</span>
+            </div>
+          )}
+
+          {!isRl && (
             <>
               <div className="party-field">
                 <span>{t('ch.ruleMode')}</span>
@@ -362,7 +402,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
             />
           </div>
 
-          <div className={`challenge-pot-summary ${hardcore ? 'hardcore' : ''}`}>
+          <div className={`challenge-pot-summary ${isHc ? 'hardcore' : isRl ? 'roulette' : ''}`}>
             <span>
               {fmtTpl(t('ch.hcTotalPot'), {
                 count: memberCount,
@@ -371,21 +411,34 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
             </span>
             <strong>
               <Coins size={14} className="text-gold" /> {potFc.toLocaleString()} FC
-              {hardcore ? ` + ${t('ch.hcDropsLabel')}` : ''}
+              {escrowsLoot ? ` + ${t('ch.hcDropsLabel')}` : ''}
             </strong>
           </div>
 
           <p className="party-static-note">
-            {hardcore ? t('ch.hardcoreCreateNote') : t('ch.tiebreakerNote')}
+            {isHc
+              ? t('ch.hardcoreCreateNote')
+              : isRl
+              ? t('ch.rouletteCreateNote')
+              : t('ch.tiebreakerNote')}
           </p>
 
           <button
             type="button"
-            className={`btn-white-pill full ${hardcore ? 'btn-hardcore-cta' : ''}`}
+            className={`btn-white-pill full ${
+              isHc ? 'btn-hardcore-cta' : isRl ? 'btn-roulette-cta' : ''
+            }`}
             disabled={busy || !canAfford || memberCount < 2}
             onClick={handleSend}
           >
-            {hardcore ? <Flame size={14} /> : <Swords size={14} />} {t('ch.sendChallenge')}
+            {isHc ? (
+              <Flame size={14} />
+            ) : isRl ? (
+              <Dices size={14} />
+            ) : (
+              <Swords size={14} />
+            )}{' '}
+            {t('ch.sendChallenge')}
           </button>
         </div>
       </div>
@@ -398,18 +451,25 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     const iAccepted = acceptedSet.has(profile.playerId);
     const isLeader = ch.leaderId === profile.playerId;
     const canAfford = profile.coins >= ch.betFc;
-    const isHc = Boolean(ch.hardcore);
+    const chFmt = getChallengeFormat(ch);
+    const isHc = chFmt === 'hardcore';
+    const isRl = chFmt === 'roulette';
+    const escrowsLoot = isHc || isRl;
 
     return (
       <div className="modal-backdrop">
         <div
-          className={`modal-card challenge-modal-card ${isHc ? 'hardcore-theme' : ''}`}
+          className={`modal-card challenge-modal-card ${
+            isHc ? 'hardcore-theme' : isRl ? 'roulette-theme' : ''
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="modal-header">
             <div className="modal-title-row">
               {isHc ? (
                 <Flame size={17} className="text-crimson" />
+              ) : isRl ? (
+                <Dices size={17} className="text-roulette" />
               ) : (
                 <Swords size={17} className="text-amber" />
               )}
@@ -424,12 +484,18 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
               <span>{t('ch.hardcorePromptWarn')}</span>
             </div>
           )}
+          {isRl && (
+            <div className="roulette-prompt-banner">
+              <Dices size={15} className="hc-banner-icon" />
+              <span>{t('ch.roulettePromptWarn')}</span>
+            </div>
+          )}
 
           <div className="challenge-summary-grid">
             <div className="stat-box">
               <span className="stat-label">{t('ch.ruleMode')}</span>
               <strong className="stat-val">
-                {isHc
+                {isRl
                   ? t('ch.hcRuleDice')
                   : ch.ruleMode === 'species'
                   ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
@@ -444,7 +510,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
               <span className="stat-label">{t('ch.pot')}</span>
               <strong className="stat-val text-gold">
                 {ch.potFc.toLocaleString()} FC
-                {isHc ? ` + ${t('ch.hcDropsLabel')}` : ''}
+                {escrowsLoot ? ` + ${t('ch.hcDropsLabel')}` : ''}
               </strong>
             </div>
           </div>
@@ -500,7 +566,9 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  className={`btn-white-pill ${isHc ? 'btn-hardcore-cta' : ''}`}
+                  className={`btn-white-pill ${
+                    isHc ? 'btn-hardcore-cta' : isRl ? 'btn-roulette-cta' : ''
+                  }`}
                   style={{ flex: 1 }}
                   disabled={busy || !canAfford}
                   onClick={async () => {
@@ -537,8 +605,10 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     );
   }
 
-  // ==================== HARDCORE DICE SHOWDOWN ====================
-  if (mode === 'rolling' && ch && ch.hardcore && ch.hardcoreRoll) {
+  // ==================== ROULETTE / HARDCORE TIEBREAK DICE SHOWDOWN ====================
+  if (mode === 'rolling' && ch && isLootEscrowChallenge(ch) && ch.hardcoreRoll) {
+    const chFmt = getChallengeFormat(ch);
+    const isRl = chFmt === 'roulette';
     const rs = ch.hardcoreRoll;
     const pool = ch.hardcoreLootPool;
     const dropCount = countHardcoreLootItems(pool);
@@ -572,13 +642,17 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     return (
       <div className="modal-backdrop">
         <div
-          className="modal-card challenge-modal-card hardcore-theme hc-rolling-card"
+          className={`modal-card challenge-modal-card ${
+            isRl ? 'roulette-theme' : 'hardcore-theme'
+          } hc-rolling-card`}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="modal-header">
             <div className="modal-title-row">
-              <Dices size={18} className="text-crimson" />
-              <h3 className="display-modal-title">{t('ch.rollTitle')}</h3>
+              <Dices size={18} className={isRl ? 'text-roulette' : 'text-crimson'} />
+              <h3 className="display-modal-title">
+                {isRl ? t('ch.rollTitle') : t('ch.rollTitleTiebreak')}
+              </h3>
             </div>
             <div className="hc-header-right">
               <span className={`hc-timer-pill ${isUrgent ? 'urgent' : ''}`}>
@@ -597,7 +671,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
 
           {/* Round / Tiebreaker indicator */}
           <div className={`hc-round-pill ${rs.round > 1 ? 'tie' : ''}`}>
-            <Flame size={12} />
+            {isRl ? <Dices size={12} /> : <Flame size={12} />}
             <span>
               {rs.round > 1
                 ? `${t('ch.rollTiebreaker')} ${rs.round}`
@@ -706,7 +780,9 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
             {amEligible && !hasRolledThisRound ? (
               <button
                 type="button"
-                className="btn-white-pill full btn-hardcore-cta hc-roll-btn"
+                className={`btn-white-pill full ${
+                  isRl ? 'btn-roulette-cta' : 'btn-hardcore-cta'
+                } hc-roll-btn`}
                 disabled={busy || animating}
                 onClick={handleRollClick}
               >
@@ -770,7 +846,10 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
 
   // ==================== RESULTS ====================
   if (mode === 'result' && ch) {
-    const isHc = Boolean(ch.hardcore);
+    const chFmt = getChallengeFormat(ch);
+    const isHc = chFmt === 'hardcore';
+    const isRl = chFmt === 'roulette';
+    const escrowsLoot = isHc || isRl;
     const ranked = rankChallengeContenders(ch, party.members);
     const iWon = ch.winnerIds.includes(profile.playerId);
     const iForfeited = (ch.forfeitedIds ?? []).includes(profile.playerId);
@@ -783,17 +862,22 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
     const finalRollsMap = lastRound?.rolls ?? ch.hardcoreRoll?.rolls ?? {};
     const winnerRoll =
       ch.winnerIds.length > 0 ? finalRollsMap[ch.winnerIds[0]] : undefined;
+    const hadDiceRoll = Boolean(isRl || (isHc && typeof winnerRoll === 'number'));
 
     return (
       <div className="modal-backdrop" onClick={onDismissResult ?? onClose}>
         <div
-          className={`modal-card challenge-modal-card ${isHc ? 'hardcore-theme' : ''}`}
+          className={`modal-card challenge-modal-card ${
+            isHc ? 'hardcore-theme' : isRl ? 'roulette-theme' : ''
+          }`}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="modal-header">
             <div className="modal-title-row">
               {isHc ? (
                 <Flame size={18} className="text-crimson" />
+              ) : isRl ? (
+                <Dices size={18} className="text-roulette" />
               ) : (
                 <Trophy size={18} className="text-gold" />
               )}
@@ -815,7 +899,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
           >
             <strong>{ch.summaryText ?? ranked.summaryText}</strong>
             <span>
-              {isHc
+              {escrowsLoot
                 ? iWon
                   ? hcDropCount > 0
                     ? fmtTpl(t('ch.hcResultWin'), {
@@ -834,7 +918,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                 ? fmtTpl(t('ch.hcYouWonFc'), { fc: ch.payoutPerWinnerFc.toLocaleString() })
                 : t('ch.hcBetterLuck')}
             </span>
-            {isHc && typeof winnerRoll === 'number' && (
+            {hadDiceRoll && typeof winnerRoll === 'number' && (
               <span className="hc-winning-roll-tag">
                 <Dices size={12} /> {fmtTpl(t('ch.hcWonRoll'), { roll: winnerRoll })}
               </span>
@@ -842,7 +926,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
           </div>
 
           <div className="challenge-standings-list">
-            {isHc
+            {isRl
               ? ch.participantIds.map((pid, idx) => {
                   const m = party.members[pid];
                   const scheme = PARTY_COLOR_SCHEMES[m?.colorSlot ?? 0] ?? PARTY_COLOR_SCHEMES[0];
@@ -885,6 +969,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                 })
               : ranked.standings.map((s, idx) => {
                   const scheme = PARTY_COLOR_SCHEMES[s.colorSlot] ?? PARTY_COLOR_SCHEMES[0];
+                  const tbRoll = isHc ? finalRollsMap[s.playerId] : undefined;
                   return (
                     <div
                       key={s.playerId}
@@ -892,7 +977,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                         s.forfeited ? 'forfeited' : ''
                       }`}
                     >
-                      <span className="standing-rank">#{idx + 1}</span>
+                      <span className="standing-rank">{s.isWinner && isHc ? '👑' : `#${idx + 1}`}</span>
                       <span
                         className="party-slot-dot sm"
                         style={{ background: scheme.jacketHex, borderColor: scheme.capHex }}
@@ -909,6 +994,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                                 count: s.catchCount,
                                 cm: s.biggestCm.toFixed(1),
                               })}
+                          {typeof tbRoll === 'number' && !s.forfeited ? ` · 🎲 ${tbRoll}` : ''}
                         </span>
                       </div>
                       <strong className="standing-score">
@@ -921,7 +1007,7 @@ export const PartyChallengeModal: React.FC<PartyChallengeModalProps> = ({
                 })}
           </div>
 
-          {isHc && hcSummaryLines.length > 0 && (
+          {escrowsLoot && hcSummaryLines.length > 0 && (
             <div className="hc-pool-box">
               <div className="hc-pool-head">
                 <span className="hc-pool-title">

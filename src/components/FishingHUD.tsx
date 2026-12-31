@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ChevronUp,
   Coins,
+  Dices,
   Fish,
   Flame,
   Gift,
@@ -62,6 +63,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { LANG_OPTIONS, translateSpeciesName } from '../i18n/translations';
 import {
   PARTY_COLOR_SCHEMES,
+  getChallengeFormat,
   rankChallengeContenders,
   type PartyDoc,
 } from '../services/partyService';
@@ -1079,8 +1081,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       {activeParty?.challenge?.status === 'active' &&
         challengeRemainingMs !== null && (() => {
           const ch = activeParty.challenge;
-          const isHc = Boolean(ch.hardcore);
-          const hcDrops = isHc ? countHardcoreLootItems(ch.hardcoreLootPool) : 0;
+          const fmt = getChallengeFormat(ch);
+          const isHc = fmt === 'hardcore';
+          const isRl = fmt === 'roulette';
+          const hasDrops = isHc || isRl;
+          const hcDrops = hasDrops ? countHardcoreLootItems(ch.hardcoreLootPool) : 0;
           const ranked = rankChallengeContenders(ch, activeParty.members);
           const leader = ranked.standings[0];
           const mine = ranked.standings.find((s) => s.playerId === myPlayerId);
@@ -1090,17 +1095,21 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           const scoreTxt = (s: typeof leader) =>
             !s ? '0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)}cm` : `${s.totalCm.toFixed(1)}cm`;
           return (
-            <div className={`challenge-hud-bar ${isHc ? 'hardcore' : ''}`}>
+            <div className={`challenge-hud-bar ${isHc ? 'hardcore' : isRl ? 'roulette' : ''}`}>
               <div className="ch-hud-left">
                 {isHc ? (
                   <span className="ch-hc-pill">
                     <Flame size={10} /> HC
                   </span>
+                ) : isRl ? (
+                  <span className="ch-rl-pill">
+                    <Dices size={10} /> RL
+                  </span>
                 ) : (
                   <Swords size={13} className="text-amber" />
                 )}
                 <strong>{mm}:{ss}</strong>
-                {!isHc && (
+                {!isRl && !isHc && (
                   <span className="ch-hud-rule">
                     {ch.ruleMode === 'species'
                       ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
@@ -1112,18 +1121,19 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 <span className="ch-hud-pot">
                   <Coins size={11} /> {ch.potFc.toLocaleString()}
                 </span>
-                {isHc ? (
+                {hasDrops && (
                   <span className="ch-hud-drops">
                     <Gift size={11} /> {hcDrops}
                   </span>
-                ) : (
+                )}
+                {!isRl && (
                   <>
                     {leader && (
                       <span className="ch-hud-lead">
-                        #1 {leader.name.slice(0, 10)} {scoreTxt(leader)}
+                        #1 {isHc ? scoreTxt(leader) : `${leader.name.slice(0, 10)} ${scoreTxt(leader)}`}
                       </span>
                     )}
-                    {mine && mine.playerId !== leader?.playerId && (
+                    {!isHc && mine && mine.playerId !== leader?.playerId && (
                       <span className="ch-hud-mine">{t('ch.hcYou')} {scoreTxt(mine)}</span>
                     )}
                   </>

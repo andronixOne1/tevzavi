@@ -191,6 +191,8 @@ import {
   findActivePartyForPlayer,
   findPartyByCode,
   forfeitHardcoreRoll,
+  getChallengeFormat,
+  isLootEscrowChallenge,
   joinParty,
   kickPartyMember,
   leaveParty,
@@ -211,6 +213,7 @@ import {
   updatePartyMemberSpot,
   upsertPlayerPresence,
   type ChallengeDurationMin,
+  type ChallengeFormat,
   type ChallengeRuleMode,
   type PartyDoc,
   type PartyInvite,
@@ -2373,7 +2376,7 @@ export default function App() {
       }
       if (
         ch.status === 'rolling' &&
-        ch.hardcore &&
+        isLootEscrowChallenge(ch) &&
         ch.hardcoreRoll &&
         now >= ch.hardcoreRoll.roundDeadlineAt
       ) {
@@ -2457,14 +2460,20 @@ export default function App() {
               );
             }
             playCoinsSfx();
+            const wonFmt = getChallengeFormat(ch);
             showToast(
               ch.refundedAll
                 ? latestPropsRef.current.t('toast.challengeRefunded', { fc: payoutFc.toLocaleString() })
                 : lootCount > 0
-                ? latestPropsRef.current.t('toast.challengeHardcoreWon', {
-                    fc: payoutFc.toLocaleString(),
-                    count: lootCount,
-                  })
+                ? latestPropsRef.current.t(
+                    wonFmt === 'roulette'
+                      ? 'toast.challengeRouletteWon'
+                      : 'toast.challengeHardcoreWon',
+                    {
+                      fc: payoutFc.toLocaleString(),
+                      count: lootCount,
+                    }
+                  )
                 : latestPropsRef.current.t('toast.challengeWon', { fc: payoutFc.toLocaleString() }),
               'success',
               5200
@@ -2643,14 +2652,18 @@ export default function App() {
       ruleMode: ChallengeRuleMode;
       targetSpecies: BaseSpeciesId | null;
       targetSpeciesLabel: string | null;
+      format?: ChallengeFormat;
       hardcore?: boolean;
     }): Promise<string | null> => {
       if (!activePartyId || !profile) return 'Not in a party.';
       if (profile.coins < opts.betFc) return 'Not enough FC for that bet.';
       const res = await proposeChallenge(activePartyId, profile.playerId, opts);
       if (!res.ok) return res.error ?? 'Could not send challenge.';
+      const fmt = opts.format ?? (opts.hardcore ? 'roulette' : 'standard');
       showToast(
-        opts.hardcore
+        fmt === 'roulette'
+          ? t('toast.challengeRouletteSent')
+          : fmt === 'hardcore'
           ? t('toast.challengeHardcoreSent')
           : t('toast.challengeInviteSent'),
         'success',
@@ -2658,7 +2671,7 @@ export default function App() {
       );
       return null;
     },
-    [activePartyId, profile, showToast]
+    [activePartyId, profile, showToast, t]
   );
 
   const handleSubmitHardcoreRoll = useCallback(async () => {
@@ -5504,7 +5517,9 @@ export default function App() {
               caughtAtLanding >= (activeChForPot.countdownEndsAt ?? 0) &&
               caughtAtLanding <= (activeChForPot.endsAt ?? Infinity)
           );
-          const hardcoreChallengeMode = Boolean(challengePotMode && activeChForPot?.hardcore);
+          const hardcoreChallengeMode = Boolean(
+            challengePotMode && isLootEscrowChallenge(activeChForPot)
+          );
           let hcLootDelta: ReturnType<typeof extractHardcoreLootDelta> = null;
           let caughtBonusDrops: CaughtFishDetails['bonusDrops'];
           let displaySellFc = totalSellPriceFc;
@@ -7873,7 +7888,8 @@ export default function App() {
           />
         )}
         {activeParty?.challenge?.status === 'rolling' &&
-          activeParty.challenge.hardcore &&
+          isLootEscrowChallenge(activeParty.challenge) &&
+          Boolean(activeParty.challenge.hardcoreRoll) &&
           activeParty.challenge.participantIds.includes(profile.playerId) &&
           !(activeParty.challenge.forfeitedIds ?? []).includes(profile.playerId) && (
             <PartyChallengeModal
@@ -8213,7 +8229,8 @@ export default function App() {
         />
       )}
       {activeParty?.challenge?.status === 'rolling' &&
-        activeParty.challenge.hardcore &&
+        isLootEscrowChallenge(activeParty.challenge) &&
+        Boolean(activeParty.challenge.hardcoreRoll) &&
         activeParty.challenge.participantIds.includes(profile.playerId) &&
         !(activeParty.challenge.forfeitedIds ?? []).includes(profile.playerId) && (
           <PartyChallengeModal

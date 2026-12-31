@@ -21,6 +21,7 @@ import {
   type LakeId,
 } from '../data/lakesRegistry';
 import {
+  countHardcoreLootItems,
   createEmptyHardcoreLootPool,
   mergeHardcoreLootPools,
   type HardcoreLootPool,
@@ -36,6 +37,7 @@ export const HARDCORE_ROLL_TIMEOUT_MS = 45_000;
 export type PartyStatus = 'lobby' | 'in_game';
 export type PartyColorSlot = 0 | 1 | 2 | 3;
 export type ChallengeRuleMode = 'total_cm' | 'species';
+export type ChallengeFormat = 'standard' | 'hardcore' | 'roulette';
 export type ChallengeDurationMin = (typeof CHALLENGE_DURATIONS_MIN)[number];
 export type ChallengeStatus = 'pending' | 'countdown' | 'active' | 'rolling' | 'settled';
 
@@ -130,6 +132,7 @@ export interface PartyChallenge {
   fishPotFc?: number;
   potFc: number;
   status: ChallengeStatus;
+  format?: ChallengeFormat;
   hardcore?: boolean;
   hardcoreLootPool?: HardcoreLootPool;
   hardcoreRoll?: HardcoreRollState | null;
@@ -229,6 +232,19 @@ export async function hashPartyPassword(password: string): Promise<string> {
   return `fb_${h1}${h2}`;
 }
 
+export function getChallengeFormat(ch?: PartyChallenge | null): ChallengeFormat {
+  if (!ch) return 'standard';
+  if (ch.format === 'standard' || ch.format === 'hardcore' || ch.format === 'roulette') {
+    return ch.format;
+  }
+  return ch.hardcore ? 'roulette' : 'standard';
+}
+
+export function isLootEscrowChallenge(ch?: PartyChallenge | null): boolean {
+  const fmt = getChallengeFormat(ch);
+  return fmt === 'hardcore' || fmt === 'roulette';
+}
+
 export function isChallengeBlockingJoin(party: PartyDoc): boolean {
   const ch = party.challenge;
   return Boolean(
@@ -264,7 +280,7 @@ function resolveHardcoreRound(
   now: number,
   forceTimeoutForfeit = false
 ): PartyChallenge | null {
-  if (!ch.hardcore || !ch.hardcoreRoll) return null;
+  if (!isLootEscrowChallenge(ch) || !ch.hardcoreRoll) return null;
   const rollState = ch.hardcoreRoll;
   const forfeitedSet = new Set<string>([
     ...(ch.forfeitedIds ?? []),
@@ -818,7 +834,7 @@ export async function leaveParty(partyId: string, playerId: string): Promise<voi
       if (nextChallenge && nextChallenge.participantIds.includes(playerId)) {
         if (nextChallenge.status === 'pending') {
           nextChallenge = null;
-        } else if (nextChallenge.status === 'rolling' && nextChallenge.hardcore) {
+        } else if (nextChallenge.status === 'rolling' && isLootEscrowChallenge(nextChallenge)) {
           const membersWithLeaver = leavingMemberSnapshot
             ? { ...nextMembers, [playerId]: leavingMemberSnapshot }
             : nextMembers;
@@ -848,7 +864,7 @@ export async function leaveParty(partyId: string, playerId: string): Promise<voi
             const membersWithLeaver = leavingMemberSnapshot
               ? { ...nextMembers, [playerId]: leavingMemberSnapshot }
               : nextMembers;
-            if (updatedCh.hardcore) {
+            if (isLootEscrowChallenge(updatedCh)) {
               const soleId = remaining[0];
               nextChallenge = sanitizeForFirestore({
                 ...updatedCh,
@@ -1012,7 +1028,7 @@ export async function recordPartyCatch(
             (nextChallenge.fishPotFc ?? 0) + Math.max(0, Math.round(fishValueFc));
           const betPot = nextChallenge.participantIds.length * nextChallenge.betFc;
           const nextLootPool =
-            nextChallenge.hardcore && hardcoreLootDelta
+            isLootEscrowChallenge(nextChallenge) && hardcoreLootDelta
               ? mergeHardcoreLootPools(nextChallenge.hardcoreLootPool, hardcoreLootDelta)
               : nextChallenge.hardcoreLootPool;
           nextChallenge = sanitizeForFirestore({
@@ -1051,6 +1067,7 @@ export async function proposeChallenge(
     ruleMode: ChallengeRuleMode;
     targetSpecies: BaseSpeciesId | null;
     targetSpeciesLabel: string | null;
+    format?: ChallengeFormat;
     hardcore?: boolean;
   }
 ): Promise<{ ok: boolean; error?: string }> {
@@ -1065,20 +1082,23 @@ export async function proposeChallenge(
       if (party.memberIds.length < 2) throw new Error('NEED_TWO');
       if (isChallengeBlockingJoin(party)) throw new Error('BUSY');
 
-      const isHardcore = Boolean(opts.hardcore);
+      const format: ChallengeFormat = opts.format ?? (opts.hardcore ? 'roulette' : 'standard');
+      const escrowsLoot = format === 'hardcore' || format === 'roulette';
       const ch: PartyChallenge = sanitizeForFirestore({
         id: generateId('ch'),
         leaderId,
         ruleMode: opts.ruleMode,
-        targetSpecies: !isHardcore && opts.ruleMode === 'species' ? opts.targetSpecies : null,
-        targetSpeciesLabel: !isHardcore && opts.ruleMode === 'species' ? opts.targetSpeciesLabel : null,
+        targetSpecies: format !== 'roulette' && opts.ruleMode === 'species' ? opts.targetSpecies : null,
+        targetSpeciesLabel:
+          format !== 'roulette' && opts.ruleMode === 'species' ? opts.targetSpeciesLabel : null,
         durationMin: opts.durationMin,
         betFc: bet,
         fishPotFc: 0,
         potFc: bet * party.memberIds.length,
         status: 'pending',
-        hardcore: isHardcore,
-        ...(isHardcore
+        format,
+        hardcore: escrowsLoot,
+        ...(escrowsLoot
           ? {
               hardcoreLootPool: createEmptyHardcoreLootPool(),
               hardcoreRoll: null,
@@ -1199,8 +1219,8 @@ export async function settleChallengeIfReady(partyId: string): Promise<PartyChal
       if (ch.status === 'settled') return ch;
       const now = Date.now();
 
-      // Handle Hardcore dice roll round deadline auto-forfeit
-      if (ch.status === 'rolling' && ch.hardcore && ch.hardcoreRoll) {
+      // Handle Roulette / Hardcore-tiebreaker dice roll deadline auto-forfeit
+      if (ch.status === 'rolling' && isLootEscrowChallenge(ch) && ch.hardcoreRoll) {
         if (now < ch.hardcoreRoll.roundDeadlineAt) return null;
         const resolved = resolveHardcoreRound(ch, party.members, now, true);
         if (!resolved) return null;
@@ -1219,7 +1239,8 @@ export async function settleChallengeIfReady(partyId: string): Promise<PartyChal
       const timedOut = ch.endsAt !== null && now >= ch.endsAt;
       if (!timedOut && activeIds.length > 1) return null;
 
-      if (ch.hardcore) {
+      const fmt = getChallengeFormat(ch);
+      if (fmt === 'roulette') {
         if (activeIds.length <= 1) {
           const soleId = activeIds[0];
           const settled: PartyChallenge = sanitizeForFirestore({
@@ -1258,6 +1279,81 @@ export async function settleChallengeIfReady(partyId: string): Promise<PartyChal
         return rolling;
       }
 
+      if (fmt === 'hardcore') {
+        if (activeIds.length <= 1) {
+          const soleId = activeIds[0];
+          const settled: PartyChallenge = sanitizeForFirestore({
+            ...ch,
+            status: 'settled',
+            winnerIds: soleId ? [soleId] : [],
+            payoutPerWinnerFc: soleId ? ch.potFc : 0,
+            refundedAll: false,
+            summaryText: soleId
+              ? `${party.members[soleId]?.name ?? 'Last survivor'} wins ALL rewards by forfeit!`
+              : 'Challenge ended — all participants left.',
+          });
+          tx.update(ref, {
+            challenge: settled,
+            updatedAt: now,
+          });
+          return settled;
+        }
+        const ranked = rankChallengeContenders(ch, party.members);
+        const dropCount = countHardcoreLootItems(ch.hardcoreLootPool);
+        if (!ranked.refundedAll && ranked.winnerIds.length === 1) {
+          const winId = ranked.winnerIds[0];
+          const winName = party.members[winId]?.name ?? 'Winner';
+          const settled: PartyChallenge = sanitizeForFirestore({
+            ...ch,
+            status: 'settled',
+            winnerIds: [winId],
+            payoutPerWinnerFc: ch.potFc,
+            refundedAll: false,
+            summaryText: `${winName} wins ALL rewards (${ch.potFc.toLocaleString()} FC${dropCount > 0 ? ' + drops' : ''})!`,
+          });
+          tx.update(ref, {
+            challenge: settled,
+            updatedAt: now,
+          });
+          return settled;
+        }
+        // Tie (or 0 qualifying catches) WITH escrowed drops -> sudden-death D100 tiebreaker!
+        if (dropCount > 0 && (ranked.winnerIds.length > 1 || ranked.refundedAll)) {
+          const tieEligible = ranked.winnerIds.length > 0 ? ranked.winnerIds : activeIds;
+          const rolling: PartyChallenge = sanitizeForFirestore({
+            ...ch,
+            status: 'rolling',
+            hardcoreRoll: {
+              round: 1,
+              eligibleIds: tieEligible,
+              rolls: {},
+              history: [],
+              forfeitedIds: [...(ch.forfeitedIds ?? [])],
+              roundDeadlineAt: now + HARDCORE_ROLL_TIMEOUT_MS,
+              lastTieRoll: null,
+            },
+          });
+          tx.update(ref, {
+            challenge: rolling,
+            updatedAt: now,
+          });
+          return rolling;
+        }
+        const settled: PartyChallenge = {
+          ...ch,
+          status: 'settled',
+          winnerIds: ranked.winnerIds,
+          payoutPerWinnerFc: ranked.payoutPerWinnerFc,
+          refundedAll: ranked.refundedAll,
+          summaryText: ranked.summaryText,
+        };
+        tx.update(ref, {
+          challenge: settled,
+          updatedAt: now,
+        });
+        return settled;
+      }
+
       const ranked = rankChallengeContenders(ch, party.members);
       const settled: PartyChallenge = {
         ...ch,
@@ -1290,7 +1386,7 @@ export async function submitHardcoreRoll(
       if (!snap.exists()) return { ok: false, error: 'Party not found.' };
       const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
       const ch = party.challenge;
-      if (!ch || ch.id !== challengeId || !ch.hardcore || ch.status !== 'rolling' || !ch.hardcoreRoll) {
+      if (!ch || ch.id !== challengeId || !isLootEscrowChallenge(ch) || ch.status !== 'rolling' || !ch.hardcoreRoll) {
         return { ok: false, error: 'Roll round is no longer active.' };
       }
       const rs = ch.hardcoreRoll;
@@ -1341,7 +1437,7 @@ export async function forfeitHardcoreRoll(
       if (!snap.exists()) return;
       const party = normalizePartyDoc(snap.id, snap.data() as Record<string, unknown>);
       const ch = party.challenge;
-      if (!ch || ch.id !== challengeId || !ch.hardcore || ch.status !== 'rolling' || !ch.hardcoreRoll) {
+      if (!ch || ch.id !== challengeId || !isLootEscrowChallenge(ch) || ch.status !== 'rolling' || !ch.hardcoreRoll) {
         return;
       }
       const forfeitedIds = Array.from(new Set([...(ch.forfeitedIds ?? []), playerId]));
@@ -1396,7 +1492,13 @@ export async function claimChallengePayout(
       }
       const payoutFc = Math.max(0, Math.floor(ch.payoutPerWinnerFc));
       const hardcoreLootPool =
-        ch.hardcore && ch.hardcoreLootPool ? sanitizeForFirestore(ch.hardcoreLootPool) : null;
+        isLootEscrowChallenge(ch) &&
+        !ch.refundedAll &&
+        ch.winnerIds.length === 1 &&
+        ch.winnerIds[0] === playerId &&
+        ch.hardcoreLootPool
+          ? sanitizeForFirestore(ch.hardcoreLootPool)
+          : null;
       tx.update(ref, {
         'challenge.claimedByIds': [...claimed, playerId],
         updatedAt: Date.now(),
