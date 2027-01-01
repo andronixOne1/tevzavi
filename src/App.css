@@ -2554,6 +2554,9 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 .drag-control { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; touch-action: none; user-select: none; }
 .drag-control label { font-size: 0.62rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .drag-control label strong { color: #fff; }
+.drag-control.mythic-drag label strong { color: #ff9a7b; }
+.drag-control.mythic-drag .drag-touch-fill { background: linear-gradient(90deg, #f97316, #ef4444); }
+.drag-control.mythic-drag .drag-touch-thumb { border-color: #ff9a7b; box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); }
 .drag-touch-slider {
   position: relative;
   width: 100%;
@@ -2622,7 +2625,10 @@ button.fc-balance-pill:active { transform: scale(0.96); }
 }
 
 .drag-pill-wrap { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.drag-pill-btn { touch-action: none; user-select: none; }
+.drag-pill-btn { touch-action: none; user-select: none; max-width: calc(100vw - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.drag-pill-btn.mythic-drag { border-color: rgba(255, 107, 74, 0.72); background: linear-gradient(135deg, rgba(220, 38, 38, 0.34), rgba(15, 18, 30, 0.88)); color: #ffe4d9; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65); }
+.drag-pill-btn.mythic-drag.active-sky { border-color: #ff9a7b; box-shadow: 0 0 0 1px rgba(255, 154, 123, 0.45), 0 0 16px rgba(239, 68, 68, 0.34); }
+.drag-pill-btn.mythic-drag svg { flex-shrink: 0; }
 .drag-popover {
   width: min(52vw, 186px);
   padding: 10px 12px;

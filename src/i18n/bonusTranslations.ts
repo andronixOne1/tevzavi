@@ -1550,17 +1550,17 @@ const TERMINAL_STAT_I18N: Record<TerminalStatId, Record<AppLang, LocalizedStatEn
     en: {
       label: 'Titan Drag (50kg)',
       short: '50kg Drag',
-      desc: 'Raises reel max drag up to 50kg (capped at 1.15× weakest braid/leader break strength; Unbreakable lines stay snap-proof). Always indestructible.',
+      desc: 'Sets your reel max drag to 50kg regardless of equipped reel (mind line break strength unless using Unbreakable braid). Always indestructible.',
     },
     ru: {
       label: 'Титан-фрикцион (50кг)',
       short: '50кг фрик.',
-      desc: 'Повышает фрикцион катушки до 50кг (до 1.15× прочности шнура/поводка; неразрывный шнур не рвётся). Нетеряемый.',
+      desc: 'Устанавливает фрикцион катушки на 50кг независимо от катушки (следите за прочностью шнура, если он не неразрывный). Нетеряемый.',
     },
     ka: {
       label: 'ტიტანის ფრიქციონი (50კგ)',
       short: '50კგ ფრიქც.',
-      desc: 'ზრდის კოჭის მაქსიმალურ ფრიქციონს 50კგ-მდე (ლიმიტი 1.15× ძუა/ლიდერი; უწყვეტი ძუა არ წყდება). უკარგავი.',
+      desc: 'კოჭის მაქსიმალურ ფრიქციონს 50კგ-ზე აყენებს ნებისმიერი კოჭით (გაითვალისწინე ძუის სიმტკიცე, თუ უწყვეტი არაა). უკარგავი.',
     },
   },
   mythic_omni_test: {

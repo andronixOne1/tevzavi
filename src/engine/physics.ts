@@ -55,7 +55,7 @@ export interface SetupPhysicsReport {
   /** Positive = sinks (m/s), negative = floats up (m/s), 0 = suspends */
   sinkRateMs: number;
   effectiveBreakKg: number;
-  /** Effective max reel drag (kg) — upgraded to min(50, lineLimit*1.15) by Mythic 50kg Drag rig */
+  /** Effective max reel drag (kg) — upgraded to at least 50kg by Mythic 50kg Drag regardless of reel/line */
   effectiveMaxDragKg: number;
   /** Shock absorption multiplier from fluorocarbon stretch + soft rod blank flex (1.0..1.58) */
   shockCushionMultiplier: number;
@@ -458,12 +458,8 @@ export function evaluateSetup(
     );
   }
 
-  const weakestLineKg = Math.min(
-    braid.breakKg,
-    leader.id === 'none' ? braid.breakKg : leader.breakKg
-  );
   const effectiveMaxDragKg = rpg?.mythicDrag50kg
-    ? Number(Math.max(reel.maxDragKg, Math.min(50, weakestLineKg * 1.15)).toFixed(1))
+    ? Math.max(reel.maxDragKg, 50)
     : reel.maxDragKg;
 
   return {

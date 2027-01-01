@@ -540,6 +540,11 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         ).isThinLine
       : false;
   const dragKg = Number(((dragPercent / 100) * physics.effectiveMaxDragKg).toFixed(1));
+  const dragKgText = effectiveRpgBonuses.mythicDrag50kg
+    ? dragPercent >= 100
+      ? `${physics.effectiveMaxDragKg}kg`
+      : `${dragKg}/${physics.effectiveMaxDragKg}kg`
+    : `${dragKg}kg`;
   const isCastPhase = phase === 'idle' || phase === 'aiming';
   const gearDisabled = rodBroken || reelDurabilityPct <= 0;
   const primaryDisabled =
@@ -1526,9 +1531,9 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
               </div>
             )}
 
-            <div className="drag-control">
+            <div className={`drag-control ${effectiveRpgBonuses.mythicDrag50kg ? 'mythic-drag' : ''}`}>
               <label>
-                {t('hud.dragLabel')} <strong>{dragPercent}%</strong> ({dragKg}kg)
+                {t('hud.dragLabel')} <strong>{dragPercent}%</strong> ({dragKgText})
               </label>
               <MultiTouchDragSlider
                 value={dragPercent}
@@ -1548,7 +1553,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <button
               type="button"
               data-pointer-action="true"
-              className={`hud-btn glass drag-pill-btn ${showDragDrawer ? 'active-sky' : ''}`}
+              className={`hud-btn glass drag-pill-btn ${showDragDrawer ? 'active-sky' : ''} ${effectiveRpgBonuses.mythicDrag50kg ? 'mythic-drag' : ''}`}
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1558,7 +1563,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 if (e.detail === 0) setShowDragDrawer((v) => !v);
               }}
             >
-              <Sliders size={12} /> {t('hud.dragLabel')} {dragPercent}% ({dragKg}kg)
+              <Sliders size={12} /> {t('hud.dragLabel')} {dragPercent}% ({dragKgText})
             </button>
             {showDragDrawer && (
               <div className="drag-popover">
