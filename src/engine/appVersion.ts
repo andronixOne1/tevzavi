@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.16';
+export const APP_VERSION = '1.9.17';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.17',
+    date: 'Jan 1, 2027',
+    title: 'Black Market Braids & Same-Set Reforge',
+    highlights: [
+      'Brought braided Lines back to the Black Market Trader (7 categories: Lines, Rigs, Wire, Fluoro, Spoons, Hardbaits, and Softbaits) with Set chance on every tier.',
+      'Same-Set Braid Reforge: trade 3 Set braids from the same Set to guarantee keeping that exact Set with 2–4 freshly rolled bonuses and boosted rare/chase odds.',
+      'Smart Auto-Fill now prioritizes completing a matching Set triplet for Lines when available.',
+    ],
+  },
   {
     version: '1.9.16',
     date: 'Dec 31, 2026',

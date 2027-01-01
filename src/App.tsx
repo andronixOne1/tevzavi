@@ -6466,6 +6466,7 @@ export default function App() {
     ): { ok: boolean; result?: BlackMarketResultItem; error?: string } => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
       const res = exchangeBlackMarketItems(profile, category, itemKeys, {
+        braidInstanceId: activeBraidInstance?.instanceId,
         leaderInstanceId: activeLeaderInstance?.instanceId,
         rigInstanceId: activeRigInstance?.instanceId,
         lureStackKey: activeLureStackObj?.stackKey,
@@ -6478,6 +6479,7 @@ export default function App() {
       return { ok: true, result: res.result };
     },
     [
+      activeBraidInstance?.instanceId,
       activeLeaderInstance?.instanceId,
       activeLureStackObj?.stackKey,
       activeRigInstance?.instanceId,
@@ -6490,6 +6492,7 @@ export default function App() {
     (result: BlackMarketResultItem) => {
       if (!profile) return;
       let nextLd = { ...loadout };
+      let nextBraidId = activeBraidInstance?.instanceId;
       let nextLeaderId = activeLeaderInstance?.instanceId;
       let nextRigId = activeRigInstance?.instanceId;
       let nextLureKey = activeLureStackObj?.stackKey;
@@ -6498,7 +6501,15 @@ export default function App() {
       let swappedRig = false;
       let swappedLeader = false;
 
-      if (result.kind === 'rig' && result.rigInstance) {
+      if (result.kind === 'braid' && result.braidInstance) {
+        const braid = BRAIDS.find((b) => b.id === result.baseId);
+        if (!braid) return;
+        nextLd = { ...nextLd, braid };
+        nextBraidId = result.braidInstance.instanceId;
+        setBraidInstanceId(nextBraidId);
+        clearKey = makeNewItemKey('braid', nextBraidId);
+        equippedLabel = `${braid.brand} ${braid.label}`;
+      } else if (result.kind === 'rig' && result.rigInstance) {
         const rig = RIGS.find((r) => r.id === result.baseId);
         if (!rig) return;
         nextLd = { ...nextLd, rig };
@@ -6578,7 +6589,7 @@ export default function App() {
         lastLoadout: extractLoadoutIds(nextLd, {
           rodInstanceId: activeRodInstance?.instanceId,
           reelInstanceId: activeReelInstance?.instanceId,
-          braidInstanceId: activeBraidInstance?.instanceId,
+          braidInstanceId: nextBraidId,
           leaderInstanceId: nextLeaderId,
           rigInstanceId: nextRigId,
           lureStackKey: nextLureKey,
@@ -7753,6 +7764,7 @@ export default function App() {
             initialKind={customizeInitialKind}
             equippedRodInstanceId={activeRodInstance?.instanceId}
             equippedReelInstanceId={activeReelInstance?.instanceId}
+            equippedBraidInstanceId={activeBraidInstance?.instanceId}
             equippedLeaderInstanceId={activeLeaderInstance?.instanceId}
             equippedRigInstanceId={activeRigInstance?.instanceId}
             equippedLureStackKey={activeLureStackObj?.stackKey}

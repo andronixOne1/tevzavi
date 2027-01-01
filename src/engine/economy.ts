@@ -27,6 +27,7 @@ import type { FishpediaState } from '../data/fishpedia';
 import type { ContractsState } from '../data/contracts';
 import {
   ALL_GEAR_SET_IDS,
+  BRAID_STAT_DEFS,
   EXTRA_RARE_GEAR_STATS,
   GEAR_SETS,
   LEGACY_GEAR_SET_MIGRATION,
@@ -42,6 +43,7 @@ import {
   TERMINAL_STAT_DEFS,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   findUpgradeOption,
+  getBonusHighlightTier,
   getBraidEffectiveMaxLengthM,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
@@ -6422,6 +6424,7 @@ export function applyHardcoreLootPoolToProfile(
 // ==================== BLACK MARKET TRADER (3-TO-1 EXCHANGE) ====================
 
 export type BlackMarketCategory =
+  | 'line'
   | 'rig'
   | 'wire'
   | 'fluoro'
@@ -6440,7 +6443,7 @@ export interface BlackMarketOdds {
 
 export interface BlackMarketResultItem {
   category: BlackMarketCategory;
-  kind: 'leader' | 'rig' | 'lure';
+  kind: 'braid' | 'leader' | 'rig' | 'lure';
   baseId: string;
   name: string;
   subtitle: string;
@@ -6448,6 +6451,8 @@ export interface BlackMarketResultItem {
   setId?: GearSetId;
   qty: number;
   upgraded: boolean;
+  sameSetReforged?: boolean;
+  braidInstance?: OwnedBraidInstance;
   leaderInstance?: OwnedTerminalInstance;
   rigInstance?: OwnedTerminalInstance;
   lureStackKey?: string;
@@ -6469,15 +6474,20 @@ function getBlackMarketRarityRank(r: ItemRarity): number {
 
 export function getBlackMarketOdds(
   category: BlackMarketCategory,
-  inputRarities: ItemRarity[]
+  inputRarities: ItemRarity[],
+  opts?: { sameSetId?: GearSetId }
 ): BlackMarketOdds {
   const canRollSet =
+    category === 'line' ||
     category === 'spoon' ||
     category === 'hardbait' ||
     category === 'softbait';
   const canRollMythic = category === 'rig' || category === 'wire' || category === 'fluoro';
 
   const tier: ItemRarity = inputRarities[0] ?? 'basic';
+  if (category === 'line' && tier === 'set' && opts?.sameSetId) {
+    return { basic: 0, uncommon: 0, rare: 0, unique: 0, set: 1, mythic: 0 };
+  }
   let raw: BlackMarketOdds;
 
   if (canRollSet) {
@@ -6629,6 +6639,55 @@ function pickTierIndex(weights: [number, number, number]): 0 | 1 | 2 {
   return 2;
 }
 
+function rollBlackMarketBraidStats(
+  outRarity: ItemRarity,
+  opts?: { sameSetReforge?: boolean }
+): RolledBraidStat[] {
+  const isReforge = Boolean(opts?.sameSetReforge);
+  const count = isReforge
+    ? pickWeightedCount([[2, 0.30], [3, 0.45], [4, 0.25]])
+    : rollBlackMarketBonusCount(outRarity);
+  if (count <= 0) return [];
+  const tierWeights: [number, number, number] = isReforge
+    ? [0.32, 0.30, 0.38]
+    : outRarity === 'unique'
+    ? [0.40, 0.28, 0.32]
+    : outRarity === 'set'
+    ? [0.48, 0.27, 0.25]
+    : outRarity === 'rare'
+    ? [0.52, 0.26, 0.22]
+    : outRarity === 'uncommon'
+    ? [0.65, 0.22, 0.13]
+    : [0.75, 0.17, 0.08];
+
+  const out: RolledBraidStat[] = [];
+  const used = new Set<string>();
+  const stdPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  const rarePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'rare');
+  const chasePool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase');
+  const pools = [stdPool, rarePool, chasePool];
+
+  for (let i = 0; i < count; i++) {
+    const canPick = (d: (typeof BRAID_STAT_DEFS)[number]) =>
+      !used.has(d.id) &&
+      !(used.has('braid_infinite_spool') && d.id === 'braid_spool_capacity') &&
+      !(used.has('braid_spool_capacity') && d.id === 'braid_infinite_spool');
+    const ti = pickTierIndex(tierWeights);
+    let avail = pools[ti].filter(canPick);
+    if (avail.length === 0) avail = BRAID_STAT_DEFS.filter(canPick);
+    if (avail.length === 0) break;
+    const def = avail[Math.floor(Math.random() * avail.length)];
+    used.add(def.id);
+    const val = def.isBoolean
+      ? def.minVal
+      : isReforge
+      ? rollIntInclusive(Math.round(def.minVal + (def.maxVal - def.minVal) * 0.45), def.maxVal)
+      : rollIntInclusive(def.minVal, def.maxVal);
+    out.push({ id: def.id, value: val });
+  }
+  return out;
+}
+
 function rollBlackMarketTerminalStats(
   termKind: 'leader' | 'rig',
   outRarity: ItemRarity,
@@ -6748,11 +6807,27 @@ export function getBlackMarketItemMaxSelect(
   category: BlackMarketCategory,
   itemKey: string,
   equipped: {
+    braidInstanceId?: string;
     leaderInstanceId?: string;
     rigInstanceId?: string;
     lureStackKey?: string;
   }
 ): { max: number; consumeQtyPerSlot: number; reason?: string } {
+  if (category === 'line') {
+    const inst = (profile.braidInstances ?? []).find((b) => b.instanceId === itemKey);
+    if (!inst) return { max: 0, consumeQtyPerSlot: 1, reason: 'Item not found.' };
+    if (inst.instanceId === equipped.braidInstanceId) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Equipped item cannot be traded.' };
+    }
+    if (isItemLocked(profile, 'braid', inst.instanceId)) {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Locked item cannot be traded.' };
+    }
+    if (inst.rarity === 'mythic') {
+      return { max: 0, consumeQtyPerSlot: 1, reason: 'Mythic items are protected.' };
+    }
+    return { max: 1, consumeQtyPerSlot: 1 };
+  }
+
   if (category === 'rig') {
     const inst = (profile.rigInstances ?? []).find((r) => r.instanceId === itemKey && r.qty > 0);
     if (!inst || inst.baseId === 'direct') {
@@ -6845,6 +6920,7 @@ export function exchangeBlackMarketItems(
   category: BlackMarketCategory,
   itemKeys: string[],
   equipped: {
+    braidInstanceId?: string;
     leaderInstanceId?: string;
     rigInstanceId?: string;
     lureStackKey?: string;
@@ -6858,6 +6934,8 @@ export function exchangeBlackMarketItems(
   const inputRarities: ItemRarity[] = [];
   const inputBaseIds = new Set<string>();
   const inputSetIds = new Set<string>();
+  const inputBraidSetIds: Array<GearSetId | undefined> = [];
+  let maxInputBraidStats = 0;
   let totalInputPriceFc = 0;
 
   for (const key of itemKeys) {
@@ -6871,7 +6949,18 @@ export function exchangeBlackMarketItems(
     }
     counts.set(key, nextCount);
 
-    if (category === 'rig') {
+    if (category === 'line') {
+      const inst = (profile.braidInstances ?? []).find((b) => b.instanceId === key)!;
+      const spec = BRAIDS.find((b) => b.id === inst.baseId);
+      const effRar: ItemRarity = inst.setId ? 'set' : (inst.rarity ?? 'basic');
+      const resolvedSet = resolveGearSetId(inst.setId);
+      inputRarities.push(effRar);
+      inputBaseIds.add(inst.baseId);
+      if (resolvedSet) inputSetIds.add(resolvedSet);
+      inputBraidSetIds.push(resolvedSet);
+      maxInputBraidStats = Math.max(maxInputBraidStats, inst.stats?.length ?? 0);
+      totalInputPriceFc += spec?.priceFc ?? 100;
+    } else if (category === 'rig') {
       const inst = (profile.rigInstances ?? []).find((r) => r.instanceId === key)!;
       const spec = RIGS.find((r) => r.id === inst.baseId);
       inputRarities.push(inst.rarity ?? 'basic');
@@ -6899,19 +6988,40 @@ export function exchangeBlackMarketItems(
 
   const inputRarity = inputRarities[0];
   const avgInputPriceFc = totalInputPriceFc / 3;
-  const odds = getBlackMarketOdds(category, inputRarities);
+  const sameSetBraidId: GearSetId | undefined =
+    category === 'line' &&
+    inputRarity === 'set' &&
+    inputSetIds.size === 1 &&
+    inputBraidSetIds.length === 3 &&
+    inputBraidSetIds.every(Boolean)
+      ? (Array.from(inputSetIds)[0] as GearSetId)
+      : undefined;
+  const odds = getBlackMarketOdds(category, inputRarities, { sameSetId: sameSetBraidId });
   const outRarity = rollRarityFromBlackMarketOdds(odds);
 
   // Consume sacrificed items cleanly
   const removedNewKeys: string[] = [];
   const removedLockedKeys: string[] = [];
+  const removedBraidIds = new Set<string>();
   const removedLeaderIds = new Set<string>();
   const removedRigIds = new Set<string>();
   const removedLureKeys = new Set<string>();
 
   let working: PlayerProfile = { ...profile };
 
-  if (category === 'rig') {
+  if (category === 'line') {
+    const braidInstances = (working.braidInstances ?? []).filter((b) => {
+      if (counts.has(b.instanceId)) {
+        removedBraidIds.add(b.instanceId);
+        removedNewKeys.push(makeNewItemKey('braid', b.instanceId));
+        removedLockedKeys.push(`braid:${b.instanceId}`);
+        return false;
+      }
+      return true;
+    });
+    const ownedBraids = Array.from(new Set(braidInstances.map((b) => b.baseId)));
+    working = { ...working, braidInstances, ownedBraids };
+  } else if (category === 'rig') {
     const rigInstances = [...(working.rigInstances ?? [])];
     for (const [key, count] of counts.entries()) {
       const idx = rigInstances.findIndex((r) => r.instanceId === key);
@@ -6980,6 +7090,10 @@ export function exchangeBlackMarketItems(
       presets: working.presets.map((p) => {
         let changed = false;
         let next = p;
+        if (next.braidInstanceId && removedBraidIds.has(next.braidInstanceId)) {
+          next = { ...next, braidInstanceId: undefined };
+          changed = true;
+        }
         if (next.leaderInstanceId && removedLeaderIds.has(next.leaderInstanceId)) {
           next = { ...next, leaderInstanceId: undefined };
           changed = true;
@@ -7004,7 +7118,81 @@ export function exchangeBlackMarketItems(
 
   let result: BlackMarketResultItem;
 
-  if (category === 'rig') {
+  if (category === 'line') {
+    let chosenBraid = pickWeightedBlackMarketModel(BRAIDS, inputBaseIds, avgInputPriceFc, outRarity);
+    let setId: GearSetId | undefined;
+    let sameSetUpgraded = false;
+    let stats: RolledBraidStat[];
+
+    if (sameSetBraidId && outRarity === 'set') {
+      setId = sameSetBraidId;
+      const setDefRef = GEAR_SETS[sameSetBraidId];
+      if (inputBaseIds.size === 1) {
+        const singleId = Array.from(inputBaseIds)[0];
+        const exact = BRAIDS.find((b) => b.id === singleId);
+        if (exact) chosenBraid = exact;
+      } else {
+        const braidCands = BRAIDS.filter((b) => setDefRef.braidIds.includes(b.id));
+        if (braidCands.length > 0) {
+          chosenBraid = pickWeightedBlackMarketModel(braidCands, inputBaseIds, avgInputPriceFc, outRarity);
+        }
+      }
+      stats = rollBlackMarketBraidStats('set', { sameSetReforge: true });
+      sameSetUpgraded =
+        stats.some((s) => getBonusHighlightTier('braid', s.id) === 'extra_rare') ||
+        stats.length > maxInputBraidStats;
+    } else {
+      if (outRarity === 'set') {
+        const setsWithBraid = ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter(
+          (s) => s.braidIds.length > 0
+        );
+        const diffSetAndBraid = setsWithBraid.filter(
+          (s) => !inputSetIds.has(s.id) && s.braidIds.some((bid) => !inputBaseIds.has(bid))
+        );
+        const preferredSets =
+          diffSetAndBraid.length > 0
+            ? diffSetAndBraid
+            : setsWithBraid.filter((s) => s.braidIds.some((bid) => !inputBaseIds.has(bid)));
+        const setPool = preferredSets.length > 0 ? preferredSets : setsWithBraid;
+        const pickedSet = setPool[Math.floor(Math.random() * setPool.length)];
+        if (pickedSet) {
+          setId = pickedSet.id;
+          const braidCands = BRAIDS.filter((b) => pickedSet.braidIds.includes(b.id));
+          if (braidCands.length > 0) {
+            chosenBraid = pickWeightedBlackMarketModel(braidCands, inputBaseIds, avgInputPriceFc, outRarity);
+          }
+        }
+      }
+      stats = rollBlackMarketBraidStats(outRarity);
+    }
+
+    const added = addBraidInstance(working, chosenBraid.id, {
+      rarity: outRarity,
+      setId,
+      stats,
+      source: 'black_market',
+      markNew: true,
+    });
+    working = added.profile;
+    const setDef = getGearSetDef(setId);
+    result = {
+      category,
+      kind: 'braid',
+      baseId: chosenBraid.id,
+      name: `${chosenBraid.brand} ${chosenBraid.label}`,
+      subtitle: `${setDef ? `[${setDef.name}] · ` : ''}PE #${chosenBraid.pe} · ${chosenBraid.breakKg}kg · ${
+        stats.some((s) => s.id === 'braid_infinite_spool')
+          ? '∞ m'
+          : `${added.instance.maxLengthM}m`
+      }`,
+      rarity: outRarity,
+      setId,
+      qty: 1,
+      upgraded: upgraded || sameSetUpgraded,
+      sameSetReforged: Boolean(sameSetBraidId),
+      braidInstance: added.instance,
+    };
+  } else if (category === 'rig') {
     const stats = rollBlackMarketTerminalStats('rig', outRarity);
     const mythicPerk = outRarity === 'mythic' ? stats[0]?.id : undefined;
     const heavyPerk =

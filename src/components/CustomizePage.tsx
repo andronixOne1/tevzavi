@@ -14,7 +14,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
+import { BRAIDS, LEADERS, LURES, REELS, RIGS, RODS } from '../data/tackle';
 import { getLureColorById } from '../data/lureColors';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { ItemThumbnail } from './ItemThumbnail';
@@ -29,6 +29,7 @@ import {
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
 import {
+  formatBraidStatLabel,
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
@@ -47,6 +48,7 @@ import {
   MAX_ITEM_UPGRADES,
   MAX_TEMPER_LEVEL,
   RARITY_META,
+  resolveGearSetId,
   UPGRADE_RARITY_PROMOTE_CHANCE,
   type BonusHighlightTier,
   type GearSetId,
@@ -103,6 +105,7 @@ interface BlackMarketEntry {
 }
 
 const BM_CATEGORIES: { id: BlackMarketCategory; labelKey: string }[] = [
+  { id: 'line', labelKey: 'ws.bmCatLine' },
   { id: 'rig', labelKey: 'ws.bmCatRig' },
   { id: 'wire', labelKey: 'ws.bmCatWire' },
   { id: 'fluoro', labelKey: 'ws.bmCatFluoro' },
@@ -125,6 +128,7 @@ interface CustomizePageProps {
   initialKind?: WorkshopTab;
   equippedRodInstanceId?: string;
   equippedReelInstanceId?: string;
+  equippedBraidInstanceId?: string;
   equippedLeaderInstanceId?: string;
   equippedRigInstanceId?: string;
   equippedLureStackKey?: string;
@@ -180,6 +184,7 @@ export function CustomizePage({
   initialKind = 'rod',
   equippedRodInstanceId,
   equippedReelInstanceId,
+  equippedBraidInstanceId,
   equippedLeaderInstanceId,
   equippedRigInstanceId,
   equippedLureStackKey,
@@ -307,15 +312,17 @@ export function CustomizePage({
 
   const bmEquipped = useMemo(
     () => ({
+      braidInstanceId: equippedBraidInstanceId,
       leaderInstanceId: equippedLeaderInstanceId,
       rigInstanceId: equippedRigInstanceId,
       lureStackKey: equippedLureStackKey,
     }),
-    [equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey]
+    [equippedBraidInstanceId, equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey]
   );
 
   const bmEntriesByCategory = useMemo<Record<BlackMarketCategory, BlackMarketEntry[]>>(() => {
     const map: Record<BlackMarketCategory, BlackMarketEntry[]> = {
+      line: [],
       rig: [],
       wire: [],
       fluoro: [],
@@ -323,6 +330,34 @@ export function CustomizePage({
       hardbait: [],
       softbait: [],
     };
+
+    for (const b of profile.braidInstances ?? []) {
+      const spec = BRAIDS.find((x) => x.id === b.baseId);
+      if (!spec) continue;
+      const check = getBlackMarketItemMaxSelect(profile, 'line', b.instanceId, bmEquipped);
+      const rar: ItemRarity = b.setId ? 'set' : (b.rarity ?? 'basic');
+      const resolvedSetId = resolveGearSetId(b.setId);
+      map.line.push({
+        key: b.instanceId,
+        baseId: b.baseId,
+        name: `${spec.brand} ${spec.label}`,
+        subtitle: `PE #${spec.pe} · ${b.stats.some((s) => s.id === 'braid_infinite_spool') ? '∞ m' : `${Math.round(b.remainingLengthM)}/${b.maxLengthM}m`}`,
+        rarity: rar,
+        setId: resolvedSetId,
+        qty: 1,
+        maxSelect: check.max,
+        isEquipped: b.instanceId === equippedBraidInstanceId,
+        isLocked: isItemLocked(profile, 'braid', b.instanceId),
+        isMythic: rar === 'mythic',
+        isNew: isItemNew(profile, 'braid', b.instanceId),
+        statChips: (b.stats ?? []).map((s) => ({
+          label: formatBraidStatLabel(s, lang),
+          tier: getBonusHighlightTier('braid', s.id),
+        })),
+        visual: { kind: 'braid', spec },
+        accentColor: RARITY_META[rar]?.color ?? '#94a3b8',
+      });
+    }
 
     for (const rg of profile.rigInstances ?? []) {
       if (rg.qty <= 0 || rg.baseId === 'direct') continue;
@@ -410,11 +445,11 @@ export function CustomizePage({
     }
 
     return map;
-  }, [bmEquipped, equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey, lang, profile]);
+  }, [bmEquipped, equippedBraidInstanceId, equippedLeaderInstanceId, equippedRigInstanceId, equippedLureStackKey, lang, profile]);
 
   const bmEligibleCounts = useMemo<Record<BlackMarketCategory, number>>(() => {
     const out: Record<BlackMarketCategory, number> = {
-      rig: 0, wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
+      line: 0, rig: 0, wire: 0, fluoro: 0, spoon: 0, hardbait: 0, softbait: 0,
     };
     for (const { id } of BM_CATEGORIES) {
       out[id] = bmEntriesByCategory[id].reduce((sum, e) => sum + e.maxSelect, 0);
@@ -478,9 +513,23 @@ export function CustomizePage({
     ? (bmCountsByRarity.get(bmLockedRarity) ?? 0) >= 3 && bmSelectedKeys.length < 3
     : hasAnyFusableTriplet;
 
+  const bmActivePartialSetId = useMemo<GearSetId | undefined>(() => {
+    if (bmCategory !== 'line' || bmSelectedKeys.length === 0) return undefined;
+    const setIds = bmSelectedKeys.map((k) => {
+      const e = bmEntryMap.get(k);
+      return e?.rarity === 'set' ? e.setId : undefined;
+    });
+    if (setIds.some((id) => !id)) return undefined;
+    const first = setIds[0]!;
+    return setIds.every((id) => id === first) ? first : undefined;
+  }, [bmCategory, bmEntryMap, bmSelectedKeys]);
+
+  const bmSameSetId: GearSetId | undefined =
+    bmSelectedKeys.length === 3 ? bmActivePartialSetId : undefined;
+
   const bmOdds = useMemo(
-    () => getBlackMarketOdds(bmCategory, bmSelectedRarities),
-    [bmCategory, bmSelectedRarities]
+    () => getBlackMarketOdds(bmCategory, bmSelectedRarities, { sameSetId: bmSameSetId }),
+    [bmCategory, bmSameSetId, bmSelectedRarities]
   );
 
   const switchKind = (next: WorkshopTab) => {
@@ -511,12 +560,27 @@ export function CustomizePage({
       const next = [...bmSelectedKeys];
       const usedCount = new Map<string, number>();
       for (const k of next) usedCount.set(k, (usedCount.get(k) ?? 0) + 1);
+      if (bmCategory === 'line' && bmLockedRarity === 'set' && bmActivePartialSetId) {
+        for (const e of eligible) {
+          if (next.length >= 3) break;
+          if (e.rarity !== 'set' || e.setId !== bmActivePartialSetId) continue;
+          const already = usedCount.get(e.key) ?? 0;
+          const take = Math.min(e.maxSelect - already, 3 - next.length);
+          for (let i = 0; i < take; i++) {
+            next.push(e.key);
+            usedCount.set(e.key, (usedCount.get(e.key) ?? 0) + 1);
+          }
+        }
+      }
       for (const e of eligible) {
         if (next.length >= 3) break;
         if (e.rarity !== bmLockedRarity) continue;
         const already = usedCount.get(e.key) ?? 0;
         const take = Math.min(e.maxSelect - already, 3 - next.length);
-        for (let i = 0; i < take; i++) next.push(e.key);
+        for (let i = 0; i < take; i++) {
+          next.push(e.key);
+          usedCount.set(e.key, (usedCount.get(e.key) ?? 0) + 1);
+        }
       }
       setBmSelectedKeys(next);
       setBmFeedback(null);
@@ -525,6 +589,31 @@ export function CustomizePage({
     const order: ItemRarity[] = ['basic', 'uncommon', 'rare', 'unique', 'set'];
     for (const r of order) {
       if ((bmCountsByRarity.get(r) ?? 0) < 3) continue;
+      if (bmCategory === 'line' && r === 'set') {
+        const bySet = new Map<GearSetId, BlackMarketEntry[]>();
+        for (const e of eligible) {
+          if (e.rarity !== 'set' || !e.setId) continue;
+          const arr = bySet.get(e.setId) ?? [];
+          arr.push(e);
+          bySet.set(e.setId, arr);
+        }
+        for (const arr of bySet.values()) {
+          const cap = arr.reduce((s, e) => s + e.maxSelect, 0);
+          if (cap >= 3) {
+            const picks: string[] = [];
+            for (const e of arr) {
+              if (picks.length >= 3) break;
+              const take = Math.min(e.maxSelect, 3 - picks.length);
+              for (let i = 0; i < take; i++) picks.push(e.key);
+            }
+            if (picks.length === 3) {
+              setBmSelectedKeys(picks);
+              setBmFeedback(null);
+              return;
+            }
+          }
+        }
+      }
       const picks: string[] = [];
       for (const e of eligible) {
         if (picks.length >= 3) break;
@@ -584,6 +673,10 @@ export function CustomizePage({
 
   const bmResultVisual = useMemo<Item3DVisualSpec | null>(() => {
     if (!bmResult) return null;
+    if (bmResult.kind === 'braid') {
+      const spec = BRAIDS.find((b) => b.id === bmResult.baseId);
+      return spec ? { kind: 'braid', spec } : null;
+    }
     if (bmResult.kind === 'rig') {
       const spec = RIGS.find((r) => r.id === bmResult.baseId);
       return spec ? { kind: 'rig', spec } : null;
@@ -598,6 +691,12 @@ export function CustomizePage({
 
   const bmResultStatChips = useMemo<Array<{ label: string; tier: BonusHighlightTier }>>(() => {
     if (!bmResult) return [];
+    if (bmResult.kind === 'braid' && bmResult.braidInstance) {
+      return bmResult.braidInstance.stats.map((s) => ({
+        label: formatBraidStatLabel(s, lang),
+        tier: getBonusHighlightTier('braid', s.id),
+      }));
+    }
     if (bmResult.kind === 'rig' && bmResult.rigInstance) {
       return bmResult.rigInstance.stats.map((s) => ({
         label: formatTerminalStatLabel(s, lang),
@@ -933,9 +1032,18 @@ export function CustomizePage({
                         </span>
                       );
                     })}
+                  {bmSameSetId && getGearSetDef(bmSameSetId) && (
+                    <span className="bm-reforge-pill set-name-pill iridescent">
+                      {t('ws.bmSameSetReforgeBadge', {
+                        set: getGearSetDef(bmSameSetId)!.shortName,
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
-              <p className="bm-bonus-note">{t('ws.bmRandomBonusNote')}</p>
+              <p className={`bm-bonus-note ${bmSameSetId ? 'reforge' : ''}`}>
+                {bmSameSetId ? t('ws.bmSameSetBonusNote') : t('ws.bmRandomBonusNote')}
+              </p>
 
               {bmFeedback && (
                 <div className={`rpg-feedback ${bmFeedback.tone}`}>{bmFeedback.text}</div>
@@ -978,7 +1086,15 @@ export function CustomizePage({
 
             <div className="bm-inv-head">
               <span className={`bm-inv-hint ${bmLockedRarity !== null && bmSelectedKeys.length < 3 ? 'locked' : ''}`}>
-                {bmLockedRarity !== null && bmSelectedKeys.length < 3
+                {bmCategory === 'line' &&
+                bmActivePartialSetId &&
+                bmSelectedKeys.length < 3 &&
+                getGearSetDef(bmActivePartialSetId)
+                  ? t('ws.bmSameSetHint', {
+                      remaining: 3 - bmSelectedKeys.length,
+                      set: getGearSetDef(bmActivePartialSetId)!.shortName,
+                    })
+                  : bmLockedRarity !== null && bmSelectedKeys.length < 3
                   ? t('ws.bmSameQualityHint', {
                       remaining: 3 - bmSelectedKeys.length,
                       rarity: translateRarity(bmLockedRarity, lang),
