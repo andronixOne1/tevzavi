@@ -16,6 +16,7 @@ const TIER_GLB_FILE: Record<LootboxTierId, string> = {
   uncommon: 'lootbox_uncommon.glb',
   rare: 'lootbox_rare.glb',
   unique: 'lootbox_unique.glb',
+  mythic: 'lootbox_mythic.glb',
 };
 
 const TIER_LIGHT_HEX: Record<LootboxTierId, number> = {
@@ -23,6 +24,7 @@ const TIER_LIGHT_HEX: Record<LootboxTierId, number> = {
   uncommon: 0xa78bfa,
   rare: 0x2dd4bf,
   unique: 0xf59e0b,
+  mythic: 0xf43f5e,
 };
 
 // Exact moment (seconds at 24fps) when the lid bursts open + items rocket out
@@ -31,6 +33,7 @@ const TIER_REVEAL_SEC: Record<LootboxTierId, number> = {
   uncommon: 2.25,
   rare: 3.15,
   unique: 4.10,
+  mythic: 4.35,
 };
 
 const LOOTBOX_ASSET_VERSION = 'v2';
@@ -48,9 +51,9 @@ function loadLootboxGltf(tierId: LootboxTierId): Promise<GLTF> {
   return p;
 }
 
-// Preload all 4 tiny (~45 KB each) animated lootbox GLBs once
+// Preload all 5 animated lootbox GLBs once
 export function preloadLootboxModels(): void {
-  (['basic', 'uncommon', 'rare', 'unique'] as LootboxTierId[]).forEach((id) => {
+  (['basic', 'uncommon', 'rare', 'unique', 'mythic'] as LootboxTierId[]).forEach((id) => {
     loadLootboxGltf(id).catch(() => {});
   });
 }

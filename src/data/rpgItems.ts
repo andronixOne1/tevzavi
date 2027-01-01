@@ -1839,7 +1839,7 @@ export function rollBraidStatsForRarity(rarity: ItemRarity): RolledBraidStat[] {
   return result;
 }
 
-export type LootboxTierId = 'basic' | 'uncommon' | 'rare' | 'unique';
+export type LootboxTierId = 'basic' | 'uncommon' | 'rare' | 'unique' | 'mythic';
 
 export interface LootboxTierSpec {
   id: LootboxTierId;
@@ -2189,6 +2189,134 @@ export function rollSetItemStatsForLure(): RolledLureStat[] {
     const def = pool.splice(idx, 1)[0];
     out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
   }
+  return out;
+}
+
+/**
+ * Sovereign 50-Key Mythic Vault stat rollers:
+ * - Rare items roll 4-5 bonuses (guaranteed 4+!)
+ * - Unique items roll 4 bonuses with 2+ extra-rare stats
+ * - Set items roll 3-4 bonuses with a high (80%) chance of Unique/Extra-Rare bonuses!
+ */
+export function rollMythicVaultGearStats(rarity: ItemRarity): RolledStat[] {
+  const used = new Set<GearStatId>();
+  const out: RolledStat[] = [];
+  const rollFrom = (pool: GearStatDef[]): RolledStat | null => {
+    const avail = pool.filter((s) => !used.has(s.id));
+    if (avail.length === 0) return null;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    return { id: def.id, value: rollInt(def.minPct, def.maxPct) };
+  };
+
+  if (rarity === 'set') {
+    const total = Math.random() < 0.4 ? 4 : 3;
+    if (Math.random() < 0.8) {
+      const u1 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u1) out.push(u1);
+    }
+    if (Math.random() < 0.4) {
+      const u2 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u2) out.push(u2);
+    }
+    while (out.length < total) {
+      const r = rollFrom(STANDARD_GEAR_STATS);
+      if (!r) break;
+      out.push(r);
+    }
+    return out;
+  }
+
+  if (rarity === 'unique') {
+    const u1 = rollFrom(EXTRA_RARE_GEAR_STATS);
+    if (u1) out.push(u1);
+    const u2 = rollFrom(EXTRA_RARE_GEAR_STATS);
+    if (u2) out.push(u2);
+    const u3 = rollFrom(Math.random() < 0.5 ? EXTRA_RARE_GEAR_STATS : STANDARD_GEAR_STATS);
+    if (u3) out.push(u3);
+    while (out.length < 4) {
+      const r = rollFrom(STANDARD_GEAR_STATS);
+      if (!r) break;
+      out.push(r);
+    }
+    return out;
+  }
+
+  // Rare (or fallback): guaranteed 4+ bonuses (4 or 5!) with 45% chance for an extra-rare bonus
+  const total = Math.random() < 0.32 ? 5 : 4;
+  if (Math.random() < 0.45) {
+    const u = rollFrom(EXTRA_RARE_GEAR_STATS);
+    if (u) out.push(u);
+  }
+  while (out.length < total) {
+    const r = rollFrom(STANDARD_GEAR_STATS);
+    if (!r) break;
+    out.push(r);
+  }
+  return out;
+}
+
+export function rollMythicVaultBraidStats(rarity: ItemRarity): RolledBraidStat[] {
+  const stdPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'standard');
+  const uniqPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase' || d.tier === 'rare');
+  const used = new Set<BraidStatId>();
+  const out: RolledBraidStat[] = [];
+  const pick = (pool: BraidStatDef[]) => {
+    const avail = pool.filter((d) => !used.has(d.id));
+    if (avail.length === 0) return;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minVal, def.maxVal) });
+  };
+  if (rarity === 'set') {
+    if (Math.random() < 0.78) pick(uniqPool);
+    if (Math.random() < 0.35) pick(uniqPool);
+    while (out.length < 3) pick(stdPool);
+    return out;
+  }
+  if (rarity === 'unique') {
+    pick(uniqPool);
+    pick(uniqPool);
+    while (out.length < 4) pick(stdPool);
+    return out;
+  }
+  // Rare: 4 bonuses!
+  if (Math.random() < 0.45) pick(uniqPool);
+  while (out.length < 4) pick(stdPool);
+  return out;
+}
+
+export function rollMythicVaultLureStats(
+  rarity: ItemRarity,
+  lure?: { category: 'softbait' | 'hardbait' | 'spoon'; lengthMm: number; weightG: number }
+): RolledLureStat[] {
+  const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
+  const chase = LURE_SPECIAL_STATS.filter((s) => s.isChase);
+  const used = new Set<LureStatId>();
+  const out: RolledLureStat[] = [];
+  const pick = (pool: typeof LURE_SPECIAL_STATS) => {
+    const avail = pool.filter((s) => !used.has(s.id));
+    if (avail.length === 0) return;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
+  };
+  void lure;
+  if (rarity === 'set') {
+    if (Math.random() < 0.78) pick(chase);
+    if (Math.random() < 0.35) pick(chase);
+    while (out.length < 3) pick(regular);
+    return out;
+  }
+  if (rarity === 'unique') {
+    pick(chase);
+    pick(chase);
+    while (out.length < 4) pick(regular);
+    return out;
+  }
+  // Rare: 4 bonuses!
+  if (Math.random() < 0.45) pick(chase);
+  while (out.length < 4) pick(regular);
   return out;
 }
 
@@ -2807,7 +2935,7 @@ export function rollRarityFromLootbox(tierId: LootboxTierId): ItemRarity {
 
 export const LOOTBOX_SET_PITY_THRESHOLD = 10;
 
-export type LootboxCrateId = 'finesse' | 'predator' | 'tackle_master' | 'wildcard';
+export type LootboxCrateId = 'finesse' | 'predator' | 'tackle_master' | 'wildcard' | 'mythic_vault';
 
 export interface PlaystyleLootboxSpec {
   id: LootboxCrateId;
@@ -2880,6 +3008,16 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     rates: { basic: 0, uncommon: 0.36, rare: 0.52, unique: 0.12, set: 0, mythic: 0 },
     primarySetChance: 0.16,
     bonusSetChance: 0.12,
+    setIds: ALL_GEAR_SET_IDS,
+  },
+  {
+    id: 'mythic_vault',
+    visualTier: 'mythic',
+    keyCost: 50,
+    accent: '#fb7185',
+    rates: { basic: 0, uncommon: 0, rare: 0.55, unique: 0.44, set: 0, mythic: 0.01 },
+    primarySetChance: 0.55,
+    bonusSetChance: 0.35,
     setIds: ALL_GEAR_SET_IDS,
   },
 ];

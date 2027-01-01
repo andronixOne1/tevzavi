@@ -70,6 +70,10 @@ export interface LootboxSellTarget {
 interface LootboxPageProps {
   profile: PlayerProfile;
   onOpenBox: (crateId: LootboxCrateId) => { reward?: LootboxReward; error?: string };
+  onOpenMultipleBoxes?: (
+    crateId: LootboxCrateId,
+    count: number
+  ) => { rewards?: LootboxReward[]; error?: string };
   onBuyKeys: (packId: string) => { ok: boolean; error?: string; addedKeys?: number };
   onEquipReward: (
     reward: LootboxReward,
@@ -88,6 +92,7 @@ interface LootboxPageProps {
 export function LootboxPage({
   profile,
   onOpenBox,
+  onOpenMultipleBoxes,
   onBuyKeys,
   onEquipReward,
   onSellItems,
@@ -95,10 +100,14 @@ export function LootboxPage({
 }: LootboxPageProps) {
   const { lang, t } = useI18n();
   const [activeIdx, setActiveIdx] = useState(0);
+  const [openCount, setOpenCount] = useState<number>(1);
   const [openingCrate, setOpeningCrate] = useState<LootboxCrateId | null>(null);
   const [openTrigger, setOpenTrigger] = useState(0);
   const [pendingReward, setPendingReward] = useState<LootboxReward | null>(null);
+  const [pendingBatch, setPendingBatch] = useState<LootboxReward[] | null>(null);
   const [reward, setReward] = useState<LootboxReward | null>(null);
+  const [batchRewards, setBatchRewards] = useState<LootboxReward[] | null>(null);
+  const [selectedBatchIdx, setSelectedBatchIdx] = useState<number>(0);
   const [soldSlots, setSoldSlots] = useState<Set<LootboxSellSlot>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [buyNotice, setBuyNotice] = useState<string | null>(null);
@@ -107,23 +116,43 @@ export function LootboxPage({
   const keys = profile.lootboxKeys ?? 0;
   const activeCrate: PlaystyleLootboxSpec = PLAYSTYLE_LOOTBOXES[activeIdx] ?? PLAYSTYLE_LOOTBOXES[0];
   const pityCount = getCrateSetPityCount(profile, activeCrate.id);
+  const totalOpenCost = activeCrate.keyCost * openCount;
 
   const selectCrate = (nextIdx: number) => {
     if (openingCrate) return;
     const wrapped = (nextIdx + PLAYSTYLE_LOOTBOXES.length) % PLAYSTYLE_LOOTBOXES.length;
     setActiveIdx(wrapped);
+    setOpenCount(1);
     setReward(null);
+    setBatchRewards(null);
+    setPendingBatch(null);
     setSoldSlots(new Set());
     setPendingReward(null);
     setError(null);
     setOpenTrigger(0);
   };
 
-  const triggerOpen = (crateId: LootboxCrateId) => {
+  const triggerOpen = (crateId: LootboxCrateId, qty = openCount) => {
     if (openingCrate) return;
     setError(null);
     setReward(null);
+    setBatchRewards(null);
     setSoldSlots(new Set());
+    if (qty > 1 && onOpenMultipleBoxes) {
+      const res = onOpenMultipleBoxes(crateId, qty);
+      if (!res.rewards || res.rewards.length === 0) {
+        playErrorSfx();
+        setError(res.error ?? 'Could not open crates.');
+        return;
+      }
+      playLootboxShakeSfx();
+      setOpeningCrate(crateId);
+      setPendingBatch(res.rewards);
+      setPendingReward(res.rewards[0]);
+      setOpenTrigger((n) => n + 1);
+      return;
+    }
+
     const res = onOpenBox(crateId);
     if (!res.reward) {
       playErrorSfx();
@@ -133,14 +162,32 @@ export function LootboxPage({
 
     playLootboxShakeSfx();
     setOpeningCrate(crateId);
+    setPendingBatch(null);
     setPendingReward(res.reward);
     setOpenTrigger((n) => n + 1);
   };
 
   const handleBurstReveal = () => {
     setOpeningCrate(null);
+    if (pendingBatch && pendingBatch.length > 1) {
+      const bestIdx = pendingBatch.reduce((best, r, idx) => {
+        const score = (x: LootboxReward) =>
+          (x.mythicRigDrop ? 100 : 0) + (x.rarity === 'set' ? 50 : x.rarity === 'unique' ? 30 : 10);
+        return score(r) > score(pendingBatch[best]) ? idx : best;
+      }, 0);
+      const top = pendingBatch[bestIdx];
+      playLootboxRevealSfx(top.mythicRigDrop || top.rarity === 'set' ? 'unique' : top.rarity);
+      setBatchRewards(pendingBatch);
+      setSelectedBatchIdx(bestIdx);
+      setReward(top);
+      setPendingBatch(null);
+      setPendingReward(null);
+      return;
+    }
     if (pendingReward) {
-      playLootboxRevealSfx(pendingReward.rarity === 'set' ? 'unique' : pendingReward.rarity);
+      playLootboxRevealSfx(
+        pendingReward.mythicRigDrop || pendingReward.rarity === 'set' ? 'unique' : pendingReward.rarity
+      );
       setReward(pendingReward);
       setPendingReward(null);
     }
@@ -153,6 +200,8 @@ export function LootboxPage({
       ? t('lb.cratePredatorShort')
       : id === 'tackle_master'
       ? t('lb.crateTackleShort')
+      : id === 'mythic_vault'
+      ? t('lb.crateMythicShort')
       : t('lb.crateWildcardShort');
 
   const getCrateName = (id: LootboxCrateId) =>
@@ -162,6 +211,8 @@ export function LootboxPage({
       ? t('lb.cratePredatorName')
       : id === 'tackle_master'
       ? t('lb.crateTackleName')
+      : id === 'mythic_vault'
+      ? t('lb.crateMythicName')
       : t('lb.crateWildcardName');
 
   const getCrateSub = (id: LootboxCrateId) =>
@@ -171,6 +222,8 @@ export function LootboxPage({
       ? t('lb.cratePredatorSub')
       : id === 'tackle_master'
       ? t('lb.crateTackleSub')
+      : id === 'mythic_vault'
+      ? t('lb.crateMythicSub')
       : t('lb.crateWildcardSub');
 
   const getCrateFocus = (id: LootboxCrateId) =>
@@ -180,9 +233,11 @@ export function LootboxPage({
       ? t('lb.cratePredatorFocus')
       : id === 'tackle_master'
       ? t('lb.crateTackleFocus')
+      : id === 'mythic_vault'
+      ? t('lb.crateMythicFocus')
       : t('lb.crateWildcardFocus');
 
-  const affordable = keys >= activeCrate.keyCost && !openingCrate;
+  const affordable = keys >= totalOpenCost && !openingCrate;
 
   const computeRewardSellMap = (
     rew: LootboxReward
@@ -666,34 +721,119 @@ export function LootboxPage({
               </div>
             </div>
 
+            {/* Open Multiple Quantity Selector (x1 / x3 / x5 / x10) */}
+            {onOpenMultipleBoxes && (
+              <div className="loot-multi-row" role="group" aria-label={t('lb.openMultiQty')}>
+                <span className="loot-multi-label">{t('lb.openMultiQty')}</span>
+                <div className="loot-multi-pills">
+                  {[1, 3, 5, 10].map((qty) => {
+                    const canAffordQty = keys >= activeCrate.keyCost * qty;
+                    const active = openCount === qty;
+                    return (
+                      <button
+                        key={qty}
+                        type="button"
+                        disabled={Boolean(openingCrate) || (qty > 1 && !canAffordQty)}
+                        className={`loot-multi-pill ${active ? 'active' : ''}`}
+                        style={
+                          active
+                            ? {
+                                borderColor: activeCrate.accent,
+                                color: activeCrate.accent,
+                                background: `${activeCrate.accent}22`,
+                              }
+                            : undefined
+                        }
+                        onClick={() => setOpenCount(qty)}
+                      >
+                        ×{qty}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <button
               className="loot-open-btn"
               disabled={!affordable}
               style={affordable ? { background: activeCrate.accent, color: '#090d16' } : undefined}
-              onClick={() => triggerOpen(activeCrate.id)}
+              onClick={() => triggerOpen(activeCrate.id, openCount)}
             >
               {openingCrate === activeCrate.id
                 ? t('lb.opening')
-                : keys < activeCrate.keyCost
-                ? t('lb.needKeys', { n: activeCrate.keyCost })
+                : keys < totalOpenCost
+                ? t('lb.needKeys', { n: totalOpenCost })
+                : openCount > 1
+                ? t('lb.openMultiCost', { count: openCount, n: totalOpenCost })
                 : t('lb.openCost', { n: activeCrate.keyCost })}
             </button>
           </div>
         </div>
 
+        {/* Multi-Open Batch Selector Strip (when opening x3 / x5 / x10 crates at once) */}
+        {batchRewards && batchRewards.length > 1 && (
+          <div className="loot-batch-panel">
+            <div className="loot-batch-head">
+              <strong>{t('lb.batchTitle', { count: batchRewards.length })}</strong>
+              <span>{t('lb.batchItemLabel', { n: selectedBatchIdx + 1 })}</span>
+            </div>
+            <div className="loot-batch-grid">
+              {batchRewards.map((br, idx) => {
+                const isSel = idx === selectedBatchIdx;
+                const rarColor = br.mythicRigDrop
+                  ? '#fb7185'
+                  : RARITY_META[br.rarity].color;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`loot-batch-card ${isSel ? 'selected' : ''} ${
+                      br.mythicRigDrop ? 'has-mythic' : ''
+                    }`}
+                    style={{ borderColor: isSel ? rarColor : `${rarColor}66` }}
+                    onClick={() => {
+                      setSelectedBatchIdx(idx);
+                      setReward(br);
+                      setSoldSlots(new Set());
+                    }}
+                  >
+                    <span className="loot-batch-num">#{idx + 1}</span>
+                    <span className="loot-batch-rar" style={{ color: rarColor }}>
+                      {br.mythicRigDrop
+                        ? 'MYTHIC'
+                        : translateRarity(br.rarity, lang)}
+                    </span>
+                    <span className="loot-batch-name">{br.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Revealed Reward Card (pops right after the 3D lootbox bursts open!) */}
         {reward && (
           <div
-            className={`loot-reveal-stage revealed rarity-${reward.rarity}`}
+            className={`loot-reveal-stage revealed rarity-${reward.mythicRigDrop ? 'mythic' : reward.rarity}`}
             style={
-              reward.rarity === 'set'
+              reward.rarity === 'set' && !reward.mythicRigDrop
                 ? undefined
                 : {
-                    borderColor: RARITY_META[reward.rarity].color,
-                    boxShadow: RARITY_META[reward.rarity].glow,
+                    borderColor: reward.mythicRigDrop ? '#fb7185' : RARITY_META[reward.rarity].color,
+                    boxShadow: reward.mythicRigDrop
+                      ? '0 0 32px rgba(244, 63, 94, 0.45)'
+                      : RARITY_META[reward.rarity].glow,
                   }
             }
           >
+            {reward.mythicRigDrop && (
+              <div className="loot-mythic-jackpot-banner">
+                <Sparkles size={14} strokeWidth={2.2} />
+                <strong>{t('lb.mythicDropBanner')}</strong>
+                <span>{reward.mythicRigDrop.name}</span>
+              </div>
+            )}
             <div className="loot-reward-card">
               {(() => {
                 const primarySetId =

@@ -1093,57 +1093,67 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           const hcDrops = hasDrops ? countHardcoreLootItems(ch.hardcoreLootPool) : 0;
           const ranked = rankChallengeContenders(ch, activeParty.members);
           const leader = ranked.standings[0];
-          const mine = ranked.standings.find((s) => s.playerId === myPlayerId);
+          const myIdx = ranked.standings.findIndex((s) => s.playerId === myPlayerId);
+          const mine = myIdx >= 0 ? ranked.standings[myIdx] : undefined;
+          const myRank = myIdx >= 0 ? myIdx + 1 : null;
           const totalSec = Math.max(0, Math.ceil(challengeRemainingMs / 1000));
           const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
           const ss = String(totalSec % 60).padStart(2, '0');
           const scoreTxt = (s: typeof leader) =>
-            !s ? '0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)}cm` : `${s.totalCm.toFixed(1)}cm`;
+            !s ? '0.0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)} cm` : `${s.totalCm.toFixed(1)} cm`;
           return (
             <div className={`challenge-hud-bar ${isHc ? 'hardcore' : isRl ? 'roulette' : ''}`}>
-              <div className="ch-hud-left">
-                {isHc ? (
-                  <span className="ch-hc-pill">
-                    <Flame size={10} /> HC
+              <div className="ch-hud-top">
+                <div className="ch-hud-left">
+                  {isHc ? (
+                    <span className="ch-hc-pill">
+                      <Flame size={10} /> HC
+                    </span>
+                  ) : isRl ? (
+                    <span className="ch-rl-pill">
+                      <Dices size={10} /> RL
+                    </span>
+                  ) : (
+                    <Swords size={13} className="text-amber" />
+                  )}
+                  <strong>{mm}:{ss}</strong>
+                  {!isRl && !isHc && (
+                    <span className="ch-hud-rule">
+                      {ch.ruleMode === 'species'
+                        ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
+                        : t('hud.totalCm')}
+                    </span>
+                  )}
+                </div>
+                <div className="ch-hud-meta">
+                  <span className="ch-hud-pot">
+                    <Coins size={11} /> {ch.potFc.toLocaleString()}
                   </span>
-                ) : isRl ? (
-                  <span className="ch-rl-pill">
-                    <Dices size={10} /> RL
-                  </span>
-                ) : (
-                  <Swords size={13} className="text-amber" />
-                )}
-                <strong>{mm}:{ss}</strong>
-                {!isRl && !isHc && (
-                  <span className="ch-hud-rule">
-                    {ch.ruleMode === 'species'
-                      ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
-                      : t('hud.totalCm')}
-                  </span>
-                )}
+                  {hasDrops && (
+                    <span className="ch-hud-drops">
+                      <Gift size={11} /> {hcDrops}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="ch-hud-right">
-                <span className="ch-hud-pot">
-                  <Coins size={11} /> {ch.potFc.toLocaleString()}
-                </span>
-                {hasDrops && (
-                  <span className="ch-hud-drops">
-                    <Gift size={11} /> {hcDrops}
-                  </span>
-                )}
-                {!isRl && (
-                  <>
-                    {leader && (
-                      <span className="ch-hud-lead">
-                        #1 {isHc ? scoreTxt(leader) : `${leader.name.slice(0, 10)} ${scoreTxt(leader)}`}
-                      </span>
-                    )}
-                    {!isHc && mine && mine.playerId !== leader?.playerId && (
-                      <span className="ch-hud-mine">{t('ch.hcYou')} {scoreTxt(mine)}</span>
-                    )}
-                  </>
-                )}
-              </div>
+              {!isRl && (mine || leader) && (
+                <div className="ch-hud-standings">
+                  {mine && myRank !== null && (
+                    <span className={`ch-hud-mine-badge ${myRank === 1 ? 'leading' : ''}`}>
+                      <span className="ch-hud-rank">#{myRank}</span>
+                      <span className="ch-hud-you">{t('ch.hcYou')}</span>
+                      <strong className="ch-hud-score">{scoreTxt(mine)}</strong>
+                    </span>
+                  )}
+                  {leader && leader.playerId !== myPlayerId && (
+                    <span className="ch-hud-lead-badge">
+                      <span className="ch-hud-lead-rank">#1</span>
+                      <span className="ch-hud-lead-name">{leader.name}</span>
+                      <strong className="ch-hud-lead-score">{scoreTxt(leader)}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           );
         })()}

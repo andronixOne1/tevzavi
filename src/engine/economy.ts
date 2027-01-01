@@ -72,6 +72,9 @@ import {
   rollLureStatsForRarity,
   rollRarityForCrate,
   rollSetItemStatsForBraid,
+  rollMythicVaultBraidStats,
+  rollMythicVaultGearStats,
+  rollMythicVaultLureStats,
   rollSetItemStatsForGear,
   rollSetItemStatsForLure,
   rollTerminalStatsForRarity,
@@ -1989,6 +1992,14 @@ export interface LootboxReward {
   bonusLure?: LootboxBonusLure;
   secondBonusLure?: LootboxBonusLure;
   bonusBraid?: LootboxBonusBraid;
+  mythicRigDrop?: {
+    kind?: 'leader' | 'rig';
+    rigId: string;
+    name: string;
+    weightG: number;
+    perkId: TerminalStatId;
+    instanceId: string;
+  };
   bonusTerminal?: {
     kind: 'leader' | 'rig';
     id: string;
@@ -2054,6 +2065,7 @@ const LOOTBOX_TIER_WEIGHTS: Record<LootboxTierId, { budget: number; mid: number;
   uncommon: { budget: 0.45, mid: 0.43, flagship: 0.12 },
   rare: { budget: 0.10, mid: 0.62, flagship: 0.28 },
   unique: { budget: 0.0, mid: 0.35, flagship: 0.65 },
+  mythic: { budget: 0.0, mid: 0.12, flagship: 0.88 },
 };
 
 function pickSetForLootbox(tierId: LootboxTierId): GearSetDef | null {
@@ -2318,9 +2330,12 @@ export function openLootbox(
 
   const curPity = getCrateSetPityCount(profile, crateId);
   const pityGuaranteed = curPity >= LOOTBOX_SET_PITY_THRESHOLD - 1;
+  const isMythicVault = crateId === 'mythic_vault';
   const tierWeights =
     crateId === 'wildcard'
       ? { budget: 0.2, mid: 0.48, flagship: 0.32 }
+      : isMythicVault
+      ? { budget: 0, mid: 0.12, flagship: 0.88 }
       : { budget: 0, mid: 0.42, flagship: 0.58 };
 
   const rodPoolBase =
@@ -2356,8 +2371,31 @@ export function openLootbox(
 
   const rollPrimarySet = pityGuaranteed || Math.random() < crate.primarySetChance;
   const pickedSet = rollPrimarySet ? pickCrateSet(crate) : null;
-  const primaryBaseRarity = rollRarityForCrate(crateId);
+  const rawPrimaryRarity = rollRarityForCrate(crateId);
+  const primaryBaseRarity: ItemRarity =
+    rawPrimaryRarity === 'mythic' ? 'unique' : rawPrimaryRarity;
   let primaryReward: LootboxReward;
+
+  const rollGearStats = (rar: ItemRarity, isSet: boolean) =>
+    isMythicVault
+      ? rollMythicVaultGearStats(isSet ? 'set' : rar)
+      : isSet
+      ? rollSetItemStatsForGear()
+      : rollGearStatsForRarity(rar);
+
+  const rollBraidStats = (rar: ItemRarity, isSet: boolean) =>
+    isMythicVault
+      ? rollMythicVaultBraidStats(isSet ? 'set' : rar)
+      : isSet
+      ? rollSetItemStatsForBraid()
+      : rollBraidStatsForRarity(rar);
+
+  const rollLureStats = (rar: ItemRarity, isSet: boolean, lure: (typeof LURES)[number]) =>
+    isMythicVault
+      ? rollMythicVaultLureStats(isSet ? 'set' : rar, lure)
+      : isSet
+      ? rollSetItemStatsForLure()
+      : rollLureStatsForRarity(rar, lure);
 
   if (crateId === 'tackle_master') {
     const setBraids = pickedSet
@@ -2368,7 +2406,7 @@ export function openLootbox(
       ? setBraids[Math.floor(Math.random() * setBraids.length)]
       : pickCratePoolItem(braidPoolBase.length > 0 ? braidPoolBase : BRAIDS, tierWeights);
     const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
-    const braidStats = useSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(primaryBaseRarity);
+    const braidStats = rollBraidStats(primaryBaseRarity, useSet);
     const addedBraid = addBraidInstance(working, braid.id, {
       rarity: finalRarity,
       setId: useSet ? pickedSet!.id : undefined,
@@ -2400,7 +2438,7 @@ export function openLootbox(
       ? setRods[Math.floor(Math.random() * setRods.length)]
       : pickCratePoolItem(rodPoolBase.length > 0 ? rodPoolBase : RODS, tierWeights);
     const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
-    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(primaryBaseRarity);
+    const stats = rollGearStats(primaryBaseRarity, useSet);
     const added = addGearInstance(working, 'rod', rod.id, {
       rarity: finalRarity,
       setId: useSet ? pickedSet!.id : undefined,
@@ -2429,7 +2467,7 @@ export function openLootbox(
       ? setReels[Math.floor(Math.random() * setReels.length)]
       : pickCratePoolItem(reelPoolBase.length > 0 ? reelPoolBase : REELS, tierWeights);
     const finalRarity: ItemRarity = useSet ? 'set' : primaryBaseRarity;
-    const stats = useSet ? rollSetItemStatsForGear() : rollGearStatsForRarity(primaryBaseRarity);
+    const stats = rollGearStats(primaryBaseRarity, useSet);
     const added = addGearInstance(working, 'reel', reel.id, {
       rarity: finalRarity,
       setId: useSet ? pickedSet!.id : undefined,
@@ -2467,8 +2505,9 @@ export function openLootbox(
     const colors = getColorsForCategory(lure.category);
     const chosenColor =
       colors[Math.floor(Math.random() * colors.length)] ?? getLureColorById(lure.defaultColorId);
-    const lureRarity: ItemRarity = useSet ? 'set' : rollRarityForCrate(crateId);
-    const lureStats = useSet ? rollSetItemStatsForLure() : rollLureStatsForRarity(lureRarity, lure);
+    const rawLureRar = rollRarityForCrate(crateId);
+    const lureRarity: ItemRarity = useSet ? 'set' : rawLureRar === 'mythic' ? 'unique' : rawLureRar;
+    const lureStats = rollLureStats(lureRarity, useSet, lure);
     const qty = lure.category === 'softbait' ? lure.packSize : 1;
     const addedLure = addSpecialLureStack(
       working,
@@ -2508,8 +2547,9 @@ export function openLootbox(
     const braid = useBraidSet
       ? setBraidPool[Math.floor(Math.random() * setBraidPool.length)]
       : pickCratePoolItem(braidPoolBase.length > 0 ? braidPoolBase : BRAIDS, tierWeights);
-    const braidRarity: ItemRarity = useBraidSet ? 'set' : rollRarityForCrate(crateId);
-    const braidStats = useBraidSet ? rollSetItemStatsForBraid() : rollBraidStatsForRarity(braidRarity);
+    const rawBraidRar = rollRarityForCrate(crateId);
+    const braidRarity: ItemRarity = useBraidSet ? 'set' : rawBraidRar === 'mythic' ? 'unique' : rawBraidRar;
+    const braidStats = rollBraidStats(braidRarity, useBraidSet);
     const addedBraid = addBraidInstance(working, braid.id, {
       rarity: braidRarity,
       setId: useBraidSet ? bonusSetForBraid!.id : undefined,
@@ -2531,6 +2571,13 @@ export function openLootbox(
       braidInstance: addedBraid.instance,
       braidStats,
     };
+  }
+
+  let mythicRigDrop: LootboxReward['mythicRigDrop'];
+  if (isMythicVault && Math.random() < 0.01) {
+    const mRes = rollGuaranteedMythicDrop(working);
+    working = mRes.profile;
+    mythicRigDrop = mRes.mythicRigDrop;
   }
 
   let bonusTerminal: LootboxReward['bonusTerminal'];
@@ -2559,10 +2606,43 @@ export function openLootbox(
       secondBonusLure,
       bonusBraid,
       bonusTerminal,
+      mythicRigDrop,
       pityTriggered: pityGuaranteed && anySetDropped,
       nextPityCount: nextPity,
     },
   };
+}
+
+/**
+ * Opens multiple lootboxes of the same crate in one atomic batch, updating set pity per box.
+ */
+export function openMultipleLootboxes(
+  profile: PlayerProfile,
+  crateId: LootboxCrateId,
+  count: number
+): { profile: PlayerProfile; rewards?: LootboxReward[]; error?: string } {
+  const safeCount = Math.max(1, Math.min(20, Math.floor(count)));
+  const crate = PLAYSTYLE_LOOTBOXES.find((c) => c.id === crateId);
+  if (!crate) return { profile, error: 'Lootbox not found.' };
+  const totalCost = crate.keyCost * safeCount;
+  const keys = profile.lootboxKeys ?? 0;
+  if (keys < totalCost) {
+    return {
+      profile,
+      error: `Need ${totalCost} keys (you have ${keys}).`,
+    };
+  }
+  let working = profile;
+  const rewards: LootboxReward[] = [];
+  for (let i = 0; i < safeCount; i++) {
+    const res = openLootbox(working, crateId);
+    if (res.error || !res.reward) {
+      return { profile: working, rewards: rewards.length > 0 ? rewards : undefined, error: res.error };
+    }
+    working = res.profile;
+    rewards.push(res.reward);
+  }
+  return { profile: working, rewards };
 }
 
 export interface GoldfishLootDropEntry {

@@ -291,6 +291,7 @@ import {
   MYTHIC_GOLDEN_RING_TARGET_CATCHES,
   makeLureStackKey,
   openLootbox,
+  openMultipleLootboxes,
   purchaseLootboxKeys,
   purchaseStarterBundle,
   refillBraidInstance,
@@ -6746,10 +6747,29 @@ export default function App() {
       }
       updateProfile(res.profile);
       triggerBiteHaptic(
-        res.reward.rarity === 'unique' || res.reward.rarity === 'set' ? 'strike' : 'nibble',
+        res.reward.rarity === 'unique' || res.reward.rarity === 'set' || Boolean(res.reward.mythicRigDrop)
+          ? 'strike'
+          : 'nibble',
         0.95
       );
       return { reward: res.reward };
+    },
+    [profile, updateProfile]
+  );
+
+  const handleOpenMultipleLootboxes = useCallback(
+    (crateId: LootboxCrateId, count: number): { rewards?: LootboxReward[]; error?: string } => {
+      if (!profile) return { error: 'Profile not loaded.' };
+      const res = openMultipleLootboxes(profile, crateId, count);
+      if (res.error || !res.rewards || res.rewards.length === 0) {
+        return { error: res.error ?? 'Could not open crates.' };
+      }
+      updateProfile(res.profile);
+      const hasBigHit = res.rewards.some(
+        (r) => r.rarity === 'unique' || r.rarity === 'set' || Boolean(r.mythicRigDrop)
+      );
+      triggerBiteHaptic(hasBigHit ? 'strike' : 'nibble', 1.0);
+      return { rewards: res.rewards };
     },
     [profile, updateProfile]
   );
@@ -7984,6 +8004,7 @@ export default function App() {
           <LootboxPage
             profile={profile}
             onOpenBox={handleOpenLootbox}
+            onOpenMultipleBoxes={handleOpenMultipleLootboxes}
             onBuyKeys={handleBuyKeys}
             onEquipReward={handleEquipLootboxReward}
             onSellItems={handleSellLootboxItems}
