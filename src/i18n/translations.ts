@@ -3898,9 +3898,9 @@ const RIG_DESCS: Record<string, Record<AppLang, string>> = {
     ka: 'წვეთოვანი ჯიგ-რიგი შორი გასროლისა და ფსკერთან მკაფიო კონტაქტისთვის.',
   },
   dropshot: {
-    en: 'Suspends softbait 45cm off bottom while weight rests — deadly on passive perch, tench & trout.',
-    ru: 'Приманка парит в 45 см над дном при лежащем грузе — топ по пассивному окуню, линю и форели.',
-    ka: 'სატყუარა ფსკერიდან 45სმ-ზე ეკიდება — საუკეთესოა პასიური ქორჭილას, კობრისა და კალმახისთვის.',
+    en: 'Suspends softbait 45cm off bottom free of the sinker — catches whitefish on any weight, deadly on passive perch, tench & trout.',
+    ru: 'Приманка парит в 45 см над дном отдельно от груза — ловит белую рыбу с любым весом груза; топ по пассивному окуню, линю и форели.',
+    ka: 'სატყუარა ფსკერიდან 45სმ-ზე სიმძიმისგან თავისუფლად ეკიდება — თეთრი თევზი ნებისმიერი წონის სიმძიმით მოდის.',
   },
   texas: {
     en: 'Weedless bullet weight + offset hook — cuts snag risk in half near Lisi reeds!',
@@ -3908,9 +3908,9 @@ const RIG_DESCS: Record<string, Record<AppLang, string>> = {
     ka: 'უჩაბმო ტყვია-პულა და ოფსეტური კაუჭი — ანახევრებს ჩაბმის რისკს ლელქაშში!',
   },
   carolina: {
-    en: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
-    ru: 'Плавная поводковая проводка за грузом — идеально для медленных пауз по линю и окуню.',
-    ka: 'სიმძიმის უკან ნელა მოცურავე სილიკონი — იდეალურია ნელი პაუზებისთვის.',
+    en: 'Trailing softbait glides freely behind the sinker — catches whitefish on any weight for ultra-slow tench & perch finesse pauses.',
+    ru: 'Приманка свободно скользит за грузом — ловит белую рыбу с любым весом груза на медленных паузах.',
+    ka: 'სატყუარა სიმძიმის უკან თავისუფლად ცურავს — თეთრი თევზი ნებისმიერი წონის სიმძიმით მოდის ნელ პაუზებზე.',
   },
 };
 

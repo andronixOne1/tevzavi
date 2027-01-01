@@ -5714,7 +5714,7 @@ export const RIGS: RigSpec[] = [
     snagResistPct: 25,
     exemptOversizedSinker: true,
     speciesBonus: { perch: 1.44, pike: 0.35, tench: 1.32, brown_trout: 1.18 },
-    description: 'Suspends softbait 45cm off bottom while weight rests — deadly on passive perch, tench & trout.',
+    description: 'Suspends softbait 45cm off bottom free of the sinker — catches whitefish on any weight, deadly on passive perch, tench & trout.',
   },
   {
     id: 'texas',
@@ -5746,7 +5746,7 @@ export const RIGS: RigSpec[] = [
     biteBonusPct: 6,
     exemptOversizedSinker: true,
     speciesBonus: { perch: 1.32, pike: 0.72, tench: 1.35, brown_trout: 1.12 },
-    description: 'Trailing softbait glides slowly behind sinker for ultra-slow tench & perch finesse pauses.',
+    description: 'Trailing softbait glides freely behind the sinker — catches whitefish on any weight for ultra-slow tench & perch finesse pauses.',
   },
 ];
 

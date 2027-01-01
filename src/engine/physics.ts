@@ -824,11 +824,17 @@ export function evaluateFishBite(
   const scannerCatBonus =
     scanner && scanner.recommendedCategories.includes(lure.category) ? 1.22 : 0.92;
 
+  const isDecoupledSinkerRig = Boolean(
+    lure.supportsRig &&
+      (rig.exemptOversizedSinker || rig.id === 'dropshot' || rig.id === 'carolina')
+  );
+
   let activitySizeWeightFit = 1.0;
   if (activity === 'passive') {
     const smallLureBonus = lure.lengthMm <= 62 ? 1.35 : lure.lengthMm <= 95 ? 1.05 : 0.72;
+    const presentationWeightG = isDecoupledSinkerRig ? lure.weightG : physics.totalWeightG;
     const lightWeightBonus =
-      physics.totalWeightG <= 5.0 ? 1.32 : physics.totalWeightG <= 11 ? 1.0 : 0.72;
+      presentationWeightG <= 5.0 ? 1.32 : presentationWeightG <= 11 ? 1.0 : 0.72;
     activitySizeWeightFit = smallLureBonus * lightWeightBonus;
   } else if (activity === 'active') {
     const bigLureBonus = lure.lengthMm >= 70 ? 1.24 : lure.lengthMm >= 45 ? 1.0 : 0.82;
@@ -903,9 +909,16 @@ export function evaluateFishBite(
     if (id === 'common_carp') {
       if (!isSunUp) continue;
       if (lure.category !== 'softbait' || lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM) continue;
-      if (sinkerG > 5.0) continue;
-      specialTackleMult =
-        sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
+      if (!isDecoupledSinkerRig && sinkerG > 5.0) continue;
+      specialTackleMult = isDecoupledSinkerRig
+        ? 1.0
+        : sinkerG <= 1.0
+        ? 1.0
+        : sinkerG <= 2.0
+        ? 0.82
+        : sinkerG <= 3.5
+        ? 0.62
+        : 0.42;
       if (loadout.braid.pe <= 0.4) specialTackleMult *= 1.15;
       if (distFromBottom <= 1.2) specialTackleMult *= 1.25;
       if (isSlowMormish) specialTackleMult *= 3.8;
@@ -921,7 +934,7 @@ export function evaluateFishBite(
       const isSuperLightSoft =
         lure.category === 'softbait' &&
         lure.lengthMm <= WHITEFISH_MAX_SOFTBAIT_MM &&
-        sinkerG <= 5.0;
+        (isDecoupledSinkerRig || sinkerG <= 5.0);
       if (!isSmallSurfaceLure && !isSuperLightSoft) continue;
 
       let surfaceMult = 0;
@@ -933,7 +946,15 @@ export function evaluateFishBite(
 
       let softMult = 0;
       if (isSuperLightSoft) {
-        softMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.82 : sinkerG <= 3.5 ? 0.62 : 0.42;
+        softMult = isDecoupledSinkerRig
+          ? 1.0
+          : sinkerG <= 1.0
+          ? 1.0
+          : sinkerG <= 2.0
+          ? 0.82
+          : sinkerG <= 3.5
+          ? 0.62
+          : 0.42;
         if (loadout.braid.pe <= 0.4) softMult *= 1.15;
         if (isSlowMormish) softMult *= 3.8;
       }
@@ -943,21 +964,29 @@ export function evaluateFishBite(
       if (
         lure.category !== 'softbait' ||
         lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM ||
-        sinkerG > 3.5
+        (!isDecoupledSinkerRig && sinkerG > 3.5)
       )
         continue;
-      specialTackleMult = sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55;
+      specialTackleMult = isDecoupledSinkerRig
+        ? 1.0
+        : sinkerG <= 1.0
+        ? 1.0
+        : sinkerG <= 2.0
+        ? 0.78
+        : 0.55;
       if (isSlowMormish) specialTackleMult *= 3.8;
     } else if (isChub) {
       const okSoft =
         lure.category === 'softbait' &&
         lure.lengthMm <= WHITEFISH_MAX_SOFTBAIT_MM &&
-        sinkerG <= 5.0;
+        (isDecoupledSinkerRig || sinkerG <= 5.0);
       const okHardOrSpoon =
         (lure.category === 'spoon' || lure.category === 'hardbait') && lure.weightG <= 3.5;
       if (!okSoft && !okHardOrSpoon) continue;
       specialTackleMult = okHardOrSpoon
         ? 1.25
+        : isDecoupledSinkerRig
+        ? 1.0
         : sinkerG <= 2.0
         ? 1.0
         : sinkerG <= 3.5
@@ -975,11 +1004,17 @@ export function evaluateFishBite(
       if (
         lure.category !== 'softbait' ||
         lure.lengthMm > WHITEFISH_MAX_SOFTBAIT_MM ||
-        sinkerG > 3.5
+        (!isDecoupledSinkerRig && sinkerG > 3.5)
       )
         continue;
       specialTackleMult =
-        (sinkerG <= 1.0 ? 1.0 : sinkerG <= 2.0 ? 0.78 : 0.55) * (isDawnOrDusk ? 1.42 : 0.78);
+        (isDecoupledSinkerRig
+          ? 1.0
+          : sinkerG <= 1.0
+          ? 1.0
+          : sinkerG <= 2.0
+          ? 0.78
+          : 0.55) * (isDawnOrDusk ? 1.42 : 0.78);
       if (isSlowMormish) specialTackleMult *= 2.6;
     } else if (id === 'wels_catfish') {
       // Wels Catfish: rarest deep nocturnal giant — sinking hardbaits OR bigger softbaits (>= 62mm)
@@ -1002,8 +1037,19 @@ export function evaluateFishBite(
       }
     } else if (isTench) {
       // Tench: dawn reed mormyshing & light bottom softbait specialist
-      if (lure.category !== 'softbait' || lure.lengthMm > 75 || sinkerG > 3.5) continue;
-      specialTackleMult = sinkerG <= 1.0 ? 1.05 : sinkerG <= 2.0 ? 0.82 : 0.56;
+      if (
+        lure.category !== 'softbait' ||
+        lure.lengthMm > 75 ||
+        (!isDecoupledSinkerRig && sinkerG > 3.5)
+      )
+        continue;
+      specialTackleMult = isDecoupledSinkerRig
+        ? 1.05
+        : sinkerG <= 1.0
+        ? 1.05
+        : sinkerG <= 2.0
+        ? 0.82
+        : 0.56;
       if (isSlowMormish) specialTackleMult *= 3.6;
       if (distFromBottom <= 1.1) specialTackleMult *= 1.28;
       specialTackleMult *= isDawnOrDusk ? 1.45 : isNocturnalActive ? 0.25 : 0.95;
