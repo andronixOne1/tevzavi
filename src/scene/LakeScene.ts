@@ -16,10 +16,12 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import type { OwnedGearInstance } from '../data/rpgItems';
+import { LISI_PIER_DX, LISI_PIER_DZ } from '../data/lisiMap';
 import {
   getLakeConfig,
   getLakeDepthFor,
   signedDistanceToLakeShore,
+  type LakeConfig,
   type LakeId,
   type WaterBorderSample,
 } from '../data/lakesRegistry';
@@ -1052,9 +1054,13 @@ export class LakeScene {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
+    const initLakeCfg = getLakeConfig(lakeId);
+    const initLakeSpan = Math.hypot(initLakeCfg.maxX - initLakeCfg.minX, initLakeCfg.maxZ - initLakeCfg.minZ);
+    const camNear = initLakeCfg.xzScale >= 1.8 ? 0.16 : 0.12;
+    const camFar = Math.max(2600, Math.ceil(initLakeSpan * 1.15));
     // Keep far/near ratio healthy for 16-bit depth buffers on budget mobile GPUs
     // True natural human FOV (58° landscape / 68° portrait) prevents wide-angle shrinking
-    this.camera = new THREE.PerspectiveCamera(this.computeCameraFov(width, height), width / height, 0.12, 2600);
+    this.camera = new THREE.PerspectiveCamera(this.computeCameraFov(width, height), width / height, camNear, camFar);
     this.depthCamera.layers.set(1);
     preloadFishModels();
     preloadTackleModels();
@@ -1183,8 +1189,8 @@ export class LakeScene {
       uReflMatrix: { value: new THREE.Matrix4() },
       uSceneDepthMap: { value: null },
       uHasSceneDepth: { value: 0.0 },
-      uCameraNear: { value: 0.12 },
-      uCameraFar: { value: 2600 },
+      uCameraNear: { value: camNear },
+      uCameraFar: { value: camFar },
       uRipples: { value: initialRipples },
       uRippleMeta: { value: initialRippleMeta },
     };
@@ -1500,6 +1506,11 @@ export class LakeScene {
         root.position.set(0, 0, 0);
         root.updateMatrixWorld(true);
 
+        if (lakeCfg.xzScale !== 1) {
+          this.applyHorizontalLakeScale(root, lakeCfg);
+          root.updateMatrixWorld(true);
+        }
+
         const seenEmissive = new Set<THREE.MeshStandardMaterial>();
         this.terrainMeshes = [];
         this.terrainOnlyMeshes = [];
@@ -1723,9 +1734,11 @@ export class LakeScene {
         depthWrite: false,
       });
     }
+    const mistSpanX = Math.max(170, (getLakeConfig(this.lakeId).maxX - getLakeConfig(this.lakeId).minX) * 0.8);
+    const mistSpanZ = Math.max(110, (getLakeConfig(this.lakeId).maxZ - getLakeConfig(this.lakeId).minZ) * 0.8);
     for (let i = 0; i < 8; i++) {
-      const mx = (rand() - 0.5) * 170;
-      const mz = (rand() - 0.5) * 110;
+      const mx = (rand() - 0.5) * mistSpanX;
+      const mz = (rand() - 0.5) * mistSpanZ;
       const sp = new THREE.Sprite(this.sharedMistMat);
       const scale = 28 + rand() * 26;
       sp.scale.set(scale, scale * 0.35, 1);
@@ -1743,9 +1756,9 @@ export class LakeScene {
     const moteCount = 120;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (rand() - 0.5) * 210;
+      motePos[i * 3] = (rand() - 0.5) * mistSpanX * 1.15;
       motePos[i * 3 + 1] = 1.0 + rand() * 11;
-      motePos[i * 3 + 2] = (rand() - 0.5) * 150;
+      motePos[i * 3 + 2] = (rand() - 0.5) * mistSpanZ * 1.15;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
@@ -2429,6 +2442,235 @@ export class LakeScene {
   }
 
   /**
+   * Scales lake terrain/roads horizontally in XZ while keeping vertical depth (Y) and all props,
+   * piers, buildings, trees, reeds, and stones at true 1:1 human scale attached to their scaled positions.
+   */
+  private applyHorizontalLakeScale(root: THREE.Object3D, lakeCfg: LakeConfig): void {
+    const s = lakeCfg.xzScale;
+    if (s === 1) return;
+
+    const getMeshWorldCenterXZ = (mesh: THREE.Mesh): [number, number] => {
+      mesh.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      if (!pos || pos.count === 0) return [0, 0];
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        if (v.x < minX) minX = v.x;
+        if (v.x > maxX) maxX = v.x;
+        if (v.z < minZ) minZ = v.z;
+        if (v.z > maxZ) maxZ = v.z;
+      }
+      return [(minX + maxX) * 0.5, (minZ + maxZ) * 0.5];
+    };
+
+    const bakeMeshTransform = (
+      mesh: THREE.Mesh,
+      mode: 'scaleXZ' | 'translate' | 'islands',
+      tx = 0,
+      tz = 0
+    ): void => {
+      const geo = mesh.geometry;
+      const pos = geo.attributes.position;
+      if (!pos || pos.count === 0) return;
+      mesh.updateMatrixWorld(true);
+      const mw = mesh.matrixWorld;
+      const count = pos.count;
+      const outPos = new Float32Array(count * 3);
+      const norm = geo.attributes.normal;
+      const outNorm = norm ? new Float32Array(count * 3) : null;
+      const nMat = norm ? new THREE.Matrix3().getNormalMatrix(mw) : null;
+      const v = new THREE.Vector3();
+      const n = new THREE.Vector3();
+
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mw);
+        if (mode === 'scaleXZ') {
+          outPos[i * 3] = v.x * s;
+          outPos[i * 3 + 1] = v.y;
+          outPos[i * 3 + 2] = v.z * s;
+        } else if (mode === 'translate') {
+          outPos[i * 3] = v.x + tx;
+          outPos[i * 3 + 1] = v.y;
+          outPos[i * 3 + 2] = v.z + tz;
+        } else {
+          outPos[i * 3] = v.x;
+          outPos[i * 3 + 1] = v.y;
+          outPos[i * 3 + 2] = v.z;
+        }
+        if (norm && nMat && outNorm) {
+          n.fromBufferAttribute(norm, i).applyMatrix3(nMat);
+          if (mode === 'scaleXZ') {
+            n.x /= s;
+            n.z /= s;
+          }
+          n.normalize();
+          outNorm[i * 3] = n.x;
+          outNorm[i * 3 + 1] = n.y;
+          outNorm[i * 3 + 2] = n.z;
+        }
+      }
+
+      if (mode === 'islands') {
+        // Partition merged foliage/reed/stone meshes into connected islands so each stays 1:1 scale
+        const parent = new Int32Array(count);
+        for (let i = 0; i < count; i++) parent[i] = i;
+        const find = (x: number): number => {
+          let r = x;
+          while (parent[r] !== r) r = parent[r];
+          let curr = x;
+          while (parent[curr] !== r) {
+            const nxt = parent[curr];
+            parent[curr] = r;
+            curr = nxt;
+          }
+          return r;
+        };
+        const unite = (a: number, b: number): void => {
+          const ra = find(a);
+          const rb = find(b);
+          if (ra !== rb) parent[rb] = ra;
+        };
+
+        const idx = geo.index;
+        if (idx) {
+          const arr = idx.array;
+          for (let i = 0; i + 2 < arr.length; i += 3) {
+            const a = arr[i];
+            const b = arr[i + 1];
+            const c = arr[i + 2];
+            unite(a, b);
+            unite(b, c);
+          }
+        } else {
+          for (let i = 0; i + 2 < count; i += 3) {
+            unite(i, i + 1);
+            unite(i + 1, i + 2);
+          }
+        }
+
+        // Stitch split-normal seams sharing the same quantized world vertex (1cm precision)
+        const quantScale = 100;
+        const vertBuckets = new Map<string, number>();
+        for (let i = 0; i < count; i++) {
+          const key = `${Math.round(outPos[i * 3] * quantScale)},${Math.round(
+            outPos[i * 3 + 1] * quantScale
+          )},${Math.round(outPos[i * 3 + 2] * quantScale)}`;
+          const prev = vertBuckets.get(key);
+          if (prev !== undefined) {
+            unite(i, prev);
+          } else {
+            vertBuckets.set(key, i);
+          }
+        }
+
+        const bounds = new Map<number, [number, number, number, number]>();
+        for (let i = 0; i < count; i++) {
+          const r = find(i);
+          const px = outPos[i * 3];
+          const pz = outPos[i * 3 + 2];
+          const bb = bounds.get(r);
+          if (!bb) {
+            bounds.set(r, [px, px, pz, pz]);
+          } else {
+            if (px < bb[0]) bb[0] = px;
+            if (px > bb[1]) bb[1] = px;
+            if (pz < bb[2]) bb[2] = pz;
+            if (pz > bb[3]) bb[3] = pz;
+          }
+        }
+
+        for (let i = 0; i < count; i++) {
+          const bb = bounds.get(find(i));
+          if (!bb) continue;
+          const cx = (bb[0] + bb[1]) * 0.5;
+          const cz = (bb[2] + bb[3]) * 0.5;
+          outPos[i * 3] += cx * (s - 1);
+          outPos[i * 3 + 2] += cz * (s - 1);
+        }
+      }
+
+      geo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+      if (outNorm) {
+        geo.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+      }
+      if (geo.attributes.uv && !mesh.name.includes('TrackLine')) {
+        geo.deleteAttribute('uv');
+      }
+      mesh.position.set(0, 0, 0);
+      mesh.rotation.set(0, 0, 0);
+      mesh.scale.set(1, 1, 1);
+      mesh.updateMatrixWorld(true);
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    };
+
+    // Collect anchor offsets for paired structures so bulbs/windows/railings stay locked
+    const meshByName = new Map<string, THREE.Mesh>();
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        meshes.push(child);
+        if (child.name) meshByName.set(child.name, child);
+      }
+    });
+
+    const pairedOffsets = new Map<string, [number, number]>();
+    if (lakeCfg.id === 'lisi_lake') {
+      pairedOffsets.set('Lisi_Pier', [LISI_PIER_DX, LISI_PIER_DZ]);
+      pairedOffsets.set('Lisi_Railing_Pier', [LISI_PIER_DX, LISI_PIER_DZ]);
+      const cafeMesh = meshByName.get('Lisi_Cafe_Kiosk');
+      if (cafeMesh) {
+        const [cx, cz] = getMeshWorldCenterXZ(cafeMesh);
+        const off: [number, number] = [cx * (s - 1), cz * (s - 1)];
+        pairedOffsets.set('Lisi_Cafe_Kiosk', off);
+        pairedOffsets.set('Lisi_Cafe_Window', off);
+      }
+      for (const m of meshes) {
+        const match = /^Lisi_LightPost_(\d+)$/.exec(m.name || '');
+        if (!match) continue;
+        const [cx, cz] = getMeshWorldCenterXZ(m);
+        const off: [number, number] = [cx * (s - 1), cz * (s - 1)];
+        pairedOffsets.set(m.name, off);
+        pairedOffsets.set(`Lisi_LampBulb_${match[1]}`, off);
+      }
+    }
+
+    for (const m of meshes) {
+      const name = m.name || '';
+      const paired = pairedOffsets.get(name);
+      if (paired) {
+        bakeMeshTransform(m, 'translate', paired[0], paired[1]);
+      } else if (
+        name.includes('Terrain') ||
+        name.includes('Track') ||
+        name.includes('RipRap') ||
+        name.includes('Landmarks_Concrete') ||
+        name === 'Bazaleti_Landmarks_Wood' ||
+        name === 'TbilisiSea_Landmarks_Wood'
+      ) {
+        bakeMeshTransform(m, 'scaleXZ');
+      } else if (
+        name.includes('Pines') ||
+        name.includes('TreeTrunks') ||
+        name.includes('Willows') ||
+        name.includes('Reeds_Stalks') ||
+        name.includes('Reeds_Plumes') ||
+        name.includes('Spot_Stones')
+      ) {
+        bakeMeshTransform(m, 'islands');
+      } else {
+        const [cx, cz] = getMeshWorldCenterXZ(m);
+        bakeMeshTransform(m, 'translate', cx * (s - 1), cz * (s - 1));
+      }
+    }
+  }
+
+  /**
    * Relocates Turtle Lake's hero wooden pier from the West end to the opposite (East) shore
    * by baking its Meshopt-scaled Int16 geometry into world-space Float32, sinking the old
    * overlapping inland East dock, and rotating the hero pier 180° around Y onto the East bank.
@@ -2610,7 +2852,7 @@ export class LakeScene {
     this.planarReflCamera.fov = this.camera.fov;
     this.planarReflCamera.aspect = this.camera.aspect;
     this.planarReflCamera.near = this.camera.near;
-    this.planarReflCamera.far = Math.min(this.camera.far, 1800);
+    this.planarReflCamera.far = Math.min(this.camera.far, 4200);
     this.planarReflCamera.updateProjectionMatrix();
     this.planarReflCamera.position.set(this.camera.position.x, -camY, this.camera.position.z);
     this.planarReflCamera.up.set(0, 1, 0);
@@ -2932,12 +3174,13 @@ export class LakeScene {
       }
     }
 
+    const nearSpotBias = lakeCfg.xzScale > 1.2 ? 0.72 : 0.55;
     const pickShorePoint = (
       minInland: number,
       maxInland: number,
       biasNearSpots: boolean
     ): { x: number; z: number; y: number; slopeTan: number } | null => {
-      const useNear = biasNearSpots && nearSpotSegs.length > 0 && rand() < 0.55;
+      const useNear = biasNearSpots && nearSpotSegs.length > 0 && rand() < nearSpotBias;
       const sIdx = useNear
         ? nearSpotSegs[Math.floor(rand() * nearSpotSegs.length)]
         : Math.floor(rand() * segCount);

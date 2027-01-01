@@ -175,7 +175,11 @@ export function evaluateSetup(
 ): SetupPhysicsReport {
   const { rod, reel, gearRatio, braid, leader, lure, rig, weight } = loadout;
   const sinkerG = lure.supportsRig ? weight.grams : 0;
-  const totalWeightG = Number((lure.weightG + sinkerG + rig.hardwareWeightG).toFixed(2));
+  const effRigHardwareG =
+    lure.supportsRig && sinkerG > 0
+      ? Math.min(rig.hardwareWeightG, Math.max(0.04, Number((sinkerG * 0.15).toFixed(2))))
+      : rig.hardwareWeightG;
+  const totalWeightG = Number((lure.weightG + sinkerG + effRigHardwareG).toFixed(2));
   const warnings: string[] = [];
 
   // RPG stat modifiers (default cleanly to 0 when omitted)

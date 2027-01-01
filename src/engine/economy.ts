@@ -42,6 +42,8 @@ import {
   STANDARD_GEAR_STATS,
   TERMINAL_STAT_DEFS,
   UPGRADE_RARITY_PROMOTE_CHANCE,
+  doesReelMatchSet,
+  doesRodMatchSet,
   findUpgradeOption,
   getBonusHighlightTier,
   getBraidEffectiveMaxLengthM,
@@ -97,7 +99,7 @@ export const RIG_PACK_SIZE = 5;
 export const RIG_DROP_PACK_SIZE = 10;
 export const TERMINAL_SUPPLY_VERSION = 1;
 export const TERMINAL_RPG_VERSION = 4;
-export const SET_REWORK_VERSION = 1;
+export const SET_REWORK_VERSION = 2;
 export const INDESTRUCTIBLE_REFUND_VERSION = 1;
 export const GOLDEN_RING_REFUND_VERSION = 1;
 export const MYTHIC_GOLDEN_RING_TARGET_CATCHES = 35;
@@ -805,7 +807,9 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
     termRpgMigrated = true;
   }
 
-  // Lossless Gear Set rework migration (v1.7.2): remap legacy set IDs in place without touching instanceIds, stats, upgrades, or quantities
+  // Lossless Gear Set rework migration (v1.7.2 + v1.9.24):
+  // remap legacy set IDs and migrate any mismatched set rod/reel/braid/lure to the closest valid item in the SAME set
+  // without touching instanceIds, stats, upgrades, temperLevel, locks, or quantities.
   let setReworkMigrated = false;
   const hasLegacySetId =
     (working.rodInstances ?? []).some((i) => i.setId && i.setId in LEGACY_GEAR_SET_MIGRATION) ||
@@ -817,33 +821,124 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
   if ((working.setReworkVersion ?? 0) < SET_REWORK_VERSION || hasLegacySetId) {
     const remapSet = (raw?: string): GearSetId | undefined =>
       raw ? resolveGearSetId(raw) : undefined;
+    const ownedRodsSet = new Set(working.ownedRods ?? []);
+    const ownedReelsSet = new Set(working.ownedReels ?? []);
+    const ownedBraidsSet = new Set(working.ownedBraids ?? []);
+    const migratedRodBaseByInstId = new Map<string, string>();
+    const migratedReelBaseByInstId = new Map<string, string>();
+    const migratedBraidBaseByInstId = new Map<string, string>();
+    const lureKeyRemap = new Map<string, { newKey: string; newLureId: string; newColorId: string }>();
+
+    const pickClosest = <T extends { priceFc: number }>(
+      pool: T[],
+      metric: (item: T) => number,
+      targetVal: number,
+      targetPriceFc: number
+    ): T | undefined => {
+      if (pool.length === 0) return undefined;
+      let best = pool[0];
+      let bestDist = Math.abs(metric(best) - targetVal);
+      let bestPriceDiff = Math.abs(best.priceFc - targetPriceFc);
+      for (let i = 1; i < pool.length; i++) {
+        const cand = pool[i];
+        const d = Math.abs(metric(cand) - targetVal);
+        const pd = Math.abs(cand.priceFc - targetPriceFc);
+        if (d < bestDist - 1e-6 || (Math.abs(d - bestDist) <= 1e-6 && pd < bestPriceDiff)) {
+          best = cand;
+          bestDist = d;
+          bestPriceDiff = pd;
+        }
+      }
+      return best;
+    };
+
     const nextRods = (working.rodInstances ?? []).map((inst) => {
       if (!inst.setId) return inst;
       const mapped = remapSet(inst.setId);
-      if (mapped === inst.setId) return inst;
-      if (mapped) return { ...inst, setId: mapped };
-      const rest = { ...inst };
-      delete rest.setId;
-      return rest;
+      if (!mapped) {
+        const rest = { ...inst };
+        delete rest.setId;
+        return rest;
+      }
+      const setDef = GEAR_SETS[mapped];
+      const curRod = RODS.find((r) => r.id === inst.baseId);
+      let nextBaseId = inst.baseId;
+      if (setDef && (!curRod || !doesRodMatchSet(curRod, setDef))) {
+        const candidates = RODS.filter((r) => doesRodMatchSet(r, setDef));
+        const bestRod = pickClosest(
+          candidates,
+          (r) => r.maxTestG,
+          curRod?.maxTestG ?? 15,
+          curRod?.priceFc ?? 0
+        );
+        if (bestRod) {
+          nextBaseId = bestRod.id;
+          ownedRodsSet.add(bestRod.id);
+          migratedRodBaseByInstId.set(inst.instanceId, bestRod.id);
+        }
+      }
+      if (mapped === inst.setId && nextBaseId === inst.baseId) return inst;
+      return { ...inst, setId: mapped, baseId: nextBaseId };
     });
+
     const nextReels = (working.reelInstances ?? []).map((inst) => {
       if (!inst.setId) return inst;
       const mapped = remapSet(inst.setId);
-      if (mapped === inst.setId) return inst;
-      if (mapped) return { ...inst, setId: mapped };
-      const rest = { ...inst };
-      delete rest.setId;
-      return rest;
+      if (!mapped) {
+        const rest = { ...inst };
+        delete rest.setId;
+        return rest;
+      }
+      const setDef = GEAR_SETS[mapped];
+      const curReel = REELS.find((r) => r.id === inst.baseId);
+      let nextBaseId = inst.baseId;
+      if (setDef && (!curReel || !doesReelMatchSet(curReel, setDef))) {
+        const candidates = REELS.filter((r) => doesReelMatchSet(r, setDef));
+        const bestReel = pickClosest(
+          candidates,
+          (r) => r.size,
+          curReel?.size ?? 2500,
+          curReel?.priceFc ?? 0
+        );
+        if (bestReel) {
+          nextBaseId = bestReel.id;
+          ownedReelsSet.add(bestReel.id);
+          migratedReelBaseByInstId.set(inst.instanceId, bestReel.id);
+        }
+      }
+      if (mapped === inst.setId && nextBaseId === inst.baseId) return inst;
+      return { ...inst, setId: mapped, baseId: nextBaseId };
     });
+
     const nextBraids = (working.braidInstances ?? []).map((inst) => {
       if (!inst.setId) return inst;
       const mapped = remapSet(inst.setId);
-      if (mapped === inst.setId) return inst;
-      if (mapped) return { ...inst, setId: mapped };
-      const rest = { ...inst };
-      delete rest.setId;
-      return rest;
+      if (!mapped) {
+        const rest = { ...inst };
+        delete rest.setId;
+        return rest;
+      }
+      const setDef = GEAR_SETS[mapped];
+      const curBraid = BRAIDS.find((b) => b.id === inst.baseId);
+      let nextBaseId = inst.baseId;
+      if (setDef && !setDef.braidIds.includes(inst.baseId)) {
+        const candidates = BRAIDS.filter((b) => setDef.braidIds.includes(b.id));
+        const bestBraid = pickClosest(
+          candidates,
+          (b) => b.pe,
+          curBraid?.pe ?? 0.8,
+          curBraid?.priceFc ?? 0
+        );
+        if (bestBraid) {
+          nextBaseId = bestBraid.id;
+          ownedBraidsSet.add(bestBraid.id);
+          migratedBraidBaseByInstId.set(inst.instanceId, bestBraid.id);
+        }
+      }
+      if (mapped === inst.setId && nextBaseId === inst.baseId) return inst;
+      return { ...inst, setId: mapped, baseId: nextBaseId };
     });
+
     const nextLures: Record<string, OwnedLureStack> = {};
     for (const [k, st] of Object.entries(working.ownedLures ?? {})) {
       if (!st.setId) {
@@ -851,22 +946,134 @@ export function ensureWeightStockMigrated(profile: PlayerProfile): {
         continue;
       }
       const mapped = remapSet(st.setId);
-      if (mapped === st.setId) {
-        nextLures[k] = st;
-      } else if (mapped) {
-        nextLures[k] = { ...st, setId: mapped };
-      } else {
+      if (!mapped) {
         const rest = { ...st };
         delete rest.setId;
         nextLures[k] = rest;
+        continue;
+      }
+      const setDef = GEAR_SETS[mapped];
+      const curLure = LURES.find((l) => l.id === st.lureId);
+      if (setDef && (!curLure || !setDef.lureGroups.includes(curLure.modelGroup))) {
+        const sameCatPool = curLure
+          ? LURES.filter(
+              (l) => setDef.lureGroups.includes(l.modelGroup) && l.category === curLure.category
+            )
+          : [];
+        const fallbackPool = LURES.filter((l) => setDef.lureGroups.includes(l.modelGroup));
+        const bestLure = pickClosest(
+          sameCatPool.length > 0 ? sameCatPool : fallbackPool,
+          (l) => l.weightG,
+          curLure?.weightG ?? 5,
+          curLure?.priceFc ?? 0
+        );
+        if (bestLure) {
+          const validColors = getColorsForCategory(bestLure.category);
+          const nextColorId = validColors.some((c) => c.id === st.colorId)
+            ? st.colorId
+            : bestLure.defaultColorId;
+          const oldSuffixIdx = k.indexOf('::', k.indexOf('::') + 2);
+          const suffix = oldSuffixIdx >= 0 ? k.slice(oldSuffixIdx) : `::set_mig`;
+          let newKey = `${makeLureStackKey(bestLure.id, nextColorId)}${suffix}`;
+          let attempt = 1;
+          while (nextLures[newKey] || (working.ownedLures && newKey in working.ownedLures && newKey !== k)) {
+            newKey = `${makeLureStackKey(bestLure.id, nextColorId)}${suffix}_${attempt++}`;
+          }
+          nextLures[newKey] = {
+            ...st,
+            lureId: bestLure.id,
+            colorId: nextColorId,
+            stackKey: newKey,
+            rarity: 'set',
+            setId: mapped,
+          };
+          lureKeyRemap.set(k, {
+            newKey,
+            newLureId: bestLure.id,
+            newColorId: nextColorId,
+          });
+          continue;
+        }
+      }
+      if (mapped === st.setId) {
+        nextLures[k] = st;
+      } else {
+        nextLures[k] = { ...st, setId: mapped };
       }
     }
+
+    const patchLoadout = (lo: SavedLoadoutIds): SavedLoadoutIds => {
+      let next = lo;
+      if (lo.rodInstanceId && migratedRodBaseByInstId.has(lo.rodInstanceId)) {
+        next = { ...next, rodId: migratedRodBaseByInstId.get(lo.rodInstanceId)! };
+      }
+      if (lo.reelInstanceId && migratedReelBaseByInstId.has(lo.reelInstanceId)) {
+        next = { ...next, reelId: migratedReelBaseByInstId.get(lo.reelInstanceId)! };
+      }
+      if (lo.braidInstanceId && migratedBraidBaseByInstId.has(lo.braidInstanceId)) {
+        next = { ...next, braidId: migratedBraidBaseByInstId.get(lo.braidInstanceId)! };
+      }
+      if (lo.lureStackKey && lureKeyRemap.has(lo.lureStackKey)) {
+        const mappedLure = lureKeyRemap.get(lo.lureStackKey)!;
+        next = {
+          ...next,
+          lureStackKey: mappedLure.newKey,
+          lureId: mappedLure.newLureId,
+          lureColorId: mappedLure.newColorId,
+        };
+      }
+      return next;
+    };
+
+    const nextLastLoadout = working.lastLoadout ? patchLoadout(working.lastLoadout) : working.lastLoadout;
+    const nextPresets = working.presets?.map((p) => {
+      let np = p;
+      if (p.rodInstanceId && migratedRodBaseByInstId.has(p.rodInstanceId)) {
+        np = { ...np, rodId: migratedRodBaseByInstId.get(p.rodInstanceId)! };
+      }
+      if (p.reelInstanceId && migratedReelBaseByInstId.has(p.reelInstanceId)) {
+        np = { ...np, reelId: migratedReelBaseByInstId.get(p.reelInstanceId)! };
+      }
+      if (p.braidInstanceId && migratedBraidBaseByInstId.has(p.braidInstanceId)) {
+        np = { ...np, braidId: migratedBraidBaseByInstId.get(p.braidInstanceId)! };
+      }
+      if (p.lureStackKey && lureKeyRemap.has(p.lureStackKey)) {
+        const mappedLure = lureKeyRemap.get(p.lureStackKey)!;
+        np = {
+          ...np,
+          lureStackKey: mappedLure.newKey,
+          lureId: mappedLure.newLureId,
+          lureColorId: mappedLure.newColorId,
+        };
+      }
+      return np;
+    });
+
+    const remapKeyList = (list?: string[]): string[] | undefined => {
+      if (!list || lureKeyRemap.size === 0) return list;
+      return list.map((entry) => {
+        if (entry.startsWith('lure:')) {
+          const oldKey = entry.slice(5);
+          const m = lureKeyRemap.get(oldKey);
+          if (m) return `lure:${m.newKey}`;
+        }
+        return entry;
+      });
+    };
+
     working = {
       ...working,
+      ownedRods: Array.from(ownedRodsSet),
+      ownedReels: Array.from(ownedReelsSet),
+      ownedBraids: Array.from(ownedBraidsSet),
       rodInstances: nextRods,
       reelInstances: nextReels,
       braidInstances: nextBraids,
       ownedLures: nextLures,
+      lastLoadout: nextLastLoadout,
+      presets: nextPresets,
+      lockedItemKeys: remapKeyList(working.lockedItemKeys),
+      newItemKeys: remapKeyList(working.newItemKeys),
       setReworkVersion: SET_REWORK_VERSION,
       updatedAt: Date.now(),
     };
@@ -1908,11 +2115,11 @@ function pickCratePoolItem<T extends { tier: 'budget' | 'mid' | 'flagship' }>(
 export function getWeightPoolForRig(rigId: string): WeightSpec[] {
   let poolIds: string[];
   if (rigId === 'mormyshka_rig') {
-    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
+    poolIds = ['w_015', 'w_02', 'w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
   } else if (rigId === 'jighead') {
     poolIds = ['w_05', 'w_1', 'w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60', 'w_80'];
   } else if (rigId === 'cheburashka') {
-    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
+    poolIds = ['w_02', 'w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_17', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
   } else if (rigId === 'jig_rig') {
     poolIds = ['w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14', 'w_20', 'w_28', 'w_40', 'w_60'];
   } else if (rigId === 'dropshot') {
@@ -1949,7 +2156,7 @@ export function getRigStockQtyForWeight(
 export function rollWeightForRig(rigId: string, crateId?: LootboxCrateId): WeightSpec {
   let poolIds: string[];
   if (rigId === 'mormyshka_rig') {
-    poolIds = ['w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
+    poolIds = ['w_015', 'w_02', 'w_03', 'w_05', 'w_07', 'w_1', 'w_12', 'w_15', 'w_2'];
   } else if (rigId === 'dropshot') {
     poolIds = ['w_15', 'w_2', 'w_35', 'w_5', 'w_7', 'w_10', 'w_14'];
   } else if (rigId === 'cheburashka' || rigId === 'jighead' || rigId === 'jig_rig') {
@@ -2161,7 +2368,7 @@ export function openLootbox(
     };
   } else if (Math.random() < 0.5) {
     const setRods = pickedSet
-      ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
+      ? RODS.filter((r) => doesRodMatchSet(r, pickedSet))
       : [];
     const useSet = Boolean(pickedSet && setRods.length > 0);
     const rod = useSet
@@ -2190,7 +2397,7 @@ export function openLootbox(
     };
   } else {
     const setReels = pickedSet
-      ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
+      ? REELS.filter((r) => doesReelMatchSet(r, pickedSet))
       : [];
     const useSet = Boolean(pickedSet && setReels.length > 0);
     const reel = useSet
@@ -2398,7 +2605,7 @@ function rollGoldfishJackpotDrops(
 
   // 1) High-tier Rod
   const rodSet = pickSet();
-  const rodSetPool = rodSet ? RODS.filter((r) => rodSet.rodGroups.includes(r.modelGroup)) : [];
+  const rodSetPool = rodSet ? RODS.filter((r) => doesRodMatchSet(r, rodSet)) : [];
   const flagshipRods = RODS.filter((r) => r.tier === 'flagship');
   const rod =
     rodSetPool.length > 0
@@ -2427,7 +2634,7 @@ function rollGoldfishJackpotDrops(
 
   // 2) High-tier Reel
   const reelSet = pickSet();
-  const reelSetPool = reelSet ? REELS.filter((r) => reelSet.reelGroups.includes(r.modelGroup)) : [];
+  const reelSetPool = reelSet ? REELS.filter((r) => doesReelMatchSet(r, reelSet)) : [];
   const flagshipReels = REELS.filter((r) => r.tier === 'flagship');
   const reel =
     reelSetPool.length > 0
@@ -2661,7 +2868,7 @@ function rollWeightedBundleDrops(
 
     if (kind === 'rod') {
       const rodPool = pickedSet
-        ? RODS.filter((r) => pickedSet.rodGroups.includes(r.modelGroup))
+        ? RODS.filter((r) => doesRodMatchSet(r, pickedSet))
         : [];
       const biasedRods =
         mode === 'finesse' && Math.random() < biasChance
@@ -2694,7 +2901,7 @@ function rollWeightedBundleDrops(
       });
     } else if (kind === 'reel') {
       const reelPool = pickedSet
-        ? REELS.filter((r) => pickedSet.reelGroups.includes(r.modelGroup))
+        ? REELS.filter((r) => doesReelMatchSet(r, pickedSet))
         : [];
       const biasedReels =
         mode === 'finesse' && Math.random() < biasChance

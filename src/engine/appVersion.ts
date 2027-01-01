@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.23';
+export const APP_VERSION = '1.9.24';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,17 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.24',
+    date: 'Jan 1, 2027',
+    title: 'True-Scale Lakes, Nano Softbaits & Gear Set Rebalance',
+    highlights: [
+      'Expanded Lisi (2.8×), Bazaleti (1.5×), Tbilisi Sea (2.0×), and Algeti (1.8×) horizontally toward their real sizes while keeping depth, casting distances, piers, lamps, trees, reeds, and anglers at true 1:1 human scale (Turtle Lake unchanged).',
+      'Rebalanced camera far planes, fog haze, shoreline maps, and live scanner heatmaps to stay aligned across the larger lakes.',
+      'Rebalanced all 16 small softbaits (1.1"–2.5") to realistic nano weights (0.08g–1.3g), lowered Mormyshka rig hardware overhead to 0.04g, capped rig hardware overhead on light sinkers, and added 0.15g & 0.2g nano sinkers.',
+      'Rebalanced all 17 Gear Sets with strict rod test and reel size ranges (no more light rods in heavy catfish/pike sets or tiny reels on offshore combos) and added lossless profile migration preserving all stats, upgrades, temper ranks, locks, and presets.',
+    ],
+  },
   {
     version: '1.9.23',
     date: 'Jan 1, 2027',

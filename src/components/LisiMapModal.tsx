@@ -226,7 +226,7 @@ export const LisiMapModal: React.FC<LisiMapModalProps> = ({
               {lakeCfg.presetSpots.map((p, idx) => {
                 const px = proj.toX(p.x);
                 const py = proj.toY(p.z);
-                const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < 6;
+                const isHere = Math.hypot(currentSpot.x - p.x, currentSpot.z - p.z) < Math.max(6, 6 * lakeCfg.xzScale * 0.5);
                 return (
                   <g
                     key={p.id}

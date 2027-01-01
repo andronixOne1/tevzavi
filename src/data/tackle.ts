@@ -3422,7 +3422,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_mt_larva',
     modelGroup: 'M.T. Baits Nano Larva',
-    variantLabel: '1.1" · 0.25g',
+    variantLabel: '1.1" · 0.08g',
     brand: 'M.T. Baits',
     name: 'Nano Larva 1.1"',
     shopSource: 'Meteori.ge',
@@ -3430,7 +3430,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: gelToFc(7),
     packSize: 10,
     category: 'softbait',
-    weightG: 0.25,
+    weightG: 0.08,
     lengthMm: 28,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.07,
@@ -3454,7 +3454,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_cf_angry_spin',
     modelGroup: 'Crazy Fish Angry Spin',
-    variantLabel: '1.5" · 0.5g',
+    variantLabel: '1.5" · 0.18g',
     brand: 'Crazy Fish',
     name: 'Angry Spin 1.5"',
     shopSource: 'Ebisu.ge',
@@ -3462,7 +3462,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: gelToFc(8),
     packSize: 10,
     category: 'softbait',
-    weightG: 0.5,
+    weightG: 0.18,
     lengthMm: 38,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.09,
@@ -3485,7 +3485,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_cf_polaris',
     modelGroup: 'Crazy Fish Polaris',
-    variantLabel: '1.8" · 0.65g',
+    variantLabel: '1.8" · 0.35g',
     brand: 'Crazy Fish',
     name: 'Polaris 1.8"',
     shopSource: 'Ebisu.ge',
@@ -3493,7 +3493,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: gelToFc(11),
     packSize: 10,
     category: 'softbait',
-    weightG: 0.65,
+    weightG: 0.35,
     lengthMm: 45,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.1,
@@ -3507,7 +3507,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_fishup_ajiscale',
     modelGroup: 'FishUp Aji Scale',
-    variantLabel: '1.6" · 0.55g',
+    variantLabel: '1.6" · 0.25g',
     brand: 'FishUp',
     name: 'Aji Scale 1.6"',
     shopSource: 'Ebisu.ge',
@@ -3515,7 +3515,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: gelToFc(12),
     packSize: 10,
     category: 'softbait',
-    weightG: 0.55,
+    weightG: 0.25,
     lengthMm: 41,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.09,
@@ -3551,7 +3551,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_nano_worm',
     modelGroup: 'Reins Aji Ringer Worm',
-    variantLabel: '1.2" · 0.3g',
+    variantLabel: '1.2" · 0.10g',
     brand: 'Reins',
     name: 'Aji Ringer Worm 1.2"',
     shopSource: 'Digitaka',
@@ -3559,7 +3559,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: jpyToFc(780),
     packSize: 10,
     category: 'softbait',
-    weightG: 0.3,
+    weightG: 0.1,
     lengthMm: 30,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.08,
@@ -3583,7 +3583,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_finesse_shad',
     modelGroup: 'Keitech Swing Impact',
-    variantLabel: '2.5" · 1.4g',
+    variantLabel: '2.5" · 0.85g',
     brand: 'Keitech',
     name: 'Swing Impact 2.5"',
     shopSource: 'Digitaka',
@@ -3591,7 +3591,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: jpyToFc(920),
     packSize: 10,
     category: 'softbait',
-    weightG: 1.4,
+    weightG: 0.85,
     lengthMm: 62,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.12,
@@ -3605,7 +3605,7 @@ const BASE_LURES: LureSpec[] = [
   {
     id: 'sb_craw',
     modelGroup: 'Crazy Fish Nimble Craw',
-    variantLabel: '2.5" · 3.0g',
+    variantLabel: '2.5" · 1.3g',
     brand: 'Crazy Fish',
     name: 'Nimble Craw 2.5"',
     shopSource: 'Ebisu.ge',
@@ -3613,7 +3613,7 @@ const BASE_LURES: LureSpec[] = [
     priceFc: gelToFc(12),
     packSize: 10,
     category: 'softbait',
-    weightG: 3.0,
+    weightG: 1.3,
     lengthMm: 66,
     buoyancy: 'slow_sinking',
     baseSinkRateMs: 0.14,
@@ -4369,8 +4369,8 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack micro-jig insect larva. Upsized profiles reach deeper schools of perch, roach, tench, carp & chub.',
     },
     [
-      { id: 'sb_mt_larva_16', label: '1.6" · 0.6g', name: 'Nano Larva 1.6"', weightG: 0.6, lengthMm: 40, priceFc: gelToFc(8) },
-      { id: 'sb_mt_larva_20', label: '2.0" · 1.0g', name: 'Nano Larva 2.0"', weightG: 1.0, lengthMm: 51, priceFc: gelToFc(9), baseSinkRateMs: 0.09, speciesAffinity: { perch: 1.46, pike: 0.2, european_chub: 1.28, zander: 0.85, tench: 1.34, brown_trout: 1.24 } },
+      { id: 'sb_mt_larva_16', label: '1.6" · 0.24g', name: 'Nano Larva 1.6"', weightG: 0.24, lengthMm: 40, priceFc: gelToFc(8) },
+      { id: 'sb_mt_larva_20', label: '2.0" · 0.48g', name: 'Nano Larva 2.0"', weightG: 0.48, lengthMm: 51, priceFc: gelToFc(9), baseSinkRateMs: 0.09, speciesAffinity: { perch: 1.46, pike: 0.2, european_chub: 1.28, zander: 0.85, tench: 1.34, brown_trout: 1.24 } },
     ]
   ),
   ...makeLureVariants(
@@ -4392,7 +4392,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack fluttering curly-tail grub. Extra tail vibration for big perch, trout, tench, zander & pike.',
     },
     [
-      { id: 'sb_cf_angry_spin_20', label: '2.0" · 1.1g', name: 'Angry Spin 2.0"', weightG: 1.1, lengthMm: 50, priceFc: gelToFc(9) },
+      { id: 'sb_cf_angry_spin_20', label: '2.0" · 0.50g', name: 'Angry Spin 2.0"', weightG: 0.5, lengthMm: 50, priceFc: gelToFc(9) },
       { id: 'sb_cf_angry_spin_30', label: '3.0" · 3.4g', name: 'Angry Spin 3.0"', weightG: 3.4, lengthMm: 76, priceFc: gelToFc(11), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.32, pike: 0.62, zander: 1.28, wels_catfish: 0.72 } },
     ]
   ),
@@ -4415,7 +4415,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack segmented finesse slug. Finesse 1.2" shines for mormish & tench; 3.0" draws deep perch & zander.',
     },
     [
-      { id: 'sb_cf_polaris_12', label: '1.2" · 0.35g', name: 'Polaris 1.2"', weightG: 0.35, lengthMm: 30, priceFc: gelToFc(10), baseSinkRateMs: 0.07, speciesAffinity: { perch: 1.52, pike: 0.08, common_carp: 1.28, crucian_carp: 1.35, common_roach: 1.42, european_chub: 1.28, tench: 1.4, brown_trout: 1.18 } },
+      { id: 'sb_cf_polaris_12', label: '1.2" · 0.12g', name: 'Polaris 1.2"', weightG: 0.12, lengthMm: 30, priceFc: gelToFc(10), baseSinkRateMs: 0.07, speciesAffinity: { perch: 1.52, pike: 0.08, common_carp: 1.28, crucian_carp: 1.35, common_roach: 1.42, european_chub: 1.28, tench: 1.4, brown_trout: 1.18 } },
       { id: 'sb_cf_polaris_30', label: '3.0" · 2.4g', name: 'Polaris 3.0"', weightG: 2.4, lengthMm: 76, priceFc: gelToFc(13), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.34, pike: 0.45, zander: 1.38 } },
     ]
   ),
@@ -4438,7 +4438,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack ribbed finesse shad. Upsized ribs push subtle pulses for perch, trout, tench & twilight zander.',
     },
     [
-      { id: 'sb_fishup_ajiscale_22', label: '2.2" · 1.3g', name: 'Aji Scale 2.2"', weightG: 1.3, lengthMm: 56, priceFc: gelToFc(13) },
+      { id: 'sb_fishup_ajiscale_22', label: '2.2" · 0.65g', name: 'Aji Scale 2.2"', weightG: 0.65, lengthMm: 56, priceFc: gelToFc(13) },
       { id: 'sb_fishup_ajiscale_30', label: '3.0" · 2.8g', name: 'Aji Scale 3.0"', weightG: 2.8, lengthMm: 76, priceFc: gelToFc(15), baseSinkRateMs: 0.13, aeroFactor: 0.85, speciesAffinity: { perch: 1.3, pike: 0.55, zander: 1.36 } },
     ]
   ),
@@ -4484,8 +4484,8 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack scent-infused JDM ringed worm. Long-body sizes tempt cautious perch, tench, chub & mormish species.',
     },
     [
-      { id: 'sb_nano_worm_16', label: '1.6" · 0.55g', name: 'Aji Ringer Worm 1.6"', weightG: 0.55, lengthMm: 40, priceFc: jpyToFc(820) },
-      { id: 'sb_nano_worm_22', label: '2.2" · 1.1g', name: 'Aji Ringer Worm 2.2"', weightG: 1.1, lengthMm: 55, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.44, pike: 0.2, european_chub: 1.2, zander: 0.9, tench: 1.32, brown_trout: 1.2 } },
+      { id: 'sb_nano_worm_16', label: '1.6" · 0.22g', name: 'Aji Ringer Worm 1.6"', weightG: 0.22, lengthMm: 40, priceFc: jpyToFc(820) },
+      { id: 'sb_nano_worm_22', label: '2.2" · 0.55g', name: 'Aji Ringer Worm 2.2"', weightG: 0.55, lengthMm: 55, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.44, pike: 0.2, european_chub: 1.2, zander: 0.9, tench: 1.32, brown_trout: 1.2 } },
     ]
   ),
   ...makeLureVariants(
@@ -4507,7 +4507,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack ribbed Keitech swimbait spanning micro perch finesse up to 4.5" zander & pike rigs.',
     },
     [
-      { id: 'sb_swing_impact_20', label: '2.0" · 0.9g', name: 'Swing Impact 2.0"', weightG: 0.9, lengthMm: 51, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, aeroFactor: 0.82, speciesAffinity: { perch: 1.45, pike: 0.25, european_chub: 1.22, zander: 1.0, tench: 1.26, brown_trout: 1.32 } },
+      { id: 'sb_swing_impact_20', label: '2.0" · 0.45g', name: 'Swing Impact 2.0"', weightG: 0.45, lengthMm: 51, priceFc: jpyToFc(880), baseSinkRateMs: 0.1, aeroFactor: 0.82, speciesAffinity: { perch: 1.45, pike: 0.25, european_chub: 1.22, zander: 1.0, tench: 1.26, brown_trout: 1.32 } },
       { id: 'sb_swing_impact_35', label: '3.5" · 3.6g', name: 'Swing Impact 3.5"', weightG: 3.6, lengthMm: 89, priceFc: jpyToFc(1020), baseSinkRateMs: 0.15, speciesAffinity: { perch: 1.12, pike: 0.85, zander: 1.56, wels_catfish: 1.05 } },
       { id: 'sb_swing_impact_45', label: '4.5" · 10.5g', name: 'Swing Impact 4.5"', weightG: 10.5, lengthMm: 114, priceFc: jpyToFc(1180), baseSinkRateMs: 0.18, speciesAffinity: { perch: 0.48, pike: 1.2, zander: 1.62, wels_catfish: 1.38 } },
     ]
@@ -4531,7 +4531,7 @@ const EXTRA_LURES: LureSpec[] = [
       description: '10-pack flapping creature craw. Big-claw sizes trigger aggressive bottom strikes from zander & catfish.',
     },
     [
-      { id: 'sb_craw_16', label: '1.6" · 1.1g', name: 'Nimble Craw 1.6"', weightG: 1.1, lengthMm: 40, priceFc: gelToFc(11), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.42, pike: 0.18, european_chub: 1.18, zander: 0.9, tench: 1.38, brown_trout: 1.18 } },
+      { id: 'sb_craw_16', label: '1.6" · 0.38g', name: 'Nimble Craw 1.6"', weightG: 0.38, lengthMm: 40, priceFc: gelToFc(11), baseSinkRateMs: 0.1, speciesAffinity: { perch: 1.42, pike: 0.18, european_chub: 1.18, zander: 0.9, tench: 1.38, brown_trout: 1.18 } },
       { id: 'sb_craw_32', label: '3.2" · 6.2g', name: 'Nimble Craw 3.2"', weightG: 6.2, lengthMm: 80, priceFc: gelToFc(14), baseSinkRateMs: 0.16, speciesAffinity: { perch: 1.05, pike: 0.55, zander: 1.54, wels_catfish: 1.18 } },
       { id: 'sb_craw_40', label: '4.0" · 11.5g', name: 'Nimble Craw 4.0"', weightG: 11.5, lengthMm: 102, priceFc: gelToFc(17), baseSinkRateMs: 0.19, speciesAffinity: { perch: 0.55, pike: 0.82, zander: 1.6, wels_catfish: 1.42 } },
     ]
@@ -5649,7 +5649,7 @@ export const RIGS: RigSpec[] = [
     name: 'Tungsten Mormyshka Rig',
     priceFc: 35,
     packSize: 5,
-    hardwareWeightG: 0.15,
+    hardwareWeightG: 0.04,
     sinkRateMultiplier: 0.82,
     castMultiplier: 1.04,
     bottomHoverM: 0.04,
@@ -5752,6 +5752,8 @@ export const RIGS: RigSpec[] = [
 
 export const WEIGHTS: WeightSpec[] = [
   { id: 'w_0', grams: 0, label: '0g (Weightless)', priceFc: 0 },
+  { id: 'w_015', grams: 0.15, label: '0.15 g', priceFc: 10 },
+  { id: 'w_02', grams: 0.2, label: '0.2 g', priceFc: 11 },
   { id: 'w_03', grams: 0.3, label: '0.3 g', priceFc: 12 },
   { id: 'w_05', grams: 0.5, label: '0.5 g', priceFc: 12 },
   { id: 'w_07', grams: 0.7, label: '0.7 g', priceFc: 13 },

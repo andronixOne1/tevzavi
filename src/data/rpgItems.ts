@@ -35,7 +35,11 @@ export interface GearSetDef {
   shortName: string;
   accentColor: string;
   rodGroups: string[];
+  /** Inclusive [minMaxTestG, maxMaxTestG] filter applied against rod.maxTestG */
+  rodTestRange?: [number, number];
   reelGroups: string[];
+  /** Inclusive [minSize, maxSize] filter applied against reel.size */
+  reelSizeRange?: [number, number];
   braidIds: string[];
   lureGroups: string[];
   bonusLabels: {
@@ -55,6 +59,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     accentColor: '#5eead4',
     rodGroups: ['Favorite Blue Bird'],
     reelGroups: ['Daiwa Legalis LT'],
+    reelSizeRange: [1000, 3000],
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['Keitech Swing Impact', 'Yarie Dexter Micro', 'Jackall Chubby'],
     bonusLabels: {
@@ -87,6 +92,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     accentColor: '#a3e635',
     rodGroups: ['Crazy Fish Optimus Nano'],
     reelGroups: ['Daiwa Crossfire LT'],
+    reelSizeRange: [1000, 2000],
     braidIds: ['sh_pitbull4_04'],
     lureGroups: ['M.T. Baits Nano Larva', 'Yarie Dexter Micro', 'Smith Towadi'],
     bonusLabels: {
@@ -102,10 +108,12 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Carp Sovereign',
     shortName: 'Carp Sov.',
     accentColor: '#eab308',
-    rodGroups: ['Shimano Zodias', 'Favorite Creed'],
+    rodGroups: ['Shimano Zodias', 'Favorite Rapid'],
+    rodTestRange: [6, 24],
     reelGroups: ['Shimano Ultegra'],
-    braidIds: ['ygk_upgrade_10'],
-    lureGroups: ['Fox Rage Zander Pro Shad', 'Keitech Swing Impact', 'Smith Pure Spoon', 'Jackall Chubby'],
+    reelSizeRange: [2000, 4000],
+    braidIds: ['ygk_upgrade_06'],
+    lureGroups: ['Crazy Fish Polaris', 'Keitech Easy Shiner', 'Keitech Swing Impact', 'Smith Pure Spoon', 'Jackall Chubby'],
     bonusLabels: {
       two: '+150% Carp & Grass Carp (2.5×) & +35% Shock Cushion',
       three: 'Drag Overdrive (+30% Fatigue) & +35% Hook Hold',
@@ -120,6 +128,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     accentColor: '#f43f5e',
     rodGroups: ['Favorite Shard'],
     reelGroups: ['Shimano Stradic'],
+    reelSizeRange: [3000, 5000],
     braidIds: ['ygk_upgrade_20'],
     lureGroups: ['Jackall Bonnie', 'Keitech Easy Shiner', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
@@ -134,9 +143,11 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Mythic Seeker',
     shortName: 'Mythic',
     accentColor: '#fb7185',
-    rodGroups: ['Crazy Fish Arion'],
+    rodGroups: ['Daiwa Tatula XT', 'Shimano Dialuna'],
+    rodTestRange: [12, 52],
     reelGroups: ['Shimano Vanford'],
-    braidIds: ['ygk_upgrade_06'],
+    reelSizeRange: [2500, 4000],
+    braidIds: ['ygk_upgrade_10'],
     lureGroups: ['Jackall TN Vib', 'Crazy Fish Vibro Worm', 'Smith Pure Spoon'],
     bonusLabels: {
       two: '2× Mythic Drop Rate (Rigs & Leaders) & +25% Bigger Fish',
@@ -152,9 +163,11 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     shortName: 'EG Sovereign',
     accentColor: '#67e8f9',
     rodGroups: ['Evergreen Superior'],
+    rodTestRange: [2, 18],
     reelGroups: ['Daiwa Exist LT'],
+    reelSizeRange: [1000, 3000],
     braidIds: ['vr_finesse_03'],
-    lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact', 'Veduta Grace Area'],
+    lureGroups: ['Jackall Chubby', 'Keitech Swing Impact', 'Veduta Grace Area'],
     bonusLabels: {
       two: '+100% Big Perch & +100% Whitefish',
       three: 'Unbreakable Line',
@@ -167,8 +180,10 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Apex Leviathan',
     shortName: 'Leviathan',
     accentColor: '#fb7185',
-    rodGroups: ['Zenaq', 'Evergreen Squidlaw'],
+    rodGroups: ['Zenaq', 'Shimano Coltsniper XR'],
+    rodTestRange: [50, 150],
     reelGroups: ['Daiwa Certate SW'],
+    reelSizeRange: [5000, 10000],
     braidIds: ['vr_smp_50'],
     lureGroups: ['Strike Pro Pig Shad', 'Daiwa Chinook Spoon', 'Deps Slide Swimmer'],
     bonusLabels: {
@@ -185,6 +200,7 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     accentColor: '#e879f9',
     rodGroups: ['Evergreen Zephyr'],
     reelGroups: ['Daiwa Exist LT', 'Shimano Stella'],
+    reelSizeRange: [2500, 5000],
     braidIds: ['ygk_bornrush_10'],
     lureGroups: ['Jackall Bonnie', 'Keitech Swing Impact Fat', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
@@ -199,10 +215,12 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Perch Monarch',
     shortName: 'Perch Mon.',
     accentColor: '#2dd4bf',
-    rodGroups: ['Yamaga BlueCurrent III', 'Major Craft AJI-DO 5G'],
+    rodGroups: ['Yamaga BlueCurrent III', 'Major Craft AJI-DO 5G', 'Crazy Fish Arion'],
+    rodTestRange: [2.5, 12],
     reelGroups: ['Shimano Vanquish FC'],
+    reelSizeRange: [1000, 2500],
     braidIds: ['ygk_bornrush_05'],
-    lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact', 'Veduta Grace Area', 'ZipBaits Orbit'],
+    lureGroups: ['Keitech Easy Shiner', 'Keitech Swing Impact', 'Veduta Grace Area', 'Jackall Chubby'],
     bonusLabels: {
       two: '+100% Perch (2×) & +20% Bite Sensitivity',
       three: 'Hydro-Glide (+22% Finesse, +24% Jig Crisp)',
@@ -216,7 +234,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     shortName: 'TW Phantom',
     accentColor: '#f472b6',
     rodGroups: ['Shimano World Shaula', 'Shimano Poison Adrena'],
+    rodTestRange: [14, 50],
     reelGroups: ['Shimano 24 Twin Power'],
+    reelSizeRange: [2500, 5000],
     braidIds: ['ygk_bornrush_10'],
     lureGroups: ['Megabass Giant Dog-X', 'Duo Realis Popper', 'Crazy Fish Vibro Fat', 'SV Fishing Pike Wobbler'],
     bonusLabels: {
@@ -231,8 +251,10 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Nano Grandmaster',
     shortName: 'Nano GM',
     accentColor: '#a78bfa',
-    rodGroups: ['Graphiteleader Finezza Prototype', 'Tict Ice Cube'],
+    rodGroups: ['Graphiteleader Finezza Prototype', 'Tict Ice Cube', 'Favorite Black Swan'],
+    rodTestRange: [1, 7],
     reelGroups: ['Daiwa Gekkabijin LT', 'Shimano Soare XR'],
+    reelSizeRange: [500, 2000],
     braidIds: ['vr_finesse_01'],
     lureGroups: ['M.T. Baits Nano Larva', 'Reins Aji Ringer Worm', 'Yarie Dexter Micro', 'Smith Towadi'],
     bonusLabels: {
@@ -247,8 +269,10 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Abyssal Zander King',
     shortName: 'Abyssal',
     accentColor: '#60a5fa',
-    rodGroups: ['Favorite Skyline TZ', 'Daiwa Morethan Branzino EX'],
+    rodGroups: ['Favorite Skyline TZ', 'Daiwa Morethan Branzino EX', 'Evergreen Squidlaw'],
+    rodTestRange: [18, 52],
     reelGroups: ['Shimano Twin Power', 'Shimano Stella'],
+    reelSizeRange: [2500, 5000],
     braidIds: ['ygk_bornrush_08'],
     lureGroups: ['Fox Rage Zander Pro Shad', 'Narval Commander Shad', 'Daiwa Chinook Spoon', 'Rapala Deep Tail Dancer'],
     bonusLabels: {
@@ -264,7 +288,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     shortName: 'Apex Surf.',
     accentColor: '#f59e0b',
     rodGroups: ['Shimano Coltsniper XR', 'Daiwa Morethan Branzino EX'],
+    rodTestRange: [48, 150],
     reelGroups: ['Shimano Stella', 'Daiwa Certate SW'],
+    reelSizeRange: [4000, 10000],
     braidIds: ['vr_smp_50'],
     lureGroups: ['Megabass I-Slide', 'O.S.P Rudra', 'Deps Balisong Minnow', 'Westin ShadTeez', 'Daiwa Chinook Spoon'],
     bonusLabels: {
@@ -280,9 +306,11 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     shortName: 'Fortune',
     accentColor: '#fbbf24',
     rodGroups: ['Shimano Soare XR', 'Favorite Impulse TZ', 'Favorite Rapid'],
+    rodTestRange: [3, 16],
     reelGroups: ['Daiwa Airity LT', 'Shimano Vanford'],
+    reelSizeRange: [1000, 3000],
     braidIds: ['ygk_bornrush_05'],
-    lureGroups: ['Jackall TN Vib', 'Ima Koume Vibe', 'Smith D-Contact', 'Crazy Fish Polaris', 'Veduta Grace Area'],
+    lureGroups: ['Jackall TN Vib', 'Jackall Chubby', 'Smith D-Contact', 'Crazy Fish Polaris', 'Veduta Grace Area'],
     bonusLabels: {
       two: '+60% Key Finder & +45% Treasure Magnet',
       three: 'Ignores Rod Weight Limit & +20% Goldfish Sense',
@@ -296,7 +324,9 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     shortName: 'Trout Hunt.',
     accentColor: '#fb923c',
     rodGroups: ['Daiwa Presso Trout Spin', 'Favorite Balance NEW'],
+    rodTestRange: [2, 16],
     reelGroups: ['Daiwa Caldia LT', 'Shimano Vanford'],
+    reelSizeRange: [1000, 3000],
     braidIds: ['ygk_upgrade_06'],
     lureGroups: ['Smith Pure Spoon', 'Smith D-Contact', 'Jackall Tricoroll', 'FishUp Aji Scale'],
     bonusLabels: {
@@ -311,9 +341,11 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
     name: 'Silver Torpedo',
     shortName: 'Torpedo',
     accentColor: '#38bdf8',
-    rodGroups: ['Favorite Black Swan', 'Daiwa Gekkabijin MX', 'Yamaga BlueCurrent III'],
+    rodGroups: ['Shimano Dialuna', 'Daiwa Gekkabijin MX', 'Yamaga BlueCurrent III'],
+    rodTestRange: [8, 28],
     reelGroups: ['Daiwa Airity LT', 'Shimano Vanquish FC'],
-    braidIds: ['ygk_bornrush_05'],
+    reelSizeRange: [2500, 4000],
+    braidIds: ['ygk_bornrush_08'],
     lureGroups: ['Smith Towadi', 'Jackall Bonnie', 'Smith Pure Spoon', 'Veduta Grace Area', 'Keitech Easy Shiner'],
     bonusLabels: {
       two: '+150% Asp (2.5×) & +30% Cast Distance',
@@ -349,13 +381,56 @@ export function getSetsForTier(tier: 'budget' | 'mid' | 'flagship'): GearSetDef[
   return ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) => s.tier === tier);
 }
 
+export function doesRodMatchSet(
+  rod: { modelGroup: string; maxTestG: number },
+  setDef: GearSetDef
+): boolean {
+  if (!setDef.rodGroups.includes(rod.modelGroup)) return false;
+  if (setDef.rodTestRange) {
+    const [minMax, maxMax] = setDef.rodTestRange;
+    if (rod.maxTestG < minMax || rod.maxTestG > maxMax) return false;
+  }
+  return true;
+}
+
+export function doesReelMatchSet(
+  reel: { modelGroup: string; size: number },
+  setDef: GearSetDef
+): boolean {
+  if (!setDef.reelGroups.includes(reel.modelGroup)) return false;
+  if (setDef.reelSizeRange) {
+    const [minSize, maxSize] = setDef.reelSizeRange;
+    if (reel.size < minSize || reel.size > maxSize) return false;
+  }
+  return true;
+}
+
+export function doesBraidMatchSet(braid: { id: string }, setDef: GearSetDef): boolean {
+  return setDef.braidIds.includes(braid.id);
+}
+
+export function doesLureMatchSet(lure: { modelGroup: string }, setDef: GearSetDef): boolean {
+  return setDef.lureGroups.includes(lure.modelGroup);
+}
+
 export function findMatchingSetsForItem(
   kind: 'rod' | 'reel' | 'braid' | 'lure',
-  groupOrId: string
+  groupOrId: string,
+  spec?: { maxTestG?: number; size?: number }
 ): GearSetDef[] {
   return ALL_GEAR_SET_IDS.map((id) => GEAR_SETS[id]).filter((s) => {
-    if (kind === 'rod') return s.rodGroups.includes(groupOrId);
-    if (kind === 'reel') return s.reelGroups.includes(groupOrId);
+    if (kind === 'rod') {
+      if (spec?.maxTestG !== undefined) {
+        return doesRodMatchSet({ modelGroup: groupOrId, maxTestG: spec.maxTestG }, s);
+      }
+      return s.rodGroups.includes(groupOrId);
+    }
+    if (kind === 'reel') {
+      if (spec?.size !== undefined) {
+        return doesReelMatchSet({ modelGroup: groupOrId, size: spec.size }, s);
+      }
+      return s.reelGroups.includes(groupOrId);
+    }
     if (kind === 'braid') return s.braidIds.includes(groupOrId);
     return s.lureGroups.includes(groupOrId);
   });

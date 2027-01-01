@@ -3,6 +3,7 @@ import { db } from '../services/firebaseDb';
 import type { FishActivityLevel, FishSpeciesId } from '../data/tackle';
 import {
   ALL_LAKE_IDS,
+  LAKE_XZ_SCALE,
   getLakeConfig,
   registerLiveLakeBathymetry,
   type LakeId,
@@ -91,10 +92,10 @@ const SCANNER_SCRIPTS = [
 
 const WORLD_TO_SCANNER_METER_SCALE: Record<LakeId, number> = {
   lisi_lake: 1.0, // uses worldToLisiLonLat -> bath.toMeters
-  turtle_lake: 1.0,
-  bazaleti_lake: 1.8,
-  tbilisi_sea: 3.5,
-  algeti_reservoir: 2.5,
+  turtle_lake: 1.0 / LAKE_XZ_SCALE.turtle_lake,
+  bazaleti_lake: 1.8 / LAKE_XZ_SCALE.bazaleti_lake,
+  tbilisi_sea: 3.5 / LAKE_XZ_SCALE.tbilisi_sea,
+  algeti_reservoir: 2.5 / LAKE_XZ_SCALE.algeti_reservoir,
 };
 
 interface ScannerBathGrid {
@@ -267,8 +268,9 @@ async function ensureScannerEngineLoaded(): Promise<boolean> {
  * directly onto real Lisi Lake (lon, lat) coordinates used by tbilisi-sea-scanner.
  */
 function worldToLisiLonLat(lureX: number, lureZ: number): [number, number] {
-  const lon = 44.734655 + (lureX / 106.5) * 0.005453;
-  const lat = 41.743766 - (lureZ / 68.0) * 0.003266;
+  const s = LAKE_XZ_SCALE.lisi_lake;
+  const lon = 44.734655 + (lureX / (106.5 * s)) * 0.005453;
+  const lat = 41.743766 - (lureZ / (68.0 * s)) * 0.003266;
   return [lon, lat];
 }
 

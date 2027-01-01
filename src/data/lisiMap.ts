@@ -12,12 +12,20 @@ import type { LisiScannerSnapshot } from '../engine/lisiScanner';
  *   Lake span ≈ 220m East-West (-110..+110) × 150m North-South (-75..+75)
  */
 
-export const LISI_WORLD_HALF_X = 112;
-export const LISI_WORLD_HALF_Z = 78;
+export const LISI_XZ_SCALE = 2.8;
+export const LISI_PIER_ANCHOR_X = 58.5;
+export const LISI_PIER_ANCHOR_Z = 68.5;
+export const LISI_PIER_DX = LISI_PIER_ANCHOR_X * (LISI_XZ_SCALE - 1);
+export const LISI_PIER_DZ = LISI_PIER_ANCHOR_Z * (LISI_XZ_SCALE - 1);
+
+const S = LISI_XZ_SCALE;
+
+export const LISI_WORLD_HALF_X = Math.round(112 * S);
+export const LISI_WORLD_HALF_Z = Math.round(78 * S);
 export const LISI_MAX_DEPTH_M = 5.2;
 
-// Real Lisi Lake OSM shoreline vertices projected into world (x, z) meters (clockwise)
-export const LISI_SHORELINE_PTS: Array<[number, number]> = [
+// Real Lisi Lake OSM shoreline vertices projected into world (x, z) meters (clockwise), scaled horizontally by LISI_XZ_SCALE
+const LISI_BASE_SHORELINE_PTS: Array<[number, number]> = [
   [10, -70],
   [24, -68],
   [36, -62],
@@ -57,14 +65,19 @@ export const LISI_SHORELINE_PTS: Array<[number, number]> = [
   [4, -68],
 ];
 
+export const LISI_SHORELINE_PTS: Array<[number, number]> = LISI_BASE_SHORELINE_PTS.map(([x, z]) => [
+  Number((x * S).toFixed(1)),
+  Number((z * S).toFixed(1)),
+]);
+
 /**
  * Dense impassable Phragmites marsh on the top-left (NW) side of Lisi Lake.
  * Matches the thick northern/western reed polygons on OSM/NAPR — NOT fishable or walkable.
  */
 export const LISI_UNFISHABLE_NW_REEDS: Array<{ x: number; z: number; rx: number; rz: number }> = [
-  { x: -72, z: -28, rx: 32, rz: 20 },
-  { x: -42, z: -42, rx: 28, rz: 18 },
-  { x: -94, z: -18, rx: 22, rz: 16 },
+  { x: -72 * S, z: -28 * S, rx: 32 * S, rz: 20 * S },
+  { x: -42 * S, z: -42 * S, rx: 28 * S, rz: 18 * S },
+  { x: -94 * S, z: -18 * S, rx: 22 * S, rz: 16 * S },
 ];
 
 export function isInUnfishableReedZone(x: number, z: number): boolean {
@@ -82,31 +95,31 @@ export function isInUnfishableReedZone(x: number, z: number): boolean {
  */
 export const LISI_REED_CLUSTERS: Array<{ x: number; z: number; radius: number; density: number }> = [
   // Dense unfishable NW marsh wall
-  { x: -92, z: -18, radius: 18, density: 1.55 },
-  { x: -72, z: -26, radius: 22, density: 1.75 },
-  { x: -46, z: -38, radius: 22, density: 1.75 },
-  { x: -24, z: -52, radius: 18, density: 1.45 },
+  { x: -92 * S, z: -18 * S, radius: 18 * S, density: 1.55 },
+  { x: -72 * S, z: -26 * S, radius: 22 * S, density: 1.75 },
+  { x: -46 * S, z: -38 * S, radius: 22 * S, density: 1.75 },
+  { x: -24 * S, z: -52 * S, radius: 18 * S, density: 1.45 },
   // North & NE shoreline reed fringes
-  { x: -4, z: -62, radius: 16, density: 1.2 },
-  { x: 24, z: -64, radius: 15, density: 1.05 },
-  { x: 52, z: -52, radius: 15, density: 0.95 },
-  { x: 76, z: -36, radius: 13, density: 0.85 },
+  { x: -4 * S, z: -62 * S, radius: 16 * S, density: 1.2 },
+  { x: 24 * S, z: -64 * S, radius: 15 * S, density: 1.05 },
+  { x: 52 * S, z: -52 * S, radius: 15 * S, density: 0.95 },
+  { x: 76 * S, z: -36 * S, radius: 13 * S, density: 0.85 },
   // SW Scalloped Bay & West Cove reeds
-  { x: -86, z: 12, radius: 15, density: 1.25 },
-  { x: -72, z: 24, radius: 17, density: 1.3 },
-  { x: -46, z: 36, radius: 16, density: 1.15 },
-  { x: -20, z: 44, radius: 13, density: 0.9 },
+  { x: -86 * S, z: 12 * S, radius: 15 * S, density: 1.25 },
+  { x: -72 * S, z: 24 * S, radius: 17 * S, density: 1.3 },
+  { x: -46 * S, z: 36 * S, radius: 16 * S, density: 1.15 },
+  { x: -20 * S, z: 44 * S, radius: 13 * S, density: 0.9 },
   // East & SE sparse reeds
-  { x: 92, z: -16, radius: 12, density: 0.8 },
-  { x: 96, z: 18, radius: 11, density: 0.75 },
-  { x: 42, z: 58, radius: 12, density: 0.75 },
+  { x: 92 * S, z: -16 * S, radius: 12 * S, density: 0.8 },
+  { x: 96 * S, z: 18 * S, radius: 11 * S, density: 0.75 },
+  { x: 42 * S, z: 58 * S, radius: 12 * S, density: 0.75 },
 ];
 
 /**
  * Real Lisi Lake sonar depth control points projected from tbilisi-sea-scanner.onrender.com
  * (scaled gently from 0.9–4.0m up to 0.8–5.2m for rewarding vertical jigging cadence).
  */
-const LISI_SONAR_POINTS: Array<[number, number, number]> = [
+const LISI_BASE_SONAR_POINTS: Array<[number, number, number]> = [
   [-94, 5, 1.0],
   [-74, -4, 1.4],
   [-66, 20, 1.7],
@@ -135,6 +148,12 @@ const LISI_SONAR_POINTS: Array<[number, number, number]> = [
   [61, 52, 2.2],
 ];
 
+const LISI_SONAR_POINTS: Array<[number, number, number]> = LISI_BASE_SONAR_POINTS.map(([x, z, d]) => [
+  x * S,
+  z * S,
+  d,
+]);
+
 /**
  * Hidden spatial fish activity zones from https://tbilisi-sea-scanner.onrender.com/js/lakes_data.js
  * IMPORTANT: Never rendered visually on the map or in 3D! Used purely by the simulation engine.
@@ -151,9 +170,9 @@ interface HiddenHabitatZone {
 const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   {
     id: 'lisi_reed_wall',
-    x: -42,
-    z: -10,
-    radiusM: 38,
+    x: -42 * S,
+    z: -10 * S,
+    radiusM: 38 * S,
     type: 'reed_edge',
     speciesWeights: {
       small_perch: 1.35,
@@ -168,9 +187,9 @@ const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   },
   {
     id: 'lisi_inflow',
-    x: -96,
-    z: -6,
-    radiusM: 30,
+    x: -96 * S,
+    z: -6 * S,
+    radiusM: 30 * S,
     type: 'inflow',
     speciesWeights: {
       small_perch: 1.42,
@@ -185,9 +204,9 @@ const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   },
   {
     id: 'lisi_bowl',
-    x: 16,
-    z: 16,
-    radiusM: 44,
+    x: 16 * S,
+    z: 16 * S,
+    radiusM: 44 * S,
     type: 'trench',
     speciesWeights: {
       small_perch: 0.92,
@@ -202,9 +221,9 @@ const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   },
   {
     id: 'lisi_pier',
-    x: 67,
-    z: 20,
-    radiusM: 34,
+    x: 67 * S,
+    z: 20 * S,
+    radiusM: 34 * S,
     type: 'bluff',
     speciesWeights: {
       small_perch: 1.55,
@@ -219,9 +238,9 @@ const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   },
   {
     id: 'lisi_ne_plateau',
-    x: 53,
-    z: -12,
-    radiusM: 34,
+    x: 53 * S,
+    z: -12 * S,
+    radiusM: 34 * S,
     type: 'reed_edge',
     speciesWeights: {
       small_perch: 1.25,
@@ -236,9 +255,9 @@ const LISI_HIDDEN_HABITAT_ZONES: HiddenHabitatZone[] = [
   },
   {
     id: 'lisi_sw_scallops',
-    x: -58,
-    z: 26,
-    radiusM: 32,
+    x: -58 * S,
+    z: 26 * S,
+    radiusM: 32 * S,
     type: 'reed_edge',
     speciesWeights: {
       small_perch: 1.3,
@@ -309,10 +328,20 @@ export const LISI_PIER_WALK_RECTS: Array<{
   minZ: number;
   maxZ: number;
 }> = [
-  // Main walkway (Blender x:[56.5,60.5], z:[53.0,68.5] inset 0.35m on sides)
-  { minX: 56.85, maxX: 60.15, minZ: 52.6, maxZ: 68.5 },
-  // Pier head L-deck (Blender x:[54.0,65.0], z:[48.5,54.0] inset 0.35m on water edges)
-  { minX: 54.35, maxX: 64.65, minZ: 48.85, maxZ: 53.65 },
+  // Main walkway (1:1 human scale pier translated to scaled SE promenade edge)
+  {
+    minX: Number((56.85 + LISI_PIER_DX).toFixed(2)),
+    maxX: Number((60.15 + LISI_PIER_DX).toFixed(2)),
+    minZ: Number((52.6 + LISI_PIER_DZ).toFixed(2)),
+    maxZ: Number((68.5 + LISI_PIER_DZ).toFixed(2)),
+  },
+  // Pier head L-deck (1:1 human scale pier translated to scaled SE promenade edge)
+  {
+    minX: Number((54.35 + LISI_PIER_DX).toFixed(2)),
+    maxX: Number((64.65 + LISI_PIER_DX).toFixed(2)),
+    minZ: Number((48.85 + LISI_PIER_DZ).toFixed(2)),
+    maxZ: Number((53.65 + LISI_PIER_DZ).toFixed(2)),
+  },
 ];
 
 export function isOnLisiPier(x: number, z: number): boolean {
@@ -335,8 +364,13 @@ export function isInsideReedBed(x: number, z: number): {
   if (isInUnfishableReedZone(x, z)) {
     return { inReeds: true, isHeavyMarsh: true };
   }
-  // SE pier clearance (no reeds grow directly on/under the pier)
-  if (x >= 52.0 && x <= 67.0 && z >= 46.5 && z <= 70.0) {
+  // SE pier clearance (no reeds grow directly on/under the 1:1 relocated pier)
+  if (
+    x >= 52.0 + LISI_PIER_DX &&
+    x <= 67.0 + LISI_PIER_DX &&
+    z >= 46.5 + LISI_PIER_DZ &&
+    z <= 70.0 + LISI_PIER_DZ
+  ) {
     return { inReeds: false, isHeavyMarsh: false };
   }
   const sd = signedDistanceToLisiShore(x, z);
@@ -432,6 +466,7 @@ export function getLisiLakeDepth(x: number, z: number): number {
   const shoreDist = signedDistanceToLisiShore(x, z);
   if (shoreDist <= 0) return 0.2;
 
+  const soft = 160 * S * S;
   let wSum = 0;
   let dSum = 0;
   for (let i = 0; i < LISI_SONAR_POINTS.length; i++) {
@@ -439,12 +474,12 @@ export function getLisiLakeDepth(x: number, z: number): number {
     const dx = x - sx;
     const dz = z - sz;
     const dSq = dx * dx + dz * dz;
-    const w = 1 / (dSq + 160);
+    const w = 1 / (dSq + soft);
     wSum += w;
     dSum += w * sd;
   }
   const interpDepth = wSum > 0 ? dSum / wSum : 2.2;
-  const shoreFade = Math.min(1, Math.pow(shoreDist / 16, 0.72));
+  const shoreFade = Math.min(1, Math.pow(shoreDist / (16 * Math.sqrt(S)), 0.72));
   const depth = 0.45 + (interpDepth - 0.45) * shoreFade;
   return Math.max(0.45, Math.min(LISI_MAX_DEPTH_M, depth));
 }
@@ -454,8 +489,8 @@ export function getLisiLakeDepth(x: number, z: number): number {
  */
 export function computeFacingYawToLake(x: number, z: number): number {
   // Aim toward the central-south deep basin (10, 6) blended with center (0, 0)
-  const targetX = x * 0.2 + 8;
-  const targetZ = z * 0.2 + 4;
+  const targetX = x * 0.2 + 8 * S;
+  const targetZ = z * 0.2 + 4 * S;
   return Math.atan2(x - targetX, z - targetZ);
 }
 
@@ -571,68 +606,71 @@ export interface LisiLandmarkPreset extends FishingSpot {
   environmentNote: string;
 }
 
+const LISI_PIER_SPOT_X = Number((58.5 + LISI_PIER_DX).toFixed(1));
+const LISI_PIER_SPOT_Z = Number((54.0 + LISI_PIER_DZ).toFixed(1));
+
 export const LISI_PRESET_SPOTS: LisiLandmarkPreset[] = [
   {
     id: 'lisi_se_pier',
     label: 'SE Wooden Pier & Promenade',
     shortName: 'SE Pier',
-    x: 58.5,
-    z: 54.0,
-    facingYaw: computeFacingYawToLake(58.5, 54.0),
+    x: LISI_PIER_SPOT_X,
+    z: LISI_PIER_SPOT_Z,
+    facingYaw: computeFacingYawToLake(LISI_PIER_SPOT_X, LISI_PIER_SPOT_Z),
     environmentNote: 'Wooden boardwalk pier & lamp-lit promenade',
   },
   {
     id: 'lisi_east_gravel',
     label: 'East Gravel Bank',
     shortName: 'East Bank',
-    x: 103,
-    z: 12,
-    facingYaw: computeFacingYawToLake(103, 12),
+    x: Number((103 * S).toFixed(1)),
+    z: Number((12 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(103 * S, 12 * S),
     environmentNote: 'Gravel drop-off with sparse reeds & lakeside lamps',
   },
   {
     id: 'lisi_ne_crescent',
     label: 'NE Promenade Bend',
     shortName: 'NE Bend',
-    x: 68,
-    z: -48,
-    facingYaw: computeFacingYawToLake(68, -48),
+    x: Number((68 * S).toFixed(1)),
+    z: Number((-48 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(68 * S, -48 * S),
     environmentNote: 'Curved promenade overlooking submerged weed flats',
   },
   {
     id: 'lisi_north_reeds',
     label: 'North Reed Clearing',
     shortName: 'North Clearing',
-    x: 16,
-    z: -70,
-    facingYaw: computeFacingYawToLake(16, -70),
+    x: Number((16 * S).toFixed(1)),
+    z: Number((-70 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(16 * S, -70 * S),
     environmentNote: 'Clear bank east of the dense NW reed marsh',
   },
   {
     id: 'lisi_west_clearing',
     label: 'West South-Cove Bank',
     shortName: 'West Bank',
-    x: -104,
-    z: 6,
-    facingYaw: computeFacingYawToLake(-104, 6),
+    x: Number((-104 * S).toFixed(1)),
+    z: Number((6 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(-104 * S, 6 * S),
     environmentNote: 'Open bank just south of the heavy NW reed wall',
   },
   {
     id: 'lisi_sw_scallops',
     label: 'SW Scalloped Bay',
     shortName: 'SW Bay',
-    x: -66,
-    z: 34,
-    facingYaw: computeFacingYawToLake(-66, 34),
+    x: Number((-66 * S).toFixed(1)),
+    z: Number((34 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(-66 * S, 34 * S),
     environmentNote: 'Scalloped shallow reed & lily cove',
   },
   {
     id: 'lisi_south_bathhouse',
     label: 'South Bathhouse Shore',
     shortName: 'Bathhouse',
-    x: 14,
-    z: 53,
-    facingYaw: computeFacingYawToLake(14, 53),
+    x: Number((14 * S).toFixed(1)),
+    z: Number((53 * S).toFixed(1)),
+    facingYaw: computeFacingYawToLake(14 * S, 53 * S),
     environmentNote: 'Timber sulfur bathhouse shore facing the deep central bowl',
   },
 ];

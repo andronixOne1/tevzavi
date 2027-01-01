@@ -2,6 +2,8 @@ import type { FishSpeciesId, FishingSpot } from './tackle';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import {
   LISI_MAX_DEPTH_M,
+  LISI_PIER_DX,
+  LISI_PIER_DZ,
   LISI_PIER_WALK_RECTS,
   LISI_PRESET_SPOTS,
   LISI_REED_CLUSTERS,
@@ -9,6 +11,7 @@ import {
   LISI_UNFISHABLE_NW_REEDS,
   LISI_WORLD_HALF_X,
   LISI_WORLD_HALF_Z,
+  LISI_XZ_SCALE,
   getHiddenLisiHabitatMultiplier,
   getLisiLakeDepth,
   isInUnfishableReedZone,
@@ -19,7 +22,7 @@ import {
   signedDistanceToLisiShore,
   snapToLisiShore,
 } from './lisiMap';
-import { GENERATED_LAKES } from './lakesDataGenerated';
+import { GENERATED_LAKES, type GeneratedLakeGeometry } from './lakesDataGenerated';
 
 export type LakeId =
   | 'lisi_lake'
@@ -74,6 +77,7 @@ export interface LakeConfig {
   maxX: number;
   minZ: number;
   maxZ: number;
+  xzScale: number;
   fogScale: number;
   waterDeepHex: string;
   waterShallowHex: string;
@@ -87,10 +91,60 @@ export interface LakeConfig {
   landmarks: Array<{ name: string; type: string; x: number; z: number }>;
 }
 
-const turtle = GENERATED_LAKES.turtle_lake;
-const bazaleti = GENERATED_LAKES.bazaleti_lake;
-const tbilisi = GENERATED_LAKES.tbilisi_sea;
-const algeti = GENERATED_LAKES.algeti_reservoir;
+export const LAKE_XZ_SCALE: Record<LakeId, number> = {
+  lisi_lake: LISI_XZ_SCALE,
+  turtle_lake: 1.0,
+  bazaleti_lake: 1.5,
+  tbilisi_sea: 2.0,
+  algeti_reservoir: 1.8,
+};
+
+function scaleGeneratedLake(g: GeneratedLakeGeometry, s: number): GeneratedLakeGeometry {
+  if (s === 1) return g;
+  return {
+    ...g,
+    minX: Number((g.minX * s).toFixed(1)),
+    maxX: Number((g.maxX * s).toFixed(1)),
+    minZ: Number((g.minZ * s).toFixed(1)),
+    maxZ: Number((g.maxZ * s).toFixed(1)),
+    shorelinePts: g.shorelinePts.map(([x, z]) => [Number((x * s).toFixed(1)), Number((z * s).toFixed(1))]),
+    depthPoints: g.depthPoints.map(([x, z, d]) => [Number((x * s).toFixed(1)), Number((z * s).toFixed(1)), d]),
+    reedZones: g.reedZones.map((r) => ({
+      ...r,
+      x: Number((r.x * s).toFixed(1)),
+      z: Number((r.z * s).toFixed(1)),
+      radius: Number((r.radius * s).toFixed(1)),
+    })),
+    walkableRects: g.walkableRects.map((r) => ({
+      minX: Number((r.minX * s).toFixed(1)),
+      maxX: Number((r.maxX * s).toFixed(1)),
+      minZ: Number((r.minZ * s).toFixed(1)),
+      maxZ: Number((r.maxZ * s).toFixed(1)),
+    })),
+    landmarks: g.landmarks.map((l) => ({
+      ...l,
+      x: Number((l.x * s).toFixed(1)),
+      z: Number((l.z * s).toFixed(1)),
+    })),
+    presetSpots: g.presetSpots.map((p) => ({
+      ...p,
+      x: Number((p.x * s).toFixed(1)),
+      z: Number((p.z * s).toFixed(1)),
+    })),
+  };
+}
+
+const turtle = scaleGeneratedLake(GENERATED_LAKES.turtle_lake, LAKE_XZ_SCALE.turtle_lake);
+const bazaleti = scaleGeneratedLake(GENERATED_LAKES.bazaleti_lake, LAKE_XZ_SCALE.bazaleti_lake);
+const tbilisi = scaleGeneratedLake(GENERATED_LAKES.tbilisi_sea, LAKE_XZ_SCALE.tbilisi_sea);
+const algeti = scaleGeneratedLake(GENERATED_LAKES.algeti_reservoir, LAKE_XZ_SCALE.algeti_reservoir);
+
+const SCALED_DEPTH_POINTS: Record<'turtle_lake' | 'bazaleti_lake' | 'tbilisi_sea' | 'algeti_reservoir', Array<[number, number, number]>> = {
+  turtle_lake: turtle.depthPoints,
+  bazaleti_lake: bazaleti.depthPoints,
+  tbilisi_sea: tbilisi.depthPoints,
+  algeti_reservoir: algeti.depthPoints,
+};
 
 // Re-order Turtle Lake so East Pier is the hero default spot #1!
 const turtleSpotsSorted = [...turtle.presetSpots].sort((a, b) =>
@@ -110,11 +164,12 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     maxDepthM: LISI_MAX_DEPTH_M,
     worldHalfX: LISI_WORLD_HALF_X,
     worldHalfZ: LISI_WORLD_HALF_Z,
-    minX: -106,
-    maxX: 107,
-    minZ: -70,
-    maxZ: 66,
-    fogScale: 1.0,
+    minX: Number((-106 * LISI_XZ_SCALE).toFixed(1)),
+    maxX: Number((107 * LISI_XZ_SCALE).toFixed(1)),
+    minZ: Number((-70 * LISI_XZ_SCALE).toFixed(1)),
+    maxZ: Number((66 * LISI_XZ_SCALE).toFixed(1)),
+    xzScale: LAKE_XZ_SCALE.lisi_lake,
+    fogScale: 0.48,
     waterDeepHex: '#0c3844',
     waterShallowHex: '#2b6f63',
     allowedSpecies: [
@@ -136,8 +191,18 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     walkableRects: LISI_PIER_WALK_RECTS,
     presetSpots: LISI_PRESET_SPOTS,
     landmarks: [
-      { name: 'SE Pier', type: 'pier', x: 60, z: 54 },
-      { name: 'Bathhouse', type: 'building', x: 14, z: 60 },
+      {
+        name: 'SE Pier',
+        type: 'pier',
+        x: Number((60 + LISI_PIER_DX).toFixed(1)),
+        z: Number((54 + LISI_PIER_DZ).toFixed(1)),
+      },
+      {
+        name: 'Bathhouse',
+        type: 'building',
+        x: Number((14 * LISI_XZ_SCALE).toFixed(1)),
+        z: Number((60 * LISI_XZ_SCALE).toFixed(1)),
+      },
     ],
   },
   turtle_lake: {
@@ -156,6 +221,7 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     maxX: turtle.maxX,
     minZ: turtle.minZ,
     maxZ: turtle.maxZ,
+    xzScale: LAKE_XZ_SCALE.turtle_lake,
     fogScale: 0.72,
     waterDeepHex: '#0a3538',
     waterShallowHex: '#24665c',
@@ -192,13 +258,14 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     coords: bazaleti.center,
     elevationM: bazaleti.elevationM,
     maxDepthM: bazaleti.maxDepthM,
-    worldHalfX: Math.max(Math.abs(bazaleti.minX), Math.abs(bazaleti.maxX)) + 40,
-    worldHalfZ: Math.max(Math.abs(bazaleti.minZ), Math.abs(bazaleti.maxZ)) + 40,
+    worldHalfX: Math.max(Math.abs(bazaleti.minX), Math.abs(bazaleti.maxX)) + 40 * LAKE_XZ_SCALE.bazaleti_lake,
+    worldHalfZ: Math.max(Math.abs(bazaleti.minZ), Math.abs(bazaleti.maxZ)) + 40 * LAKE_XZ_SCALE.bazaleti_lake,
     minX: bazaleti.minX,
     maxX: bazaleti.maxX,
     minZ: bazaleti.minZ,
     maxZ: bazaleti.maxZ,
-    fogScale: 0.45,
+    xzScale: LAKE_XZ_SCALE.bazaleti_lake,
+    fogScale: 0.34,
     waterDeepHex: '#0b383d',
     waterShallowHex: '#286c60',
     allowedSpecies: [
@@ -232,13 +299,14 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     coords: tbilisi.center,
     elevationM: tbilisi.elevationM,
     maxDepthM: tbilisi.maxDepthM,
-    worldHalfX: Math.max(Math.abs(tbilisi.minX), Math.abs(tbilisi.maxX)) + 60,
-    worldHalfZ: Math.max(Math.abs(tbilisi.minZ), Math.abs(tbilisi.maxZ)) + 60,
+    worldHalfX: Math.max(Math.abs(tbilisi.minX), Math.abs(tbilisi.maxX)) + 60 * LAKE_XZ_SCALE.tbilisi_sea,
+    worldHalfZ: Math.max(Math.abs(tbilisi.minZ), Math.abs(tbilisi.maxZ)) + 60 * LAKE_XZ_SCALE.tbilisi_sea,
     minX: tbilisi.minX,
     maxX: tbilisi.maxX,
     minZ: tbilisi.minZ,
     maxZ: tbilisi.maxZ,
-    fogScale: 0.24,
+    xzScale: LAKE_XZ_SCALE.tbilisi_sea,
+    fogScale: 0.16,
     waterDeepHex: '#062642',
     waterShallowHex: '#1f6e78',
     allowedSpecies: [
@@ -264,7 +332,12 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     walkableRects: tbilisi.walkableRects,
     presetSpots: tbilisi.presetSpots,
     landmarks: [
-      { name: 'Chronicles of Georgia', type: 'monument', x: -977.1, z: -851.4 },
+      {
+        name: 'Chronicles of Georgia',
+        type: 'monument',
+        x: Number((-977.1 * LAKE_XZ_SCALE.tbilisi_sea).toFixed(1)),
+        z: Number((-851.4 * LAKE_XZ_SCALE.tbilisi_sea).toFixed(1)),
+      },
       ...tbilisi.landmarks,
     ],
   },
@@ -278,13 +351,14 @@ export const LAKE_REGISTRY_MAP: Record<LakeId, LakeConfig> = {
     coords: algeti.center,
     elevationM: algeti.elevationM,
     maxDepthM: algeti.maxDepthM,
-    worldHalfX: Math.max(Math.abs(algeti.minX), Math.abs(algeti.maxX)) + 50,
-    worldHalfZ: Math.max(Math.abs(algeti.minZ), Math.abs(algeti.maxZ)) + 50,
+    worldHalfX: Math.max(Math.abs(algeti.minX), Math.abs(algeti.maxX)) + 50 * LAKE_XZ_SCALE.algeti_reservoir,
+    worldHalfZ: Math.max(Math.abs(algeti.minZ), Math.abs(algeti.maxZ)) + 50 * LAKE_XZ_SCALE.algeti_reservoir,
     minX: algeti.minX,
     maxX: algeti.maxX,
     minZ: algeti.minZ,
     maxZ: algeti.maxZ,
-    fogScale: 0.34,
+    xzScale: LAKE_XZ_SCALE.algeti_reservoir,
+    fogScale: 0.23,
     waterDeepHex: '#062336',
     waterShallowHex: '#1c5f60',
     allowedSpecies: [
@@ -382,13 +456,14 @@ export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
   }
   if (lakeId === 'lisi_lake') return getLisiLakeDepth(x, z);
   const cfg = getLakeConfig(lakeId);
-  const g = GENERATED_LAKES[lakeId];
+  const depthPoints = SCALED_DEPTH_POINTS[lakeId];
   const sd = signedDistPoly(x, z, cfg.shorelinePts);
   if (sd <= 0) return 0.25;
-  const soft = cfg.maxDepthM < 10 ? 1600 : 8000;
+  const s = cfg.xzScale;
+  const soft = (cfg.maxDepthM < 10 ? 1600 : 8000) * s * s;
   let wSum = 0;
   let dSum = 0;
-  for (const [sx, sz, d] of g.depthPoints) {
+  for (const [sx, sz, d] of depthPoints) {
     const dx = x - sx;
     const dz = z - sz;
     const w = 1 / (dx * dx + dz * dz + soft);
@@ -396,7 +471,7 @@ export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
     dSum += w * d;
   }
   const interp = wSum > 0 ? dSum / wSum : cfg.maxDepthM * 0.45;
-  const taperDist = Math.max(18, Math.min(cfg.maxX - cfg.minX, cfg.maxZ - cfg.minZ) * 0.08);
+  const taperDist = Math.min(42, Math.max(18, Math.min(cfg.maxX - cfg.minX, cfg.maxZ - cfg.minZ) * 0.06));
   const shoreFade = Math.min(1, Math.pow(sd / taperDist, 0.72));
   const depth = 0.45 + (interp - 0.45) * shoreFade;
   return Math.max(0.45, Math.min(cfg.maxDepthM, depth));
