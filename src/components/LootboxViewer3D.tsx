@@ -19,13 +19,13 @@ const TIER_GLB_FILE: Record<LootboxTierId, string> = {
 };
 
 const TIER_LIGHT_HEX: Record<LootboxTierId, number> = {
-  basic: 0xcbd5e1,
-  uncommon: 0x4ade80,
-  rare: 0x38bdf8,
+  basic: 0x38bdf8,
+  uncommon: 0xa78bfa,
+  rare: 0x2dd4bf,
   unique: 0xf59e0b,
 };
 
-// Exact moment (seconds at 24fps) when the lid bursts open + climax completes
+// Exact moment (seconds at 24fps) when the lid bursts open + items rocket out
 const TIER_REVEAL_SEC: Record<LootboxTierId, number> = {
   basic: 1.45,
   uncommon: 2.25,
@@ -33,13 +33,14 @@ const TIER_REVEAL_SEC: Record<LootboxTierId, number> = {
   unique: 4.10,
 };
 
+const LOOTBOX_ASSET_VERSION = 'v2';
 const gltfCache = new Map<LootboxTierId, Promise<GLTF>>();
 
 function loadLootboxGltf(tierId: LootboxTierId): Promise<GLTF> {
   const cached = gltfCache.get(tierId);
   if (cached) return cached;
   const loader = new GLTFLoader();
-  const url = `${import.meta.env.BASE_URL}models/${TIER_GLB_FILE[tierId]}`;
+  const url = `${import.meta.env.BASE_URL}models/${TIER_GLB_FILE[tierId]}?${LOOTBOX_ASSET_VERSION}`;
   const p = new Promise<GLTF>((resolve, reject) => {
     loader.load(url, resolve, undefined, reject);
   });
@@ -65,7 +66,7 @@ export function LootboxViewer3D({ tierId, openTrigger, onBurstReveal }: LootboxV
     pedestalRingMat: THREE.MeshStandardMaterial | null;
     innerLight: THREE.PointLight | null;
     mixer: THREE.AnimationMixer | null;
-    action: THREE.AnimationAction | null;
+    actions: THREE.AnimationAction[];
     currentTier: LootboxTierId | null;
     isPlayingOpen: boolean;
     openElapsed: number;
@@ -77,7 +78,7 @@ export function LootboxViewer3D({ tierId, openTrigger, onBurstReveal }: LootboxV
     pedestalRingMat: null,
     innerLight: null,
     mixer: null,
-    action: null,
+    actions: [],
     currentTier: null,
     isPlayingOpen: false,
     openElapsed: 0,
@@ -95,9 +96,9 @@ export function LootboxViewer3D({ tierId, openTrigger, onBurstReveal }: LootboxV
     const scene = new THREE.Scene();
     const width = Math.max(1, el.clientWidth);
     const height = Math.max(1, el.clientHeight);
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
-    camera.position.set(0, 1.38, 3.05);
-    camera.lookAt(0, 0.46, 0);
+    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
+    camera.position.set(0, 1.54, 3.55);
+    camera.lookAt(0, 0.58, 0);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -212,7 +213,7 @@ export function LootboxViewer3D({ tierId, openTrigger, onBurstReveal }: LootboxV
       ro.disconnect();
       st.mixer?.stopAllAction();
       st.mixer = null;
-      st.action = null;
+      st.actions = [];
       st.scene = null;
       st.stageGroup = null;
       renderer.dispose();
@@ -259,36 +260,40 @@ export function LootboxViewer3D({ tierId, openTrigger, onBurstReveal }: LootboxV
 
         const mixer = new THREE.AnimationMixer(model);
         st.mixer = mixer;
+        const actions: THREE.AnimationAction[] = [];
         if (gltf.animations && gltf.animations.length > 0) {
-          const action = mixer.clipAction(gltf.animations[0]);
-          action.setLoop(THREE.LoopOnce, 1);
-          action.clampWhenFinished = true;
-          action.reset();
-          action.paused = true;
-          action.play();
+          for (const clip of gltf.animations) {
+            const action = mixer.clipAction(clip);
+            action.setLoop(THREE.LoopOnce, 1);
+            action.clampWhenFinished = true;
+            action.reset();
+            action.paused = true;
+            action.play();
+            actions.push(action);
+          }
           mixer.setTime(0);
-          st.action = action;
-        } else {
-          st.action = null;
         }
+        st.actions = actions;
       })
       .catch((err) => {
         console.error('[LootboxViewer3D] Failed to load model:', err);
       });
   }, [tierId]);
 
-  // 3. Play the Blender opening animation with anticipation delay when openTrigger increments
+  // 3. Play all synced Blender opening animations (anticipation -> lid burst + shine + shooting items)
   useEffect(() => {
     if (openTrigger <= 0) return;
     const st = stateRef.current;
-    if (!st.mixer || !st.action) return;
+    if (!st.mixer || st.actions.length === 0) return;
 
     st.isPlayingOpen = true;
     st.openElapsed = 0;
     st.revealFired = false;
-    st.action.reset();
-    st.action.paused = false;
-    st.action.play();
+    for (const action of st.actions) {
+      action.reset();
+      action.paused = false;
+      action.play();
+    }
   }, [openTrigger]);
 
   return <div ref={mountRef} className="loot-3d-canvas" />;
