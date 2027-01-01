@@ -1044,11 +1044,11 @@ export async function fetchLiveLisiScanner(
         if (wSum > 0) {
           return Number(Math.max(0.25, Math.min(liveMaxDepthM, dSum / wSum)).toFixed(2));
         }
-        // Edge-of-bank fallback: nearest inside cell within radius 2
+        // Edge-of-bank fallback: nearest inside cell within radius 3
         let bestDistSq = Infinity;
         let nearestDepth: number | null = null;
-        for (let dr = -2; dr <= 2; dr++) {
-          for (let dc = -2; dc <= 2; dc++) {
+        for (let dr = -3; dr <= 3; dr++) {
+          for (let dc = -3; dc <= 3; dc++) {
             const c = c0 + dc;
             const r = r0 + dr;
             if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
@@ -1064,7 +1064,7 @@ export async function fetchLiveLisiScanner(
           }
         }
         if (nearestDepth !== null) {
-          return Number(Math.max(0.25, Math.min(1.2, nearestDepth * 0.65)).toFixed(2));
+          return Number(Math.max(0.35, Math.min(liveMaxDepthM, nearestDepth * 0.72)).toFixed(2));
         }
         return null;
       };

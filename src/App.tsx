@@ -1333,13 +1333,15 @@ export default function App() {
     (x: number, z: number, activeLakeId: LakeId, scSnap: LisiScannerSnapshot): number => {
       const liveDepth =
         scSnap.lakeId === activeLakeId ? scSnap.sampleLiveDepth?.(x, z) ?? null : null;
+      const bathDepth = liveDepth ?? getLakeDepth(x, z, activeLakeId);
+      // Only clamp to the 3D GLB mesh floor right at the visible shallow shoreline lip (< 0.95m)
+      // so lures never clip into the beach bank, without letting a shallow synthetic GLB floor
+      // override true deep scanner bathymetry (e.g. 10-45m on Tbilisi Sea / 20-58m on Algeti).
       const meshFloor = sceneRef.current?.getUnderwaterFloorDepth(x, z) ?? null;
-      if (liveDepth !== null && meshFloor !== null) {
-        return meshFloor < liveDepth && meshFloor < 6.0 ? meshFloor : liveDepth;
+      if (meshFloor !== null && meshFloor < 0.95 && meshFloor < bathDepth) {
+        return meshFloor;
       }
-      if (liveDepth !== null) return liveDepth;
-      if (meshFloor !== null) return meshFloor;
-      return getLakeDepth(x, z, activeLakeId);
+      return bathDepth;
     },
     []
   );
@@ -5163,7 +5165,7 @@ export default function App() {
             ? Math.min(fightMeshFloorNow, fightMeshFloorAhead)
             : fightMeshFloorNow ?? fightMeshFloorAhead;
         const safeBottomM =
-          fightMeshFloor !== null && fightMeshFloor !== undefined
+          fightMeshFloor !== null && fightMeshFloor !== undefined && fightMeshFloor < 1.35
             ? Math.min(s.bottomDepthM, fightMeshFloor)
             : s.bottomDepthM;
         const fishClearanceM = Math.max(0.20, (fish.lengthCm / 100) * 0.26);
@@ -7003,6 +7005,51 @@ export default function App() {
     const unsub = subscribeTimedEvent(timedEventState.current.eventId, setActiveEventDoc);
     return () => unsub();
   }, [timedEventState.current.eventId]);
+
+  // Auto-join any player into the live timed event when they are present on the lake where it is held
+  const autoJoinedEventRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!cloudProfileSettled || !profile?.playerId) return;
+    if (screen !== 'fishing') return;
+    if (!timedEventState.inWindow) return;
+    const def = timedEventState.current;
+    if (def.lakeId !== lakeId) return;
+    const pid = profile.playerId;
+    if (activeEventDoc?.eventId === def.eventId && activeEventDoc.participants?.[pid]) {
+      autoJoinedEventRef.current.add(`${def.eventId}:${pid}`);
+      return;
+    }
+    const dedupeKey = `${def.eventId}:${pid}`;
+    if (autoJoinedEventRef.current.has(dedupeKey)) return;
+    autoJoinedEventRef.current.add(dedupeKey);
+    let cancelled = false;
+    joinTimedEventAtomic(def, pid, profile.name).then((res) => {
+      if (cancelled) return;
+      if (res.ok) {
+        showToast(
+          t('toast.joinedLiveEvent', { count: res.count }),
+          'success',
+          4200
+        );
+      } else {
+        autoJoinedEventRef.current.delete(dedupeKey);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    cloudProfileSettled,
+    profile?.playerId,
+    profile?.name,
+    screen,
+    lakeId,
+    timedEventState.inWindow,
+    timedEventState.current,
+    activeEventDoc,
+    showToast,
+    t,
+  ]);
 
   const timedEventClaimBusyRef = useRef(false);
   const checkAndClaimTimedEventPrizes = useCallback(

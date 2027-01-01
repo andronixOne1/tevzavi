@@ -3,13 +3,26 @@ import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const REQUIRED_ANDROID_VERSION_CODE = 3
-const REQUIRED_ANDROID_VERSION_NAME = '1.2.1'
-const APP_VERSION = '1.9.11'
+function readAppVersionMeta() {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'))
+  const appVersionSrc = fs.readFileSync(path.resolve('src/engine/appVersion.ts'), 'utf8')
+  const appVersion =
+    appVersionSrc.match(/export const APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1] ??
+    pkg.version ??
+    '1.0.0'
+  const requiredAndroidVersionCode = Number(
+    appVersionSrc.match(/export const REQUIRED_ANDROID_VERSION_CODE\s*=\s*(\d+)/)?.[1] ?? 1
+  )
+  const requiredAndroidVersionName =
+    appVersionSrc.match(/export const REQUIRED_ANDROID_VERSION_NAME\s*=\s*['"]([^'"]+)['"]/)?.[1] ??
+    '1.0.0'
+  return { appVersion, requiredAndroidVersionCode, requiredAndroidVersionName }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {
   const buildId = command === 'serve' ? 'dev' : Date.now().toString(36)
+  const { appVersion, requiredAndroidVersionCode, requiredAndroidVersionName } = readAppVersionMeta()
 
   return {
     define: {
@@ -38,10 +51,10 @@ export default defineConfig(({ command }) => {
             path.join(outDir, 'version.json'),
             JSON.stringify(
               {
-                appVersion: APP_VERSION,
+                appVersion,
                 webBuildId: buildId,
-                requiredAndroidVersionCode: REQUIRED_ANDROID_VERSION_CODE,
-                requiredAndroidVersionName: REQUIRED_ANDROID_VERSION_NAME,
+                requiredAndroidVersionCode,
+                requiredAndroidVersionName,
                 builtAt: Date.now(),
               },
               null,

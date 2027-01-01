@@ -3376,11 +3376,24 @@ export function rollCatchLootDrops(
     const doubleRollChance = tier === 'trophy' ? Math.max(baseDoubleRoll, 0.35) : baseDoubleRoll;
     const trophyDouble = doubleRollChance > 0 && Math.random() < doubleRollChance;
     keysFound = trophyDouble ? 2 : 1;
-    if (rpgBonuses?.mythicDoubleRewards) {
-      keysFound *= 2;
+
+    // Key Finder % (e.g. Apex Leviathan +50% Keys, Gilded Fortune, gear rolls) also grants
+    // extra key quantity so high-tier key builds still scale once drop chance nears the cap.
+    const kfPct = Math.max(0, rpgBonuses?.keyFinderPct ?? 0);
+    if (kfPct > 0) {
+      const guaranteedExtra = Math.floor(kfPct / 100);
+      const fracExtra = (kfPct % 100) / 100;
+      keysFound += guaranteedExtra + (Math.random() < fracExtra ? 1 : 0);
     }
     if (rpgBonuses?.mythicKeySurge) {
       keysFound += 1;
+    }
+    if (rpgBonuses?.mythicDoubleRewards) {
+      keysFound *= 2;
+    }
+    const eventKeyMult = eventModifiers?.keyMult ?? 1.0;
+    if (eventKeyMult > 1.0) {
+      keysFound = Math.max(keysFound + 1, Math.round(keysFound * eventKeyMult));
     }
     working = addLootboxKeys(working, keysFound);
   }
