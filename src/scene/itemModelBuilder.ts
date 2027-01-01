@@ -414,8 +414,8 @@ export function buildItem3DGroup(
       new THREE.TorusGeometry(0.22, 0.026, 8, 18, Math.PI * 1.15),
       metalMat
     );
-    bend.position.set(0.46, -0.17, 0);
-    bend.rotation.z = -Math.PI * 0.55;
+    bend.position.set(0.46, 0.27, 0);
+    bend.rotation.z = -Math.PI * 0.6;
     content.add(bend);
 
     content.rotation.set(0.2, -0.55, 0.12);
