@@ -59,6 +59,7 @@ import {
 import {
   getBlackMarketItemMaxSelect,
   getBlackMarketOdds,
+  getGearFuseGroupKey,
   isItemLocked,
   isItemNew,
   type BlackMarketCategory,
@@ -285,11 +286,10 @@ export function CustomizePage({
   const dupCountMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const inst of instances) {
-      const er = getEffectiveGearRarity(inst);
-      if (er === 'basic') continue;
+      const key = getGearFuseGroupKey(gearKind, inst);
+      if (!key) continue;
       if (inst.instanceId === equippedId) continue;
       if (isItemLocked(profile, gearKind, inst.instanceId)) continue;
-      const key = `${inst.baseId}::${er}`;
       map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
@@ -299,11 +299,13 @@ export function CustomizePage({
     if (!activeInst || effRarity === 'basic' || curTemper >= MAX_TEMPER_LEVEL) {
       return [];
     }
+    const targetGroupKey = getGearFuseGroupKey(gearKind, activeInst);
+    if (!targetGroupKey) return [];
     return instances.filter((inst) => {
       if (inst.instanceId === activeInst.instanceId) return false;
       if (inst.instanceId === equippedId) return false;
       if (isItemLocked(profile, gearKind, inst.instanceId)) return false;
-      return inst.baseId === activeInst.baseId && getEffectiveGearRarity(inst) === effRarity;
+      return getGearFuseGroupKey(gearKind, inst) === targetGroupKey;
     });
   }, [activeInst, curTemper, effRarity, equippedId, gearKind, instances, profile]);
 
@@ -1234,11 +1236,11 @@ export function CustomizePage({
                 const eq = inst.instanceId === equippedId;
                 const isNew = isItemNew(profile, gearKind, inst.instanceId);
                 const isSel = activeInst?.instanceId === inst.instanceId;
-                const groupKey = `${inst.baseId}::${cardRarity}`;
-                const totalFreeSame = dupCountMap.get(groupKey) ?? 0;
+                const groupKey = getGearFuseGroupKey(gearKind, inst);
+                const totalFreeSame = groupKey ? dupCountMap.get(groupKey) ?? 0 : 0;
                 const selfCountsAsFree = !eq && !isItemLocked(profile, gearKind, inst.instanceId);
                 const hasFuseDup =
-                  cardRarity !== 'basic' &&
+                  Boolean(groupKey) &&
                   instTemper < MAX_TEMPER_LEVEL &&
                   (selfCountsAsFree ? totalFreeSame >= 2 : totalFreeSame >= 1);
                 const specSub = rodSpec
@@ -1540,6 +1542,16 @@ export function CustomizePage({
                               {eligibleDonors.map((donor) => {
                                 const isSel = activeDonor?.instanceId === donor.instanceId;
                                 const refund = Math.round((donor.investedUpgradeFc ?? 0) * 0.5);
+                                const dRod =
+                                  gearKind === 'rod' ? RODS.find((r) => r.id === donor.baseId) : undefined;
+                                const dReel =
+                                  gearKind === 'reel' ? REELS.find((r) => r.id === donor.baseId) : undefined;
+                                const dSpec = dRod ?? dReel;
+                                const dVariant = dRod
+                                  ? `${dRod.minTestG}–${dRod.maxTestG}g`
+                                  : dReel
+                                  ? `${t('info.size')} ${dReel.size}`
+                                  : '';
                                 return (
                                   <button
                                     key={donor.instanceId}
@@ -1551,20 +1563,30 @@ export function CustomizePage({
                                       setFusionFeedback(null);
                                     }}
                                   >
-                                    <div className="rpg-donor-stats">
-                                      {donor.stats.map((st, idx) => {
-                                        const isExtra =
-                                          getBonusHighlightTier(gearKind, st.id) === 'extra_rare';
-                                        return (
-                                          <span
-                                            key={`${st.id}-d-${idx}`}
-                                            className={`rpg-donor-chip ${isExtra ? 'extra-rare' : ''}`}
-                                          >
-                                            {isExtra && <Sparkles size={9} strokeWidth={2} />}
-                                            {formatStatLabel(st, lang)}
-                                          </span>
-                                        );
-                                      })}
+                                    <div className="rpg-donor-main">
+                                      {dSpec && (
+                                        <div className="rpg-donor-head">
+                                          <span className="rpg-donor-name">{dSpec.name}</span>
+                                          {dVariant && (
+                                            <span className="rpg-donor-variant">{dVariant}</span>
+                                          )}
+                                        </div>
+                                      )}
+                                      <div className="rpg-donor-stats">
+                                        {donor.stats.map((st, idx) => {
+                                          const isExtra =
+                                            getBonusHighlightTier(gearKind, st.id) === 'extra_rare';
+                                          return (
+                                            <span
+                                              key={`${st.id}-d-${idx}`}
+                                              className={`rpg-donor-chip ${isExtra ? 'extra-rare' : ''}`}
+                                            >
+                                              {isExtra && <Sparkles size={9} strokeWidth={2} />}
+                                              {formatStatLabel(st, lang)}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
                                     <div className="rpg-donor-meta">
                                       <span>{getUpgradeCount(donor)}/5</span>

@@ -1836,6 +1836,22 @@ export function rerollGearInstanceStat(
   return { profile: nextProfile, costFc, newStat };
 }
 
+export function getGearFuseGroupKey(
+  kind: 'rod' | 'reel',
+  inst: OwnedGearInstance
+): string | null {
+  const effRarity = getEffectiveGearRarity(inst);
+  if (effRarity === 'basic') return null;
+  const spec =
+    kind === 'rod'
+      ? RODS.find((r) => r.id === inst.baseId)
+      : REELS.find((r) => r.id === inst.baseId);
+  if (!spec) return null;
+  const setId = resolveGearSetId(inst.setId);
+  if (effRarity === 'set' && !setId) return null;
+  return `${spec.modelGroup}::${effRarity}::${setId ?? 'none'}`;
+}
+
 export function fuseGearDuplicate(
   profile: PlayerProfile,
   kind: 'rod' | 'reel',
@@ -1867,9 +1883,18 @@ export function fuseGearDuplicate(
   const target = list[tIdx];
   const donor = list[dIdx];
   const targetRarity = getEffectiveGearRarity(target);
-  const donorRarity = getEffectiveGearRarity(donor);
-  if (target.baseId !== donor.baseId || targetRarity !== donorRarity) {
-    return { profile, costFc: 0, refundFc: 0, error: 'Requires same model and same rarity.' };
+  const targetGroupKey = getGearFuseGroupKey(kind, target);
+  const donorGroupKey = getGearFuseGroupKey(kind, donor);
+  if (!targetGroupKey || !donorGroupKey || targetGroupKey !== donorGroupKey) {
+    return {
+      profile,
+      costFc: 0,
+      refundFc: 0,
+      error:
+        targetRarity === 'set'
+          ? 'Requires same model, same rarity, and same set.'
+          : 'Requires same model and same rarity.',
+    };
   }
   if (targetRarity === 'basic' || (target.stats?.length ?? 0) === 0) {
     return { profile, costFc: 0, refundFc: 0, error: 'Item has no stats to fuse.' };
@@ -1901,10 +1926,10 @@ export function fuseGearDuplicate(
   const nextLockedKeys = profile.lockedItemKeys?.filter((k) => k !== donorKey);
   const nextPresets = profile.presets?.map((p) => {
     if (kind === 'rod' && p.rodInstanceId === donorInstanceId) {
-      return { ...p, rodInstanceId: targetInstanceId };
+      return { ...p, rodId: target.baseId, rodInstanceId: targetInstanceId };
     }
     if (kind === 'reel' && p.reelInstanceId === donorInstanceId) {
-      return { ...p, reelInstanceId: targetInstanceId };
+      return { ...p, reelId: target.baseId, reelInstanceId: targetInstanceId };
     }
     return p;
   });

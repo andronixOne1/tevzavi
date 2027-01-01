@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.24';
+export const APP_VERSION = '1.9.25';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.25',
+    date: 'Jan 1, 2027',
+    title: 'Workshop Fusion: Same Set, Any Size/Test',
+    highlights: [
+      'Workshop Duplicate Fusion now matches items by model group, rarity, and exact Set — letting you fuse different tests/sizes of the same rod or reel (e.g., Stella 2500 + Stella 4000) while strictly blocking cross-Set or Set/non-Set fusion.',
+      'Donor cards now display each duplicate’s exact variant name and test/size.',
+      'Updated Workshop fusion copy across EN, RU, and KA.',
+    ],
+  },
   {
     version: '1.9.24',
     date: 'Jan 1, 2027',
