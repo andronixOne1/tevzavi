@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.25';
+export const APP_VERSION = '1.9.26';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.26',
+    date: 'Jan 1, 2027',
+    title: 'Mythic Vault Rebalance: Rare Cut & 4–5 Stat Drops',
+    highlights: [
+      'Slashed Sovereign Mythic Vault Rare chance from 55% to 10% and boosted Unique to 89% (Set 60% primary / 40% bonus, 1% Mythic kept).',
+      'Mythic Vault Unique and Set gear, braids, and lures now always roll 4–5 bonuses packed with Rare & Extra-Rare/Chase perks (lure species perks stay matched to light/heavy pools).',
+      'Added a dedicated Mythic Vault terminal roller so leaders & rigs also roll 4–5 stacked bonuses.',
+    ],
+  },
   {
     version: '1.9.25',
     date: 'Jan 1, 2027',

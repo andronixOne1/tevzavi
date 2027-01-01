@@ -2194,9 +2194,9 @@ export function rollSetItemStatsForLure(): RolledLureStat[] {
 
 /**
  * Sovereign 50-Key Mythic Vault stat rollers:
- * - Rare items roll 4-5 bonuses (guaranteed 4+!)
- * - Unique items roll 4 bonuses with 2+ extra-rare stats
- * - Set items roll 3-4 bonuses with a high (80%) chance of Unique/Extra-Rare bonuses!
+ * - Rare items roll 4-5 bonuses (55% chance for an extra-rare bonus)
+ * - Set items roll 4-5 bonuses (guaranteed 2+ extra-rare/chase, up to 4!)
+ * - Unique items roll 4-5 bonuses (guaranteed 3+ extra-rare/chase, up to 5!)
  */
 export function rollMythicVaultGearStats(rarity: ItemRarity): RolledStat[] {
   const used = new Set<GearStatId>();
@@ -2210,14 +2210,18 @@ export function rollMythicVaultGearStats(rarity: ItemRarity): RolledStat[] {
   };
 
   if (rarity === 'set') {
-    const total = Math.random() < 0.4 ? 4 : 3;
-    if (Math.random() < 0.8) {
-      const u1 = rollFrom(EXTRA_RARE_GEAR_STATS);
-      if (u1) out.push(u1);
+    const total = Math.random() < 0.42 ? 5 : 4;
+    for (let i = 0; i < 2; i++) {
+      const u = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u) out.push(u);
     }
-    if (Math.random() < 0.4) {
-      const u2 = rollFrom(EXTRA_RARE_GEAR_STATS);
-      if (u2) out.push(u2);
+    if (Math.random() < 0.65) {
+      const u3 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u3) out.push(u3);
+    }
+    if (Math.random() < 0.30) {
+      const u4 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u4) out.push(u4);
     }
     while (out.length < total) {
       const r = rollFrom(STANDARD_GEAR_STATS);
@@ -2228,13 +2232,20 @@ export function rollMythicVaultGearStats(rarity: ItemRarity): RolledStat[] {
   }
 
   if (rarity === 'unique') {
-    const u1 = rollFrom(EXTRA_RARE_GEAR_STATS);
-    if (u1) out.push(u1);
-    const u2 = rollFrom(EXTRA_RARE_GEAR_STATS);
-    if (u2) out.push(u2);
-    const u3 = rollFrom(Math.random() < 0.5 ? EXTRA_RARE_GEAR_STATS : STANDARD_GEAR_STATS);
-    if (u3) out.push(u3);
-    while (out.length < 4) {
+    const total = Math.random() < 0.45 ? 5 : 4;
+    for (let i = 0; i < 3; i++) {
+      const u = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u) out.push(u);
+    }
+    if (Math.random() < 0.55) {
+      const u4 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u4) out.push(u4);
+    }
+    if (total === 5 && out.length < total && Math.random() < 0.25) {
+      const u5 = rollFrom(EXTRA_RARE_GEAR_STATS);
+      if (u5) out.push(u5);
+    }
+    while (out.length < total) {
       const r = rollFrom(STANDARD_GEAR_STATS);
       if (!r) break;
       out.push(r);
@@ -2242,9 +2253,9 @@ export function rollMythicVaultGearStats(rarity: ItemRarity): RolledStat[] {
     return out;
   }
 
-  // Rare (or fallback): guaranteed 4+ bonuses (4 or 5!) with 45% chance for an extra-rare bonus
-  const total = Math.random() < 0.32 ? 5 : 4;
-  if (Math.random() < 0.45) {
+  // Rare (or fallback): guaranteed 4+ bonuses (4 or 5!) with 55% chance for an extra-rare bonus
+  const total = Math.random() < 0.35 ? 5 : 4;
+  if (Math.random() < 0.55) {
     const u = rollFrom(EXTRA_RARE_GEAR_STATS);
     if (u) out.push(u);
   }
@@ -2261,28 +2272,42 @@ export function rollMythicVaultBraidStats(rarity: ItemRarity): RolledBraidStat[]
   const uniqPool = BRAID_STAT_DEFS.filter((d) => d.tier === 'chase' || d.tier === 'rare');
   const used = new Set<BraidStatId>();
   const out: RolledBraidStat[] = [];
-  const pick = (pool: BraidStatDef[]) => {
+  const pick = (pool: BraidStatDef[]): boolean => {
     const avail = pool.filter((d) => !used.has(d.id));
-    if (avail.length === 0) return;
+    if (avail.length === 0) return false;
     const def = pickRandom(avail);
     used.add(def.id);
     out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minVal, def.maxVal) });
+    return true;
   };
   if (rarity === 'set') {
-    if (Math.random() < 0.78) pick(uniqPool);
-    if (Math.random() < 0.35) pick(uniqPool);
-    while (out.length < 3) pick(stdPool);
+    const total = Math.random() < 0.42 ? 5 : 4;
+    pick(uniqPool);
+    pick(uniqPool);
+    if (Math.random() < 0.60) pick(uniqPool);
+    if (Math.random() < 0.25) pick(uniqPool);
+    while (out.length < total) {
+      if (!pick(stdPool) && !pick(uniqPool)) break;
+    }
     return out;
   }
   if (rarity === 'unique') {
+    const total = Math.random() < 0.45 ? 5 : 4;
     pick(uniqPool);
     pick(uniqPool);
-    while (out.length < 4) pick(stdPool);
+    pick(uniqPool);
+    if (Math.random() < 0.50) pick(uniqPool);
+    while (out.length < total) {
+      if (!pick(stdPool) && !pick(uniqPool)) break;
+    }
     return out;
   }
-  // Rare: 4 bonuses!
-  if (Math.random() < 0.45) pick(uniqPool);
-  while (out.length < 4) pick(stdPool);
+  // Rare: 4 or 5 bonuses with 55% chance of a rare/chase stat
+  const total = Math.random() < 0.30 ? 5 : 4;
+  if (Math.random() < 0.55) pick(uniqPool);
+  while (out.length < total) {
+    if (!pick(stdPool) && !pick(uniqPool)) break;
+  }
   return out;
 }
 
@@ -2291,33 +2316,111 @@ export function rollMythicVaultLureStats(
   lure?: { category: 'softbait' | 'hardbait' | 'spoon'; lengthMm: number; weightG: number }
 ): RolledLureStat[] {
   const regular = LURE_SPECIAL_STATS.filter((s) => !s.isChase);
-  const chase = LURE_SPECIAL_STATS.filter((s) => s.isChase);
+  const generalChase = LURE_SPECIAL_STATS.filter((s) => s.isChase && !s.uniqueOnly);
+  const isLight = lure
+    ? lure.category === 'softbait'
+      ? lure.lengthMm <= 76
+      : lure.weightG <= 15
+    : false;
+  const isHeavy = lure
+    ? lure.category === 'softbait'
+      ? lure.lengthMm >= 76
+      : lure.weightG >= 15
+    : false;
+  const speciesChasePool = LURE_SPECIAL_STATS.filter(
+    (s) => s.uniqueOnly && ((s.lurePool === 'light' && isLight) || (s.lurePool === 'heavy' && isHeavy))
+  );
+  const eligibleChase = lure ? [...generalChase, ...speciesChasePool] : generalChase;
   const used = new Set<LureStatId>();
   const out: RolledLureStat[] = [];
-  const pick = (pool: typeof LURE_SPECIAL_STATS) => {
+  const pick = (pool: typeof LURE_SPECIAL_STATS): boolean => {
     const avail = pool.filter((s) => !used.has(s.id));
-    if (avail.length === 0) return;
+    if (avail.length === 0) return false;
     const def = pickRandom(avail);
     used.add(def.id);
     out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(def.minPct, def.maxPct) });
+    return true;
   };
-  void lure;
   if (rarity === 'set') {
-    if (Math.random() < 0.78) pick(chase);
-    if (Math.random() < 0.35) pick(chase);
-    while (out.length < 3) pick(regular);
+    const total = Math.random() < 0.42 ? 5 : 4;
+    pick(eligibleChase);
+    pick(eligibleChase);
+    if (Math.random() < 0.60) pick(eligibleChase);
+    if (Math.random() < 0.25) pick(eligibleChase);
+    while (out.length < total) {
+      if (!pick(regular) && !pick(eligibleChase)) break;
+    }
     return out;
   }
   if (rarity === 'unique') {
-    pick(chase);
-    pick(chase);
-    while (out.length < 4) pick(regular);
+    const total = Math.random() < 0.45 ? 5 : 4;
+    pick(eligibleChase);
+    pick(eligibleChase);
+    pick(eligibleChase);
+    if (Math.random() < 0.50) pick(eligibleChase);
+    while (out.length < total) {
+      if (!pick(regular) && !pick(eligibleChase)) break;
+    }
     return out;
   }
-  // Rare: 4 bonuses!
-  if (Math.random() < 0.45) pick(chase);
-  while (out.length < 4) pick(regular);
+  // Rare: 4 or 5 bonuses with 55% chance of a general chase stat
+  const total = Math.random() < 0.30 ? 5 : 4;
+  if (Math.random() < 0.55) pick(generalChase);
+  while (out.length < total) {
+    if (!pick(regular) && !pick(generalChase)) break;
+  }
   return out;
+}
+
+export function rollMythicVaultTerminalStats(
+  kind: 'leader' | 'rig',
+  rarity: ItemRarity,
+  opts?: { isWireLeader?: boolean }
+): RolledTerminalStat[] {
+  const result: RolledTerminalStat[] = [];
+  const used = new Set<TerminalStatId>();
+  const matchesKind = (d: TerminalStatDef) =>
+    (d.forKind === 'both' || d.forKind === kind) &&
+    !(opts?.isWireLeader && d.id === 'term_razor_guard');
+  const loFrac = rarity === 'unique' ? 0.55 : 0.35;
+  const rollVal = (def: TerminalStatDef): number => {
+    if (def.isBoolean) return 1;
+    const lo = Math.round(def.minVal + (def.maxVal - def.minVal) * loFrac);
+    return rollInt(Math.min(lo, def.maxVal), def.maxVal);
+  };
+  const pickFrom = (pool: TerminalStatDef[]): boolean => {
+    const avail = pool.filter((d) => !used.has(d.id));
+    if (avail.length === 0) return false;
+    const pick = avail[Math.floor(Math.random() * avail.length)];
+    used.add(pick.id);
+    result.push({ id: pick.id, value: rollVal(pick) });
+    return true;
+  };
+  const rarePool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'rare' && matchesKind(d));
+  const stdPool = TERMINAL_STAT_DEFS.filter((d) => d.tier === 'standard' && matchesKind(d));
+
+  if (rarity === 'unique') {
+    const total = Math.random() < 0.40 ? 5 : 4;
+    if (Math.random() < 0.45) {
+      result.push({ id: 'term_indestructible', value: 1 });
+      used.add('term_indestructible');
+    }
+    pickFrom(rarePool);
+    pickFrom(rarePool);
+    if (Math.random() < 0.55) pickFrom(rarePool);
+    while (result.length < total) {
+      if (!pickFrom(stdPool) && !pickFrom(rarePool)) break;
+    }
+    return result;
+  }
+
+  // Rare: 4 bonuses with guaranteed 1 rare stat + 45% chance for a 2nd
+  pickFrom(rarePool);
+  if (Math.random() < 0.45) pickFrom(rarePool);
+  while (result.length < 4) {
+    if (!pickFrom(stdPool) && !pickFrom(rarePool)) break;
+  }
+  return result;
 }
 
 /**
@@ -3015,9 +3118,9 @@ export const PLAYSTYLE_LOOTBOXES: PlaystyleLootboxSpec[] = [
     visualTier: 'mythic',
     keyCost: 50,
     accent: '#fb7185',
-    rates: { basic: 0, uncommon: 0, rare: 0.55, unique: 0.44, set: 0, mythic: 0.01 },
-    primarySetChance: 0.55,
-    bonusSetChance: 0.35,
+    rates: { basic: 0, uncommon: 0, rare: 0.10, unique: 0.89, set: 0, mythic: 0.01 },
+    primarySetChance: 0.60,
+    bonusSetChance: 0.40,
     setIds: ALL_GEAR_SET_IDS,
   },
 ];

@@ -75,6 +75,7 @@ import {
   rollMythicVaultBraidStats,
   rollMythicVaultGearStats,
   rollMythicVaultLureStats,
+  rollMythicVaultTerminalStats,
   rollSetItemStatsForGear,
   rollSetItemStatsForLure,
   rollTerminalStatsForRarity,
@@ -2238,14 +2239,24 @@ function rollCrateBonusTerminal(
       : ['mormyshka_rig', 'dropshot', 'cheburashka', 'jighead', 'jig_rig', 'texas', 'carolina'];
 
   const rolledRarity = rollRarityForCrate(crateId);
-  const rarity: ItemRarity = rolledRarity === 'basic' ? 'uncommon' : rolledRarity;
+  const rarity: ItemRarity =
+    rolledRarity === 'basic'
+      ? 'uncommon'
+      : rolledRarity === 'mythic'
+      ? 'unique'
+      : rolledRarity;
+  const isMythicVault = crateId === 'mythic_vault';
 
   if (Math.random() < 0.5) {
     const pickId = leaderIds[Math.floor(Math.random() * leaderIds.length)];
     const ld = LEADERS.find((l) => l.id === pickId) ?? LEADERS[1];
-    const rolledStats = rollTerminalStatsForRarity('leader', rarity, {
-      isWireLeader: ld.category === 'string_steel',
-    });
+    const rolledStats = isMythicVault
+      ? rollMythicVaultTerminalStats('leader', rarity, {
+          isWireLeader: ld.category === 'string_steel',
+        })
+      : rollTerminalStatsForRarity('leader', rarity, {
+          isWireLeader: ld.category === 'string_steel',
+        });
     const res = addTerminalInstanceToInventory(
       profile,
       'leader',
@@ -2272,7 +2283,9 @@ function rollCrateBonusTerminal(
   const pickId = rigIds[Math.floor(Math.random() * rigIds.length)];
   const rg = RIGS.find((r) => r.id === pickId) ?? RIGS[1];
   const wSpec = rollWeightForRig(rg.id, crateId);
-  const rolledStats = rollTerminalStatsForRarity('rig', rarity);
+  const rolledStats = isMythicVault
+    ? rollMythicVaultTerminalStats('rig', rarity)
+    : rollTerminalStatsForRarity('rig', rarity);
   const res = addTerminalInstanceToInventory(
     profile,
     'rig',
