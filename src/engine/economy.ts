@@ -3047,7 +3047,8 @@ export function rollCatchLootDrops(
   lengthCm: number,
   rpgBonuses?: AggregatedRpgBonuses,
   sizeCategory?: FishSizeCategory,
-  weightKg = 0
+  weightKg = 0,
+  eventModifiers?: { keyMult?: number }
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
   if (speciesId === 'goldfish') {
     return rollGoldfishJackpotDrops(profile, lengthCm);
@@ -3069,7 +3070,10 @@ export function rollCatchLootDrops(
     0,
     Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
   );
-  const keyMult = (1 + (rpgBonuses?.keyFinderPct ?? 0) / 100) * (rpgBonuses?.mythicKeySurge ? 2.0 : 1.0);
+  const keyMult =
+    (1 + (rpgBonuses?.keyFinderPct ?? 0) / 100) *
+    (rpgBonuses?.mythicKeySurge ? 2.0 : 1.0) *
+    (eventModifiers?.keyMult ?? 1.0);
   const treasureMult =
     (1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100) * (rpgBonuses?.mythicDoubleRewards ? 1.85 : 1.0);
   const tierKeyBonus = tier === 'trophy' ? 0.16 : tier === 'big' ? 0.04 : 0;

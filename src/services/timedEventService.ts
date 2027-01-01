@@ -11,9 +11,11 @@ import {
   MIN_EVENT_ANGLERS,
   getCompletedCompetitionSlots,
   getTimedEventForHourSlot,
+  type TimedEventCompetitionType,
   type TimedEventDef,
   type TimedEventKind,
 } from '../data/timedEvents';
+import type { BaseSpeciesId } from '../data/tackle';
 
 const EVENTS_COLL = 'timed_events';
 const PLAYERS_COLL = 'players';
@@ -24,12 +26,17 @@ export interface TimedEventEntry {
   lengthCm: number;
   weightKg: number;
   caughtAt: number;
+  catchCount?: number;
+  totalWeightKg?: number;
+  totalLengthCm?: number;
+  speciesCaught?: string[];
 }
 
 export interface TimedEventDoc {
   eventId: string;
   hourSlot: number;
   kind: TimedEventKind;
+  competitionType?: TimedEventCompetitionType;
   lakeId: string;
   targetSpecies?: string;
   bonusType?: string;
@@ -38,6 +45,32 @@ export interface TimedEventDoc {
   claimedBy?: Record<string, boolean>;
   activated: boolean;
   updatedAt: number;
+}
+
+export function sortTimedEventEntries(
+  entries: TimedEventEntry[],
+  compType: TimedEventCompetitionType = 'biggest_species'
+): TimedEventEntry[] {
+  return [...entries].sort((a, b) => {
+    if (compType === 'most_fish') {
+      const diff = (b.catchCount ?? 1) - (a.catchCount ?? 1);
+      if (diff !== 0) return diff;
+      return (b.totalLengthCm ?? b.lengthCm) - (a.totalLengthCm ?? a.lengthCm);
+    }
+    if (compType === 'total_weight') {
+      const diff = (b.totalWeightKg ?? b.weightKg) - (a.totalWeightKg ?? a.weightKg);
+      if (Math.abs(diff) > 0.0001) return diff;
+      return (b.catchCount ?? 1) - (a.catchCount ?? 1);
+    }
+    if (compType === 'species_hunter') {
+      const diff = (b.speciesCaught?.length ?? 1) - (a.speciesCaught?.length ?? 1);
+      if (diff !== 0) return diff;
+      return (b.totalLengthCm ?? b.lengthCm) - (a.totalLengthCm ?? a.lengthCm);
+    }
+    const diff = b.lengthCm - a.lengthCm;
+    if (Math.abs(diff) > 0.0001) return diff;
+    return b.weightKg - a.weightKg;
+  });
 }
 
 function sanitize<T>(obj: T): T {
@@ -80,6 +113,7 @@ export async function joinTimedEventAtomic(
           eventId: eventDef.eventId,
           hourSlot: eventDef.hourSlot,
           kind: eventDef.kind,
+          ...(eventDef.competitionType ? { competitionType: eventDef.competitionType } : {}),
           lakeId: eventDef.lakeId,
           ...(eventDef.targetSpecies ? { targetSpecies: eventDef.targetSpecies } : {}),
           ...(eventDef.bonusType ? { bonusType: eventDef.bonusType } : {}),
@@ -117,37 +151,78 @@ export async function joinTimedEventAtomic(
   }
 }
 
+export interface TimedEventCatchPayload {
+  baseSpecies: BaseSpeciesId;
+  lengthCm: number;
+  weightKg: number;
+}
+
 export async function submitTimedEventCatchAtomic(
   eventDef: TimedEventDef,
   playerId: string,
   playerName: string,
-  lengthCm: number,
-  weightKg: number
+  catches: TimedEventCatchPayload[]
 ): Promise<boolean> {
-  if (eventDef.kind !== 'competition') return false;
+  if (eventDef.kind !== 'competition' || catches.length === 0) return false;
+  const compType: TimedEventCompetitionType = eventDef.competitionType ?? 'biggest_species';
+  const qualifying =
+    compType === 'biggest_species'
+      ? catches.filter((c) => c.baseSpecies === eventDef.targetSpecies)
+      : catches;
+  if (qualifying.length === 0) return false;
+
   const ref = doc(db, EVENTS_COLL, eventDef.eventId);
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       const now = Date.now();
+      const buildNextEntry = (existing?: TimedEventEntry): TimedEventEntry | null => {
+        if (compType === 'biggest_species') {
+          const best = qualifying.reduce((acc, c) => (c.lengthCm > acc.lengthCm ? c : acc));
+          if (existing && existing.lengthCm >= best.lengthCm) return null;
+          return {
+            playerId,
+            playerName: playerName.slice(0, 24),
+            lengthCm: Number(best.lengthCm.toFixed(1)),
+            weightKg: Number(best.weightKg.toFixed(2)),
+            caughtAt: now,
+            catchCount: (existing?.catchCount ?? 0) + qualifying.length,
+            totalLengthCm: Number(((existing?.totalLengthCm ?? 0) + best.lengthCm).toFixed(1)),
+            totalWeightKg: Number(((existing?.totalWeightKg ?? 0) + best.weightKg).toFixed(2)),
+          };
+        }
+        const sumLen = qualifying.reduce((s, c) => s + c.lengthCm, 0);
+        const sumWt = qualifying.reduce((s, c) => s + c.weightKg, 0);
+        const maxLen = Math.max(...qualifying.map((c) => c.lengthCm));
+        const maxWt = Math.max(...qualifying.map((c) => c.weightKg));
+        const speciesSet = new Set<string>(existing?.speciesCaught ?? []);
+        for (const c of qualifying) speciesSet.add(c.baseSpecies);
+        return {
+          playerId,
+          playerName: playerName.slice(0, 24),
+          lengthCm: Number(Math.max(existing?.lengthCm ?? 0, maxLen).toFixed(1)),
+          weightKg: Number(Math.max(existing?.weightKg ?? 0, maxWt).toFixed(2)),
+          caughtAt: now,
+          catchCount: (existing?.catchCount ?? 0) + qualifying.length,
+          totalLengthCm: Number(((existing?.totalLengthCm ?? 0) + sumLen).toFixed(1)),
+          totalWeightKg: Number(((existing?.totalWeightKg ?? 0) + sumWt).toFixed(2)),
+          speciesCaught: Array.from(speciesSet),
+        };
+      };
+
       if (!snap.exists()) {
+        const entry = buildNextEntry();
+        if (!entry) return false;
         const fresh: TimedEventDoc = {
           eventId: eventDef.eventId,
           hourSlot: eventDef.hourSlot,
           kind: eventDef.kind,
+          ...(eventDef.competitionType ? { competitionType: eventDef.competitionType } : {}),
           lakeId: eventDef.lakeId,
           ...(eventDef.targetSpecies ? { targetSpecies: eventDef.targetSpecies } : {}),
           ...(eventDef.bonusType ? { bonusType: eventDef.bonusType } : {}),
           participants: { [playerId]: { name: playerName.slice(0, 24), joinedAt: now } },
-          entries: {
-            [playerId]: {
-              playerId,
-              playerName: playerName.slice(0, 24),
-              lengthCm: Number(lengthCm.toFixed(1)),
-              weightKg: Number(weightKg.toFixed(2)),
-              caughtAt: now,
-            },
-          },
+          entries: { [playerId]: entry },
           claimedBy: {},
           activated: 1 >= MIN_EVENT_ANGLERS,
           updatedAt: now,
@@ -158,19 +233,13 @@ export async function submitTimedEventCatchAtomic(
       const cur = snap.data() as TimedEventDoc;
       const participants = { ...(cur.participants ?? {}) };
       if (!participants[playerId]) {
-        participants[playerId] = { name: playerName.slice(0, 24), joinedAt: Date.now() };
+        participants[playerId] = { name: playerName.slice(0, 24), joinedAt: now };
       }
       const activated = Boolean(cur.activated) || Object.keys(participants).length >= MIN_EVENT_ANGLERS;
       const entries = { ...(cur.entries ?? {}) };
-      const existing = entries[playerId];
-      if (existing && existing.lengthCm >= lengthCm) return false;
-      entries[playerId] = {
-        playerId,
-        playerName: playerName.slice(0, 24),
-        lengthCm: Number(lengthCm.toFixed(1)),
-        weightKg: Number(weightKg.toFixed(2)),
-        caughtAt: Date.now(),
-      };
+      const nextEntry = buildNextEntry(entries[playerId]);
+      if (!nextEntry) return false;
+      entries[playerId] = nextEntry;
       tx.set(
         ref,
         sanitize({
@@ -178,7 +247,7 @@ export async function submitTimedEventCatchAtomic(
           participants,
           entries,
           activated,
-          updatedAt: Date.now(),
+          updatedAt: now,
         })
       );
       return true;
@@ -247,7 +316,10 @@ export async function claimCompletedTimedEventPrizeAtomic(
     const preEv = preSnap.data() as TimedEventDoc;
     if (MIN_EVENT_ANGLERS > 0 && !preEv.activated) return { coins: 0, keys: 0, checked: true };
     if (preEv.claimedBy?.[playerId]) return { coins: 0, keys: 0, checked: true };
-    const preSorted = Object.values(preEv.entries ?? {}).sort((a, b) => b.lengthCm - a.lengthCm);
+    const preSorted = sortTimedEventEntries(
+      Object.values(preEv.entries ?? {}),
+      def.competitionType ?? 'biggest_species'
+    );
     const preRankIdx = preSorted.findIndex((e) => e.playerId === playerId);
     if (preRankIdx < 0 || preRankIdx >= 3) return { coins: 0, keys: 0, checked: true };
 
@@ -259,7 +331,10 @@ export async function claimCompletedTimedEventPrizeAtomic(
       const ev = evSnap.data() as TimedEventDoc;
       if (MIN_EVENT_ANGLERS > 0 && !ev.activated) return null;
       if (ev.claimedBy?.[playerId]) return null;
-      const sorted = Object.values(ev.entries ?? {}).sort((a, b) => b.lengthCm - a.lengthCm);
+      const sorted = sortTimedEventEntries(
+        Object.values(ev.entries ?? {}),
+        def.competitionType ?? 'biggest_species'
+      );
       const rankIdx = sorted.findIndex((e) => e.playerId === playerId);
       if (rankIdx < 0 || rankIdx >= 3) return null;
       const prize = EVENT_COMP_PRIZES[rankIdx];

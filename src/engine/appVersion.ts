@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.22';
+export const APP_VERSION = '1.9.23';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.23',
+    date: 'Jan 1, 2027',
+    title: 'New Timed Events & Golden Ring Window',
+    highlights: [
+      'Added 3 new Open Cup competition formats: Most Fish Caught, Heaviest Total Bag, and Species Hunter (all fish on the event lake count!).',
+      'Added 3 new bonus windows: Golden Ring Event (every 5 catches spawns a Golden Ring — strictly non-duplicated with the Mythic Golden Ring perk), 2× Lootbox Keys, and +30% Trophy Size.',
+      'Full EN/RU/KA labels and format-specific leaderboards inside Timed Events.',
+    ],
+  },
   {
     version: '1.9.22',
     date: 'Jan 1, 2027',

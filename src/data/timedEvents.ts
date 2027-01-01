@@ -2,20 +2,39 @@ import type { BaseSpeciesId } from './tackle';
 import { ALL_LAKE_IDS, getLakeConfig, type LakeId } from './lakesRegistry';
 import { getLakeBaseSpecies } from './fishpedia';
 import { computeSolarLightCondition } from '../engine/solarLight';
+import { translateSpeciesName, type AppLang } from '../i18n/translations';
 
 export const MIN_EVENT_ANGLERS = 0;
 export const EVENT_WINDOW_MS = 30 * 60 * 1000;
 export const HOUR_MS = 60 * 60 * 1000;
+export const EVENT_GOLDEN_RING_TARGET_CATCHES = 5;
 
 export type TimedEventKind = 'competition' | 'bonus';
-export type TimedEventBonusType = 'goldfish_2x' | 'fc_plus_40' | 'activity_plus_30';
-export type TimedEventCategory = 'whitefish_finesse' | 'twilight' | 'nocturnal' | 'predator';
+export type TimedEventCompetitionType =
+  | 'biggest_species'
+  | 'most_fish'
+  | 'total_weight'
+  | 'species_hunter';
+export type TimedEventBonusType =
+  | 'goldfish_2x'
+  | 'golden_ring'
+  | 'fc_plus_40'
+  | 'keys_2x'
+  | 'activity_plus_30'
+  | 'trophy_surge';
+export type TimedEventCategory =
+  | 'whitefish_finesse'
+  | 'twilight'
+  | 'nocturnal'
+  | 'predator'
+  | 'open_cup';
 
 export interface TimedEventDef {
   eventId: string;
   hourSlot: number;
   kind: TimedEventKind;
   lakeId: LakeId;
+  competitionType?: TimedEventCompetitionType;
   targetSpecies?: BaseSpeciesId;
   bonusType?: TimedEventBonusType;
   eventCategory?: TimedEventCategory;
@@ -56,6 +75,48 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
   const isCompetition = Math.abs(hourSlot) % 2 === 0;
 
   if (isCompetition) {
+    const compIdx = Math.floor(Math.abs(hourSlot) / 2);
+    const compCycle = compIdx % 6;
+    if (compCycle === 1) {
+      return {
+        eventId: `ev_${hourSlot}`,
+        hourSlot,
+        kind: 'competition',
+        lakeId,
+        competitionType: 'most_fish',
+        eventCategory: 'open_cup',
+        startAt,
+        endAt,
+        nextStartAt,
+      };
+    }
+    if (compCycle === 3) {
+      return {
+        eventId: `ev_${hourSlot}`,
+        hourSlot,
+        kind: 'competition',
+        lakeId,
+        competitionType: 'total_weight',
+        eventCategory: 'open_cup',
+        startAt,
+        endAt,
+        nextStartAt,
+      };
+    }
+    if (compCycle === 5) {
+      return {
+        eventId: `ev_${hourSlot}`,
+        hourSlot,
+        kind: 'competition',
+        lakeId,
+        competitionType: 'species_hunter',
+        eventCategory: 'open_cup',
+        startAt,
+        endAt,
+        nextStartAt,
+      };
+    }
+
     const allLakeSpecies: BaseSpeciesId[] = getLakeBaseSpecies(lakeId).filter(
       (sp) => sp !== 'goldfish'
     );
@@ -88,7 +149,7 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
         (sp) => !NOCTURNAL_SPECIES.has(sp) && !DAYTIME_WHITEFISH_FINESSE.has(sp)
       );
       candidates =
-        daytimeWf.length > 0 && Math.abs(hourSlot / 2) % 3 !== 2
+        daytimeWf.length > 0 && compIdx % 3 !== 2
           ? daytimeWf
           : [...daytimeWf, ...daytimeOther];
       eventCategory = daytimeWf.length > 0 ? 'whitefish_finesse' : 'predator';
@@ -105,6 +166,7 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
       hourSlot,
       kind: 'competition',
       lakeId,
+      competitionType: 'biggest_species',
       targetSpecies,
       eventCategory,
       startAt,
@@ -113,7 +175,14 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
     };
   }
 
-  const bonusTypes: TimedEventBonusType[] = ['goldfish_2x', 'fc_plus_40', 'activity_plus_30'];
+  const bonusTypes: TimedEventBonusType[] = [
+    'goldfish_2x',
+    'golden_ring',
+    'fc_plus_40',
+    'keys_2x',
+    'activity_plus_30',
+    'trophy_surge',
+  ];
   const bonusType = bonusTypes[Math.floor(Math.abs(hourSlot) / 2) % bonusTypes.length];
   return {
     eventId: `ev_${hourSlot}`,
@@ -125,6 +194,58 @@ export function getTimedEventForHourSlot(hourSlot: number): TimedEventDef {
     endAt,
     nextStartAt,
   };
+}
+
+export function formatTimedEventTitle(
+  def: TimedEventDef,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  lang: AppLang
+): string {
+  if (def.kind === 'competition') {
+    const compType = def.competitionType ?? 'biggest_species';
+    if (compType === 'most_fish') return t('ev.compMostFish');
+    if (compType === 'total_weight') return t('ev.compTotalWeight');
+    if (compType === 'species_hunter') return t('ev.compSpeciesHunter');
+    return `${t('ev.biggest')} ${translateSpeciesName(def.targetSpecies ?? 'perch', lang)}`;
+  }
+  switch (def.bonusType) {
+    case 'goldfish_2x':
+      return t('ev.bonusGoldfish');
+    case 'golden_ring':
+      return t('ev.bonusGoldenRing');
+    case 'fc_plus_40':
+      return t('ev.bonusFc');
+    case 'keys_2x':
+      return t('ev.bonusKeys');
+    case 'trophy_surge':
+      return t('ev.bonusTrophySurge');
+    case 'activity_plus_30':
+    default:
+      return t('ev.bonusActivity');
+  }
+}
+
+export function formatTimedEventDesc(
+  def: TimedEventDef,
+  t: (key: string, vars?: Record<string, string | number>) => string
+): string {
+  if (def.kind === 'competition') {
+    const compType = def.competitionType ?? 'biggest_species';
+    if (compType === 'most_fish') return t('ev.compMostFishDesc');
+    if (compType === 'total_weight') return t('ev.compTotalWeightDesc');
+    if (compType === 'species_hunter') return t('ev.compSpeciesDesc');
+    return t('ev.compPrizeDesc');
+  }
+  switch (def.bonusType) {
+    case 'golden_ring':
+      return t('ev.bonusGoldenRingDesc', { n: EVENT_GOLDEN_RING_TARGET_CATCHES });
+    case 'keys_2x':
+      return t('ev.bonusKeysDesc');
+    case 'trophy_surge':
+      return t('ev.bonusTrophyDesc');
+    default:
+      return t('ev.bonusDesc');
+  }
 }
 
 export function getTimedEventState(nowMs = Date.now()): {

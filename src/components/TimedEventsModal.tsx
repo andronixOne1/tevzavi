@@ -4,14 +4,20 @@ import { Check, Coins, KeyRound, Radio, Timer, Trophy, Users, X } from 'lucide-r
 import {
   EVENT_COMP_PRIZES,
   formatCountdownMs,
+  formatTimedEventDesc,
+  formatTimedEventTitle,
   getTimedEventForHourSlot,
   getTimedEventState,
   type TimedEventDef,
 } from '../data/timedEvents';
-import type { TimedEventDoc } from '../services/timedEventService';
+import {
+  sortTimedEventEntries,
+  type TimedEventDoc,
+  type TimedEventEntry,
+} from '../services/timedEventService';
 import type { LakeId } from '../data/lakesRegistry';
 import { useI18n } from '../i18n/I18nContext';
-import { translateLakeName, translateSpeciesName } from '../i18n/translations';
+import { translateLakeName } from '../i18n/translations';
 
 interface TimedEventsModalProps {
   eventDoc: TimedEventDoc | null;
@@ -47,21 +53,31 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
   const pCount = participants.length;
   const activated = inWindow;
   const joined = Boolean(eventDoc?.participants?.[myPlayerId]);
-  const sortedEntries = Object.values(eventDoc?.entries ?? {}).sort(
-    (a, b) => b.lengthCm - a.lengthCm
+  const compType = current.competitionType ?? 'biggest_species';
+  const sortedEntries = sortTimedEventEntries(
+    Object.values(eventDoc?.entries ?? {}),
+    compType
   );
 
-  const eventTitle = (def: TimedEventDef) =>
-    def.kind === 'competition'
-      ? `${t('ev.biggest')} ${translateSpeciesName(def.targetSpecies ?? 'perch', lang)}`
-      : def.bonusType === 'goldfish_2x'
-      ? t('ev.bonusGoldfish')
-      : def.bonusType === 'fc_plus_40'
-      ? t('ev.bonusFc')
-      : t('ev.bonusActivity');
+  const eventTitle = (def: TimedEventDef) => formatTimedEventTitle(def, t, lang);
+  const eventDesc = (def: TimedEventDef) => formatTimedEventDesc(def, t);
+
+  const formatEntryMetric = (e: TimedEventEntry) => {
+    if (compType === 'most_fish') {
+      return `${e.catchCount ?? 0} ${t('ev.unitFish')} · ${(e.totalLengthCm ?? e.lengthCm).toFixed(0)} cm`;
+    }
+    if (compType === 'total_weight') {
+      return `${(e.totalWeightKg ?? e.weightKg).toFixed(2)} kg · ${e.catchCount ?? 0} ${t('ev.unitFish')}`;
+    }
+    if (compType === 'species_hunter') {
+      return `${e.speciesCaught?.length ?? 0} ${t('ev.unitSpecies')} · ${(e.totalLengthCm ?? e.lengthCm).toFixed(0)} cm`;
+    }
+    return `${e.lengthCm.toFixed(1)} cm · ${e.weightKg.toFixed(2)} kg`;
+  };
 
   const eventCatLabel = (def: TimedEventDef) => {
     if (def.kind !== 'competition' || !def.eventCategory) return null;
+    if (def.eventCategory === 'open_cup') return t('ev.catOpenCup');
     if (def.eventCategory === 'whitefish_finesse') return t('ev.catWhitefish');
     if (def.eventCategory === 'twilight') return t('ev.catTwilight');
     if (def.eventCategory === 'nocturnal') return t('ev.catNocturnal');
@@ -97,10 +113,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
               </div>
               <h3 className="ev-title">{eventTitle(current)}</h3>
               <p className="ev-desc">
-                {translateLakeName(current.lakeId, lang, true)} ·{' '}
-                {current.kind === 'competition'
-                  ? t('ev.compPrizeDesc')
-                  : t('ev.bonusDesc')}
+                {translateLakeName(current.lakeId, lang, true)} · {eventDesc(current)}
               </p>
 
               {/* Live Participants */}
@@ -208,7 +221,7 @@ export const TimedEventsModal: React.FC<TimedEventsModalProps> = ({
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <strong style={{ fontSize: '0.78rem', color: '#fff' }}>{e.playerName}</strong>
                         <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)' }}>
-                          {e.lengthCm.toFixed(1)} cm · {e.weightKg.toFixed(2)} kg
+                          {formatEntryMetric(e)}
                         </div>
                       </div>
                       {prize && (

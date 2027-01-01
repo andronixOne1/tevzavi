@@ -407,8 +407,8 @@
   background: linear-gradient(135deg, rgba(34, 197, 94, 0.16), rgba(245, 158, 11, 0.08) 55%, rgba(16, 19, 30, 0.96));
   box-shadow: 0 0 26px rgba(34, 197, 94, 0.16);
 }
-.ev-title { margin: 0; font-family: var(--font-display); font-size: 1rem; color: #fff; }
-.ev-desc { margin: 0; font-size: 0.7rem; color: var(--text-secondary); line-height: 1.4; }
+.ev-title { margin: 0; font-family: var(--font-display); font-size: clamp(0.9rem, 4vw, 1rem); color: #fff; overflow-wrap: break-word; }
+.ev-desc { margin: 0; font-size: 0.7rem; color: var(--text-secondary); line-height: 1.4; overflow-wrap: break-word; }
 
 .ev-activation-box {
   padding: 9px 10px;
@@ -510,8 +510,12 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  overflow: hidden;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
 }
+.ev-hud-pill > svg,
+.ev-hud-pill > span:not(:first-of-type) { flex-shrink: 0; }
+.ev-hud-pill > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-hud-pill.live { border-color: rgba(34, 197, 94, 0.65); }
 .ev-hud-pill.below-challenge { top: calc(124px + env(safe-area-inset-top, 0px)); }
 
@@ -1224,13 +1228,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ev-lb-row > div > div {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
+.ev-lb-row .ct-rewards {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
 .ev-next-card {
   flex-wrap: wrap;
   row-gap: 4px;
 }
 .ev-next-card > span {
+  flex: 1 1 170px;
   min-width: 0;
   overflow-wrap: break-word;
+  line-height: 1.35;
+}
+.ev-next-card > strong {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #fff;
 }
 
 /* 4. Catch Showcase Drop Tray (320px–390px) */

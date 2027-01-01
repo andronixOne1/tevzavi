@@ -148,7 +148,9 @@ import {
   rerollDailyContract,
 } from './data/contracts';
 import {
+  EVENT_GOLDEN_RING_TARGET_CATCHES,
   formatCountdownMs,
+  formatTimedEventTitle,
   getTimedEventState,
   type TimedEventDef,
 } from './data/timedEvents';
@@ -642,6 +644,7 @@ export default function App() {
     goldenRingLive: boolean;
     goldenRingTimeLeftS: number;
     goldenCastActive: boolean;
+    eventGoldenRingCatches: number;
   }>(() => {
     const initSpot = getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0];
     return {
@@ -666,6 +669,7 @@ export default function App() {
       goldenRingLive: false,
       goldenRingTimeLeftS: 0,
       goldenCastActive: false,
+      eventGoldenRingCatches: 0,
     };
   });
 
@@ -888,8 +892,12 @@ export default function App() {
     goldenRingRadiusM: 3.2,
     goldenRingTimerS: 0,
     goldenRingRetryCooldownS: 0,
+    goldenRingSource: null as 'mythic' | 'event' | null,
     goldenCastActive: false,
+    goldenCastSource: null as 'mythic' | 'event' | null,
     goldenCastElapsedS: 0,
+    eventGoldenRingEventId: null as string | null,
+    eventGoldenRingCatches: 0,
     santaCarpussyCastActive: false,
     santaCarpussyElapsedS: 0,
   });
@@ -1429,6 +1437,7 @@ export default function App() {
     s.moveForward = 0;
     s.moveStrafe = 0;
     s.goldenCastActive = false;
+    s.goldenCastSource = null;
     s.goldenCastElapsedS = 0;
     s.santaCarpussyCastActive = false;
     s.santaCarpussyElapsedS = 0;
@@ -1538,14 +1547,25 @@ export default function App() {
             Math.max(0.1, s.lureDepthM) + 0.8
           ),
         }
-      : createHookedFish(
-          s.biteSpecies,
-          ld.lure.lengthMm,
-          Math.max(4, s.lureDistanceM),
-          Math.max(0.1, s.lureDepthM),
-          rpg,
-          maxDepthCap
-        );
+      : (() => {
+          const evHook = getTimedEventState(Date.now());
+          const isTrophyEvent =
+            evHook.inWindow &&
+            evHook.current.kind === 'bonus' &&
+            evHook.current.bonusType === 'trophy_surge' &&
+            evHook.current.lakeId === latestPropsRef.current.lakeId;
+          const fishRpg = isTrophyEvent
+            ? { ...rpg, biggerFishPct: (rpg.biggerFishPct ?? 0) + 30 }
+            : rpg;
+          return createHookedFish(
+            s.biteSpecies,
+            ld.lure.lengthMm,
+            Math.max(4, s.lureDistanceM),
+            Math.max(0.1, s.lureDepthM),
+            fishRpg,
+            maxDepthCap
+          );
+        })();
     s.pendingBiteFish = null;
     s.hookedFish = fish;
     s.fishFacingMode = 'away';
@@ -3052,11 +3072,43 @@ export default function App() {
       const maxLakeRay = getMaxWaterDistanceAlongRay(sp, totalYaw, activeLakeId, sceneRef.current);
       const maxAllowedCast = Math.min(ph.maxCastDistanceM, maxLakeRay);
 
-      // Mythic Golden Ring skill-shot loop (charges over 35 active catches while equipped)
+      // Golden Ring skill-shot loop — mutually exclusive between Golden Ring Event & Mythic perk (never duplicates!)
       const rpgRing = latestPropsRef.current.rpgBonuses;
       const profRing = latestPropsRef.current.profile;
+      const evRingState = getTimedEventState(Date.now());
+      const isGoldenRingEventLive =
+        evRingState.inWindow &&
+        evRingState.current.kind === 'bonus' &&
+        evRingState.current.bonusType === 'golden_ring' &&
+        evRingState.current.lakeId === activeLakeId;
+      if (isGoldenRingEventLive && s.eventGoldenRingEventId !== evRingState.current.eventId) {
+        s.eventGoldenRingEventId = evRingState.current.eventId;
+        s.eventGoldenRingCatches = 0;
+        if (s.goldenRingActive && s.goldenRingSource === 'mythic') {
+          s.goldenRingActive = false;
+          s.goldenRingTimerS = 0;
+          s.goldenRingSource = null;
+        }
+      } else if (!isGoldenRingEventLive && s.goldenRingSource === 'event') {
+        s.goldenRingActive = false;
+        s.goldenRingTimerS = 0;
+        s.goldenRingSource = null;
+      }
+
+      const activeRingSource: 'event' | 'mythic' | null = isGoldenRingEventLive
+        ? 'event'
+        : rpgRing.mythicGoldenRing && profRing
+        ? 'mythic'
+        : null;
+      const activeRingReady =
+        activeRingSource === 'event'
+          ? s.eventGoldenRingCatches >= EVENT_GOLDEN_RING_TARGET_CATCHES
+          : activeRingSource === 'mythic'
+          ? (profRing?.mythicGoldenRingCatches ?? 0) >= MYTHIC_GOLDEN_RING_TARGET_CATCHES
+          : false;
+
       s.goldenRingRetryCooldownS = Math.max(0, s.goldenRingRetryCooldownS - dt);
-      if (rpgRing.mythicGoldenRing && profRing && (profRing.mythicGoldenRingCatches ?? 0) >= MYTHIC_GOLDEN_RING_TARGET_CATCHES) {
+      if (activeRingSource && activeRingReady) {
         if (s.goldenRingActive) {
           if (s.phase !== 'casting') {
             s.goldenRingTimerS -= dt;
@@ -3066,6 +3118,7 @@ export default function App() {
           if (s.goldenRingTimerS <= 0) {
             s.goldenRingActive = false;
             s.goldenRingTimerS = 0;
+            s.goldenRingSource = null;
             s.goldenRingRetryCooldownS = 10;
           }
         } else if (
@@ -3089,12 +3142,14 @@ export default function App() {
           s.goldenRingRadiusM = 3.2;
           s.goldenRingTimerS = 5.0;
           s.goldenRingActive = true;
+          s.goldenRingSource = activeRingSource;
           playLootboxRevealSfx('mythic');
           showToast(latestPropsRef.current.t('hud.goldenRingAppeared'), 'success', 4200);
         }
-      } else if (s.goldenRingActive && !rpgRing.mythicGoldenRing) {
+      } else if (s.goldenRingActive && (!activeRingSource || !activeRingReady)) {
         s.goldenRingActive = false;
         s.goldenRingTimerS = 0;
+        s.goldenRingSource = null;
       }
 
       // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
@@ -3183,10 +3238,12 @@ export default function App() {
             const distToRing = Math.hypot(landX - s.goldenRingX, landZ - s.goldenRingZ);
             if (distToRing <= s.goldenRingRadiusM + 1.2) {
               s.goldenCastActive = true;
+              s.goldenCastSource = s.goldenRingSource;
               s.goldenCastElapsedS = 0;
               s.biteCooldownS = 0;
               s.goldenRingActive = false;
               s.goldenRingTimerS = 0;
+              s.goldenRingSource = null;
               s.goldenRingRetryCooldownS = 0;
               playCatchFanfareSfx('trophy');
               showToast(latestPropsRef.current.t('hud.goldenCastHit'), 'success', 4800);
@@ -3645,15 +3702,21 @@ export default function App() {
                 s.santaCarpussyElapsedS = 0;
               }
               if (wasGoldenCast && struck.id !== 'santa_carpussy') {
+                const castSrc = s.goldenCastSource;
                 s.goldenCastActive = false;
+                s.goldenCastSource = null;
                 s.goldenCastElapsedS = 0;
-                const curProfRing = latestPropsRef.current.profile;
-                if (curProfRing) {
-                  updateProfile({
-                    ...curProfRing,
-                    mythicGoldenRingCatches: 0,
-                    updatedAt: Date.now(),
-                  });
+                if (castSrc === 'event') {
+                  s.eventGoldenRingCatches = 0;
+                } else {
+                  const curProfRing = latestPropsRef.current.profile;
+                  if (curProfRing) {
+                    updateProfile({
+                      ...curProfRing,
+                      mythicGoldenRingCatches: 0,
+                      updatedAt: Date.now(),
+                    });
+                  }
                 }
               }
               s.phase = 'bite';
@@ -3664,12 +3727,17 @@ export default function App() {
                 lureWorldZ,
                 s.lureDistanceM
               );
+              const isTrophySurgeLive =
+                isEventBonusActive && evLive.current.bonusType === 'trophy_surge';
+              const fishRpgForBite = isTrophySurgeLive
+                ? { ...rpgCur, biggerFishPct: (rpgCur.biggerFishPct ?? 0) + 30 }
+                : rpgCur;
               const pendingFish = createHookedFish(
                 struck,
                 ld.lure.lengthMm,
                 Math.max(4, s.lureDistanceM),
                 Math.max(0.1, s.lureDepthM),
-                rpgCur,
+                fishRpgForBite,
                 scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId),
                 wasGoldenCast,
                 biteShoreDistM
@@ -5639,13 +5707,20 @@ export default function App() {
                 hasOtherLures: getOwnedLureStacks(wear.profile).length > 0,
               };
             }
+            const evLand = getTimedEventState(Date.now());
+            const isKeys2xEvent =
+              evLand.inWindow &&
+              evLand.current.kind === 'bonus' &&
+              evLand.current.bonusType === 'keys_2x' &&
+              evLand.current.lakeId === activeLakeId;
             const dropRes = rollCatchLootDrops(
               wear.profile,
               fish.species.id,
               fish.lengthCm,
               rpgEnd,
               sizeCategory,
-              fish.weightKg
+              fish.weightKg,
+              isKeys2xEvent ? { keyMult: 2.0 } : undefined
             );
             if (hardcoreChallengeMode) {
               hcLootDelta = extractHardcoreLootDelta(wear.profile, dropRes.profile, curProf.name);
@@ -5751,24 +5826,45 @@ export default function App() {
               evNow.current.kind === 'competition' &&
               evNow.current.lakeId === activeLakeId
             ) {
-              if (evNow.current.targetSpecies === fish.species.baseSpecies) {
-                submitTimedEventCatchAtomic(
-                  evNow.current,
-                  v15Prof.playerId,
-                  v15Prof.name,
-                  fish.lengthCm,
-                  fish.weightKg
-                ).catch(() => {});
+              const evCatches = [
+                {
+                  baseSpecies: fish.species.baseSpecies,
+                  lengthCm: fish.lengthCm,
+                  weightKg: fish.weightKg,
+                },
+                ...(ambushPrey
+                  ? [
+                      {
+                        baseSpecies: ambushPrey.species.baseSpecies,
+                        lengthCm: ambushPrey.lengthCm,
+                        weightKg: ambushPrey.weightKg,
+                      },
+                    ]
+                  : []),
+              ];
+              submitTimedEventCatchAtomic(
+                evNow.current,
+                v15Prof.playerId,
+                v15Prof.name,
+                evCatches
+              ).catch(() => {});
+            }
+
+            const isGoldenRingEvNow =
+              evNow.inWindow &&
+              evNow.current.kind === 'bonus' &&
+              evNow.current.bonusType === 'golden_ring' &&
+              evNow.current.lakeId === activeLakeId;
+            const catchIncrement = ambushPrey ? 2 : 1;
+            if (isGoldenRingEvNow) {
+              if (s.eventGoldenRingEventId !== evNow.current.eventId) {
+                s.eventGoldenRingEventId = evNow.current.eventId;
+                s.eventGoldenRingCatches = 0;
               }
-              if (ambushPrey && evNow.current.targetSpecies === ambushPrey.species.baseSpecies) {
-                submitTimedEventCatchAtomic(
-                  evNow.current,
-                  v15Prof.playerId,
-                  v15Prof.name,
-                  ambushPrey.lengthCm,
-                  ambushPrey.weightKg
-                ).catch(() => {});
-              }
+              s.eventGoldenRingCatches = Math.min(
+                EVENT_GOLDEN_RING_TARGET_CATCHES,
+                s.eventGoldenRingCatches + catchIncrement
+              );
             }
 
             let updatedProf: PlayerProfile = {
@@ -5776,12 +5872,12 @@ export default function App() {
               coins: v15Prof.coins + (challengePotMode ? 0 : finalSellFc),
               totalEarnedCoins:
                 v15Prof.totalEarnedCoins + (challengePotMode ? 0 : finalSellFc),
-              totalCatches: v15Prof.totalCatches + (ambushPrey ? 2 : 1),
-              ...(rpgEnd.mythicGoldenRing
+              totalCatches: v15Prof.totalCatches + catchIncrement,
+              ...(!isGoldenRingEvNow && rpgEnd.mythicGoldenRing
                 ? {
                     mythicGoldenRingCatches: Math.min(
                       MYTHIC_GOLDEN_RING_TARGET_CATCHES,
-                      (v15Prof.mythicGoldenRingCatches ?? 0) + (ambushPrey ? 2 : 1)
+                      (v15Prof.mythicGoldenRingCatches ?? 0) + catchIncrement
                     ),
                   }
                 : {}),
@@ -6275,6 +6371,7 @@ export default function App() {
             goldenRingLive: s.goldenRingActive,
             goldenRingTimeLeftS: s.goldenRingActive ? Math.max(0, s.goldenRingTimerS) : 0,
             goldenCastActive: s.goldenCastActive,
+            eventGoldenRingCatches: s.eventGoldenRingCatches,
             biteSpeciesHint: s.biteSpecies
               ? s.biteSpecies.biteStyle === 'nibble'
                 ? 'Light Nibble'
@@ -8135,14 +8232,7 @@ export default function App() {
               ? timedEventState.current
               : timedEventState.next;
             return {
-              title:
-                displayEv.kind === 'competition'
-                  ? `${t('ev.biggest')} ${translateSpeciesName(displayEv.targetSpecies ?? 'perch', lang)}`
-                  : displayEv.bonusType === 'goldfish_2x'
-                  ? t('ev.bonusGoldfish')
-                  : displayEv.bonusType === 'fc_plus_40'
-                  ? t('ev.bonusFc')
-                  : t('ev.bonusActivity'),
+              title: formatTimedEventTitle(displayEv, t, lang),
               lakeName: translateLakeName(displayEv.lakeId, lang, true),
               inWindow: timedEventState.inWindow,
               activated: timedEventState.inWindow,
@@ -8472,14 +8562,7 @@ export default function App() {
         eventBannerInfo={
           timedEventState.inWindow
             ? {
-                title:
-                  timedEventState.current.kind === 'competition'
-                    ? `${t('ev.biggest')} ${translateSpeciesName(timedEventState.current.targetSpecies ?? 'perch', lang)}`
-                    : timedEventState.current.bonusType === 'goldfish_2x'
-                    ? t('ev.bonusGoldfish')
-                    : timedEventState.current.bonusType === 'fc_plus_40'
-                    ? t('ev.bonusFc')
-                    : t('ev.bonusActivity'),
+                title: formatTimedEventTitle(timedEventState.current, t, lang),
                 activated: timedEventState.inWindow,
                 count: Object.keys(activeEventDoc?.participants ?? {}).length,
                 remainingLabel: formatCountdownMs(timedEventState.remainingMs),
@@ -8491,7 +8574,21 @@ export default function App() {
         techniqueCue={techniqueCue}
         activeTechnique={hudState.activeTechnique}
         goldenRingStatus={
-          rpgBonuses.mythicGoldenRing
+          timedEventState.inWindow &&
+          timedEventState.current.kind === 'bonus' &&
+          timedEventState.current.bonusType === 'golden_ring' &&
+          timedEventState.current.lakeId === lakeId
+            ? {
+                catches: Math.min(
+                  EVENT_GOLDEN_RING_TARGET_CATCHES,
+                  hudState.eventGoldenRingCatches
+                ),
+                target: EVENT_GOLDEN_RING_TARGET_CATCHES,
+                live: hudState.goldenRingLive,
+                timeLeftS: hudState.goldenRingTimeLeftS,
+                castActive: hudState.goldenCastActive,
+              }
+            : rpgBonuses.mythicGoldenRing
             ? {
                 catches: Math.min(
                   MYTHIC_GOLDEN_RING_TARGET_CATCHES,
