@@ -1017,12 +1017,14 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
   refundedCount: number;
   refundedCoins: number;
   receivedNames: string[];
+  claimErrors: string[];
 }> {
   let latestProfile: PlayerProfile | undefined;
   let acceptedCount = 0;
   let refundedCount = 0;
   let refundedCoins = 0;
   const receivedNames: string[] = [];
+  const claimErrors: string[] = [];
 
   try {
     const q = query(collection(db, OFFERS_COLL), where('offererId', '==', playerId));
@@ -1062,7 +1064,13 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
       }
     }
     if (pendingIds.length === 0) {
-      return { acceptedCount: 0, refundedCount: 0, refundedCoins: 0, receivedNames: [] };
+      return {
+        acceptedCount: 0,
+        refundedCount: 0,
+        refundedCoins: 0,
+        receivedNames: [],
+        claimErrors: [],
+      };
     }
 
     const playerRef = doc(db, PLAYERS_COLL, playerId);
@@ -1098,6 +1106,7 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
               });
           if (delivered.error) {
             console.warn('[Marketplace] Could not deliver resolved trade offer:', delivered.error);
+            claimErrors.push(delivered.error);
             return null;
           }
           tx.set(playerRef, sanitizeForFirestore(delivered.profile));
@@ -1134,7 +1143,14 @@ export async function claimResolvedTradeOffersAtomic(playerId: string): Promise<
     console.warn('[Marketplace] Trade offer claim scan failed:', err);
   }
 
-  return { profile: latestProfile, acceptedCount, refundedCount, refundedCoins, receivedNames };
+  return {
+    profile: latestProfile,
+    acceptedCount,
+    refundedCount,
+    refundedCoins,
+    receivedNames,
+    claimErrors,
+  };
 }
 
 export function subscribeIncomingTradeOffersCount(

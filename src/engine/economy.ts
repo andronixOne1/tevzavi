@@ -5361,7 +5361,7 @@ export function removeItemsForTradeOffer(
 
 /**
  * Pure idempotent helper used inside Firestore transactions when delivering multiple
- * trade offer items + optional Fish Coins to a player profile (with 80-item array cap guard).
+ * trade offer items + optional Fish Coins to a player profile (with 500-item array cap guard).
  */
 export function addMultipleMarketplaceItemsToProfile(
   profile: PlayerProfile,
@@ -5384,14 +5384,15 @@ export function addMultipleMarketplaceItemsToProfile(
     if (it.kind === 'reel' && (!detId || !existingReels.has(detId))) addReels++;
     if (it.kind === 'braid' && (!detId || !existingBraids.has(detId))) addBraids++;
   });
+  const MAX_GEAR_INSTANCES = 500;
   if (
-    (profile.rodInstances?.length ?? 0) + addRods > 80 ||
-    (profile.reelInstances?.length ?? 0) + addReels > 80 ||
-    (profile.braidInstances?.length ?? 0) + addBraids > 80
+    (addRods > 0 && (profile.rodInstances?.length ?? 0) + addRods > MAX_GEAR_INSTANCES) ||
+    (addReels > 0 && (profile.reelInstances?.length ?? 0) + addReels > MAX_GEAR_INSTANCES) ||
+    (addBraids > 0 && (profile.braidInstances?.length ?? 0) + addBraids > MAX_GEAR_INSTANCES)
   ) {
     return {
       profile,
-      error: 'Inventory full (max 80 rods/reels/braids). Sell or remove items first.',
+      error: `Inventory full (max ${MAX_GEAR_INSTANCES} rods/reels/braids). Sell or remove items first.`,
     };
   }
 

@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.21';
+export const APP_VERSION = '1.9.22';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,16 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.22',
+    date: 'Jan 1, 2027',
+    title: 'Marketplace Trade Refund Fix',
+    highlights: [
+      'Raised the Marketplace trade delivery inventory limit from 80 to 500 (matching server rules) and ensured each category cap is only checked when items are added to that category.',
+      'Fixed declined/expired trade offers silently failing to return items when holding more than 80 rods, reels, or braids — pending refunds now return automatically on reload.',
+      'Added a warning toast if a trade claim ever encounters an error.',
+    ],
+  },
   {
     version: '1.9.21',
     date: 'Jan 1, 2027',

@@ -7148,6 +7148,8 @@ export default function App() {
           4400
         );
       }
+    } else if (trdRes.claimErrors.length > 0) {
+      showToast(trdRes.claimErrors[0], 'warn', 5000);
     }
   }, [profile?.playerId, showToast]);
 
