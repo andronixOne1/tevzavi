@@ -1327,7 +1327,7 @@ export function addBraidInstance(
   }
 ): { profile: PlayerProfile; instance: OwnedBraidInstance } {
   const spec = BRAIDS.find((b) => b.id === baseId);
-  const rarity: ItemRarity = opts?.rarity ?? 'basic';
+  const rarity: ItemRarity = opts?.setId ? 'set' : (opts?.rarity ?? 'basic');
   const stats = opts?.stats ? [...opts.stats] : [];
   const maxLengthM = opts?.maxLengthM ?? getBraidEffectiveMaxLengthM(spec?.spoolLengthM ?? 150, stats);
   const remainingLengthM = opts?.remainingLengthM ?? maxLengthM;
@@ -4595,11 +4595,12 @@ export function addSpecialLureStack(
       stackKey = `${baseKey}::${setId ? 'set' : 'sp'}_${Math.random().toString(36).slice(2, 9)}`;
     }
   }
+  const finalRarity: ItemRarity = setId ? 'set' : rarity;
   const nextStack: OwnedLureStack = {
     lureId,
     colorId,
     stackKey,
-    rarity,
+    rarity: finalRarity,
     ...(setId ? { setId } : {}),
     stats: [...stats],
     qty: Math.max(1, qtyToAdd),
@@ -6466,8 +6467,8 @@ function getBlackMarketRarityRank(r: ItemRarity): number {
     case 'uncommon': return 1;
     case 'rare': return 2;
     case 'unique': return 3;
-    case 'set': return 3;
-    case 'mythic': return 4;
+    case 'set': return 4;
+    case 'mythic': return 5;
     default: return 0;
   }
 }
@@ -6502,7 +6503,7 @@ export function getBlackMarketOdds(
         raw = { basic: 0, uncommon: 0, rare: 0, unique: 0.62, set: 0.38, mythic: 0 };
         break;
       case 'set':
-        raw = { basic: 0, uncommon: 0, rare: 0, unique: 0.35, set: 0.65, mythic: 0 };
+        raw = { basic: 0, uncommon: 0, rare: 0, unique: 0, set: 1, mythic: 0 };
         break;
       case 'basic':
       default:
@@ -6544,13 +6545,15 @@ export function getBlackMarketOdds(
 function rollRarityFromBlackMarketOdds(odds: BlackMarketOdds): ItemRarity {
   const order: ItemRarity[] = ['mythic', 'set', 'unique', 'rare', 'uncommon', 'basic'];
   let roll = Math.random();
+  let lastNonZero: ItemRarity = 'basic';
   for (const r of order) {
     const p = odds[r];
     if (p <= 0) continue;
+    lastNonZero = r;
     roll -= p;
     if (roll <= 0) return r;
   }
-  return 'uncommon';
+  return lastNonZero;
 }
 
 function pickWeightedBlackMarketModel<T extends { id: string; priceFc: number }>(
@@ -6952,8 +6955,8 @@ export function exchangeBlackMarketItems(
     if (category === 'line') {
       const inst = (profile.braidInstances ?? []).find((b) => b.instanceId === key)!;
       const spec = BRAIDS.find((b) => b.id === inst.baseId);
-      const effRar: ItemRarity = inst.setId ? 'set' : (inst.rarity ?? 'basic');
       const resolvedSet = resolveGearSetId(inst.setId);
+      const effRar: ItemRarity = resolvedSet ? 'set' : (inst.rarity ?? 'basic');
       inputRarities.push(effRar);
       inputBaseIds.add(inst.baseId);
       if (resolvedSet) inputSetIds.add(resolvedSet);
@@ -6975,9 +6978,11 @@ export function exchangeBlackMarketItems(
     } else {
       const stack = profile.ownedLures[key];
       const spec = LURES.find((l) => l.id === stack.lureId);
-      inputRarities.push(stack.rarity ?? 'basic');
+      const resolvedSet = resolveGearSetId(stack.setId);
+      const effRar: ItemRarity = resolvedSet ? 'set' : (stack.rarity ?? 'basic');
+      inputRarities.push(effRar);
       inputBaseIds.add(stack.lureId);
-      if (stack.setId) inputSetIds.add(stack.setId);
+      if (resolvedSet) inputSetIds.add(resolvedSet);
       totalInputPriceFc += spec?.priceFc ?? 80;
     }
   }

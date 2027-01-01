@@ -335,8 +335,8 @@ export function CustomizePage({
       const spec = BRAIDS.find((x) => x.id === b.baseId);
       if (!spec) continue;
       const check = getBlackMarketItemMaxSelect(profile, 'line', b.instanceId, bmEquipped);
-      const rar: ItemRarity = b.setId ? 'set' : (b.rarity ?? 'basic');
       const resolvedSetId = resolveGearSetId(b.setId);
+      const rar: ItemRarity = resolvedSetId ? 'set' : (b.rarity ?? 'basic');
       map.line.push({
         key: b.instanceId,
         baseId: b.baseId,
@@ -420,7 +420,8 @@ export function CustomizePage({
       if (!spec) continue;
       const cat: BlackMarketCategory = spec.category;
       const check = getBlackMarketItemMaxSelect(profile, cat, key, bmEquipped);
-      const rar = stack.rarity ?? 'basic';
+      const resolvedSetId = resolveGearSetId(stack.setId);
+      const rar: ItemRarity = resolvedSetId ? 'set' : (stack.rarity ?? 'basic');
       const color = getLureColorById(stack.colorId);
       map[cat].push({
         key,
@@ -428,7 +429,7 @@ export function CustomizePage({
         name: spec.name,
         subtitle: `${color.name} · ${cat === 'softbait' ? `×${stack.qty}` : stack.qty > 1 ? `×${stack.qty}` : `${spec.weightG}g`}`,
         rarity: rar,
-        setId: stack.setId,
+        setId: resolvedSetId,
         qty: stack.qty,
         maxSelect: check.max,
         isEquipped: key === equippedLureStackKey,
