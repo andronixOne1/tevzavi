@@ -6,6 +6,7 @@ import {
   LAKE_XZ_SCALE,
   getLakeConfig,
   registerLiveLakeBathymetry,
+  signedDistanceToLakeShore,
   type LakeId,
 } from '../data/lakesRegistry';
 import {
@@ -101,6 +102,10 @@ const WORLD_TO_SCANNER_METER_SCALE: Record<LakeId, number> = {
 interface ScannerBathGrid {
   cols: number;
   rows: number;
+  x0?: number;
+  y1?: number;
+  cellW?: number;
+  cellH?: number;
   maxDepthCap?: number;
   inside: Uint8Array;
   depth?: Float32Array;
@@ -1019,54 +1024,106 @@ export async function fetchLiveLisiScanner(
           ? Number(bath.maxDepthCap.toFixed(1))
           : localLakeMeta.maxDepthM;
 
-      // Live scanner bathymetry depth sampler (weighted 3x3 smoothing with shoreline ring fallback)
+      // Live scanner bathymetry depth sampler (continuous bilinear interpolation + smooth near-shore ease)
+      const littoralRampM =
+        lakeId === 'turtle_lake'
+          ? 11
+          : lakeId === 'lisi_lake' || lakeId === 'bazaleti_lake'
+          ? 14
+          : 20;
       const sampleLiveDepth = (lureX: number, lureZ: number): number | null => {
         const dArr = bath.depth;
         if (!dArr) return null;
         const [mx, my] = worldToScannerMeters(lakeId, lureX, lureZ, bath);
-        const [c0, r0] = bath.metersToGrid(mx, my);
-        let dSum = 0;
-        let wSum = 0;
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            const c = c0 + dc;
-            const r = r0 + dr;
-            if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+        let rawDepth: number | null = null;
+        if (
+          typeof bath.x0 === 'number' &&
+          typeof bath.y1 === 'number' &&
+          typeof bath.cellW === 'number' &&
+          typeof bath.cellH === 'number' &&
+          bath.cellW > 0 &&
+          bath.cellH > 0
+        ) {
+          const cf = (mx - bath.x0) / bath.cellW - 0.5;
+          const rf = (bath.y1 - my) / bath.cellH - 0.5;
+          const c0 = Math.floor(cf);
+          const r0 = Math.floor(rf);
+          const tx = Math.max(0, Math.min(1, cf - c0));
+          const ty = Math.max(0, Math.min(1, rf - r0));
+          const sampleCorner = (c: number, r: number): { val: number; inside: boolean } => {
+            if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) {
+              return { val: 0.25, inside: false };
+            }
             const idx = r * bath.cols + c;
-            if (!bath.inside[idx]) continue;
+            if (!bath.inside[idx]) return { val: 0.25, inside: false };
             const dVal = dArr[idx];
-            if (!Number.isFinite(dVal)) continue;
-            const w = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
-            dSum += dVal * w;
-            wSum += w;
+            if (!Number.isFinite(dVal)) return { val: 0.25, inside: false };
+            return { val: dVal, inside: true };
+          };
+          const s00 = sampleCorner(c0, r0);
+          const s10 = sampleCorner(c0 + 1, r0);
+          const s01 = sampleCorner(c0, r0 + 1);
+          const s11 = sampleCorner(c0 + 1, r0 + 1);
+          if (s00.inside || s10.inside || s01.inside || s11.inside) {
+            const top = s00.val + (s10.val - s00.val) * tx;
+            const bot = s01.val + (s11.val - s01.val) * tx;
+            rawDepth = top + (bot - top) * ty;
           }
         }
-        if (wSum > 0) {
-          return Number(Math.max(0.25, Math.min(liveMaxDepthM, dSum / wSum)).toFixed(2));
-        }
-        // Edge-of-bank fallback: nearest inside cell within radius 3
-        let bestDistSq = Infinity;
-        let nearestDepth: number | null = null;
-        for (let dr = -3; dr <= 3; dr++) {
-          for (let dc = -3; dc <= 3; dc++) {
-            const c = c0 + dc;
-            const r = r0 + dr;
-            if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
-            const idx = r * bath.cols + c;
-            if (!bath.inside[idx]) continue;
-            const dVal = dArr[idx];
-            if (!Number.isFinite(dVal)) continue;
-            const distSq = dr * dr + dc * dc;
-            if (distSq < bestDistSq) {
-              bestDistSq = distSq;
-              nearestDepth = dVal;
+        if (rawDepth === null) {
+          const [c0, r0] = bath.metersToGrid(mx, my);
+          let dSum = 0;
+          let wSum = 0;
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              const c = c0 + dc;
+              const r = r0 + dr;
+              if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+              const idx = r * bath.cols + c;
+              if (!bath.inside[idx]) continue;
+              const dVal = dArr[idx];
+              if (!Number.isFinite(dVal)) continue;
+              const w = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
+              dSum += dVal * w;
+              wSum += w;
+            }
+          }
+          if (wSum > 0) {
+            rawDepth = dSum / wSum;
+          } else {
+            // Edge-of-bank fallback: nearest inside cell within radius 3
+            let bestDistSq = Infinity;
+            let nearestDepth: number | null = null;
+            for (let dr = -3; dr <= 3; dr++) {
+              for (let dc = -3; dc <= 3; dc++) {
+                const c = c0 + dc;
+                const r = r0 + dr;
+                if (c < 0 || c >= bath.cols || r < 0 || r >= bath.rows) continue;
+                const idx = r * bath.cols + c;
+                if (!bath.inside[idx]) continue;
+                const dVal = dArr[idx];
+                if (!Number.isFinite(dVal)) continue;
+                const distSq = dr * dr + dc * dc;
+                if (distSq < bestDistSq) {
+                  bestDistSq = distSq;
+                  nearestDepth = dVal;
+                }
+              }
+            }
+            if (nearestDepth !== null) {
+              rawDepth = nearestDepth * 0.55;
             }
           }
         }
-        if (nearestDepth !== null) {
-          return Number(Math.max(0.35, Math.min(liveMaxDepthM, nearestDepth * 0.72)).toFixed(2));
+        if (rawDepth === null) return null;
+        let smoothed = rawDepth;
+        const sd = signedDistanceToLakeShore(lakeId, lureX, lureZ);
+        if (sd >= 0 && sd < littoralRampM) {
+          const t = sd / littoralRampM;
+          const ease = 0.30 * t + 0.70 * t * t * (3 - 2 * t);
+          smoothed = 0.25 + (rawDepth - 0.25) * ease;
         }
-        return null;
+        return Number(Math.max(0.25, Math.min(liveMaxDepthM, smoothed)).toFixed(2));
       };
 
       registerLiveLakeBathymetry(lakeId, {

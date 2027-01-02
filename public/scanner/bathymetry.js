@@ -239,8 +239,10 @@
           const maxBasinCap = isSmallSea ? 6.8 : (18.5 + axisNW * 19.0);
 
           let baseDepth = maxBasinCap * (1 - Math.exp(-(dShore * slopeMult) / (310 - axisNW * 45)));
-          if (dShore < 45) {
-            baseDepth = Math.max(0.6, (dShore / 45) * (2.6 + southBluffBias * 2.2));
+          if (dShore < 42) {
+            const shoreT = Math.max(0, Math.min(1, dShore / 42));
+            const littoral = shoreT * shoreT * (3 - 2 * shoreT);
+            baseDepth = 0.25 + (baseDepth - 0.25) * (0.30 * shoreT + 0.70 * littoral);
           }
           hard = Math.max(hard, 0.25 + southBluffBias * 0.55);
 
@@ -250,8 +252,8 @@
           const channelExtra = isSmallSea ? 0 : (2.8 * Math.exp(-Math.pow(riverLineDist / 260, 2)) * Math.min(1, dShore / 160));
           modDepth += channelExtra;
 
-          const relief = (isSmallSea ? 0.3 : 0.7) * Math.sin(px * 0.0045) * Math.cos(py * 0.0042);
-          depth[idx] = Math.max(0.5, Math.min(isSmallSea ? 7.5 : 44.8, modDepth + relief));
+          const relief = (isSmallSea ? 0.3 : 0.7) * Math.sin(px * 0.0045) * Math.cos(py * 0.0042) * Math.min(1, dShore / 24);
+          depth[idx] = Math.max(0.25, Math.min(isSmallSea ? 7.5 : 44.8, modDepth + relief));
 
           const rockSuppress = 1 - Math.min(0.65, southBluffBias * 0.45);
           const innerRamp = Math.max(0, Math.min(1, (dShore - 12) / 8));
@@ -313,24 +315,27 @@
           const axisEast = Math.max(0, Math.min(1, (cLon - bounds.minLon) / bSpanX));
           basinFactor[idx] = isAlgeti ? axisEast : Math.max(0, Math.min(1, 0.5 + px / Math.max(100, lakeSpanM)));
 
-          // Base smooth slope from shoreline
+          // Base smooth slope from shoreline (continuous C1 littoral ramp — zero step dropoff)
           let smoothBase;
+          const rampM = isAlgeti ? 32 : isBazaleti ? 24 : isLisi ? 18 : 14;
           if (isAlgeti) {
             // West inflow shallow (4-14m) deepening eastward into 52-56m canyon dam gorge
             const gorgeCap = 11.0 + axisEast * 46.5;
             smoothBase = gorgeCap * (1 - Math.exp(-dShore / (85 + axisEast * 45)));
-            if (dShore < 28) smoothBase = Math.max(0.6, (dShore / 28) * (2.2 + axisEast * 4.0));
           } else if (isBazaleti) {
             // Bazaleti plateau tectonic basin: 0-7.0m bowl with gentle shelving shores
             const bowlScale = 135;
             const targetCap = 6.8;
             smoothBase = targetCap * (1 - Math.exp(-dShore / bowlScale));
-            if (dShore < 22) smoothBase = Math.max(0.45, (dShore / 22) * 1.35);
           } else {
             const bowlScale = isLisi ? 85 : 32;
             const targetCap = isLisi ? 3.8 : 3.5;
             smoothBase = targetCap * (1 - Math.exp(-dShore / bowlScale));
-            if (dShore < 18) smoothBase = Math.max(0.4, (dShore / 18) * (isLisi ? 1.2 : 1.0));
+          }
+          if (dShore < rampM) {
+            const shoreT = Math.max(0, Math.min(1, dShore / rampM));
+            const littoral = shoreT * shoreT * (3 - 2 * shoreT);
+            smoothBase = 0.25 + (smoothBase - 0.25) * (0.30 * shoreT + 0.70 * littoral);
           }
 
           // IDW blend with digitized Deeper / limnological soundings
@@ -347,8 +352,13 @@
           const sonarAvg = idwW > 0.02 ? idwD / idwW : smoothBase;
           const alpha = idwW > 0.02 ? Math.min(0.88, Math.sqrt(idwW) * 0.75) * Math.min(1, dShore / (isAlgeti ? 35 : 15)) : 0;
           let calcD = smoothBase * (1 - alpha) + sonarAvg * alpha + lmDepthMod;
-          const micro = (isAlgeti ? 0.55 : 0.12) * Math.sin(px * (isAlgeti ? 0.008 : 0.025)) * Math.cos(py * (isAlgeti ? 0.008 : 0.025));
-          calcD = Math.max(0.4, Math.min(maxDepthCap, calcD + micro));
+          const micro = (isAlgeti ? 0.55 : 0.12) * Math.sin(px * (isAlgeti ? 0.008 : 0.025)) * Math.cos(py * (isAlgeti ? 0.008 : 0.025)) * Math.min(1, dShore / rampM);
+          if (dShore < rampM) {
+            const shoreT = Math.max(0, Math.min(1, dShore / rampM));
+            const littoral = shoreT * shoreT * (3 - 2 * shoreT);
+            calcD = 0.25 + (calcD - 0.25) * (0.30 * shoreT + 0.70 * littoral);
+          }
+          calcD = Math.max(0.25, Math.min(maxDepthCap, calcD + micro));
           depth[idx] = calcD;
 
           // Pier proximity bonus for vertical hard structure (Lisi, Turtle & Bazaleti wooden piers)

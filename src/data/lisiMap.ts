@@ -479,9 +479,10 @@ export function getLisiLakeDepth(x: number, z: number): number {
     dSum += w * sd;
   }
   const interpDepth = wSum > 0 ? dSum / wSum : 2.2;
-  const shoreFade = Math.min(1, Math.pow(shoreDist / (16 * Math.sqrt(S)), 0.72));
-  const depth = 0.45 + (interpDepth - 0.45) * shoreFade;
-  return Math.max(0.45, Math.min(LISI_MAX_DEPTH_M, depth));
+  const t = Math.max(0, Math.min(1, shoreDist / (16 * Math.sqrt(S))));
+  const shoreFade = 0.30 * t + 0.70 * t * t * (3 - 2 * t);
+  const depth = 0.25 + (interpDepth - 0.25) * shoreFade;
+  return Math.max(0.25, Math.min(LISI_MAX_DEPTH_M, depth));
 }
 
 /**

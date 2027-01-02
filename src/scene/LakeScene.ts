@@ -610,6 +610,10 @@ class SpatialVerticalMeshIndex {
   private triSlopeTan: Float32Array = new Float32Array(0);
   private grid = new Map<number, number[]>();
   private readonly cellSize: number;
+  public minX = Infinity;
+  public maxX = -Infinity;
+  public minZ = Infinity;
+  public maxZ = -Infinity;
 
   constructor(cellSize: number) {
     this.cellSize = cellSize;
@@ -623,6 +627,10 @@ class SpatialVerticalMeshIndex {
     this.triVerts = new Float32Array(0);
     this.triSlopeTan = new Float32Array(0);
     this.grid.clear();
+    this.minX = Infinity;
+    this.maxX = -Infinity;
+    this.minZ = Infinity;
+    this.maxZ = -Infinity;
   }
 
   public buildFromMeshes(meshes: THREE.Mesh[]): void {
@@ -684,6 +692,10 @@ class SpatialVerticalMeshIndex {
         const maxX = Math.max(v0.x, v1.x, v2.x);
         const minZ = Math.min(v0.z, v1.z, v2.z);
         const maxZ = Math.max(v0.z, v1.z, v2.z);
+        if (minX < this.minX) this.minX = minX;
+        if (maxX > this.maxX) this.maxX = maxX;
+        if (minZ < this.minZ) this.minZ = minZ;
+        if (maxZ > this.maxZ) this.maxZ = maxZ;
         const minCx = Math.floor(minX / cs);
         const maxCx = Math.floor(maxX / cs);
         const minCz = Math.floor(minZ / cs);
@@ -865,6 +877,7 @@ export class LakeScene {
   });
   private shorelineDetailGroup: THREE.Group | null = null;
   private shoreGrassMesh: THREE.InstancedMesh | null = null;
+  private shoreReedClumpMesh: THREE.InstancedMesh | null = null;
   private shorePebbleMesh: THREE.InstancedMesh | null = null;
   private underwaterWeedMesh: THREE.InstancedMesh | null = null;
   private underwaterFishMesh: THREE.InstancedMesh | null = null;
@@ -905,8 +918,10 @@ export class LakeScene {
   private terrainMeshes: THREE.Mesh[] = [];
   private terrainOnlyMeshes: THREE.Mesh[] = [];
   private pierMeshes: THREE.Mesh[] = [];
+  private roadExcludeMeshes: THREE.Mesh[] = [];
   private terrainGrid = new SpatialVerticalMeshIndex(12);
   private pierGrid = new SpatialVerticalMeshIndex(6);
+  private roadExcludeGrid = new SpatialVerticalMeshIndex(10);
   private waterBorderSegments: Float32Array = new Float32Array(0);
   private waterBorderGrid = new Map<number, number[]>();
   private readonly waterBorderCellSize = 25;
@@ -1641,8 +1656,10 @@ export class LakeScene {
         this.terrainMeshes = [];
         this.terrainOnlyMeshes = [];
         this.pierMeshes = [];
+        this.roadExcludeMeshes = [];
         this.terrainGrid.clear();
         this.pierGrid.clear();
+        this.roadExcludeGrid.clear();
         this.waterBorderSegments = new Float32Array(0);
         this.waterBorderGrid.clear();
         let lightPostIdx = 0;
@@ -1677,6 +1694,11 @@ export class LakeScene {
               child.layers.enable(1);
               this.terrainMeshes.push(child);
               this.pierMeshes.push(child);
+            } else if (
+              !name.includes('RipRap') &&
+              /Track|Asphalt|Concrete|Cafe|Kiosk|Bathhouse|Rotunda|Dam|Building/i.test(name)
+            ) {
+              this.roadExcludeMeshes.push(child);
             }
 
             child.receiveShadow = !name.includes('LampBulb');
@@ -3030,6 +3052,7 @@ export class LakeScene {
     const prevSonarVis = this.sonarHotspotGroups.map((s) => s.group.visible);
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
+    const prevReed = this.shoreReedClumpMesh ? this.shoreReedClumpMesh.visible : false;
     const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
     const prevWeed = this.underwaterWeedMesh ? this.underwaterWeedMesh.visible : false;
     const prevUwFish = this.underwaterFishMesh ? this.underwaterFishMesh.visible : false;
@@ -3052,6 +3075,7 @@ export class LakeScene {
       }
       if (this.dustPoints) this.dustPoints.visible = false;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
+      if (this.shoreReedClumpMesh) this.shoreReedClumpMesh.visible = false;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
       if (this.underwaterWeedMesh) this.underwaterWeedMesh.visible = false;
       if (this.underwaterFishMesh) this.underwaterFishMesh.visible = false;
@@ -3096,6 +3120,7 @@ export class LakeScene {
       }
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
+      if (this.shoreReedClumpMesh) this.shoreReedClumpMesh.visible = prevReed;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
       if (this.underwaterWeedMesh) this.underwaterWeedMesh.visible = prevWeed;
       if (this.underwaterFishMesh) this.underwaterFishMesh.visible = prevUwFish;
@@ -3221,6 +3246,7 @@ export class LakeScene {
     });
     this.shorelineDetailGroup = null;
     this.shoreGrassMesh = null;
+    this.shoreReedClumpMesh = null;
     this.shorePebbleMesh = null;
     this.underwaterWeedMesh = null;
     this.underwaterFishMesh = null;
@@ -3357,12 +3383,24 @@ export class LakeScene {
     };
 
     const q = this.currentQuality;
-    const grassTarget = q === 'low' ? 450 : q === 'medium' ? 950 : 1500;
-    const shrubTarget = q === 'low' ? 90 : q === 'medium' ? 180 : 280;
+    const grassTarget = q === 'low' ? 650 : q === 'medium' ? 1450 : 2300;
+    const reedClumpTarget = q === 'low' ? 120 : q === 'medium' ? 280 : 460;
+    const shrubTarget = q === 'low' ? 180 : q === 'medium' ? 420 : 700;
+    const treeTotalTarget = q === 'low' ? 320 : q === 'medium' ? 740 : 1260;
     const rockTarget = q === 'low' ? 200 : q === 'medium' ? 420 : 620;
     const pebbleTarget = q === 'low' ? 320 : q === 'medium' ? 680 : 1050;
     const weedTarget = q === 'low' ? 140 : q === 'medium' ? 320 : 520;
     const fishTarget = q === 'low' ? 18 : q === 'medium' ? 40 : 64;
+
+    const groveNoise = (x: number, z: number): number => {
+      const a = Math.sin(x * 0.017 + z * 0.013) * 0.5 + 0.5;
+      const b = Math.cos(x * 0.041 - z * 0.029) * 0.5 + 0.5;
+      const c = Math.sin((x + z) * 0.0085 + 1.3) * 0.5 + 0.5;
+      return a * 0.45 + b * 0.30 + c * 0.25;
+    };
+
+    const isRoadOrBuilding = (x: number, z: number): boolean =>
+      !this.roadExcludeGrid.isEmpty && this.roadExcludeGrid.raycastDown(x, z) !== null;
 
     const group = new THREE.Group();
     const dummy = new THREE.Object3D();
@@ -3413,8 +3451,9 @@ export class LakeScene {
     const grassPalette = ['#7fa14a', '#6b8f3e', '#92aa50', '#a3a858', '#5c7f36'];
     let grassPlaced = 0;
     for (let a = 0; a < grassTarget * 5 && grassPlaced < grassTarget; a++) {
-      const pt = pickShorePoint(0.45, 16.0, true);
-      if (!pt || pt.y < 0.10 || pt.y > 6.8 || pt.slopeTan >= 0.72) continue;
+      const pt = pickShorePoint(0.45, 26.0, true);
+      if (!pt || pt.y < 0.10 || pt.y > 10.5 || pt.slopeTan >= 0.78) continue;
+      if (isRoadOrBuilding(pt.x, pt.z)) continue;
       dummy.position.set(pt.x, pt.y - 0.03, pt.z);
       dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
       const sXZ = 0.75 + rand() * 0.95;
@@ -3478,13 +3517,17 @@ export class LakeScene {
     shrubMesh.matrixAutoUpdate = false;
     const shrubPalette = ['#c8d8b8', '#d2e2c2', '#dce8cc', '#e4ecd4', '#bfd2ae'];
     let shrubPlaced = 0;
+    const nearShrubQuota = Math.floor(shrubTarget * 0.55);
     for (let a = 0; a < shrubTarget * 6 && shrubPlaced < shrubTarget; a++) {
-      const pt = pickShorePoint(1.5, 22.0, true);
-      if (!pt || pt.y < 0.22 || pt.y > 9.0 || pt.slopeTan >= 0.80) continue;
-      if (!isFarFromSpots(pt.x, pt.z, 3.0)) continue;
+      const useNear = shrubPlaced < nearShrubQuota;
+      const pt = useNear ? pickShorePoint(1.5, 28.0, true) : pickShorePoint(18.0, 110.0, false);
+      if (!pt || pt.y < 0.22 || pt.y > 42.0 || pt.slopeTan >= 0.92) continue;
+      if (!useNear && groveNoise(pt.x, pt.z) < 0.36) continue;
+      if (isRoadOrBuilding(pt.x, pt.z)) continue;
+      if (!isFarFromSpots(pt.x, pt.z, 3.2)) continue;
       dummy.position.set(pt.x, pt.y - 0.06, pt.z);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-      const s = 0.72 + rand() * 1.15;
+      const s = 0.72 + rand() * 1.25;
       dummy.scale.set(s * (0.9 + rand() * 0.25), s * (0.75 + rand() * 0.45), s * (0.9 + rand() * 0.25));
       dummy.updateMatrix();
       shrubMesh.setMatrixAt(shrubPlaced, dummy.matrix);
@@ -3496,6 +3539,306 @@ export class LakeScene {
     shrubMesh.instanceMatrix.needsUpdate = true;
     if (shrubMesh.instanceColor) shrubMesh.instanceColor.needsUpdate = true;
     group.add(shrubMesh);
+
+    // 2b) Lakeside Reed / Cattail Clumps (1 instanced draw call, 5 crossed stalks + 2 cattail tips)
+    const reedGeos: THREE.BufferGeometry[] = [];
+    for (let b = 0; b < 5; b++) {
+      const ang = (b * Math.PI * 2) / 5 + 0.18;
+      const rad = 0.06 + (b % 2) * 0.07;
+      const ox = Math.cos(ang) * rad;
+      const oz = Math.sin(ang) * rad;
+      const h = 0.95 + (b % 3) * 0.28;
+      const stalk = new THREE.CylinderGeometry(0.012, 0.028, h, 4, 1);
+      stalk.translate(0, h * 0.5, 0);
+      stalk.rotateZ((b - 2) * 0.07);
+      stalk.rotateX(((b % 2) - 0.5) * 0.09);
+      stalk.translate(ox, 0, oz);
+      const sp = stalk.attributes.position;
+      const sc = new Float32Array(sp.count * 3);
+      for (let i = 0; i < sp.count; i++) {
+        const t = Math.max(0, Math.min(1, sp.getY(i) / h));
+        sc[i * 3] = 0.34 + t * 0.38;
+        sc[i * 3 + 1] = 0.42 + t * 0.42;
+        sc[i * 3 + 2] = 0.18 + t * 0.22;
+      }
+      stalk.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+      reedGeos.push(stalk);
+      if (b === 1 || b === 3) {
+        const head = new THREE.CylinderGeometry(0.032, 0.032, 0.18, 5, 1);
+        head.translate(ox, h * 0.86, oz);
+        const hp = head.attributes.position;
+        const hc = new Float32Array(hp.count * 3);
+        for (let i = 0; i < hp.count; i++) {
+          hc[i * 3] = 0.34;
+          hc[i * 3 + 1] = 0.19;
+          hc[i * 3 + 2] = 0.10;
+        }
+        head.setAttribute('color', new THREE.BufferAttribute(hc, 3));
+        reedGeos.push(head);
+      }
+    }
+    const reedGeo = this.mergeBufferGeos(reedGeos, true);
+    const reedMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    const reedMesh = new THREE.InstancedMesh(reedGeo, reedMat, reedClumpTarget);
+    reedMesh.castShadow = false;
+    reedMesh.receiveShadow = false;
+    reedMesh.matrixAutoUpdate = false;
+    const reedPalette = ['#cdd8a0', '#b8ca86', '#d8d29c', '#a9be7c'];
+    let reedPlaced = 0;
+    for (let a = 0; a < reedClumpTarget * 8 && reedPlaced < reedClumpTarget; a++) {
+      const pt = pickShorePoint(0.05, 2.8, false);
+      if (!pt || pt.y < 0.02 || pt.y > 0.9 || pt.slopeTan >= 0.65) continue;
+      if (isRoadOrBuilding(pt.x, pt.z)) continue;
+      if (!isFarFromSpots(pt.x, pt.z, 3.8)) continue;
+      dummy.position.set(pt.x, pt.y - 0.06, pt.z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      const sXZ = 0.85 + rand() * 0.7;
+      const sY = 0.75 + rand() * 0.85;
+      dummy.scale.set(sXZ, sY, sXZ);
+      dummy.updateMatrix();
+      reedMesh.setMatrixAt(reedPlaced, dummy.matrix);
+      tmpColor.set(reedPalette[Math.floor(rand() * reedPalette.length)]);
+      reedMesh.setColorAt(reedPlaced, tmpColor);
+      reedPlaced++;
+    }
+    reedMesh.count = reedPlaced;
+    reedMesh.instanceMatrix.needsUpdate = true;
+    if (reedMesh.instanceColor) reedMesh.instanceColor.needsUpdate = true;
+    group.add(reedMesh);
+
+    // 2c) Biome-Tailored Instanced Forest (3 draw calls total: shared trunks + 3-tier pines + broadleaf oaks)
+    const biomeCfg: Record<
+      LakeId,
+      { pineRatio: number; maxY: number; maxSlope: number; pines: string[]; broadleaf: string[] }
+    > = {
+      algeti_reservoir: {
+        pineRatio: 0.78,
+        maxY: 95,
+        maxSlope: 1.28,
+        pines: ['#314d2e', '#3b5c34', '#2a4229', '#45683d'],
+        broadleaf: ['#5d7a3c', '#6c8742', '#7a8a46', '#4d6b34'],
+      },
+      turtle_lake: {
+        pineRatio: 0.45,
+        maxY: 68,
+        maxSlope: 1.28,
+        pines: ['#345232', '#3f6138', '#2c472b', '#4d7042'],
+        broadleaf: ['#60803c', '#749043', '#8ca04e', '#507234'],
+      },
+      lisi_lake: {
+        pineRatio: 0.52,
+        maxY: 42,
+        maxSlope: 1.18,
+        pines: ['#385432', '#446338', '#2e472b', '#4e6c3f'],
+        broadleaf: ['#6b8842', '#7d964b', '#8e9f52', '#567536'],
+      },
+      bazaleti_lake: {
+        pineRatio: 0.38,
+        maxY: 42,
+        maxSlope: 1.18,
+        pines: ['#375434', '#436339', '#2f492d', '#4f7141'],
+        broadleaf: ['#5e823b', '#709142', '#879d4b', '#4d7033'],
+      },
+      tbilisi_sea: {
+        pineRatio: 0.62,
+        maxY: 55,
+        maxSlope: 1.18,
+        pines: ['#3d5434', '#4a613b', '#33482d', '#546b42'],
+        broadleaf: ['#75864c', '#859154', '#687946', '#949c5a'],
+      },
+    };
+    const biome = biomeCfg[this.lakeId];
+
+    // Shared 5-sided tapered trunk (10 tris, unit height 1m scaled per tree)
+    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 1.0, 5, 1);
+    trunkGeo.translate(0, 0.5, 0);
+    const trunkMat = new THREE.MeshLambertMaterial({
+      color: '#b89a7a',
+      map: this.envTextures?.bark.diffuse ?? null,
+    });
+
+    // 3-tier sculpted pine canopy (normalized so base starts at y=0, total height ~1m)
+    const pineTiers: THREE.BufferGeometry[] = [];
+    const tierDefs = [
+      { r: 0.42, h: 0.46, y: 0.22, rot: 0.0 },
+      { r: 0.33, h: 0.44, y: 0.48, rot: 0.52 },
+      { r: 0.22, h: 0.40, y: 0.74, rot: 1.05 },
+    ];
+    for (const td of tierDefs) {
+      const cone = new THREE.ConeGeometry(td.r, td.h, 6, 1);
+      cone.rotateY(td.rot);
+      cone.translate(0, td.y, 0);
+      const cp = cone.attributes.position;
+      const cc = new Float32Array(cp.count * 3);
+      for (let i = 0; i < cp.count; i++) {
+        const py = cp.getY(i);
+        const rad = Math.hypot(cp.getX(i), cp.getZ(i));
+        const h01 = Math.max(0, Math.min(1, py / 1.0));
+        const ao = Math.max(0.45, Math.min(1.08, 0.46 + 0.42 * h01 + 0.20 * Math.min(1, rad / Math.max(0.05, td.r))));
+        cc[i * 3] = ao;
+        cc[i * 3 + 1] = ao;
+        cc[i * 3 + 2] = ao;
+      }
+      cone.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+      pineTiers.push(cone);
+    }
+    const pineCanopyGeo = this.mergeBufferGeos(pineTiers, true, true);
+    const pineCanopyMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      map: this.envTextures?.foliage.diffuse ?? null,
+    });
+
+    // 4-lobe organic broadleaf crown (normalized around unit height ~1m)
+    const broadLobes: THREE.BufferGeometry[] = [];
+    const broadSpecs = [
+      { x: 0, y: 0.44, z: 0, sx: 0.42, sy: 0.34, sz: 0.40 },
+      { x: 0.24, y: 0.38, z: 0.14, sx: 0.29, sy: 0.26, sz: 0.28 },
+      { x: -0.23, y: 0.40, z: -0.14, sx: 0.30, sy: 0.25, sz: 0.29 },
+      { x: 0.04, y: 0.62, z: -0.05, sx: 0.28, sy: 0.24, sz: 0.27 },
+    ];
+    for (const bs of broadSpecs) {
+      const lobe = new THREE.IcosahedronGeometry(1, 0);
+      lobe.scale(bs.sx, bs.sy, bs.sz);
+      lobe.translate(bs.x, bs.y, bs.z);
+      const bp = lobe.attributes.position;
+      const bc = new Float32Array(bp.count * 3);
+      for (let i = 0; i < bp.count; i++) {
+        const py = bp.getY(i);
+        const h01 = Math.max(0, Math.min(1, (py - 0.08) / 0.78));
+        const ao = Math.max(0.46, Math.min(1.06, 0.48 + 0.56 * h01));
+        bc[i * 3] = ao;
+        bc[i * 3 + 1] = ao;
+        bc[i * 3 + 2] = ao;
+      }
+      lobe.setAttribute('color', new THREE.BufferAttribute(bc, 3));
+      broadLobes.push(lobe);
+    }
+    const broadCanopyGeo = this.mergeBufferGeos(broadLobes, true, true);
+    const broadCanopyMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      map: this.envTextures?.foliage.diffuse ?? null,
+    });
+
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTotalTarget);
+    const pineMesh = new THREE.InstancedMesh(pineCanopyGeo, pineCanopyMat, treeTotalTarget);
+    const broadMesh = new THREE.InstancedMesh(broadCanopyGeo, broadCanopyMat, treeTotalTarget);
+    for (const m of [trunkMesh, pineMesh, broadMesh]) {
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.matrixAutoUpdate = false;
+    }
+
+    const hasTerrainBounds =
+      Number.isFinite(this.terrainGrid.minX) &&
+      Number.isFinite(this.terrainGrid.maxX) &&
+      this.terrainGrid.maxX > this.terrainGrid.minX;
+    const nearTreeQuota = Math.floor(treeTotalTarget * 0.38);
+    let trunkPlaced = 0;
+    let pinePlaced = 0;
+    let broadPlaced = 0;
+    const placedTreeXZ: Array<[number, number]> = [];
+    const maxAttempts = treeTotalTarget * 10;
+
+    for (let a = 0; a < maxAttempts && trunkPlaced < treeTotalTarget; a++) {
+      const useNear = trunkPlaced < nearTreeQuota || !hasTerrainBounds;
+      let pt: { x: number; z: number; y: number; slopeTan: number } | null = null;
+      if (useNear) {
+        pt = pickShorePoint(4.5, 36.0, false);
+      } else {
+        const tx = this.terrainGrid.minX + rand() * (this.terrainGrid.maxX - this.terrainGrid.minX);
+        const tz = this.terrainGrid.minZ + rand() * (this.terrainGrid.maxZ - this.terrainGrid.minZ);
+        if (this.getPierDeckHeight(tx, tz) !== null) continue;
+        const hit = this.terrainGrid.raycastDown(tx, tz);
+        if (hit) pt = { x: tx, z: tz, y: hit.y, slopeTan: hit.slopeTan };
+      }
+      if (!pt || pt.y < 0.45 || pt.y > biome.maxY) continue;
+      const isPine = rand() < biome.pineRatio;
+      const maxSlp = isPine ? biome.maxSlope : 1.18;
+      if (pt.slopeTan >= maxSlp) continue;
+      if (groveNoise(pt.x, pt.z) < 0.34) continue;
+      if (isRoadOrBuilding(pt.x, pt.z)) continue;
+      if (!isFarFromSpots(pt.x, pt.z, 7.5)) continue;
+
+      // Light spacing guard against stacking two trees right on top of each other
+      let tooClose = false;
+      const minSpacing = useNear ? 3.4 : 4.2;
+      const startCheck = Math.max(0, placedTreeXZ.length - 80);
+      for (let k = startCheck; k < placedTreeXZ.length; k++) {
+        if (Math.hypot(pt.x - placedTreeXZ[k][0], pt.z - placedTreeXZ[k][1]) < minSpacing) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+      placedTreeXZ.push([pt.x, pt.z]);
+
+      const yaw = rand() * Math.PI * 2;
+      const leanX = (rand() - 0.5) * 0.10;
+      const leanZ = (rand() - 0.5) * 0.10;
+      const baseY = pt.y - 0.35;
+
+      if (isPine) {
+        const h = 5.5 + rand() * 7.5;
+        const rScale = h * (0.72 + rand() * 0.34);
+        const trunkH = h * 0.48;
+        const trunkR = 0.72 + (h / 13) * 0.65;
+        dummy.position.set(pt.x, baseY, pt.z);
+        dummy.rotation.set(leanX, yaw, leanZ);
+        dummy.scale.set(trunkR, trunkH, trunkR);
+        dummy.updateMatrix();
+        trunkMesh.setMatrixAt(trunkPlaced, dummy.matrix);
+        trunkPlaced++;
+
+        dummy.position.set(pt.x, baseY + h * 0.24, pt.z);
+        dummy.rotation.set(leanX, yaw, leanZ);
+        dummy.scale.set(rScale, h * 0.86, rScale);
+        dummy.updateMatrix();
+        pineMesh.setMatrixAt(pinePlaced, dummy.matrix);
+        tmpColor.set(biome.pines[Math.floor(rand() * biome.pines.length)]);
+        pineMesh.setColorAt(pinePlaced, tmpColor);
+        pinePlaced++;
+      } else {
+        const h = 4.5 + rand() * 6.0;
+        const rScale = h * (0.86 + rand() * 0.36);
+        const trunkH = h * 0.54;
+        const trunkR = 0.82 + (h / 10.5) * 0.72;
+        dummy.position.set(pt.x, baseY, pt.z);
+        dummy.rotation.set(leanX, yaw, leanZ);
+        dummy.scale.set(trunkR, trunkH, trunkR);
+        dummy.updateMatrix();
+        trunkMesh.setMatrixAt(trunkPlaced, dummy.matrix);
+        trunkPlaced++;
+
+        dummy.position.set(pt.x, baseY + h * 0.30, pt.z);
+        dummy.rotation.set(leanX * 0.5, yaw, leanZ * 0.5);
+        dummy.scale.set(rScale, h * 0.78, rScale);
+        dummy.updateMatrix();
+        broadMesh.setMatrixAt(broadPlaced, dummy.matrix);
+        tmpColor.set(biome.broadleaf[Math.floor(rand() * biome.broadleaf.length)]);
+        broadMesh.setColorAt(broadPlaced, tmpColor);
+        broadPlaced++;
+      }
+    }
+
+    trunkMesh.count = trunkPlaced;
+    trunkMesh.instanceMatrix.needsUpdate = true;
+    group.add(trunkMesh);
+
+    pineMesh.count = pinePlaced;
+    pineMesh.instanceMatrix.needsUpdate = true;
+    if (pineMesh.instanceColor) pineMesh.instanceColor.needsUpdate = true;
+    group.add(pineMesh);
+
+    broadMesh.count = broadPlaced;
+    broadMesh.instanceMatrix.needsUpdate = true;
+    if (broadMesh.instanceColor) broadMesh.instanceColor.needsUpdate = true;
+    group.add(broadMesh);
 
     // 3) Shoreline Rocks & Boulders (textured 20-tri icosahedron, embedded 30% into terrain)
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
@@ -3933,6 +4276,7 @@ if (uwWeedWp.y > -0.06) {
     group.add(uwFishMesh);
 
     this.shoreGrassMesh = grassMesh;
+    this.shoreReedClumpMesh = reedMesh;
     this.shorePebbleMesh = pebbleMesh;
     this.underwaterWeedMesh = weedMesh;
     this.underwaterFishMesh = uwFishMesh;
@@ -3948,6 +4292,7 @@ if (uwWeedWp.y > -0.06) {
   private rebuildWaterBorderIndex(): void {
     this.terrainGrid.buildFromMeshes(this.terrainOnlyMeshes);
     this.pierGrid.buildFromMeshes(this.pierMeshes);
+    this.roadExcludeGrid.buildFromMeshes(this.roadExcludeMeshes);
 
     const segCoords: number[] = [];
     const v0 = new THREE.Vector3();

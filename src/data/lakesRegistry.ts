@@ -472,9 +472,10 @@ export function getLakeDepthFor(lakeId: LakeId, x: number, z: number): number {
   }
   const interp = wSum > 0 ? dSum / wSum : cfg.maxDepthM * 0.45;
   const taperDist = Math.min(42, Math.max(18, Math.min(cfg.maxX - cfg.minX, cfg.maxZ - cfg.minZ) * 0.06));
-  const shoreFade = Math.min(1, Math.pow(sd / taperDist, 0.72));
-  const depth = 0.45 + (interp - 0.45) * shoreFade;
-  return Math.max(0.45, Math.min(cfg.maxDepthM, depth));
+  const t = Math.max(0, Math.min(1, sd / taperDist));
+  const shoreFade = 0.30 * t + 0.70 * t * t * (3 - 2 * t);
+  const depth = 0.25 + (interp - 0.25) * shoreFade;
+  return Math.max(0.25, Math.min(cfg.maxDepthM, depth));
 }
 
 export function isInsideLakeFor(lakeId: LakeId, x: number, z: number, marginM = 1.5): boolean {

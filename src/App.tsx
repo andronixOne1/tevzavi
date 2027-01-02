@@ -1389,12 +1389,13 @@ export default function App() {
       const liveDepth =
         scSnap.lakeId === activeLakeId ? scSnap.sampleLiveDepth?.(x, z) ?? null : null;
       const bathDepth = liveDepth ?? getLakeDepth(x, z, activeLakeId);
-      // Only clamp to the 3D GLB mesh floor right at the visible shallow shoreline lip (< 0.95m)
-      // so lures never clip into the beach bank, without letting a shallow synthetic GLB floor
-      // override true deep scanner bathymetry (e.g. 10-45m on Tbilisi Sea / 20-58m on Algeti).
+      // Smooth C1 blend between the 3D GLB shoreline lip (0.22m..2.6m) and deep scanner bathymetry
+      // so lures never hit a sudden depth cliff stepping off the shallow bank while preserving deep basins.
       const meshFloor = sceneRef.current?.getUnderwaterFloorDepth(x, z) ?? null;
-      if (meshFloor !== null && meshFloor < 0.95 && meshFloor < bathDepth) {
-        return meshFloor;
+      if (meshFloor !== null && meshFloor < bathDepth) {
+        const t = Math.max(0, Math.min(1, (meshFloor - 0.22) / (2.6 - 0.22)));
+        const blend = t * t * (3 - 2 * t);
+        return meshFloor + (bathDepth - meshFloor) * blend;
       }
       return bathDepth;
     },
