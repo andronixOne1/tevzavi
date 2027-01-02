@@ -25,6 +25,7 @@ import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatUpgradePartBonus,
   getLocalizedGearStat,
+  getLocalizedMythicPerk,
   getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
 } from '../i18n/bonusTranslations';
@@ -33,6 +34,7 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getAnyMythicPerkId,
   getBonusHighlightTier,
   getDuplicateFuseCostFc,
   getEffectiveGearRarity,
@@ -46,7 +48,6 @@ import {
   getUpgradeSlotsForKind,
   MASTERWORK_STAT_BONUS_PCT,
   MAX_ITEM_UPGRADES,
-  MAX_TEMPER_LEVEL,
   RARITY_META,
   resolveGearSetId,
   UPGRADE_RARITY_PROMOTE_CHANCE,
@@ -59,6 +60,7 @@ import {
 import {
   getBlackMarketItemMaxSelect,
   getBlackMarketOdds,
+  getEffectiveMaxTemperLevel,
   getGearFuseGroupKey,
   isItemLocked,
   isItemNew,
@@ -296,7 +298,8 @@ export function CustomizePage({
   }, [equippedId, gearKind, instances, profile]);
 
   const eligibleDonors = useMemo(() => {
-    if (!activeInst || effRarity === 'basic' || curTemper >= MAX_TEMPER_LEVEL) {
+    const maxCap = getEffectiveMaxTemperLevel(profile);
+    if (!activeInst || effRarity === 'basic' || curTemper >= maxCap) {
       return [];
     }
     const targetGroupKey = getGearFuseGroupKey(gearKind, activeInst);
@@ -1241,7 +1244,7 @@ export function CustomizePage({
                 const selfCountsAsFree = !eq && !isItemLocked(profile, gearKind, inst.instanceId);
                 const hasFuseDup =
                   Boolean(groupKey) &&
-                  instTemper < MAX_TEMPER_LEVEL &&
+                  instTemper < getEffectiveMaxTemperLevel(profile) &&
                   (selfCountsAsFree ? totalFreeSame >= 2 : totalFreeSame >= 1);
                 const specSub = rodSpec
                   ? `${rodSpec.minTestG}–${rodSpec.maxTestG}g`
@@ -1330,7 +1333,7 @@ export function CustomizePage({
                       })()}
                       {curTemper > 0 && (
                         <span className="rpg-temper-pill">
-                          <Star size={10} fill="currentColor" /> {curTemper}/{MAX_TEMPER_LEVEL}
+                          <Star size={10} fill="currentColor" /> {curTemper}/{getEffectiveMaxTemperLevel(profile)}
                         </span>
                       )}
                       {baseRod && (
@@ -1433,6 +1436,16 @@ export function CustomizePage({
                       </span>
                     ) : null}
                   </div>
+                  {activeInst && getAnyMythicPerkId(activeInst) && (() => {
+                    const mLoc = getLocalizedMythicPerk(getAnyMythicPerkId(activeInst)!, lang);
+                    return (
+                      <div className="item-info-desc mythic-desc" style={{ marginBottom: 8 }}>
+                        <Sparkles size={11} aria-hidden="true" />{' '}
+                        <strong>{mLoc.label}:</strong> {mLoc.desc}
+                        <span className="mythic-limit-note">{t('info.oneMythicRule')}</span>
+                      </div>
+                    );
+                  })()}
                   {activeInst.stats.length === 0 ? (
                     <span className="rpg-muted">{t('ws.noStats')}</span>
                   ) : (
@@ -1477,11 +1490,13 @@ export function CustomizePage({
                               <button
                                 type="button"
                                 className="rpg-reroll-btn"
-                                disabled={profile.coins < rerollCostFc}
+                                disabled={(profile.freeRerollTokens ?? 0) <= 0 && profile.coins < rerollCostFc}
                                 onClick={handleReroll}
                               >
                                 <RefreshCw size={12} />{' '}
-                                {t('ws.rerollBtn', { cost: rerollCostFc.toLocaleString() })}
+                                {(profile.freeRerollTokens ?? 0) > 0
+                                  ? t('ws.freeRerollToken', { n: profile.freeRerollTokens ?? 0 })
+                                  : t('ws.rerollBtn', { cost: rerollCostFc.toLocaleString() })}
                               </button>
                             </>
                           ) : (
@@ -1501,13 +1516,16 @@ export function CustomizePage({
                         <GitMerge size={14} className="text-amber-400" />
                         <span>{t('ws.fuseTitle')}</span>
                       </div>
-                      <span className={`rpg-temper-rank-pill ${curTemper >= MAX_TEMPER_LEVEL ? 'maxed' : ''}`}>
-                        {curTemper >= MAX_TEMPER_LEVEL
+                      <span className={`rpg-temper-rank-pill ${curTemper >= getEffectiveMaxTemperLevel(profile) ? 'maxed' : ''}`}>
+                        {curTemper >= getEffectiveMaxTemperLevel(profile)
                           ? t('ws.fuseMaxed')
-                          : `★${curTemper}/${MAX_TEMPER_LEVEL}`}
+                          : `★${curTemper}/${getEffectiveMaxTemperLevel(profile)}`}
                       </span>
                     </div>
-                    <p className="rpg-fusion-sub">{t('ws.fuseSub')}</p>
+                    <p className="rpg-fusion-sub">
+                      {t('ws.fuseSub')}
+                      {getEffectiveMaxTemperLevel(profile) >= 5 ? ` · ${t('ws.temperCapAmp')}` : ''}
+                    </p>
 
                     {fusionFeedback && (
                       <div className={`rpg-feedback ${fusionFeedback.tone}`}>
@@ -1515,7 +1533,7 @@ export function CustomizePage({
                       </div>
                     )}
 
-                    {curTemper < MAX_TEMPER_LEVEL && (
+                    {curTemper < getEffectiveMaxTemperLevel(profile) && (
                       <>
                         <div className="rpg-fusion-preview">
                           {activeInst.stats.map((st, idx) => {

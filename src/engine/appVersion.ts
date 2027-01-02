@@ -4,7 +4,7 @@ import { getNativeAppInfo, openExternalUrlNative } from './haptics';
 
 declare const __APP_BUILD_ID__: string;
 
-export const APP_VERSION = '1.9.26';
+export const APP_VERSION = '1.9.27';
 export const REQUIRED_ANDROID_VERSION_CODE = 3;
 export const REQUIRED_ANDROID_VERSION_NAME = '1.2.1';
 
@@ -16,6 +16,19 @@ export interface PatchNoteEntry {
 }
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '1.9.27',
+    date: 'Jan 2, 2027',
+    title: '15 Mythic Rods, Reels & Braids + Mythic Chassis',
+    highlights: [
+      'Added 15 new Mythic powers (5 Rods, 5 Reels, 5 Braids) with built-in Mythic Chassis stats: 4 upper-half stats (2 Extra-Rare) on Rods/Reels, and Unbreakable + Infinite Spool + Stealth + 2 bonus perks on Braids.',
+      'Rods: Apex Filter, Sovereign Core (+2 to highest Set), Live Sonar Blank (3 cyan hotspots), Apex Activity, and Predator Call (ambush up to 65 cm).',
+      'Reels: Echo Spool (90s buoy & 3× escalating chain), Momentum Gearbox (0–5 catch streak), Chrono-Winch (2× retrieve/drain & no slack throws), Sovereign Amplifier (1.5× Set bonuses + ★5 temper cap), and Vault Forger (Trophy crates/pity + free reroll tokens).',
+      'Braids: Over-Cap Filament (1.15× record cap), Tandem Weave (35% double landing), Pheromone Silk (species lock), Prismatic Thread (+1 to all Sets), and Depth-Lock Singularity (continuous locked depth).',
+      'Enforced strict 1-Mythic-total cap across Rod, Reel, Braid, Rig, and Leader (in loadout, presets, lootbox/Black Market equip, and Marketplace metadata).',
+      'Mythic Rods, Reels & Braids drop from both top 3% Trophy catches and the Sovereign Mythic Vault (1% Mythic roll).',
+    ],
+  },
   {
     version: '1.9.26',
     date: 'Jan 1, 2027',

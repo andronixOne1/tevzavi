@@ -17,12 +17,15 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   formatTerminalStatLabel,
+  getAnyMythicPerkId,
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
   getTerminalStatDef,
   type GearSetId,
   type ItemRarity,
+  type MythicBraidPerkId,
+  type MythicGearPerkId,
   type OwnedBraidInstance,
   type OwnedGearInstance,
   type OwnedTerminalInstance,
@@ -46,6 +49,7 @@ import {
   getLocalizedBraidStat,
   getLocalizedGearStat,
   getLocalizedLureStat,
+  getLocalizedMythicPerk,
   getLocalizedSetBonus,
   getLocalizedTerminalStat,
 } from '../i18n/bonusTranslations';
@@ -127,20 +131,27 @@ function collectGearUpgradesText(
 }
 
 function collectGearStatsText(inst: OwnedGearInstance | undefined, lang: AppLang): string {
-  if (!inst?.stats?.length) return '';
   const parts: string[] = [];
-  for (const st of inst.stats) {
-    const def = getGearStatDef(st.id);
-    const loc = getLocalizedGearStat(st.id, lang);
-    parts.push(
-      formatStatLabel(st, lang),
-      formatStatLabel(st, 'en'),
-      loc.label,
-      loc.short,
-      def?.label ?? '',
-      def?.shortLabel ?? '',
-      st.id.replace(/_/g, ' ')
-    );
+  const mythicId = inst ? getAnyMythicPerkId(inst) : null;
+  if (mythicId) {
+    const loc = getLocalizedMythicPerk(mythicId, lang);
+    const enLoc = getLocalizedMythicPerk(mythicId, 'en');
+    parts.push('mythic', loc.label, loc.desc, enLoc.label, enLoc.desc, mythicId.replace(/_/g, ' '));
+  }
+  if (inst?.stats?.length) {
+    for (const st of inst.stats) {
+      const def = getGearStatDef(st.id);
+      const loc = getLocalizedGearStat(st.id, lang);
+      parts.push(
+        formatStatLabel(st, lang),
+        formatStatLabel(st, 'en'),
+        loc.label,
+        loc.short,
+        def?.label ?? '',
+        def?.shortLabel ?? '',
+        st.id.replace(/_/g, ' ')
+      );
+    }
   }
   return parts.join(' ');
 }
@@ -216,6 +227,12 @@ export function buildBraidSearchMeta(
   const rar: ItemRarity = inst?.setId ? 'set' : inst?.rarity ?? 'basic';
   const setMeta = collectSetSearchMeta(inst?.setId, lang, tokens);
   const statParts: string[] = [];
+  const mythicId = inst ? getAnyMythicPerkId(inst) : null;
+  if (mythicId) {
+    const loc = getLocalizedMythicPerk(mythicId, lang);
+    const enLoc = getLocalizedMythicPerk(mythicId, 'en');
+    statParts.push('mythic', loc.label, loc.desc, enLoc.label, enLoc.desc, mythicId.replace(/_/g, ' '));
+  }
   for (const bs of inst?.stats ?? []) {
     const def = getBraidStatDef(bs.id);
     const loc = getLocalizedBraidStat(bs.id, lang);
@@ -373,13 +390,14 @@ export function buildMarketplaceSearchText(params: {
   sellerName?: string;
   rarity?: ItemRarity;
   setId?: GearSetId | string;
+  mythicPerkId?: MythicGearPerkId | MythicBraidPerkId;
   stats?: ReadonlyArray<
     RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat
   >;
   upgrades?: Record<string, string>;
   lang: AppLang;
 }): string {
-  const { kind, itemName, subtitle, sellerName, rarity, setId, stats, upgrades, lang } = params;
+  const { kind, itemName, subtitle, sellerName, rarity, setId, mythicPerkId, stats, upgrades, lang } = params;
   const effRarity: ItemRarity = setId ? 'set' : rarity ?? 'basic';
   const parts: string[] = [
     itemName,
@@ -391,6 +409,11 @@ export function buildMarketplaceSearchText(params: {
     translateRarity(effRarity, lang),
     translateRarity(effRarity, 'en'),
   ];
+  if (mythicPerkId) {
+    const mLoc = getLocalizedMythicPerk(mythicPerkId, lang);
+    const mEn = getLocalizedMythicPerk(mythicPerkId, 'en');
+    parts.push('mythic', mLoc.label, mLoc.desc, mEn.label, mEn.desc, mythicPerkId.replace(/_/g, ' '));
+  }
   const resolvedSetId = resolveGearSetId(setId);
   if (resolvedSetId) {
     parts.push(collectSetSearchMeta(resolvedSetId, lang, []).text);

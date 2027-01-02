@@ -35,8 +35,12 @@ import {
   LURE_SPECIAL_STATS,
   MAX_ITEM_UPGRADES,
   MAX_TEMPER_LEVEL,
+  MAX_TEMPER_LEVEL_SOVEREIGN,
+  MYTHIC_BRAID_PERK_IDS,
   MYTHIC_LEADER_STAT_IDS,
+  MYTHIC_REEL_PERK_IDS,
   MYTHIC_RIG_STAT_IDS,
+  MYTHIC_ROD_PERK_IDS,
   PLAYSTYLE_LOOTBOXES,
   RARITY_META,
   STANDARD_GEAR_STATS,
@@ -60,6 +64,8 @@ import {
   getUpgradeCount,
   hasLureStat,
   hasTerminalStat,
+  isMythicBraidInstance,
+  isMythicGearInstance,
   isMythicTerminalInstance,
   makeInstanceId,
   resolveGearSetId,
@@ -70,6 +76,8 @@ import {
   rollGoldfishGearStats,
   rollGoldfishLureStats,
   rollLureStatsForRarity,
+  rollMythicChassisBraidStats,
+  rollMythicChassisGearStats,
   rollRarityForCrate,
   rollSetItemStatsForBraid,
   rollMythicVaultBraidStats,
@@ -80,11 +88,14 @@ import {
   rollSetItemStatsForLure,
   rollTerminalStatsForRarity,
   type AggregatedRpgBonuses,
+  type AnyMythicPerkId,
   type GearSetDef,
   type GearSetId,
   type ItemRarity,
   type LootboxCrateId,
   type LootboxTierId,
+  type MythicBraidPerkId,
+  type MythicGearPerkId,
   type OwnedBraidInstance,
   type OwnedGearInstance,
   type OwnedTerminalInstance,
@@ -92,7 +103,6 @@ import {
   type RolledLureStat,
   type RolledStat,
   type RolledTerminalStat,
-  type TerminalStatId,
 } from '../data/rpgItems';
 
 export const STARTING_FISHCOINS = 2200;
@@ -207,6 +217,10 @@ export interface PlayerProfile {
   mythicGoldenRingCatches?: number;
   /** One-time 2027 New Year event catch flag */
   santaCarpussy2027Caught?: boolean;
+  /** Free Workshop stat reroll tokens earned from Mythic Vault Forger */
+  freeRerollTokens?: number;
+  /** Trophy catch counter toward next Vault Forger free reroll token (0..9) */
+  vaultForgerTrophyCounter?: number;
   fishpedia?: FishpediaState;
   contracts?: ContractsState;
   rodInstances?: OwnedGearInstance[];
@@ -1259,6 +1273,7 @@ export function addGearInstance(
   opts?: {
     rarity?: ItemRarity;
     setId?: GearSetId;
+    mythicPerkId?: MythicGearPerkId;
     stats?: RolledStat[];
     source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace';
     instanceId?: string;
@@ -1274,6 +1289,7 @@ export function addGearInstance(
     kind,
     rarity,
     ...(opts?.setId ? { setId: opts.setId } : {}),
+    ...(opts?.mythicPerkId ? { mythicPerkId: opts.mythicPerkId } : {}),
     stats: opts?.stats ? [...opts.stats] : [],
     upgrades: opts?.upgrades ? { ...opts.upgrades } : {},
     investedUpgradeFc: opts?.investedUpgradeFc ?? 0,
@@ -1529,6 +1545,7 @@ export function addBraidInstance(
   opts?: {
     rarity?: ItemRarity;
     setId?: GearSetId;
+    mythicPerkId?: MythicBraidPerkId;
     stats?: RolledBraidStat[];
     source?: 'shop' | 'lootbox' | 'migrated' | 'marketplace' | 'black_market';
     instanceId?: string;
@@ -1547,6 +1564,7 @@ export function addBraidInstance(
     baseId,
     rarity,
     ...(opts?.setId ? { setId: opts.setId } : {}),
+    ...(opts?.mythicPerkId ? { mythicPerkId: opts.mythicPerkId } : {}),
     stats,
     maxLengthM,
     remainingLengthM,
@@ -1784,12 +1802,28 @@ export function applyGearUpgrade(
   };
 }
 
+export function getEffectiveMaxTemperLevel(
+  profile?: PlayerProfile | null,
+  equippedReelInst?: OwnedGearInstance | null
+): number {
+  if (equippedReelInst?.mythicPerkId === 'mythic_reel_sovereign_amp') {
+    return MAX_TEMPER_LEVEL_SOVEREIGN;
+  }
+  if (
+    profile?.reelInstances?.some((r) => r.mythicPerkId === 'mythic_reel_sovereign_amp')
+  ) {
+    return MAX_TEMPER_LEVEL_SOVEREIGN;
+  }
+  return MAX_TEMPER_LEVEL;
+}
+
 export function rerollGearInstanceStat(
   profile: PlayerProfile,
   kind: 'rod' | 'reel',
   instanceId: string,
-  statIndex: number
-): { profile: PlayerProfile; costFc: number; newStat?: RolledStat; error?: string } {
+  statIndex: number,
+  opts?: { useFreeToken?: boolean }
+): { profile: PlayerProfile; costFc: number; newStat?: RolledStat; usedToken?: boolean; error?: string } {
   const list =
     kind === 'rod'
       ? [...(profile.rodInstances ?? [])]
@@ -1803,8 +1837,10 @@ export function rerollGearInstanceStat(
   if (effRarity === 'basic' || !inst.stats || statIndex < 0 || statIndex >= inst.stats.length) {
     return { profile, costFc: 0, error: 'No rerollable stat selected.' };
   }
-  const costFc = getStatRerollCostFc(effRarity);
-  if (profile.coins < costFc) {
+  const hasToken = (profile.freeRerollTokens ?? 0) > 0;
+  const usedToken = Boolean(opts?.useFreeToken && hasToken);
+  const costFc = usedToken ? 0 : getStatRerollCostFc(effRarity);
+  if (!usedToken && profile.coins < costFc) {
     return {
       profile,
       costFc,
@@ -1824,7 +1860,8 @@ export function rerollGearInstanceStat(
   let rolledVal = Math.floor(
     picked.minPct + Math.random() * (picked.maxPct - picked.minPct + 1)
   );
-  const temperLvl = Math.max(0, Math.min(MAX_TEMPER_LEVEL, inst.temperLevel ?? 0));
+  const maxTemper = getEffectiveMaxTemperLevel(profile);
+  const temperLvl = Math.max(0, Math.min(maxTemper, inst.temperLevel ?? 0));
   for (let t = 0; t < temperLvl; t++) {
     rolledVal = getTemperStatStep(picked.id, rolledVal).nextValue;
   }
@@ -1833,11 +1870,17 @@ export function rerollGearInstanceStat(
   nextStats[statIndex] = newStat;
   list[idx] = { ...inst, stats: nextStats };
 
+  const baseUpdated: PlayerProfile = {
+    ...profile,
+    coins: profile.coins - costFc,
+    ...(usedToken ? { freeRerollTokens: Math.max(0, (profile.freeRerollTokens ?? 0) - 1) } : {}),
+    updatedAt: Date.now(),
+  };
   const nextProfile: PlayerProfile =
     kind === 'rod'
-      ? { ...profile, coins: profile.coins - costFc, rodInstances: list, updatedAt: Date.now() }
-      : { ...profile, coins: profile.coins - costFc, reelInstances: list, updatedAt: Date.now() };
-  return { profile: nextProfile, costFc, newStat };
+      ? { ...baseUpdated, rodInstances: list }
+      : { ...baseUpdated, reelInstances: list };
+  return { profile: nextProfile, costFc, newStat, usedToken };
 }
 
 export function getGearFuseGroupKey(
@@ -1904,8 +1947,9 @@ export function fuseGearDuplicate(
     return { profile, costFc: 0, refundFc: 0, error: 'Item has no stats to fuse.' };
   }
   const curTemper = Math.max(0, target.temperLevel ?? 0);
-  if (curTemper >= MAX_TEMPER_LEVEL) {
-    return { profile, costFc: 0, refundFc: 0, error: 'Already at max temper rank (★3/3).' };
+  const maxTemper = getEffectiveMaxTemperLevel(profile);
+  if (curTemper >= maxTemper) {
+    return { profile, costFc: 0, refundFc: 0, error: `Already at max temper rank (★${maxTemper}/${maxTemper}).` };
   }
   const costFc = getDuplicateFuseCostFc(targetRarity, curTemper);
   if (profile.coins < costFc) {
@@ -1994,11 +2038,11 @@ export interface LootboxReward {
   secondBonusLure?: LootboxBonusLure;
   bonusBraid?: LootboxBonusBraid;
   mythicRigDrop?: {
-    kind?: 'leader' | 'rig';
+    kind?: 'rig' | 'leader' | 'rod' | 'reel' | 'braid';
     rigId: string;
     name: string;
     weightG: number;
-    perkId: TerminalStatId;
+    perkId: AnyMythicPerkId;
     instanceId: string;
   };
   bonusTerminal?: {
@@ -2688,11 +2732,11 @@ export interface CatchDropOutcome {
   giantDrops?: CatchLootDropEntry[];
   specimenDrops?: CatchLootDropEntry[];
   mythicRigDrop?: {
-    kind?: 'rig' | 'leader';
+    kind?: 'rig' | 'leader' | 'rod' | 'reel' | 'braid';
     rigId: string;
     name: string;
     weightG: number;
-    perkId: TerminalStatId;
+    perkId: AnyMythicPerkId;
     instanceId: string;
   };
 }
@@ -3234,7 +3278,81 @@ function rollGuaranteedMythicDrop(
   profile: PlayerProfile;
   mythicRigDrop: NonNullable<CatchDropOutcome['mythicRigDrop']>;
 } {
-  if (Math.random() < 0.5) {
+  const roll = Math.random();
+  // 24% Mythic Rod | 24% Mythic Reel | 22% Mythic Braid | 15% Mythic Rig | 15% Mythic Leader
+  if (roll < 0.24) {
+    const perkId =
+      MYTHIC_ROD_PERK_IDS[Math.floor(Math.random() * MYTHIC_ROD_PERK_IDS.length)];
+    const pool = RODS.filter((r) => r.tier === 'flagship');
+    const rod = pool[Math.floor(Math.random() * pool.length)] ?? RODS[RODS.length - 1];
+    const stats = rollMythicChassisGearStats();
+    const added = addGearInstance(profile, 'rod', rod.id, {
+      rarity: 'mythic',
+      mythicPerkId: perkId,
+      stats,
+      source: 'lootbox',
+    });
+    return {
+      profile: added.profile,
+      mythicRigDrop: {
+        kind: 'rod',
+        rigId: rod.id,
+        name: rod.name,
+        weightG: 0,
+        perkId,
+        instanceId: added.instance.instanceId,
+      },
+    };
+  }
+  if (roll < 0.48) {
+    const perkId =
+      MYTHIC_REEL_PERK_IDS[Math.floor(Math.random() * MYTHIC_REEL_PERK_IDS.length)];
+    const pool = REELS.filter((r) => r.tier === 'flagship');
+    const reel = pool[Math.floor(Math.random() * pool.length)] ?? REELS[REELS.length - 1];
+    const stats = rollMythicChassisGearStats();
+    const added = addGearInstance(profile, 'reel', reel.id, {
+      rarity: 'mythic',
+      mythicPerkId: perkId,
+      stats,
+      source: 'lootbox',
+    });
+    return {
+      profile: added.profile,
+      mythicRigDrop: {
+        kind: 'reel',
+        rigId: reel.id,
+        name: reel.name,
+        weightG: 0,
+        perkId,
+        instanceId: added.instance.instanceId,
+      },
+    };
+  }
+  if (roll < 0.70) {
+    const perkId =
+      MYTHIC_BRAID_PERK_IDS[Math.floor(Math.random() * MYTHIC_BRAID_PERK_IDS.length)];
+    const pool = BRAIDS.filter((b) => b.tier === 'flagship');
+    const braid = pool[Math.floor(Math.random() * pool.length)] ?? BRAIDS[BRAIDS.length - 1];
+    const stats = rollMythicChassisBraidStats();
+    const added = addBraidInstance(profile, braid.id, {
+      rarity: 'mythic',
+      mythicPerkId: perkId,
+      stats,
+      source: 'lootbox',
+    });
+    return {
+      profile: added.profile,
+      mythicRigDrop: {
+        kind: 'braid',
+        rigId: braid.id,
+        name: `${braid.brand} ${braid.label}`,
+        weightG: 0,
+        perkId,
+        instanceId: added.instance.instanceId,
+      },
+    };
+  }
+  if (roll < 0.85) {
     const perkId =
       MYTHIC_LEADER_STAT_IDS[Math.floor(Math.random() * MYTHIC_LEADER_STAT_IDS.length)];
     const heavyPerk = perkId === 'mythic_drag_50kg' || perkId === 'mythic_cast_200m';
@@ -3373,7 +3491,7 @@ export function rollCatchLootDrops(
   rpgBonuses?: AggregatedRpgBonuses,
   sizeCategory?: FishSizeCategory,
   weightKg = 0,
-  eventModifiers?: { keyMult?: number }
+  eventModifiers?: { keyMult?: number; lootDropMult?: number }
 ): { profile: PlayerProfile; drops: CatchDropOutcome } {
   if (speciesId === 'goldfish') {
     return rollGoldfishJackpotDrops(profile, lengthCm);
@@ -3395,12 +3513,16 @@ export function rollCatchLootDrops(
     0,
     Math.min(1, (lengthCm - sp.minLengthCm) / Math.max(1, sp.maxLengthCm - sp.minLengthCm))
   );
+  const lootDropMult = eventModifiers?.lootDropMult ?? 1.0;
   const keyMult =
     (1 + (rpgBonuses?.keyFinderPct ?? 0) / 100) *
     (rpgBonuses?.mythicKeySurge ? 2.0 : 1.0) *
-    (eventModifiers?.keyMult ?? 1.0);
+    (eventModifiers?.keyMult ?? 1.0) *
+    lootDropMult;
   const treasureMult =
-    (1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100) * (rpgBonuses?.mythicDoubleRewards ? 1.85 : 1.0);
+    (1 + (rpgBonuses?.treasureMagnetPct ?? 0) / 100) *
+    (rpgBonuses?.mythicDoubleRewards ? 1.85 : 1.0) *
+    lootDropMult;
   const tierKeyBonus = tier === 'trophy' ? 0.16 : tier === 'big' ? 0.04 : 0;
   const tierLureBonus = tier === 'trophy' ? 0.09 : tier === 'big' ? 0.025 : 0;
 
@@ -4698,6 +4820,188 @@ export function generatePlayerId(): string {
   return `ang_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export type MythicLoadoutSlot = 'rod' | 'reel' | 'braid' | 'leader' | 'rig';
+
+export interface MythicLoadoutIds {
+  rodInstanceId?: string;
+  reelInstanceId?: string;
+  braidInstanceId?: string;
+  leaderInstanceId?: string;
+  rigInstanceId?: string;
+}
+
+/**
+ * Enforces strict 1-Mythic total across all 5 loadout slots (Rod, Reel, Braid, Leader, Rig).
+ * Keeps `preferredSlot` if it is Mythic; otherwise keeps the first Mythic slot in priority order
+ * (rod -> reel -> braid -> rig -> leader) and replaces any other Mythic slots with the player's
+ * best non-Mythic owned item (falling back to starter item).
+ */
+export function enforceSingleMythicLoadout(
+  profile: PlayerProfile,
+  loadout: TackleLoadout,
+  ids: MythicLoadoutIds,
+  preferredSlot?: MythicLoadoutSlot
+): {
+  loadout: TackleLoadout;
+  ids: MythicLoadoutIds;
+  swappedSlots: MythicLoadoutSlot[];
+} {
+  const rodInst = ids.rodInstanceId
+    ? profile.rodInstances?.find((i) => i.instanceId === ids.rodInstanceId)
+    : undefined;
+  const reelInst = ids.reelInstanceId
+    ? profile.reelInstances?.find((i) => i.instanceId === ids.reelInstanceId)
+    : undefined;
+  const braidInst = ids.braidInstanceId
+    ? profile.braidInstances?.find((i) => i.instanceId === ids.braidInstanceId)
+    : undefined;
+  const leaderInst = ids.leaderInstanceId
+    ? profile.leaderInstances?.find((i) => i.instanceId === ids.leaderInstanceId)
+    : undefined;
+  const rigInst =
+    loadout.lure.supportsRig && ids.rigInstanceId
+      ? profile.rigInstances?.find((i) => i.instanceId === ids.rigInstanceId)
+      : undefined;
+
+  const isMythic: Record<MythicLoadoutSlot, boolean> = {
+    rod: isMythicGearInstance(rodInst),
+    reel: isMythicGearInstance(reelInst),
+    braid: isMythicBraidInstance(braidInst),
+    rig: Boolean(loadout.lure.supportsRig && isMythicTerminalInstance(rigInst)),
+    leader: isMythicTerminalInstance(leaderInst),
+  };
+
+  const priority: MythicLoadoutSlot[] = ['rod', 'reel', 'braid', 'rig', 'leader'];
+  const mythicSlots = priority.filter((s) => isMythic[s]);
+  if (mythicSlots.length <= 1) {
+    return { loadout, ids, swappedSlots: [] };
+  }
+
+  const keepSlot: MythicLoadoutSlot =
+    preferredSlot && isMythic[preferredSlot] ? preferredSlot : mythicSlots[0];
+  const swappedSlots: MythicLoadoutSlot[] = [];
+  let nextLd = loadout;
+  const nextIds: MythicLoadoutIds = { ...ids };
+
+  const pickBestGear = (kind: 'rod' | 'reel') => {
+    const list = (kind === 'rod' ? profile.rodInstances : profile.reelInstances) ?? [];
+    const safe = list.filter((i) => !isMythicGearInstance(i));
+    safe.sort((a, b) => {
+      const rr = (RARITY_RANK[getEffectiveGearRarity(b)] ?? 0) - (RARITY_RANK[getEffectiveGearRarity(a)] ?? 0);
+      if (rr !== 0) return rr;
+      const specA = (kind === 'rod' ? RODS : REELS).find((x) => x.id === a.baseId);
+      const specB = (kind === 'rod' ? RODS : REELS).find((x) => x.id === b.baseId);
+      return (specB?.priceFc ?? 0) - (specA?.priceFc ?? 0);
+    });
+    return safe[0];
+  };
+
+  const pickBestBraid = () => {
+    const safe = (profile.braidInstances ?? []).filter((i) => !isMythicBraidInstance(i));
+    safe.sort((a, b) => {
+      const rr = (RARITY_RANK[b.setId ? 'set' : b.rarity] ?? 0) - (RARITY_RANK[a.setId ? 'set' : a.rarity] ?? 0);
+      if (rr !== 0) return rr;
+      const specA = BRAIDS.find((x) => x.id === a.baseId);
+      const specB = BRAIDS.find((x) => x.id === b.baseId);
+      return (specB?.priceFc ?? 0) - (specA?.priceFc ?? 0);
+    });
+    return safe[0];
+  };
+
+  for (const slot of mythicSlots) {
+    if (slot === keepSlot) continue;
+    swappedSlots.push(slot);
+    if (slot === 'rod') {
+      const safe = pickBestGear('rod');
+      const spec = (safe && RODS.find((r) => r.id === safe.baseId)) || RODS[0];
+      nextIds.rodInstanceId = safe?.instanceId;
+      nextLd = { ...nextLd, rod: spec };
+    } else if (slot === 'reel') {
+      const safe = pickBestGear('reel');
+      const spec = (safe && REELS.find((r) => r.id === safe.baseId)) || REELS[0];
+      nextIds.reelInstanceId = safe?.instanceId;
+      nextLd = { ...nextLd, reel: spec };
+    } else if (slot === 'braid') {
+      const safe = pickBestBraid();
+      const spec = (safe && BRAIDS.find((b) => b.id === safe.baseId)) || BRAIDS[0];
+      nextIds.braidInstanceId = safe?.instanceId;
+      nextLd = { ...nextLd, braid: spec };
+    } else if (slot === 'leader') {
+      const safe = profile.leaderInstances?.find((i) => i.qty > 0 && !isMythicTerminalInstance(i));
+      const spec = (safe && LEADERS.find((l) => l.id === safe.baseId)) || LEADERS[0];
+      nextIds.leaderInstanceId = safe?.instanceId;
+      nextLd = { ...nextLd, leader: spec };
+    } else if (slot === 'rig') {
+      const safe = profile.rigInstances?.find(
+        (i) =>
+          i.qty > 0 &&
+          !isMythicTerminalInstance(i) &&
+          RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
+      );
+      const spec = (safe && RIGS.find((r) => r.id === safe.baseId)) || RIGS[0];
+      nextIds.rigInstanceId = safe?.instanceId;
+      const wSpec = safe?.weightId ? WEIGHTS.find((w) => w.id === safe.weightId) : WEIGHTS[0];
+      nextLd = { ...nextLd, rig: spec, ...(wSpec ? { weight: wSpec } : {}) };
+    }
+  }
+
+  return { loadout: nextLd, ids: nextIds, swappedSlots };
+}
+
+/**
+ * Vault Forger (Mythic Reel) Trophy catch proc:
+ * - 15% chance to drop & auto-open a free 5-key Playstyle Crate (finesse/predator/tackle_master)
+ * - Otherwise adds +1 Set Pity to all 4 standard crates
+ * - Tracks every 10 Trophies to award +1 Free Workshop Stat Reroll Token
+ */
+export function applyVaultForgerTrophyProc(profile: PlayerProfile): {
+  profile: PlayerProfile;
+  freeCrateId?: LootboxCrateId;
+  freeCrateReward?: LootboxReward;
+  pityBoosted: boolean;
+  earnedRerollToken: boolean;
+} {
+  let working: PlayerProfile = profile;
+  let freeCrateId: LootboxCrateId | undefined;
+  let freeCrateReward: LootboxReward | undefined;
+  let pityBoosted = false;
+
+  if (Math.random() < 0.15) {
+    const crates: LootboxCrateId[] = ['finesse', 'predator', 'tackle_master'];
+    freeCrateId = crates[Math.floor(Math.random() * crates.length)];
+    const tempWithKeys: PlayerProfile = {
+      ...working,
+      lootboxKeys: (working.lootboxKeys ?? 0) + 5,
+    };
+    const res = openLootbox(tempWithKeys, freeCrateId);
+    if (res.reward) {
+      working = res.profile;
+      freeCrateReward = res.reward;
+    }
+  }
+
+  if (!freeCrateReward) {
+    const prevPity = working.lootboxSetPityByCrate ?? {};
+    const nextPity: Partial<Record<LootboxCrateId, number>> = { ...prevPity };
+    for (const cid of ['finesse', 'predator', 'tackle_master', 'wildcard'] as LootboxCrateId[]) {
+      nextPity[cid] = Math.min(LOOTBOX_SET_PITY_THRESHOLD - 1, (prevPity[cid] ?? 0) + 1);
+    }
+    working = { ...working, lootboxSetPityByCrate: nextPity };
+    pityBoosted = true;
+  }
+
+  const nextCounter = (working.vaultForgerTrophyCounter ?? 0) + 1;
+  const earnedRerollToken = nextCounter >= 10;
+  working = {
+    ...working,
+    vaultForgerTrophyCounter: earnedRerollToken ? nextCounter - 10 : nextCounter,
+    ...(earnedRerollToken ? { freeRerollTokens: (working.freeRerollTokens ?? 0) + 1 } : {}),
+    updatedAt: Date.now(),
+  };
+
+  return { profile: working, freeCrateId, freeCrateReward, pityBoosted, earnedRerollToken };
+}
+
 export function createStarterProfile(name: string): PlayerProfile {
   const now = Date.now();
   return {
@@ -4969,6 +5273,7 @@ export interface MarketplaceItemSnapshot {
   subtitle: string;
   rarity: ItemRarity;
   setId?: GearSetId;
+  mythicPerkId?: MythicGearPerkId | MythicBraidPerkId;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
   upgrades?: Record<string, string>;
   investedUpgradeFc?: number;
@@ -5124,6 +5429,7 @@ export function removeItemForMarketplaceListing(
         subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${spec.brand} · ${spec.variantLabel}`,
         rarity: inst.rarity ?? 'basic',
         ...(inst.setId ? { setId: inst.setId } : {}),
+        ...(inst.mythicPerkId ? { mythicPerkId: inst.mythicPerkId } : {}),
         stats: [...(inst.stats ?? [])],
         upgrades: { ...(inst.upgrades ?? {}) },
         investedUpgradeFc: inst.investedUpgradeFc ?? 0,
@@ -5165,6 +5471,7 @@ export function removeItemForMarketplaceListing(
         subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}PE #${spec.pe} · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
         rarity: inst.rarity ?? 'basic',
         ...(inst.setId ? { setId: inst.setId } : {}),
+        ...(inst.mythicPerkId ? { mythicPerkId: inst.mythicPerkId } : {}),
         stats: [...(inst.stats ?? [])],
         qty: 1,
         remainingLengthM: inst.remainingLengthM,
@@ -5344,6 +5651,7 @@ export function addMarketplaceItemToProfile(
     working = addGearInstance(working, listing.kind, listing.baseId, {
       rarity: listing.rarity,
       setId: resolveGearSetId(listing.setId),
+      mythicPerkId: listing.mythicPerkId as MythicGearPerkId | undefined,
       stats: listing.stats as RolledStat[],
       upgrades: listing.upgrades,
       investedUpgradeFc: listing.investedUpgradeFc,
@@ -5359,6 +5667,7 @@ export function addMarketplaceItemToProfile(
     working = addBraidInstance(working, listing.baseId, {
       rarity: listing.rarity,
       setId: resolveGearSetId(listing.setId),
+      mythicPerkId: listing.mythicPerkId as MythicBraidPerkId | undefined,
       stats: listing.stats as RolledBraidStat[],
       maxLengthM: listing.maxLengthM,
       remainingLengthM: listing.remainingLengthM,
@@ -5540,6 +5849,7 @@ export function removeItemsForTradeOffer(
         subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}${spec.brand} · ${spec.variantLabel}`,
         rarity: inst.rarity ?? 'basic',
         ...(inst.setId ? { setId: inst.setId } : {}),
+        ...(inst.mythicPerkId ? { mythicPerkId: inst.mythicPerkId } : {}),
         stats: [...(inst.stats ?? [])],
         upgrades: { ...(inst.upgrades ?? {}) },
         investedUpgradeFc: inst.investedUpgradeFc ?? 0,
@@ -5576,6 +5886,7 @@ export function removeItemsForTradeOffer(
         subtitle: `${setMeta ? `[SET: ${setMeta.name}] · ` : ''}PE #${spec.pe} · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
         rarity: inst.rarity ?? 'basic',
         ...(inst.setId ? { setId: inst.setId } : {}),
+        ...(inst.mythicPerkId ? { mythicPerkId: inst.mythicPerkId } : {}),
         stats: [...(inst.stats ?? [])],
         qty: 1,
         remainingLengthM: inst.remainingLengthM,

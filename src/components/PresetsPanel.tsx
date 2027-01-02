@@ -29,6 +29,7 @@ import {
   type TackleLoadout,
 } from '../data/tackle';
 import {
+  getAnyMythicPerkId,
   getGearSetDef,
   getMythicStatId,
   isMythicTerminalInstance,
@@ -45,6 +46,7 @@ import {
   type TacklePreset,
 } from '../data/presets';
 import {
+  enforceSingleMythicLoadout,
   getLeaderStockQty,
   getOwnedLureStacks,
   getRigStockQty,
@@ -55,7 +57,7 @@ import {
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { translatePowerClass, translateRarity, translateRodAction } from '../i18n/translations';
-import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import { getLocalizedMythicPerk, getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 import { ROD_ACTION_SHORT } from '../data/rodAction';
 import { PresetIconGlyph } from './PresetIconGlyph';
 import {
@@ -638,17 +640,42 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             .map(({ inst, sp }) => {
                             const act = editing.rodInstanceId === inst.instanceId;
                             const isNew = isItemNew(profile, 'rod', inst.instanceId);
+                            const rodMythic = getAnyMythicPerkId(inst);
+                            const rodMythicLoc = rodMythic ? getLocalizedMythicPerk(rodMythic, lang) : null;
                             return (
                               <button
                                 key={inst.instanceId}
                                 type="button"
                                 className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
-                                  setEditing((cur) =>
-                                    cur
-                                      ? { ...cur, rodId: sp.id, rodInstanceId: inst.instanceId }
-                                      : null
-                                  );
+                                  setEditing((cur) => {
+                                    if (!cur) return null;
+                                    const enforced = enforceSingleMythicLoadout(
+                                      profile,
+                                      { ...loadout, rod: sp },
+                                      {
+                                        rodInstanceId: inst.instanceId,
+                                        reelInstanceId: cur.reelInstanceId,
+                                        braidInstanceId: cur.braidInstanceId,
+                                        leaderInstanceId: cur.leaderInstanceId,
+                                        rigInstanceId: cur.rigInstanceId,
+                                      },
+                                      'rod'
+                                    );
+                                    return {
+                                      ...cur,
+                                      rodId: sp.id,
+                                      rodInstanceId: enforced.ids.rodInstanceId,
+                                      reelId: enforced.loadout.reel.id,
+                                      reelInstanceId: enforced.ids.reelInstanceId,
+                                      braidId: enforced.loadout.braid.id,
+                                      braidInstanceId: enforced.ids.braidInstanceId,
+                                      leaderId: enforced.loadout.leader.id,
+                                      leaderInstanceId: enforced.ids.leaderInstanceId,
+                                      rigId: enforced.loadout.rig.id,
+                                      rigInstanceId: enforced.ids.rigInstanceId,
+                                    };
+                                  });
                                   setOpenSlot(null);
                                 }}
                               >
@@ -672,6 +699,11 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
+                                {rodMythicLoc && (
+                                  <div className="mini-stat-chip mythic-stat" style={{ marginTop: 3 }}>
+                                    {rodMythicLoc.label}
+                                  </div>
+                                )}
                                 <div className="chip-sub">
                                   {translatePowerClass(sp.powerLabel, lang)} ({sp.minTestG}–{sp.maxTestG}g)
                                 </div>
@@ -736,17 +768,42 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             .map(({ inst, sp }) => {
                             const act = editing.reelInstanceId === inst.instanceId;
                             const isNew = isItemNew(profile, 'reel', inst.instanceId);
+                            const reelMythic = getAnyMythicPerkId(inst);
+                            const reelMythicLoc = reelMythic ? getLocalizedMythicPerk(reelMythic, lang) : null;
                             return (
                               <button
                                 key={inst.instanceId}
                                 type="button"
                                 className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
-                                  setEditing((cur) =>
-                                    cur
-                                      ? { ...cur, reelId: sp.id, reelInstanceId: inst.instanceId }
-                                      : null
-                                  );
+                                  setEditing((cur) => {
+                                    if (!cur) return null;
+                                    const enforced = enforceSingleMythicLoadout(
+                                      profile,
+                                      { ...loadout, reel: sp },
+                                      {
+                                        rodInstanceId: cur.rodInstanceId,
+                                        reelInstanceId: inst.instanceId,
+                                        braidInstanceId: cur.braidInstanceId,
+                                        leaderInstanceId: cur.leaderInstanceId,
+                                        rigInstanceId: cur.rigInstanceId,
+                                      },
+                                      'reel'
+                                    );
+                                    return {
+                                      ...cur,
+                                      rodId: enforced.loadout.rod.id,
+                                      rodInstanceId: enforced.ids.rodInstanceId,
+                                      reelId: sp.id,
+                                      reelInstanceId: enforced.ids.reelInstanceId,
+                                      braidId: enforced.loadout.braid.id,
+                                      braidInstanceId: enforced.ids.braidInstanceId,
+                                      leaderId: enforced.loadout.leader.id,
+                                      leaderInstanceId: enforced.ids.leaderInstanceId,
+                                      rigId: enforced.loadout.rig.id,
+                                      rigInstanceId: enforced.ids.rigInstanceId,
+                                    };
+                                  });
                                   setOpenSlot(null);
                                 }}
                               >
@@ -764,6 +821,11 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
+                                {reelMythicLoc && (
+                                  <div className="mini-stat-chip mythic-stat" style={{ marginTop: 3 }}>
+                                    {reelMythicLoc.label}
+                                  </div>
+                                )}
                                 <div className="chip-sub">
                                   {sp.size} · {t('hud.drag')} {sp.maxDragKg}kg
                                 </div>
@@ -814,17 +876,42 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                             .map(({ inst, sp }) => {
                             const act = editing.braidInstanceId === inst.instanceId;
                             const isNew = isItemNew(profile, 'braid', inst.instanceId);
+                            const braidMythic = getAnyMythicPerkId(inst);
+                            const braidMythicLoc = braidMythic ? getLocalizedMythicPerk(braidMythic, lang) : null;
                             return (
                               <button
                                 key={inst.instanceId}
                                 type="button"
                                 className={`select-chip compact rarity-${inst.setId ? 'set' : inst.rarity} ${act ? 'active' : ''}`}
                                 onClick={() => {
-                                  setEditing((cur) =>
-                                    cur
-                                      ? { ...cur, braidId: sp.id, braidInstanceId: inst.instanceId }
-                                      : null
-                                  );
+                                  setEditing((cur) => {
+                                    if (!cur) return null;
+                                    const enforced = enforceSingleMythicLoadout(
+                                      profile,
+                                      { ...loadout, braid: sp },
+                                      {
+                                        rodInstanceId: cur.rodInstanceId,
+                                        reelInstanceId: cur.reelInstanceId,
+                                        braidInstanceId: inst.instanceId,
+                                        leaderInstanceId: cur.leaderInstanceId,
+                                        rigInstanceId: cur.rigInstanceId,
+                                      },
+                                      'braid'
+                                    );
+                                    return {
+                                      ...cur,
+                                      rodId: enforced.loadout.rod.id,
+                                      rodInstanceId: enforced.ids.rodInstanceId,
+                                      reelId: enforced.loadout.reel.id,
+                                      reelInstanceId: enforced.ids.reelInstanceId,
+                                      braidId: sp.id,
+                                      braidInstanceId: enforced.ids.braidInstanceId,
+                                      leaderId: enforced.loadout.leader.id,
+                                      leaderInstanceId: enforced.ids.leaderInstanceId,
+                                      rigId: enforced.loadout.rig.id,
+                                      rigInstanceId: enforced.ids.rigInstanceId,
+                                    };
+                                  });
                                   setOpenSlot(null);
                                 }}
                               >
@@ -842,6 +929,11 @@ export const PresetsPanel: React.FC<PresetsPanelProps> = ({
                                       : translateRarity(inst.rarity, lang)}
                                   </span>
                                 </div>
+                                {braidMythicLoc && (
+                                  <div className="mini-stat-chip mythic-stat" style={{ marginTop: 3 }}>
+                                    {braidMythicLoc.label}
+                                  </div>
+                                )}
                                 <div className="chip-sub">
                                   PE #{sp.pe} · {sp.breakKg}kg
                                 </div>

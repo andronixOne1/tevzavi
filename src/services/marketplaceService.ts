@@ -636,6 +636,7 @@ function buildSnapshotFromListing(listing: MarketplaceListing): MarketplaceItemS
     subtitle: listing.subtitle,
     rarity: listing.rarity ?? 'basic',
     ...(listing.setId ? { setId: listing.setId } : {}),
+    ...(listing.mythicPerkId ? { mythicPerkId: listing.mythicPerkId } : {}),
     stats: [...(listing.stats ?? [])],
     ...(listing.upgrades ? { upgrades: { ...listing.upgrades } } : {}),
     ...(typeof listing.investedUpgradeFc === 'number'

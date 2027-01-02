@@ -165,6 +165,19 @@ export interface SceneVisualState {
     radiusM: number;
     remainingFrac: number;
   };
+  sonarHotspots?: Array<{
+    x: number;
+    z: number;
+    radiusM: number;
+    intensity: number;
+  }>;
+  echoBuoy?: {
+    x: number;
+    z: number;
+    radiusM: number;
+    remainingFrac: number;
+    chain: number;
+  } | null;
   lureWorldPos: { x: number; y: number; z: number };
   lureVisible: boolean;
   rodBendLoad: number;
@@ -1005,6 +1018,10 @@ export class LakeScene {
   private goldenBeaconFillMat: THREE.MeshBasicMaterial;
   private goldenBeaconBeamMat: THREE.MeshBasicMaterial;
   private goldenBeaconHaloRing: THREE.Mesh;
+  private sonarHotspotGroups: Array<{ group: THREE.Group; ping: THREE.Mesh; pingMat: THREE.MeshBasicMaterial }> = [];
+  private echoBuoyGroup: THREE.Group;
+  private echoBuoyTimerRing: THREE.Mesh;
+  private echoBuoyBeamMat: THREE.MeshBasicMaterial;
 
   // Reusable math objects
   private rodPoints: THREE.Vector3[] = [];
@@ -1477,6 +1494,115 @@ export class LakeScene {
     this.goldenBeaconGroup.renderOrder = 6;
     this.goldenBeaconGroup.visible = false;
     this.scene.add(this.goldenBeaconGroup);
+
+    // Preallocate 3 Live Sonar Hotspot ring groups (zero per-frame allocs!)
+    for (let i = 0; i < 3; i++) {
+      const grp = new THREE.Group();
+      const baseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.78, 0.94, 40),
+        new THREE.MeshBasicMaterial({
+          color: '#22d3ee',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      baseRing.rotation.x = -Math.PI / 2;
+      baseRing.renderOrder = 5;
+      const fillDisk = new THREE.Mesh(
+        new THREE.CircleGeometry(0.78, 40),
+        new THREE.MeshBasicMaterial({
+          color: '#06b6d4',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      fillDisk.rotation.x = -Math.PI / 2;
+      fillDisk.position.y = -0.01;
+      fillDisk.renderOrder = 5;
+      const pingMat = new THREE.MeshBasicMaterial({
+        color: '#67e8f9',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ping = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.78, 40), pingMat);
+      ping.rotation.x = -Math.PI / 2;
+      ping.position.y = 0.03;
+      ping.renderOrder = 5;
+      grp.add(fillDisk, baseRing, ping);
+      grp.position.y = 0.14;
+      grp.visible = false;
+      this.scene.add(grp);
+      this.sonarHotspotGroups.push({ group: grp, ping, pingMat });
+    }
+
+    // Preallocate Echo Spool Buoy (magenta/violet escalating trophy rematch marker)
+    this.echoBuoyGroup = new THREE.Group();
+    const echoOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.0, 44),
+      new THREE.MeshBasicMaterial({
+        color: '#e879f9',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    echoOuter.rotation.x = -Math.PI / 2;
+    echoOuter.renderOrder = 6;
+    const echoFill = new THREE.Mesh(
+      new THREE.CircleGeometry(0.82, 44),
+      new THREE.MeshBasicMaterial({
+        color: '#c026d3',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    echoFill.rotation.x = -Math.PI / 2;
+    echoFill.position.y = -0.01;
+    echoFill.renderOrder = 6;
+    this.echoBuoyTimerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.64, 0.74, 44),
+      new THREE.MeshBasicMaterial({
+        color: '#f5d0fe',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    this.echoBuoyTimerRing.rotation.x = -Math.PI / 2;
+    this.echoBuoyTimerRing.position.y = 0.03;
+    this.echoBuoyTimerRing.renderOrder = 6;
+    this.echoBuoyBeamMat = new THREE.MeshBasicMaterial({
+      color: '#e879f9',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const echoBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.72, 2.4, 24, 1, true),
+      this.echoBuoyBeamMat
+    );
+    echoBeam.position.y = 1.2;
+    echoBeam.renderOrder = 6;
+    this.echoBuoyGroup.add(echoFill, echoOuter, this.echoBuoyTimerRing, echoBeam);
+    this.echoBuoyGroup.position.y = 0.16;
+    this.echoBuoyGroup.visible = false;
+    this.scene.add(this.echoBuoyGroup);
 
     window.addEventListener('resize', this.handleResize);
     this.animate();
@@ -2900,6 +3026,8 @@ export class LakeScene {
     const prevSplash = this.splashRing.visible;
     const prevCrosshair = this.crosshairGroup.visible;
     const prevGolden = this.goldenBeaconGroup.visible;
+    const prevEcho = this.echoBuoyGroup.visible;
+    const prevSonarVis = this.sonarHotspotGroups.map((s) => s.group.visible);
     const prevDust = this.dustPoints ? this.dustPoints.visible : false;
     const prevGrass = this.shoreGrassMesh ? this.shoreGrassMesh.visible : false;
     const prevPebble = this.shorePebbleMesh ? this.shorePebbleMesh.visible : false;
@@ -2918,6 +3046,10 @@ export class LakeScene {
       this.splashRing.visible = false;
       this.crosshairGroup.visible = false;
       this.goldenBeaconGroup.visible = false;
+      this.echoBuoyGroup.visible = false;
+      for (let i = 0; i < this.sonarHotspotGroups.length; i++) {
+        this.sonarHotspotGroups[i].group.visible = false;
+      }
       if (this.dustPoints) this.dustPoints.visible = false;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = false;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = false;
@@ -2958,6 +3090,10 @@ export class LakeScene {
       this.splashRing.visible = prevSplash;
       this.crosshairGroup.visible = prevCrosshair;
       this.goldenBeaconGroup.visible = prevGolden;
+      this.echoBuoyGroup.visible = prevEcho;
+      for (let i = 0; i < this.sonarHotspotGroups.length; i++) {
+        this.sonarHotspotGroups[i].group.visible = prevSonarVis[i];
+      }
       if (this.dustPoints) this.dustPoints.visible = prevDust;
       if (this.shoreGrassMesh) this.shoreGrassMesh.visible = prevGrass;
       if (this.shorePebbleMesh) this.shorePebbleMesh.visible = prevPebble;
@@ -5547,6 +5683,39 @@ if (uwWeedWp.y > -0.06) {
           (1 - haloPhase) * 0.78;
       } else {
         this.goldenBeaconGroup.visible = false;
+      }
+
+      const hotspots = st.sonarHotspots;
+      for (let i = 0; i < this.sonarHotspotGroups.length; i++) {
+        const slot = this.sonarHotspotGroups[i];
+        const hs = hotspots?.[i];
+        if (hs) {
+          slot.group.visible = true;
+          slot.group.position.set(hs.x, 0.14, hs.z);
+          slot.group.scale.set(hs.radiusM, 1, hs.radiusM);
+          const phase = (elapsed * 0.65 + i * 0.33) % 1;
+          slot.ping.scale.setScalar(0.35 + phase * 0.9);
+          slot.pingMat.opacity = (1 - phase) * (0.45 + Math.min(0.45, hs.intensity * 0.45));
+        } else {
+          slot.group.visible = false;
+        }
+      }
+
+      if (st.echoBuoy) {
+        this.echoBuoyGroup.visible = true;
+        this.echoBuoyGroup.position.set(
+          st.echoBuoy.x,
+          0.16 + Math.sin(elapsed * 4.5) * 0.03,
+          st.echoBuoy.z
+        );
+        const pulse = st.echoBuoy.radiusM * (1 + Math.sin(elapsed * 6.5) * 0.05);
+        this.echoBuoyGroup.scale.set(pulse, 1, pulse);
+        this.echoBuoyTimerRing.scale.setScalar(
+          0.25 + 0.75 * Math.max(0.05, Math.min(1, st.echoBuoy.remainingFrac))
+        );
+        this.echoBuoyBeamMat.opacity = 0.22 + Math.sin(elapsed * 5.2) * 0.1;
+      } else {
+        this.echoBuoyGroup.visible = false;
       }
 
       if (st.lureVisible) {

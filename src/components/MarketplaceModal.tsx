@@ -43,7 +43,10 @@ import {
   getMythicStatId,
   hasTerminalStat,
   isMythicTerminalInstance,
+  type AnyMythicPerkId,
   type ItemRarity,
+  type MythicBraidPerkId,
+  type MythicGearPerkId,
   type RolledBraidStat,
   type RolledLureStat,
   type RolledStat,
@@ -77,7 +80,7 @@ import { ItemInfoModal, type InspectableInventoryItem } from './ItemInfoModal';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
-import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import { getLocalizedMythicPerk } from '../i18n/bonusTranslations';
 import {
   buildMarketplaceSearchText,
   matchesAllTokens,
@@ -106,6 +109,7 @@ interface ListableInventoryItem {
   subtitle: string;
   rarity: ItemRarity;
   setId?: string;
+  mythicPerkId?: MythicGearPerkId | MythicBraidPerkId;
   qty: number;
   suggestedPriceFc: number;
   stats: Array<RolledStat | RolledBraidStat | RolledLureStat | RolledTerminalStat>;
@@ -128,6 +132,7 @@ function buildVisualSpecFromSnapshot(l: MarketplaceItemSnapshot): Item3DVisualSp
         baseId: l.baseId,
         rarity: l.rarity ?? 'basic',
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId as MythicGearPerkId | undefined,
         stats: (l.stats as RolledStat[]) ?? [],
         upgrades: l.upgrades ?? {},
         investedUpgradeFc: l.investedUpgradeFc ?? 0,
@@ -148,6 +153,7 @@ function buildVisualSpecFromSnapshot(l: MarketplaceItemSnapshot): Item3DVisualSp
         baseId: l.baseId,
         rarity: l.rarity ?? 'basic',
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId as MythicGearPerkId | undefined,
         stats: (l.stats as RolledStat[]) ?? [],
         upgrades: l.upgrades ?? {},
         investedUpgradeFc: l.investedUpgradeFc ?? 0,
@@ -186,6 +192,7 @@ function buildInspectableFromListing(l: MarketplaceListing): InspectableInventor
         baseId: l.baseId,
         rarity: l.rarity ?? 'basic',
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId as MythicGearPerkId | undefined,
         stats: (l.stats as RolledStat[]) ?? [],
         upgrades: l.upgrades ?? {},
         investedUpgradeFc: l.investedUpgradeFc ?? 0,
@@ -209,6 +216,7 @@ function buildInspectableFromListing(l: MarketplaceListing): InspectableInventor
         baseId: l.baseId,
         rarity: l.rarity ?? 'basic',
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId as MythicGearPerkId | undefined,
         stats: (l.stats as RolledStat[]) ?? [],
         upgrades: l.upgrades ?? {},
         investedUpgradeFc: l.investedUpgradeFc ?? 0,
@@ -232,6 +240,7 @@ function buildInspectableFromListing(l: MarketplaceListing): InspectableInventor
         baseId: l.baseId,
         rarity: l.rarity ?? 'basic',
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId as MythicBraidPerkId | undefined,
         stats: (l.stats as RolledBraidStat[]) ?? [],
         maxLengthM: l.maxLengthM ?? spec.spoolLengthM,
         remainingLengthM: l.remainingLengthM ?? spec.spoolLengthM,
@@ -461,6 +470,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         sellerName: l.sellerName,
         rarity: l.setId ? 'set' : l.rarity,
         setId: l.setId,
+        mythicPerkId: l.mythicPerkId,
         stats: l.stats,
         upgrades: l.upgrades,
         lang,
@@ -485,6 +495,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         subtitle: `${spec.brand} · ${spec.variantLabel}`,
         rarity: inst.rarity ?? 'basic',
         setId: inst.setId,
+        mythicPerkId: inst.mythicPerkId,
         qty: 1,
         suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
@@ -507,6 +518,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         subtitle: `${spec.brand} · Size ${spec.size}`,
         rarity: inst.rarity ?? 'basic',
         setId: inst.setId,
+        mythicPerkId: inst.mythicPerkId,
         qty: 1,
         suggestedPriceFc: Math.max(50, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
@@ -529,6 +541,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         subtitle: `PE #${spec.pe} · ${spec.breakKg}kg · ${Math.round(inst.remainingLengthM)}/${inst.maxLengthM}m`,
         rarity: inst.rarity ?? 'basic',
         setId: inst.setId,
+        mythicPerkId: inst.mythicPerkId,
         qty: 1,
         suggestedPriceFc: Math.max(40, Math.round(spec.priceFc * rMult)),
         stats: inst.stats ?? [],
@@ -635,6 +648,7 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
         subtitle: item.subtitle,
         rarity: item.setId ? 'set' : item.rarity,
         setId: item.setId,
+        mythicPerkId: item.mythicPerkId,
         stats: item.stats,
         lang,
       });
@@ -798,20 +812,35 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
           </div>
         </div>
 
-        {listing.stats && listing.stats.length > 0 && (() => {
-          const mythicId =
+        {((listing.stats && listing.stats.length > 0) || Boolean(listing.mythicPerkId)) && (() => {
+          const termMythicId =
             listing.kind === 'rig' || listing.kind === 'leader'
               ? getMythicStatId(listing.stats)
               : null;
+          const mythicId: AnyMythicPerkId | null = listing.mythicPerkId ?? termMythicId;
           const mythicLoc = mythicId
-            ? getLocalizedTerminalStat(mythicId, lang)
+            ? getLocalizedMythicPerk(mythicId, lang)
             : null;
           return (
             <>
               <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
-                {listing.stats.map((st, idx) => {
+                {listing.mythicPerkId && mythicLoc && (
+                  <span
+                    className={`rpg-stat-chip mythic-stat ${
+                      searchTokens.length > 0 &&
+                      (textMatchesAnyToken(mythicLoc.label, searchTokens) ||
+                        textMatchesAnyToken(getLocalizedMythicPerk(listing.mythicPerkId, 'en').label, searchTokens))
+                        ? 'search-hit'
+                        : ''
+                    }`}
+                  >
+                    <Sparkles size={9} strokeWidth={2} />
+                    {mythicLoc.label}
+                  </span>
+                )}
+                {(listing.stats ?? []).map((st, idx) => {
                   const tier = getBonusHighlightTier(listing.kind, st.id);
-                  const isMythic = tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                  const isMythic = tier === 'mythic' || Boolean(termMythicId && st.id === termMythicId);
                   const isExtraRare = !isMythic && tier === 'extra_rare';
                   const lbl = renderListingStatLabel(listing.kind, st, lang);
                   const isHit =
@@ -1321,22 +1350,29 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                                       )}
                                     </div>
                                     <strong className="offer-bundle-name">{it.itemName}</strong>
-                                    {it.stats && it.stats.length > 0 && (() => {
-                                      const mythicId =
+                                    {((it.stats && it.stats.length > 0) || Boolean(it.mythicPerkId)) && (() => {
+                                      const termMythicId =
                                         it.kind === 'rig' || it.kind === 'leader'
                                           ? getMythicStatId(it.stats)
                                           : null;
+                                      const mythicId: AnyMythicPerkId | null = it.mythicPerkId ?? termMythicId;
                                       const mythicLoc = mythicId
-                                        ? getLocalizedTerminalStat(mythicId, lang)
+                                        ? getLocalizedMythicPerk(mythicId, lang)
                                         : null;
                                       return (
                                         <>
                                           <div className="rpg-stat-chips">
-                                            {it.stats.map((st, sIdx) => {
+                                            {it.mythicPerkId && mythicLoc && (
+                                              <span className="rpg-stat-chip mythic-stat">
+                                                <Sparkles size={9} strokeWidth={2} />
+                                                {mythicLoc.label}
+                                              </span>
+                                            )}
+                                            {(it.stats ?? []).map((st, sIdx) => {
                                               const tier = getBonusHighlightTier(it.kind, st.id);
                                               const isMythic =
                                                 tier === 'mythic' ||
-                                                Boolean(mythicId && st.id === mythicId);
+                                                Boolean(termMythicId && st.id === termMythicId);
                                               const isExtraRare =
                                                 !isMythic && tier === 'extra_rare';
                                               return (
@@ -1536,21 +1572,36 @@ export const MarketplaceModal: React.FC<MarketplaceModalProps> = ({
                       </div>
                     </div>
 
-                    {item.stats.length > 0 && (() => {
-                      const mythicId =
+                    {(item.stats.length > 0 || Boolean(item.mythicPerkId)) && (() => {
+                      const termMythicId =
                         item.kind === 'rig' || item.kind === 'leader'
                           ? getMythicStatId(item.stats)
                           : null;
+                      const mythicId: AnyMythicPerkId | null = item.mythicPerkId ?? termMythicId;
                       const mythicLoc = mythicId
-                        ? getLocalizedTerminalStat(mythicId, lang)
+                        ? getLocalizedMythicPerk(mythicId, lang)
                         : null;
                       return (
                         <>
                           <div className="rpg-stat-chips" style={{ marginTop: 6 }}>
+                            {item.mythicPerkId && mythicLoc && (
+                              <span
+                                className={`rpg-stat-chip mythic-stat ${
+                                  searchTokens.length > 0 &&
+                                  (textMatchesAnyToken(mythicLoc.label, searchTokens) ||
+                                    textMatchesAnyToken(getLocalizedMythicPerk(item.mythicPerkId, 'en').label, searchTokens))
+                                    ? 'search-hit'
+                                    : ''
+                                }`}
+                              >
+                                <Sparkles size={9} strokeWidth={2} />
+                                {mythicLoc.label}
+                              </span>
+                            )}
                             {item.stats.map((st, idx) => {
                               const tier = getBonusHighlightTier(item.kind, st.id);
                               const isMythic =
-                                tier === 'mythic' || Boolean(mythicId && st.id === mythicId);
+                                tier === 'mythic' || Boolean(termMythicId && st.id === termMythicId);
                               const isExtraRare = !isMythic && tier === 'extra_rare';
                               const lbl = renderListingStatLabel(item.kind, st, lang);
                               const isHit =

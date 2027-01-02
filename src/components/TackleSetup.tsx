@@ -130,6 +130,7 @@ import {
   getBraidStatDef,
   getGearStatDef,
   getLureStatDef,
+  getAnyMythicPerkId,
   getMythicStatId,
   getTerminalInstanceSellRefundFc,
   getTerminalStatDef,
@@ -160,6 +161,7 @@ import {
 import { ROD_ACTION_SHORT } from '../data/rodAction';
 import {
   formatSetPieceLabel,
+  getLocalizedMythicPerk,
   getLocalizedSetBonus,
   getLocalizedTerminalStat,
 } from '../i18n/bonusTranslations';
@@ -2142,23 +2144,37 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 </div>
                                 <div className="chip-title">{r.brand} {r.name}</div>
                                 <div className="chip-sub">{r.minTestG}–{r.maxTestG}g · {ROD_ACTION_SHORT[r.action]}</div>
-                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
-                                  <div className="chip-rpg-stats">
-                                    {matchedSetLabel && (
-                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
-                                    )}
-                                    {(inst?.stats ?? []).map((st) => {
-                                      const lbl = formatStatLabel(st, lang);
-                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
-                                      const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
-                                      return (
-                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
-                                          {lbl}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                )}
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel || (inst && getAnyMythicPerkId(inst))) && (() => {
+                                  const rodMythic = inst ? getAnyMythicPerkId(inst) : null;
+                                  const rodMythicLoc = rodMythic ? getLocalizedMythicPerk(rodMythic, lang) : null;
+                                  return (
+                                    <>
+                                      <div className="chip-rpg-stats">
+                                        {rodMythicLoc && (
+                                          <span className={`mini-stat-chip mythic-stat ${textMatchesAnyToken(rodMythicLoc.label, searchTokens) ? 'search-hit' : ''}`}>
+                                            <Sparkles size={9} strokeWidth={2.2} /> {rodMythicLoc.label}
+                                          </span>
+                                        )}
+                                        {matchedSetLabel && (
+                                          <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                        )}
+                                        {(inst?.stats ?? []).map((st) => {
+                                          const lbl = formatStatLabel(st, lang);
+                                          const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
+                                          const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
+                                          return (
+                                            <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                              {lbl}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                      {rodMythicLoc && (
+                                        <div className="mythic-card-desc">{rodMythicLoc.desc}</div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </button>
                               {refund > 0 && !isItemLocked(profile, 'rod', inst?.instanceId ?? r.id) && (
                                 <button
@@ -2235,23 +2251,37 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 </div>
                                 <div className="chip-title">{r.brand} {r.name}</div>
                                 <div className="chip-sub">{r.size} · {r.maxDragKg} kg</div>
-                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
-                                  <div className="chip-rpg-stats">
-                                    {matchedSetLabel && (
-                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
-                                    )}
-                                    {(inst?.stats ?? []).map((st) => {
-                                      const lbl = formatStatLabel(st, lang);
-                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
-                                      const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
-                                      return (
-                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
-                                          {lbl}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                )}
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel || (inst && getAnyMythicPerkId(inst))) && (() => {
+                                  const reelMythic = inst ? getAnyMythicPerkId(inst) : null;
+                                  const reelMythicLoc = reelMythic ? getLocalizedMythicPerk(reelMythic, lang) : null;
+                                  return (
+                                    <>
+                                      <div className="chip-rpg-stats">
+                                        {reelMythicLoc && (
+                                          <span className={`mini-stat-chip mythic-stat ${textMatchesAnyToken(reelMythicLoc.label, searchTokens) ? 'search-hit' : ''}`}>
+                                            <Sparkles size={9} strokeWidth={2.2} /> {reelMythicLoc.label}
+                                          </span>
+                                        )}
+                                        {matchedSetLabel && (
+                                          <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                        )}
+                                        {(inst?.stats ?? []).map((st) => {
+                                          const lbl = formatStatLabel(st, lang);
+                                          const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatStatLabel(st, 'en'), searchTokens);
+                                          const isRare = getGearStatDef(st.id)?.tier === 'extra_rare';
+                                          return (
+                                            <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                              {lbl}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                      {reelMythicLoc && (
+                                        <div className="mythic-card-desc">{reelMythicLoc.desc}</div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </button>
                               {refund > 0 && !isItemLocked(profile, 'reel', inst?.instanceId ?? r.id) && (
                                 <button
@@ -2326,24 +2356,38 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                 </div>
                                 <div className="chip-title">{b.brand} {b.label}</div>
                                 <div className="chip-sub">PE #{b.pe} · {b.breakKg} kg</div>
-                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel) && (
-                                  <div className="chip-rpg-stats">
-                                    {matchedSetLabel && (
-                                      <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
-                                    )}
-                                    {(inst?.stats ?? []).map((st) => {
-                                      const lbl = formatBraidStatLabel(st, lang);
-                                      const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatBraidStatLabel(st, 'en'), searchTokens);
-                                      const def = getBraidStatDef(st.id);
-                                      const isRare = def?.tier === 'chase' || def?.tier === 'rare';
-                                      return (
-                                        <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
-                                          {lbl}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                )}
+                                {((inst?.stats?.length ?? 0) > 0 || matchedSetLabel || (inst && getAnyMythicPerkId(inst))) && (() => {
+                                  const brMythic = inst ? getAnyMythicPerkId(inst) : null;
+                                  const brMythicLoc = brMythic ? getLocalizedMythicPerk(brMythic, lang) : null;
+                                  return (
+                                    <>
+                                      <div className="chip-rpg-stats">
+                                        {brMythicLoc && (
+                                          <span className={`mini-stat-chip mythic-stat ${textMatchesAnyToken(brMythicLoc.label, searchTokens) ? 'search-hit' : ''}`}>
+                                            <Sparkles size={9} strokeWidth={2.2} /> {brMythicLoc.label}
+                                          </span>
+                                        )}
+                                        {matchedSetLabel && (
+                                          <span className="mini-stat-chip search-hit">✦ {matchedSetLabel}</span>
+                                        )}
+                                        {(inst?.stats ?? []).map((st) => {
+                                          const lbl = formatBraidStatLabel(st, lang);
+                                          const hit = textMatchesAnyToken(lbl, searchTokens) || textMatchesAnyToken(formatBraidStatLabel(st, 'en'), searchTokens);
+                                          const def = getBraidStatDef(st.id);
+                                          const isRare = def?.tier === 'chase' || def?.tier === 'rare';
+                                          return (
+                                            <span key={st.id} className={`mini-stat-chip ${isRare ? 'extra-rare' : ''} ${hit ? 'search-hit' : ''}`}>
+                                              {lbl}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                      {brMythicLoc && (
+                                        <div className="mythic-card-desc">{brMythicLoc.desc}</div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </button>
                               {refund > 0 && !isItemLocked(profile, 'braid', inst?.instanceId ?? b.id) && (
                                 <button
@@ -2892,22 +2936,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     {translatePowerClass(r.powerLabel, lang)} ({r.minTestG}–{r.maxTestG} g) · {r.lengthM.toFixed(2)} m · {t('setup.sens')}{' '}
                                     {Math.round(r.sensitivity * 100)}%
                                   </div>
-                                  {inst && inst.stats.length > 0 && (
-                                    <div className="chip-rpg-stats">
-                                      {inst.stats.map((st) => {
-                                        const def = getGearStatDef(st.id);
-                                        return (
-                                          <span
-                                            key={st.id}
-                                            className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
-                                          >
-                                            {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                            {formatStatLabel(st, lang)}
-                                          </span>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
+                                  {inst && (inst.stats.length > 0 || getAnyMythicPerkId(inst)) && (() => {
+                                    const mId = getAnyMythicPerkId(inst);
+                                    const mLoc = mId ? getLocalizedMythicPerk(mId, lang) : null;
+                                    return (
+                                      <>
+                                        <div className="chip-rpg-stats">
+                                          {mLoc && (
+                                            <span className="mini-stat-chip mythic-stat">
+                                              <Sparkles size={9} strokeWidth={2.2} /> {mLoc.label}
+                                            </span>
+                                          )}
+                                          {inst.stats.map((st) => {
+                                            const def = getGearStatDef(st.id);
+                                            return (
+                                              <span
+                                                key={st.id}
+                                                className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                                              >
+                                                {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
+                                                {formatStatLabel(st, lang)}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                        {mLoc && <div className="mythic-card-desc">{mLoc.desc}</div>}
+                                      </>
+                                    );
+                                  })()}
                                 </button>
                                 <div className="chip-action-row">
                                   {inst && (
@@ -3097,22 +3153,34 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                                     {rl.size} · ≤{rl.optimalMaxWeightG} g · {t('hud.drag')} {rl.maxDragKg} kg
                                     · {hp}%
                                   </div>
-                                  {inst && inst.stats.length > 0 && (
-                                    <div className="chip-rpg-stats">
-                                      {inst.stats.map((st) => {
-                                        const def = getGearStatDef(st.id);
-                                        return (
-                                          <span
-                                            key={st.id}
-                                            className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
-                                          >
-                                            {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                            {formatStatLabel(st, lang)}
-                                          </span>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
+                                  {inst && (inst.stats.length > 0 || getAnyMythicPerkId(inst)) && (() => {
+                                    const mId = getAnyMythicPerkId(inst);
+                                    const mLoc = mId ? getLocalizedMythicPerk(mId, lang) : null;
+                                    return (
+                                      <>
+                                        <div className="chip-rpg-stats">
+                                          {mLoc && (
+                                            <span className="mini-stat-chip mythic-stat">
+                                              <Sparkles size={9} strokeWidth={2.2} /> {mLoc.label}
+                                            </span>
+                                          )}
+                                          {inst.stats.map((st) => {
+                                            const def = getGearStatDef(st.id);
+                                            return (
+                                              <span
+                                                key={st.id}
+                                                className={`mini-stat-chip ${def?.tier === 'extra_rare' ? 'extra-rare' : ''}`}
+                                              >
+                                                {def?.tier === 'extra_rare' ? <Sparkles size={9} strokeWidth={2} /> : null}
+                                                {formatStatLabel(st, lang)}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                        {mLoc && <div className="mythic-card-desc">{mLoc.desc}</div>}
+                                      </>
+                                    );
+                                  })()}
                                 </button>
                                 <div className="chip-action-row">
                                   {inst && (
@@ -3271,23 +3339,35 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                           <div className="chip-sub">
                             PE #{b.pe} · {b.breakKg} kg · {b.diameterMm} mm · {spoolText}
                           </div>
-                          {inst && inst.stats.length > 0 && (
-                            <div className="chip-rpg-stats">
-                              {inst.stats.map((st) => {
-                                const def = getBraidStatDef(st.id);
-                                const isSpecial = def?.tier === 'rare' || def?.tier === 'chase';
-                                return (
-                                  <span
-                                    key={st.id}
-                                    className={`mini-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
-                                  >
-                                    {isSpecial ? <Sparkles size={9} strokeWidth={2} /> : null}
-                                    {formatBraidStatLabel(st, lang)}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          )}
+                          {inst && (inst.stats.length > 0 || getAnyMythicPerkId(inst)) && (() => {
+                            const mId = getAnyMythicPerkId(inst);
+                            const mLoc = mId ? getLocalizedMythicPerk(mId, lang) : null;
+                            return (
+                              <>
+                                <div className="chip-rpg-stats">
+                                  {mLoc && (
+                                    <span className="mini-stat-chip mythic-stat">
+                                      <Sparkles size={9} strokeWidth={2.2} /> {mLoc.label}
+                                    </span>
+                                  )}
+                                  {inst.stats.map((st) => {
+                                    const def = getBraidStatDef(st.id);
+                                    const isSpecial = def?.tier === 'rare' || def?.tier === 'chase';
+                                    return (
+                                      <span
+                                        key={st.id}
+                                        className={`mini-stat-chip ${isSpecial ? 'extra-rare' : ''}`}
+                                      >
+                                        {isSpecial ? <Sparkles size={9} strokeWidth={2} /> : null}
+                                        {formatBraidStatLabel(st, lang)}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                                {mLoc && <div className="mythic-card-desc">{mLoc.desc}</div>}
+                              </>
+                            );
+                          })()}
                         </button>
                         {refund > 0 && (
                           <button

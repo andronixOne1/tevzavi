@@ -48,6 +48,7 @@ import {
   getLocalizedBraidStat,
   getLocalizedGearStat,
   getLocalizedLureStat,
+  getLocalizedMythicPerk,
   getLocalizedSetBonus,
   getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
@@ -359,13 +360,19 @@ export const ActiveBuffsModal: React.FC<ActiveBuffsModalProps> = ({
       });
     }
     if (rpgBonuses.mythicPerkId) {
-      const loc = getLocalizedTerminalStat(rpgBonuses.mythicPerkId, lang);
+      const loc = getLocalizedMythicPerk(rpgBonuses.mythicPerkId, lang);
       out.unshift({
         key: `mythic_${rpgBonuses.mythicPerkId}`,
         title: loc.label,
         desc: loc.desc,
         srcLabel:
-          rpgBonuses.mythicSourceKind === 'leader'
+          rpgBonuses.mythicSourceKind === 'rod'
+            ? t('buffs.srcMythicRod')
+            : rpgBonuses.mythicSourceKind === 'reel'
+            ? t('buffs.srcMythicReel')
+            : rpgBonuses.mythicSourceKind === 'braid'
+            ? t('buffs.srcMythicBraid')
+            : rpgBonuses.mythicSourceKind === 'leader'
             ? t('buffs.srcMythicLeader')
             : t('buffs.srcMythic'),
       });

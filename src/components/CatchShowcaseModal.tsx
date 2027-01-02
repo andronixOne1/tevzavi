@@ -23,12 +23,12 @@ import {
   formatLureStatLabel,
   formatStatLabel,
   getLureStatDef,
+  type AnyMythicPerkId,
   type GearSetId,
   type ItemRarity,
   type RolledLureStat,
-  type TerminalStatId,
 } from '../data/rpgItems';
-import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import { getLocalizedMythicPerk } from '../i18n/bonusTranslations';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity, translateSpeciesName, translateWeatherCondition } from '../i18n/translations';
 
@@ -48,6 +48,7 @@ export interface CaughtFishDetails {
     lengthCm: number;
     weightKg: number;
     sellPriceFc: number;
+    isTandem?: boolean;
   };
   recordBonusPct?: number;
   recordRank?: 1 | 2 | 3 | null;
@@ -81,11 +82,11 @@ export interface CaughtFishDetails {
     giantDrops?: CatchLootDropEntry[];
     specimenDrops?: CatchLootDropEntry[];
     mythicRigDrop?: {
-      kind?: 'rig' | 'leader';
+      kind?: 'rig' | 'leader' | 'rod' | 'reel' | 'braid';
       rigId: string;
       name: string;
       weightG: number;
-      perkId: TerminalStatId;
+      perkId: AnyMythicPerkId;
       instanceId: string;
     };
   };
@@ -252,12 +253,16 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
         <div className="catch-modal-scroll">
         {prey && (
           <div className="ambush-callout">
-            {t('catch.ambushCallout', {
-              predLen: fish.lengthCm.toFixed(1),
-              pred: translateSpeciesName(fish.speciesId, lang),
-              preyLen: prey.lengthCm.toFixed(1),
-              prey: translateSpeciesName(prey.speciesId, lang),
-            })}
+            {prey.isTandem
+              ? t('catch.tandemCatch', {
+                  prey: `${prey.lengthCm.toFixed(1)}cm ${translateSpeciesName(prey.speciesId, lang)}`,
+                })
+              : t('catch.ambushCallout', {
+                  predLen: fish.lengthCm.toFixed(1),
+                  pred: translateSpeciesName(fish.speciesId, lang),
+                  preyLen: prey.lengthCm.toFixed(1),
+                  prey: translateSpeciesName(prey.speciesId, lang),
+                })}
           </div>
         )}
 
@@ -317,18 +322,29 @@ export const CatchShowcaseModal: React.FC<CatchShowcaseModalProps> = ({
               )}
             </div>
             {bonus.mythicRigDrop && (() => {
-              const loc = getLocalizedTerminalStat(bonus.mythicRigDrop.perkId, lang);
-              const isLeaderDrop = bonus.mythicRigDrop.kind === 'leader';
+              const loc = getLocalizedMythicPerk(bonus.mythicRigDrop.perkId, lang);
+              const kind = bonus.mythicRigDrop.kind;
+              const isRigDrop = !kind || kind === 'rig';
+              const dropTitleKey =
+                kind === 'rod'
+                  ? 'catch.mythicRodDrop'
+                  : kind === 'reel'
+                  ? 'catch.mythicReelDrop'
+                  : kind === 'braid'
+                  ? 'catch.mythicBraidDrop'
+                  : kind === 'leader'
+                  ? 'catch.mythicLeaderDrop'
+                  : 'catch.mythicDrop';
               return (
                 <div className="mythic-drop-card rarity-mythic">
                   <div className="mythic-drop-head">
                     <span className="rarity-pill rarity-mythic">{translateRarity('mythic', lang)}</span>
                     <span className="mythic-drop-title">
-                      {t(isLeaderDrop ? 'catch.mythicLeaderDrop' : 'catch.mythicDrop')}
+                      {t(dropTitleKey)}
                     </span>
                   </div>
                   <strong className="mythic-drop-name mythic-text">
-                    {!isLeaderDrop && bonus.mythicRigDrop.weightG > 0
+                    {isRigDrop && bonus.mythicRigDrop.weightG > 0
                       ? `${bonus.mythicRigDrop.weightG}g `
                       : ''}
                     {bonus.mythicRigDrop.name}

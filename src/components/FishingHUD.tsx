@@ -51,10 +51,10 @@ import {
   type OwnedLureStack,
   type SnagSeverity,
 } from '../engine/economy';
-import { LURES, RODS, type FishingSpot, type TackleLoadout } from '../data/tackle';
+import { LURES, RODS, type FishSpeciesId, type FishingSpot, type TackleLoadout } from '../data/tackle';
 import { getPresetIconDef, type TacklePreset } from '../data/presets';
 import { PresetIconGlyph } from './PresetIconGlyph';
-import { getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
+import { getLakeConfig, getLakeMaxDepthM, type LakeId } from '../data/lakesRegistry';
 import type { LisiScannerSnapshot } from '../engine/lisiScanner';
 import { computeLineFishFightFactors, getLakeDepth } from '../engine/physics';
 import type { FishingTechniqueInfo, HookedFish, SetupPhysicsReport } from '../engine/physics';
@@ -163,6 +163,12 @@ export interface FishingHudProps {
     timeLeftS: number;
     castActive: boolean;
   } | null;
+  lockedSpeciesId?: FishSpeciesId | null;
+  onChangeLockedSpecies?: (id: FishSpeciesId | null) => void;
+  depthLockM?: number | null;
+  onChangeDepthLock?: (depthM: number | null) => void;
+  momentumStacks?: number;
+  echoBuoyHud?: { chain: number; timeLeftS: number } | null;
   sceneRef?: React.RefObject<LakeScene | null>;
 }
 
@@ -343,6 +349,12 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   techniqueCue = null,
   activeTechnique = null,
   goldenRingStatus = null,
+  lockedSpeciesId = null,
+  onChangeLockedSpecies,
+  depthLockM = null,
+  onChangeDepthLock,
+  momentumStacks = 0,
+  echoBuoyHud = null,
   sceneRef,
 }) => {
   const { lang, setLang, t } = useI18n();
@@ -352,6 +364,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
   const [showSonarChart, setShowSonarChart] = React.useState(true);
   const [showPresetPicker, setShowPresetPicker] = React.useState(false);
   const [showBuffsModal, setShowBuffsModal] = React.useState(false);
+  const [showPheromonePicker, setShowPheromonePicker] = React.useState(false);
   const [onboardStep, setOnboardStep] = React.useState<0 | 1 | 2 | 3>(() => {
     try {
       return localStorage.getItem('tevzavi_onboard_done_v1') === '1' ? 0 : 1;
@@ -740,7 +753,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
       </div>
 
       {/* Presets, Active Buffs & Golden Ring pills directly under Tackle & Map */}
-      <div className={`hud-sub-top-row ${showPresetPicker ? 'has-open-popover' : ''}`}>
+      <div className={`hud-sub-top-row ${showPresetPicker || showPheromonePicker ? 'has-open-popover' : ''}`}>
         {(() => {
           const activePreset = activePresetId
             ? presets.find((p) => p.id === activePresetId) ?? null
@@ -765,6 +778,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                 }
                 onClick={() => {
                   setShowMoreMenu(false);
+                  setShowPheromonePicker(false);
                   setShowPresetPicker((v) => !v);
                 }}
                 aria-expanded={showPresetPicker}
@@ -869,6 +883,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           }`}
           onClick={() => {
             setShowPresetPicker(false);
+            setShowPheromonePicker(false);
             setShowBuffsModal(true);
           }}
           aria-label={t('buffs.title')}
@@ -904,6 +919,136 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
                     max: goldenRingStatus.target,
                   })}
             </span>
+          </div>
+        )}
+        {effectiveRpgBonuses.mythicReelMomentum && (
+          <div className="hud-mythic-pill is-momentum" role="status">
+            <Flame size={12} strokeWidth={2.2} />
+            <span>{t('hud.momentumStreak', { cur: momentumStacks })}</span>
+          </div>
+        )}
+        {effectiveRpgBonuses.mythicReelEchoSpool && echoBuoyHud && (
+          <div className="hud-mythic-pill is-echo" role="status">
+            <Radio size={12} strokeWidth={2.2} />
+            <span>
+              {t('hud.echoChain', {
+                c: echoBuoyHud.chain,
+                s: Math.max(0, Math.ceil(echoBuoyHud.timeLeftS)),
+              })}
+            </span>
+          </div>
+        )}
+        {effectiveRpgBonuses.mythicBraidPheromone && onChangeLockedSpecies && (
+          <div className="hud-mythic-anchor">
+            {showPheromonePicker && (
+              <div
+                className="preset-hud-scrim"
+                onClick={() => setShowPheromonePicker(false)}
+              />
+            )}
+            <button
+              type="button"
+              data-pointer-action="true"
+              className={`hud-mythic-pill is-pheromone ${lockedSpeciesId ? 'active' : ''}`}
+              onClick={() => {
+                setShowPresetPicker(false);
+                setShowMoreMenu(false);
+                setShowPheromonePicker((v) => !v);
+              }}
+              aria-expanded={showPheromonePicker}
+            >
+              <Fish size={12} strokeWidth={2.2} />
+              <span className="hud-mythic-pill-text">
+                {lockedSpeciesId
+                  ? translateSpeciesName(lockedSpeciesId, lang)
+                  : t('hud.pheromoneLock')}
+              </span>
+              <ChevronDown size={11} />
+            </button>
+            {showPheromonePicker && (
+              <div
+                className="hud-pheromone-popover"
+                data-pointer-action="true"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className={`hud-pheromone-opt ${!lockedSpeciesId ? 'active' : ''}`}
+                  onClick={() => {
+                    onChangeLockedSpecies(null);
+                    setShowPheromonePicker(false);
+                  }}
+                >
+                  <span>{t('hud.pheromoneAuto')}</span>
+                  {!lockedSpeciesId && <Check size={12} />}
+                </button>
+                {getLakeConfig(lakeId)
+                  .allowedSpecies.filter((sp) => sp !== 'goldfish' && sp !== 'santa_carpussy')
+                  .map((spId) => (
+                    <button
+                      key={spId}
+                      type="button"
+                      className={`hud-pheromone-opt ${lockedSpeciesId === spId ? 'active' : ''}`}
+                      onClick={() => {
+                        onChangeLockedSpecies(spId);
+                        setShowPheromonePicker(false);
+                      }}
+                    >
+                      <span>{translateSpeciesName(spId, lang)}</span>
+                      {lockedSpeciesId === spId && <Check size={12} />}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+        {effectiveRpgBonuses.mythicBraidDepthLock && onChangeDepthLock && (
+          <div
+            className={`hud-depth-lock-group ${depthLockM !== null ? 'active' : ''}`}
+            data-pointer-action="true"
+          >
+            <button
+              type="button"
+              className="hud-depth-lock-toggle"
+              onClick={() =>
+                onChangeDepthLock(
+                  depthLockM !== null ? null : Math.max(0.5, Math.min(getLakeMaxDepthM(lakeId), 3.0))
+                )
+              }
+            >
+              <Anchor size={11} strokeWidth={2.2} />
+              <span>
+                {depthLockM !== null
+                  ? t('hud.depthLockOn', { m: depthLockM.toFixed(1) })
+                  : t('hud.depthLockAuto')}
+              </span>
+            </button>
+            {depthLockM !== null && (
+              <>
+                <button
+                  type="button"
+                  className="hud-depth-lock-step"
+                  aria-label="Decrease locked depth"
+                  onClick={() =>
+                    onChangeDepthLock(Math.max(0.5, Number((depthLockM - 0.5).toFixed(1))))
+                  }
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="hud-depth-lock-step"
+                  aria-label="Increase locked depth"
+                  onClick={() =>
+                    onChangeDepthLock(
+                      Math.min(getLakeMaxDepthM(lakeId), Number((depthLockM + 0.5).toFixed(1)))
+                    )
+                  }
+                >
+                  +
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

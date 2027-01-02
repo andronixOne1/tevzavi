@@ -1082,6 +1082,7 @@ export interface UpgradeSlotDef<T extends GearUpgradeSlotId = GearUpgradeSlotId>
 
 export const MAX_ITEM_UPGRADES = 5;
 export const MAX_TEMPER_LEVEL = 3;
+export const MAX_TEMPER_LEVEL_SOVEREIGN = 5;
 export const MASTERWORK_STAT_BONUS_PCT = 15;
 export const UPGRADE_RARITY_PROMOTE_CHANCE = 0.2;
 
@@ -1217,6 +1218,7 @@ export interface OwnedGearInstance {
   kind: 'rod' | 'reel';
   rarity: ItemRarity;
   setId?: GearSetId;
+  mythicPerkId?: MythicGearPerkId;
   stats: RolledStat[];
   /** Map of slotId -> chosen UpgradePartOption.id (max 5 slots total) */
   upgrades: Record<string, string>;
@@ -1292,7 +1294,7 @@ export interface AggregatedRpgBonuses {
   // Terminal RPG chase perks
   leaderCannotLose: boolean;
   rigCannotLose: boolean;
-  // Mythic perks (independent non-set crimson chase items: Rigs & Leaders)
+  // Mythic perks (independent non-set crimson chase items: Rods, Reels, Braids, Rigs & Leaders)
   mythicDoubleGearStats: boolean;
   mythicDrag50kg: boolean;
   mythicOmniTest: boolean;
@@ -1304,8 +1306,26 @@ export interface AggregatedRpgBonuses {
   mythicPhantomWire: boolean;
   mythicTitanShock: boolean;
   mythicSnagGhost: boolean;
-  mythicPerkId?: TerminalStatId;
-  mythicSourceKind?: 'rig' | 'leader';
+  // Mythic Rods
+  mythicRodApexFilter: boolean;
+  mythicRodSovereignCore: boolean;
+  mythicRodLiveSonar: boolean;
+  mythicRodApexActivity: boolean;
+  mythicRodPredatorCall: boolean;
+  // Mythic Reels
+  mythicReelEchoSpool: boolean;
+  mythicReelMomentum: boolean;
+  mythicReelChronoWinch: boolean;
+  mythicReelSovereignAmp: boolean;
+  mythicReelVaultForger: boolean;
+  // Mythic Braids
+  mythicBraidOvercap: boolean;
+  mythicBraidTandem: boolean;
+  mythicBraidPheromone: boolean;
+  mythicBraidPrismatic: boolean;
+  mythicBraidDepthLock: boolean;
+  mythicPerkId?: AnyMythicPerkId;
+  mythicSourceKind?: 'rod' | 'reel' | 'braid' | 'rig' | 'leader';
   // Set bonuses
   setAllWeatherTopwater: boolean;
   setDeepNocturnalEdge: boolean;
@@ -1400,6 +1420,21 @@ export const ZERO_RPG_BONUSES: AggregatedRpgBonuses = {
   mythicPhantomWire: false,
   mythicTitanShock: false,
   mythicSnagGhost: false,
+  mythicRodApexFilter: false,
+  mythicRodSovereignCore: false,
+  mythicRodLiveSonar: false,
+  mythicRodApexActivity: false,
+  mythicRodPredatorCall: false,
+  mythicReelEchoSpool: false,
+  mythicReelMomentum: false,
+  mythicReelChronoWinch: false,
+  mythicReelSovereignAmp: false,
+  mythicReelVaultForger: false,
+  mythicBraidOvercap: false,
+  mythicBraidTandem: false,
+  mythicBraidPheromone: false,
+  mythicBraidPrismatic: false,
+  mythicBraidDepthLock: false,
   setAllWeatherTopwater: false,
   setDeepNocturnalEdge: false,
   setCarp25x: false,
@@ -1481,6 +1516,7 @@ export interface OwnedBraidInstance {
   baseId: string;
   rarity: ItemRarity;
   setId?: GearSetId;
+  mythicPerkId?: MythicBraidPerkId;
   stats: RolledBraidStat[];
   maxLengthM: number;
   remainingLengthM: number;
@@ -1547,6 +1583,203 @@ export const MYTHIC_LEADER_STAT_IDS: TerminalStatId[] = [
 ];
 
 export const ALL_MYTHIC_STAT_IDS: TerminalStatId[] = MYTHIC_LEADER_STAT_IDS;
+
+export type MythicRodPerkId =
+  | 'mythic_rod_apex_filter'
+  | 'mythic_rod_sovereign_core'
+  | 'mythic_rod_live_sonar'
+  | 'mythic_rod_apex_activity'
+  | 'mythic_rod_predator_call';
+
+export type MythicReelPerkId =
+  | 'mythic_reel_echo_spool'
+  | 'mythic_reel_momentum'
+  | 'mythic_reel_chrono_winch'
+  | 'mythic_reel_sovereign_amp'
+  | 'mythic_reel_vault_forger';
+
+export type MythicBraidPerkId =
+  | 'mythic_braid_overcap'
+  | 'mythic_braid_tandem'
+  | 'mythic_braid_pheromone'
+  | 'mythic_braid_prismatic'
+  | 'mythic_braid_depth_lock';
+
+export type MythicGearPerkId = MythicRodPerkId | MythicReelPerkId;
+export type AnyMythicPerkId =
+  | TerminalStatId
+  | MythicRodPerkId
+  | MythicReelPerkId
+  | MythicBraidPerkId;
+
+export const MYTHIC_ROD_PERK_IDS: MythicRodPerkId[] = [
+  'mythic_rod_apex_filter',
+  'mythic_rod_sovereign_core',
+  'mythic_rod_live_sonar',
+  'mythic_rod_apex_activity',
+  'mythic_rod_predator_call',
+];
+
+export const MYTHIC_REEL_PERK_IDS: MythicReelPerkId[] = [
+  'mythic_reel_echo_spool',
+  'mythic_reel_momentum',
+  'mythic_reel_chrono_winch',
+  'mythic_reel_sovereign_amp',
+  'mythic_reel_vault_forger',
+];
+
+export const MYTHIC_BRAID_PERK_IDS: MythicBraidPerkId[] = [
+  'mythic_braid_overcap',
+  'mythic_braid_tandem',
+  'mythic_braid_pheromone',
+  'mythic_braid_prismatic',
+  'mythic_braid_depth_lock',
+];
+
+export interface MythicGearPerkDef {
+  id: MythicRodPerkId | MythicReelPerkId | MythicBraidPerkId;
+  forKind: 'rod' | 'reel' | 'braid';
+  label: string;
+  shortLabel: string;
+  desc: string;
+}
+
+export const MYTHIC_GEAR_PERK_DEFS: MythicGearPerkDef[] = [
+  // Mythic Rods
+  {
+    id: 'mythic_rod_apex_filter',
+    forKind: 'rod',
+    label: 'Apex Filter Blank',
+    shortLabel: 'No Small Fish',
+    desc: 'Deletes the Small bracket — every catch is guaranteed Big or Trophy (≥55% species range) with 2× Trophy weight.',
+  },
+  {
+    id: 'mythic_rod_sovereign_core',
+    forKind: 'rod',
+    label: 'Sovereign Core',
+    shortLabel: '2× Set Piece',
+    desc: 'Counts as +2 matching pieces toward your highest equipped Gear Set (lets 2 pieces complete a 4pc Set).',
+  },
+  {
+    id: 'mythic_rod_live_sonar',
+    forKind: 'rod',
+    label: 'Live Sonar Blank',
+    shortLabel: '3D Hotspots',
+    desc: 'Reveals live fish hotspots on the 3D water. Casting inside triggers a rapid bite & guaranteed Big/Trophy fish.',
+  },
+  {
+    id: 'mythic_rod_apex_activity',
+    forKind: 'rod',
+    label: 'Apex Activity Blank',
+    shortLabel: 'Peak + Omni',
+    desc: 'Forces Peak fish activity (95/100) ignoring time/weather and counts every retrieve as all techniques simultaneously.',
+  },
+  {
+    id: 'mythic_rod_predator_call',
+    forKind: 'rod',
+    label: 'Predator Call Blank',
+    shortLabel: '55% Ambush',
+    desc: 'Hooking any fish ≤65cm has a 55% chance to trigger a monster Apex Ambush double-catch (on Pike/Zander/Catfish lakes).',
+  },
+  // Mythic Reels
+  {
+    id: 'mythic_reel_echo_spool',
+    forKind: 'reel',
+    label: 'Echo Spool',
+    shortLabel: 'Echo ×3 Chain',
+    desc: 'Landing a Big/Trophy drops an Echo buoy (90s). Recasting guarantees the same species +6–12% larger (chains up to 3×).',
+  },
+  {
+    id: 'mythic_reel_momentum',
+    forKind: 'reel',
+    label: 'Momentum Gearbox',
+    shortLabel: '5× Streak',
+    desc: 'Consecutive catches build up to 5 stacks: +40% size, +60% bite speed, +50% loot drops & +75% FC. Resets on loss/snag.',
+  },
+  {
+    id: 'mythic_reel_chrono_winch',
+    forKind: 'reel',
+    label: 'Chrono-Winch',
+    shortLabel: '2× Tempo',
+    desc: 'Cuts fight duration in half, doubles retrieve/winch speed & eliminates slack-line fish losses.',
+  },
+  {
+    id: 'mythic_reel_sovereign_amp',
+    forKind: 'reel',
+    label: 'Sovereign Amplifier',
+    shortLabel: '+50% Sets · ★5',
+    desc: 'Boosts all numeric 2pc/3pc/4pc Gear Set bonuses by +50% and unlocks ★5 Temper cap in the Workshop.',
+  },
+  {
+    id: 'mythic_reel_vault_forger',
+    forKind: 'reel',
+    label: 'Vault Forger',
+    shortLabel: 'Crate & Token',
+    desc: 'Every Trophy has 15% chance to drop a free 5-key Playstyle Crate (else +1 Set Pity), plus +1 Free Reroll Token per 10 Trophies.',
+  },
+  // Mythic Braids (built-in Unbreakable + Infinite Spool + Zero Spook chassis)
+  {
+    id: 'mythic_braid_overcap',
+    forKind: 'braid',
+    label: 'Over-Cap Filament',
+    shortLabel: '+15% Max Cap',
+    desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus breaks every species’ max length cap by +15%!',
+  },
+  {
+    id: 'mythic_braid_tandem',
+    forKind: 'braid',
+    label: 'Tandem Weave',
+    shortLabel: '35% 2× Hook',
+    desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus 35% chance on any catch to hook a second fish simultaneously.',
+  },
+  {
+    id: 'mythic_braid_pheromone',
+    forKind: 'braid',
+    label: 'Pheromone Silk',
+    shortLabel: 'Species Lock',
+    desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus a HUD lock shifting ~65% of bites to your chosen lake species.',
+  },
+  {
+    id: 'mythic_braid_prismatic',
+    forKind: 'braid',
+    label: 'Prismatic Thread',
+    shortLabel: '+1 All Sets',
+    desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus counts as +1 matching piece for EVERY equipped Gear Set.',
+  },
+  {
+    id: 'mythic_braid_depth_lock',
+    forKind: 'braid',
+    label: 'Depth-Lock Singularity',
+    shortLabel: 'Depth Lock',
+    desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus a HUD lock holding your lure at any exact depth.',
+  },
+];
+
+export const MYTHIC_GEAR_PERK_MAP = new Map<string, MythicGearPerkDef>(
+  MYTHIC_GEAR_PERK_DEFS.map((d) => [d.id, d])
+);
+
+export function getMythicGearPerkDef(id?: string | null): MythicGearPerkDef | undefined {
+  return id ? MYTHIC_GEAR_PERK_MAP.get(id) : undefined;
+}
+
+export function isMythicGearInstance(inst?: OwnedGearInstance | null): boolean {
+  return Boolean(inst && (inst.rarity === 'mythic' || Boolean(inst.mythicPerkId)));
+}
+
+export function isMythicBraidInstance(inst?: OwnedBraidInstance | null): boolean {
+  return Boolean(inst && (inst.rarity === 'mythic' || Boolean(inst.mythicPerkId)));
+}
+
+export function getAnyMythicPerkId(
+  item?: { rarity?: ItemRarity; mythicPerkId?: string; stats?: ReadonlyArray<{ id: string }> | null } | null
+): AnyMythicPerkId | null {
+  if (!item) return null;
+  if (item.mythicPerkId && MYTHIC_GEAR_PERK_MAP.has(item.mythicPerkId)) {
+    return item.mythicPerkId as AnyMythicPerkId;
+  }
+  return getMythicStatId(item.stats);
+}
 
 export function isMythicRigInstance(inst?: OwnedTerminalInstance | null): boolean {
   return Boolean(inst && inst.kind === 'rig' && inst.rarity === 'mythic');
@@ -1923,6 +2156,7 @@ export function getStatRerollCostFc(rarity: ItemRarity): number {
   if (rarity === 'uncommon') return 210;
   if (rarity === 'rare') return 330;
   if (rarity === 'unique' || rarity === 'set') return 480;
+  if (rarity === 'mythic') return 600;
   return 270;
 }
 
@@ -1930,11 +2164,12 @@ export function getDuplicateFuseCostFc(
   rarity: ItemRarity,
   currentTemperLevel: number
 ): number {
-  const idx = Math.max(0, Math.min(MAX_TEMPER_LEVEL - 1, currentTemperLevel));
-  if (rarity === 'uncommon') return [180, 330, 525][idx];
-  if (rarity === 'rare') return [300, 540, 825][idx];
-  if (rarity === 'unique' || rarity === 'set') return [450, 750, 1125][idx];
-  return [225, 390, 600][idx];
+  const idx = Math.max(0, Math.min(MAX_TEMPER_LEVEL_SOVEREIGN - 1, currentTemperLevel));
+  if (rarity === 'uncommon') return [180, 330, 525, 780, 1100][idx];
+  if (rarity === 'rare') return [300, 540, 825, 1200, 1650][idx];
+  if (rarity === 'unique' || rarity === 'set') return [450, 750, 1125, 1600, 2200][idx];
+  if (rarity === 'mythic') return [600, 950, 1400, 1950, 2600][idx];
+  return [225, 390, 600, 900, 1250][idx];
 }
 
 export function getTemperStatStep(
@@ -2527,6 +2762,57 @@ export function rollGoldfishLureStats(
   return out;
 }
 
+/**
+ * Built-in Endgame Chassis for Mythic Rods & Reels:
+ * 4 non-duplicate stats (2 Extra-Rare + 2 Standard) rolled in upper half.
+ */
+export function rollMythicChassisGearStats(): RolledStat[] {
+  const used = new Set<GearStatId>();
+  const out: RolledStat[] = [];
+  const pickFrom = (pool: GearStatDef[]) => {
+    const avail = pool.filter((s) => !used.has(s.id));
+    if (avail.length === 0) return;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    const lo = Math.round(def.minPct + (def.maxPct - def.minPct) * 0.5);
+    out.push({ id: def.id, value: rollInt(Math.min(lo, def.maxPct), def.maxPct) });
+  };
+  pickFrom(EXTRA_RARE_GEAR_STATS);
+  pickFrom(EXTRA_RARE_GEAR_STATS);
+  pickFrom(STANDARD_GEAR_STATS);
+  pickFrom(STANDARD_GEAR_STATS);
+  return out;
+}
+
+/**
+ * Built-in Endgame Chassis for Mythic Braids:
+ * Always grants Unbreakable + Infinite Spool + Zero Spook (Ghost Stealth)
+ * PLUS 2 bonus non-duplicate chase/standard stats (excluding spool capacity).
+ */
+export function rollMythicChassisBraidStats(): RolledBraidStat[] {
+  const out: RolledBraidStat[] = [
+    { id: 'braid_unbreakable', value: 1 },
+    { id: 'braid_infinite_spool', value: 1 },
+    { id: 'braid_stealth', value: 1 },
+  ];
+  const used = new Set<BraidStatId>(out.map((s) => s.id));
+  const extraPool = BRAID_STAT_DEFS.filter(
+    (d) => d.id !== 'braid_spool_capacity' && !used.has(d.id)
+  );
+  const pickExtra = (pool: BraidStatDef[]) => {
+    const avail = pool.filter((d) => !used.has(d.id));
+    if (avail.length === 0) return;
+    const def = pickRandom(avail);
+    used.add(def.id);
+    const lo = def.isBoolean ? 1 : Math.round(def.minVal + (def.maxVal - def.minVal) * 0.5);
+    out.push({ id: def.id, value: def.isBoolean ? 1 : rollInt(Math.min(lo, def.maxVal), def.maxVal) });
+  };
+  const chaseExtra = extraPool.filter((d) => d.tier === 'chase' || d.tier === 'rare');
+  pickExtra(chaseExtra);
+  pickExtra(extraPool);
+  return out;
+}
+
 export function computeLoadoutRpgBonuses(
   rodInstance?: OwnedGearInstance | null,
   reelInstance?: OwnedGearInstance | null,
@@ -2636,6 +2922,38 @@ export function computeLoadoutRpgBonuses(
   }
 
   let mythicApplied = false;
+  const applyMainMythicPerk = (
+    sourceKind: 'rod' | 'reel' | 'braid',
+    perkId?: string | null
+  ) => {
+    if (mythicApplied || !perkId) return;
+    switch (perkId) {
+      case 'mythic_rod_apex_filter': b.mythicRodApexFilter = true; break;
+      case 'mythic_rod_sovereign_core': b.mythicRodSovereignCore = true; break;
+      case 'mythic_rod_live_sonar': b.mythicRodLiveSonar = true; break;
+      case 'mythic_rod_apex_activity': b.mythicRodApexActivity = true; break;
+      case 'mythic_rod_predator_call': b.mythicRodPredatorCall = true; break;
+      case 'mythic_reel_echo_spool': b.mythicReelEchoSpool = true; break;
+      case 'mythic_reel_momentum': b.mythicReelMomentum = true; break;
+      case 'mythic_reel_chrono_winch': b.mythicReelChronoWinch = true; break;
+      case 'mythic_reel_sovereign_amp': b.mythicReelSovereignAmp = true; break;
+      case 'mythic_reel_vault_forger': b.mythicReelVaultForger = true; break;
+      case 'mythic_braid_overcap': b.mythicBraidOvercap = true; break;
+      case 'mythic_braid_tandem': b.mythicBraidTandem = true; break;
+      case 'mythic_braid_pheromone': b.mythicBraidPheromone = true; break;
+      case 'mythic_braid_prismatic': b.mythicBraidPrismatic = true; break;
+      case 'mythic_braid_depth_lock': b.mythicBraidDepthLock = true; break;
+      default: return;
+    }
+    mythicApplied = true;
+    b.mythicPerkId = perkId as AnyMythicPerkId;
+    b.mythicSourceKind = sourceKind;
+  };
+  // Strict 1-Mythic total priority: Rod -> Reel -> Braid -> Rig -> Leader
+  applyMainMythicPerk('rod', rodInstance?.mythicPerkId);
+  applyMainMythicPerk('reel', reelInstance?.mythicPerkId);
+  applyMainMythicPerk('braid', braidInstance?.mythicPerkId);
+
   const applyTerminalStats = (inst?: OwnedTerminalInstance | null) => {
     if (!inst) return;
     if (inst.kind === 'rig' && inst.rarity === 'mythic') {
@@ -2772,6 +3090,35 @@ export function computeLoadoutRpgBonuses(
   countSlotSet(reelInstance?.setId);
   countSlotSet(braidInstance?.setId);
   countSlotSet(lureSetId);
+
+  // Sovereign Core (Mythic Rod): +2 pieces to the highest-count equipped Gear Set (capped at 4)
+  if (b.mythicRodSovereignCore && setCounts.size > 0) {
+    let bestSetId: GearSetId | null = null;
+    let bestCount = 0;
+    for (const [sid, cnt] of setCounts.entries()) {
+      if (cnt > bestCount) {
+        bestSetId = sid;
+        bestCount = cnt;
+      }
+    }
+    if (bestSetId) {
+      setCounts.set(bestSetId, Math.min(4, bestCount + 2));
+    }
+  }
+  // Prismatic Thread (Mythic Braid): +1 piece to EVERY equipped Gear Set (capped at 4)
+  if (b.mythicBraidPrismatic && setCounts.size > 0) {
+    for (const [sid, cnt] of Array.from(setCounts.entries())) {
+      setCounts.set(sid, Math.min(4, cnt + 1));
+    }
+  }
+
+  // Snapshot numeric fields before applying Set bonuses so Sovereign Amplifier (+50%) scales every numeric Set stat cleanly
+  const setNumericSnapshot: Record<string, number> = {};
+  if (b.mythicReelSovereignAmp) {
+    for (const [k, v] of Object.entries(b)) {
+      if (typeof v === 'number') setNumericSnapshot[k] = v;
+    }
+  }
 
   for (const [setId, count] of setCounts.entries()) {
     b.activeSets.push({ setId, count });
@@ -3015,6 +3362,16 @@ export function computeLoadoutRpgBonuses(
           b.goldfishEncounterPct += 25;
         }
         break;
+    }
+  }
+
+  if (b.mythicReelSovereignAmp) {
+    const rec = b as unknown as Record<string, unknown>;
+    for (const [k, beforeVal] of Object.entries(setNumericSnapshot)) {
+      const cur = rec[k];
+      if (typeof cur === 'number' && cur > beforeVal) {
+        rec[k] = beforeVal + Math.round((cur - beforeVal) * 1.5);
+      }
     }
   }
 

@@ -15,6 +15,7 @@ import {
 } from './data/tackle';
 import type {
   BaseSpeciesId,
+  FishSpeciesId,
   FishingSpot,
   FishSpeciesSpec,
   LureSpec,
@@ -42,6 +43,7 @@ import {
   ALL_LAKE_IDS,
   MAX_SPOT_WALK_RADIUS_M,
   MAX_WALK_BACK_FROM_WATER_M,
+  getHiddenHabitatMultiplierFor,
   getLakeConfig,
   getLakeMaxDepthM,
   isInsideReedBedFor,
@@ -276,6 +278,8 @@ import {
   type BlackMarketCategory,
   type BlackMarketResultItem,
   type SnagSeverity,
+  applyVaultForgerTrophyProc,
+  enforceSingleMythicLoadout,
   extractLoadoutIds,
   getBraidInstanceById,
   getBraidRefillCostFc,
@@ -545,6 +549,8 @@ export default function App() {
   const [lureStackKey, setLureStackKey] = useState<string | undefined>(
     () => initialMigratedProfile?.lastLoadout?.lureStackKey
   );
+  const [lockedSpeciesId, setLockedSpeciesId] = useState<FishSpeciesId | null>(null);
+  const [depthLockM, setDepthLockM] = useState<number | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() =>
     getSavedGraphicsQuality()
   );
@@ -646,6 +652,8 @@ export default function App() {
     goldenRingTimeLeftS: number;
     goldenCastActive: boolean;
     eventGoldenRingCatches: number;
+    momentumStacks: number;
+    echoBuoyHud: { chain: number; timeLeftS: number } | null;
   }>(() => {
     const initSpot = getLakeConfig(resolveValidLakeId(loadLocalProfile()?.lastLakeId)).presetSpots[0];
     return {
@@ -671,6 +679,8 @@ export default function App() {
       goldenRingTimeLeftS: 0,
       goldenCastActive: false,
       eventGoldenRingCatches: 0,
+      momentumStacks: 0,
+      echoBuoyHud: null,
     };
   });
 
@@ -794,6 +804,20 @@ export default function App() {
     [loadout, activity, rpgBonuses, remainingLineM]
   );
 
+  // Clear Mythic active controls when switching lakes or unequipping the Mythic item
+  useEffect(() => {
+    setLockedSpeciesId(null);
+  }, [lakeId]);
+  useEffect(() => {
+    if (!rpgBonuses.mythicBraidPheromone) setLockedSpeciesId(null);
+    if (!rpgBonuses.mythicBraidDepthLock) setDepthLockM(null);
+    if (!rpgBonuses.mythicReelMomentum) simRef.current.momentumStacks = 0;
+  }, [
+    rpgBonuses.mythicBraidPheromone,
+    rpgBonuses.mythicBraidDepthLock,
+    rpgBonuses.mythicReelMomentum,
+  ]);
+
   // Mutable high-frequency simulation ref
   const simRef = useRef({
     phase: 'idle' as GamePhase,
@@ -901,6 +925,21 @@ export default function App() {
     eventGoldenRingCatches: 0,
     santaCarpussyCastActive: false,
     santaCarpussyElapsedS: 0,
+    momentumStacks: 0,
+    echoBuoy: null as null | {
+      x: number;
+      z: number;
+      radiusM: number;
+      timerS: number;
+      maxTimerS: number;
+      chain: number;
+      speciesId: FishSpeciesId;
+      minLengthCm: number;
+    },
+    echoCatchChain: 0,
+    echoCastActive: false,
+    sonarHotspots: [] as Array<{ x: number; z: number; radiusM: number; intensity: number }>,
+    sonarRefreshTimerS: 0,
   });
 
   const santaCarpussyAvailableRef = useRef(false);
@@ -949,6 +988,8 @@ export default function App() {
     reelDurability,
     activeParty,
     partyMembersVisual: [] as ScenePartyMemberVisual[],
+    lockedSpeciesId: null as FishSpeciesId | null,
+    depthLockM: null as number | null,
     t,
     lang,
   });
@@ -996,6 +1037,8 @@ export default function App() {
     reelDurability,
     activeParty,
     partyMembersVisual,
+    lockedSpeciesId,
+    depthLockM,
     t,
     lang,
   };
@@ -1116,33 +1159,44 @@ export default function App() {
   const handleApplyPreset = useCallback(
     (preset: TacklePreset) => {
       if (!profile) return;
-      const resolved = resolvePresetToLoadout(profile, preset, loadout);
-      setRodInstanceId(resolved.rodInstanceId);
-      setReelInstanceId(resolved.reelInstanceId);
-      setBraidInstanceId(resolved.braidInstanceId);
-      setLeaderInstanceId(resolved.leaderInstanceId);
-      setRigInstanceId(resolved.rigInstanceId);
-      setLureStackKey(resolved.lureStackKey);
-      setLoadout(resolved.loadout);
-      if (resolved.loadout.rod.id !== loadout.rod.id) setRodBroken(false);
+      const rawResolved = resolvePresetToLoadout(profile, preset, loadout);
+      const enforced = enforceSingleMythicLoadout(profile, rawResolved.loadout, {
+        rodInstanceId: rawResolved.rodInstanceId,
+        reelInstanceId: rawResolved.reelInstanceId,
+        braidInstanceId: rawResolved.braidInstanceId,
+        leaderInstanceId: rawResolved.leaderInstanceId,
+        rigInstanceId: rawResolved.rigInstanceId,
+      });
+      const resolvedLoadout = enforced.loadout;
+      const nextIds = enforced.ids;
+      setRodInstanceId(nextIds.rodInstanceId);
+      setReelInstanceId(nextIds.reelInstanceId);
+      setBraidInstanceId(nextIds.braidInstanceId);
+      setLeaderInstanceId(nextIds.leaderInstanceId);
+      setRigInstanceId(nextIds.rigInstanceId);
+      setLureStackKey(rawResolved.lureStackKey);
+      setLoadout(resolvedLoadout);
+      if (resolvedLoadout.rod.id !== loadout.rod.id) setRodBroken(false);
       updateProfile({
         ...profile,
-        lastLoadout: extractLoadoutIds(resolved.loadout, {
-          rodInstanceId: resolved.rodInstanceId,
-          reelInstanceId: resolved.reelInstanceId,
-          braidInstanceId: resolved.braidInstanceId,
-          leaderInstanceId: resolved.leaderInstanceId,
-          rigInstanceId: resolved.rigInstanceId,
-          lureStackKey: resolved.lureStackKey,
+        lastLoadout: extractLoadoutIds(resolvedLoadout, {
+          rodInstanceId: nextIds.rodInstanceId,
+          reelInstanceId: nextIds.reelInstanceId,
+          braidInstanceId: nextIds.braidInstanceId,
+          leaderInstanceId: nextIds.leaderInstanceId,
+          rigInstanceId: nextIds.rigInstanceId,
+          lureStackKey: rawResolved.lureStackKey,
         }),
         updatedAt: Date.now(),
       });
       playPresetSwitchSfx();
-      if (resolved.missingSlots.length > 0) {
+      if (enforced.swappedSlots.length > 0) {
+        showToast(t('toast.mythicSwapGeneric'), 'info', 3600);
+      } else if (rawResolved.missingSlots.length > 0) {
         showToast(
           t('preset.partialToast', {
             name: preset.name,
-            slots: resolved.missingSlots.join(', '),
+            slots: rawResolved.missingSlots.join(', '),
           }),
           'warn',
           3600
@@ -1444,6 +1498,7 @@ export default function App() {
     s.goldenCastElapsedS = 0;
     s.santaCarpussyCastActive = false;
     s.santaCarpussyElapsedS = 0;
+    s.echoCastActive = false;
   }, []);
 
   const hookFishFromBite = useCallback(() => {
@@ -1613,6 +1668,9 @@ export default function App() {
     triggerSnapHaptic();
     resetToIdle();
     if (curProf) {
+      if (latestPropsRef.current.rpgBonuses.mythicReelMomentum) {
+        s.momentumStacks = 0;
+      }
       const lost = consumeOneLureUnit(
         curProf,
         ld.lure.id,
@@ -3155,6 +3213,61 @@ export default function App() {
         s.goldenRingSource = null;
       }
 
+      // Echo Spool Buoy countdown
+      if (s.echoBuoy) {
+        if (!rpgRing.mythicReelEchoSpool) {
+          s.echoBuoy = null;
+          s.echoCatchChain = 0;
+        } else {
+          s.echoBuoy.timerS -= s.phase === 'casting' ? dt * 0.25 : dt;
+          if (s.echoBuoy.timerS <= 0) {
+            s.echoBuoy = null;
+            s.echoCatchChain = 0;
+          }
+        }
+      }
+
+      // Live Sonar Blank — refresh 3 cyan trophy/habitat hotspots every 10s
+      if (rpgRing.mythicRodLiveSonar) {
+        s.sonarRefreshTimerS -= dt;
+        if (s.sonarRefreshTimerS <= 0 || s.sonarHotspots.length === 0) {
+          s.sonarRefreshTimerS = 10.0;
+          const lakeSpecies = getLakeConfig(activeLakeId).allowedSpecies.filter(
+            (id) => id !== 'goldfish' && id !== 'santa_carpussy' && id !== 'small_perch' && id !== 'small_pike'
+          );
+          const scanList = lakeSpecies.length > 0 ? lakeSpecies : getLakeConfig(activeLakeId).allowedSpecies;
+          const candidates: Array<{ x: number; z: number; radiusM: number; intensity: number; score: number }> = [];
+          for (let a = -0.85; a <= 0.85; a += 0.28) {
+            const rayYaw = totalYaw + a;
+            const rayWater = getMaxWaterDistanceAlongRay(sp, rayYaw, activeLakeId, sceneRef.current);
+            if (rayWater < 8) continue;
+            const maxScanDist = Math.min(rayWater - 2.5, Math.max(12, ph.maxCastDistanceM * 0.92));
+            for (let frac = 0.35; frac <= 0.92; frac += 0.28) {
+              const d = Math.max(6, maxScanDist * frac);
+              const px = sp.x - Math.sin(rayYaw) * d;
+              const pz = sp.z - Math.cos(rayYaw) * d;
+              const bestSp = scanList.reduce(
+                (acc, id) => Math.max(acc, getHiddenHabitatMultiplierFor(activeLakeId, px, pz, id, scSnap)),
+                0.5
+              );
+              candidates.push({ x: px, z: pz, radiusM: 4.5, intensity: Math.min(1, bestSp / 1.8), score: bestSp });
+            }
+          }
+          candidates.sort((a, b) => b.score - a.score);
+          const picked: Array<{ x: number; z: number; radiusM: number; intensity: number }> = [];
+          for (const c of candidates) {
+            if (picked.length >= 3) break;
+            if (picked.every((p) => Math.hypot(p.x - c.x, p.z - c.z) >= 8)) {
+              picked.push({ x: c.x, z: c.z, radiusM: c.radiusM, intensity: c.intensity });
+            }
+          }
+          s.sonarHotspots = picked;
+        }
+      } else if (s.sonarHotspots.length > 0) {
+        s.sonarHotspots = [];
+        s.sonarRefreshTimerS = 0;
+      }
+
       // Compute upward rod-pull intensity from gyroscope pitch velocity + elevation
       // Loaded rod easing taper: during a fight the rod flexes smoothly instead of spiking instantaneously
       const pitchDeltaRate = Math.max(0, (s.gyroPitch - s.prevGyroPitch) / Math.max(0.008, dt));
@@ -3252,6 +3365,10 @@ export default function App() {
               showToast(latestPropsRef.current.t('hud.goldenCastHit'), 'success', 4800);
             }
           }
+          if (s.echoBuoy && Math.hypot(landX - s.echoBuoy.x, landZ - s.echoBuoy.z) <= s.echoBuoy.radiusM + 1.5) {
+            s.echoCastActive = true;
+            s.biteCooldownS = 0;
+          }
           const reedHit = isInsideReedBedFor(activeLakeId, landX, landZ);
           if (
             !s.goldenCastActive &&
@@ -3317,7 +3434,8 @@ export default function App() {
           s.pauseDurationS = 0;
           const speedMult =
             retSpd === 1 ? (isMormyshGearNow ? 0.30 : 0.62) : retSpd === 2 ? 1.12 : 1.72;
-          const retrieveMs = (ph.effectiveRetrieveCmPerTurn / 100) * 1.8 * speedMult;
+          const chronoRetrieveMult = latestPropsRef.current.rpgBonuses.mythicReelChronoWinch ? 2.0 : 1.0;
+          const retrieveMs = (ph.effectiveRetrieveCmPerTurn / 100) * 1.8 * speedMult * chronoRetrieveMult;
           s.lureDistanceM = Math.max(0, s.lureDistanceM - retrieveMs * dt);
 
           // Vertical motion while retrieving
@@ -3509,6 +3627,20 @@ export default function App() {
           lineSlack = s.onBottom ? 0.85 : 0.25;
         }
 
+        // Depth-Lock Singularity — continuously hold locked depth during BOTH retrieve and pauses!
+        const activeDepthLockM = latestPropsRef.current.rpgBonuses.mythicBraidDepthLock
+          ? latestPropsRef.current.depthLockM
+          : null;
+        if (activeDepthLockM !== null && s.phase === 'in_water') {
+          const targetLockD = Math.max(0.15, Math.min(maxLureDepth, activeDepthLockM));
+          const maxStep = 3.5 * dt;
+          const deltaD = targetLockD - s.lureDepthM;
+          s.lureDepthM += Math.abs(deltaD) <= maxStep ? deltaD : Math.sign(deltaD) * maxStep;
+          s.lureVelY = 0;
+          s.onBottom = s.lureDepthM >= maxLureDepth - 0.04;
+          s.wasOnBottom = s.onBottom;
+        }
+
         lureWorldY = -s.lureDepthM;
 
         // Retrieved all the way back to the 3D water-geometry border / bank?
@@ -3639,6 +3771,31 @@ export default function App() {
                         : 1.0) * (s.goldenCastActive ? 5.5 : 1.0),
                   }
                 : undefined;
+            const inSonarHotspot =
+              rpgCur.mythicRodLiveSonar &&
+              s.sonarHotspots.some(
+                (h) => Math.hypot(lureWorldX - h.x, lureWorldZ - h.z) <= h.radiusM
+              );
+            const inEchoBuoy =
+              rpgCur.mythicReelEchoSpool &&
+              Boolean(s.echoBuoy) &&
+              (s.echoCastActive ||
+                Math.hypot(lureWorldX - s.echoBuoy!.x, lureWorldZ - s.echoBuoy!.z) <=
+                  s.echoBuoy!.radiusM + 1.5);
+            const mythicBiteRuntime =
+              rpgCur.mythicBraidPheromone ||
+              inSonarHotspot ||
+              inEchoBuoy ||
+              s.momentumStacks > 0
+                ? {
+                    lockedSpeciesId: rpgCur.mythicBraidPheromone
+                      ? latestPropsRef.current.lockedSpeciesId
+                      : null,
+                    inSonarHotspot,
+                    echoSpeciesId: inEchoBuoy ? s.echoBuoy!.speciesId : null,
+                    momentumStacks: rpgCur.mythicReelMomentum ? s.momentumStacks : 0,
+                  }
+                : undefined;
             const rawStruck =
               s.biteCooldownS <= 0
                 ? evaluateFishBite(
@@ -3659,7 +3816,8 @@ export default function App() {
                     dt,
                     rpgCur,
                     activeLakeId,
-                    eventModifiers
+                    eventModifiers,
+                    mythicBiteRuntime
                   )
                 : null;
             let struck =
@@ -3735,6 +3893,14 @@ export default function App() {
               const fishRpgForBite = isTrophySurgeLive
                 ? { ...rpgCur, biggerFishPct: (rpgCur.biggerFishPct ?? 0) + 30 }
                 : rpgCur;
+              const echoBuoyForFish = inEchoBuoy ? s.echoBuoy : null;
+              if (echoBuoyForFish) {
+                s.echoCatchChain = echoBuoyForFish.chain;
+                s.echoBuoy = null;
+                s.echoCastActive = false;
+              } else {
+                s.echoCatchChain = 0;
+              }
               const pendingFish = createHookedFish(
                 struck,
                 ld.lure.lengthMm,
@@ -3743,7 +3909,14 @@ export default function App() {
                 fishRpgForBite,
                 scSnap.maxDepthM ?? getLakeMaxDepthM(activeLakeId),
                 wasGoldenCast,
-                biteShoreDistM
+                biteShoreDistM,
+                inSonarHotspot || echoBuoyForFish || s.momentumStacks > 0
+                  ? {
+                      forceBigOrTrophy: inSonarHotspot,
+                      echoMinLengthCm: echoBuoyForFish?.minLengthCm,
+                      momentumStacks: rpgCur.mythicReelMomentum ? s.momentumStacks : 0,
+                    }
+                  : undefined
               );
               s.pendingBiteFish = pendingFish;
               const winS = struck.biteStyle === 'nibble' ? 2.1 : 1.75;
@@ -4292,6 +4465,7 @@ export default function App() {
               });
             }
           }
+          if (latestPropsRef.current.rpgBonuses.mythicReelMomentum) s.momentumStacks = 0;
           showToast(
             latestPropsRef.current.t('toast.snagLineSnappedObject', { extra: extraNote }),
             'danger',
@@ -4438,11 +4612,16 @@ export default function App() {
           }
           return { lostMeters: actualLostMeters, lossSummary };
         };
-        // One-time predator ambush check while actively reeling in a smaller hooked fish (<= 45cm, or <= 55cm with Ambush Stalker)
+        // One-time predator ambush check while actively reeling in a smaller hooked fish
+        const ambushMaxCm = latestPropsRef.current.rpgBonuses.mythicRodPredatorCall
+          ? 65
+          : latestPropsRef.current.rpgBonuses.setAmbushMaster
+          ? 55
+          : 45;
         if (
           !fish.ambushChecked &&
           !fish.ambushPrey &&
-          fish.lengthCm <= (latestPropsRef.current.rpgBonuses.setAmbushMaster ? 55 : 45) &&
+          fish.lengthCm <= ambushMaxCm &&
           s.primaryHeld &&
           fish.fightElapsedS >= 1.1 &&
           fish.distanceM >= 4.5
@@ -4520,6 +4699,7 @@ export default function App() {
             ? 1.18
             : 1.0) *
           (isAmbushFight ? 0.72 : 1.0) *
+          (rpgFight.mythicReelChronoWinch ? 2.0 : 1.0) *
           fightFactors.staminaDrainScale;
         fish.fightElapsedS += dt;
         fish.headShakePhase += dt * (spId === 'perch' ? 28 : isRoach ? 24 : isChub ? 20 : isCrucian ? 14 : isZander ? 13 : isCatfish ? 8 : 10);
@@ -4808,6 +4988,7 @@ export default function App() {
               const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.88;
               const snapProbThisTick = Math.min(0.55, (0.65 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
+                if (latestPropsRef.current.rpgBonuses.mythicReelMomentum) s.momentumStacks = 0;
                 triggerSnapHaptic();
                 const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
@@ -4872,6 +5053,7 @@ export default function App() {
               const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.92;
               const snapProbThisTick = Math.min(0.45, (0.45 + overFrac * 3.4) * dt);
               if (Math.random() < snapProbThisTick) {
+                if (latestPropsRef.current.rpgBonuses.mythicReelMomentum) s.momentumStacks = 0;
                 triggerSnapHaptic();
                 const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
@@ -4905,6 +5087,7 @@ export default function App() {
               postPumpBonus *
               fatigueGainBoost *
               boostSpeedMult *
+              (rpgFight.mythicReelChronoWinch ? 1.45 : 1.0) *
               fightFactors.controlMult *
               Math.max(gainRatioFloor, 1 - fish.pullForceKg / Math.max(0.5, reelForce * 1.35));
             fish.distanceM = Math.max(0, fish.distanceM - gainSpeed * dt);
@@ -4999,6 +5182,7 @@ export default function App() {
               const overFrac = s.tensionKg / Math.max(0.1, effectiveLimitKg) - 0.88;
               const snapProbThisTick = Math.min(0.55, (0.55 + overFrac * 3.8) * dt);
               if (Math.random() < snapProbThisTick) {
+                if (latestPropsRef.current.rpgBonuses.mythicReelMomentum) s.momentumStacks = 0;
                 triggerSnapHaptic();
                 const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
                 resetToIdle();
@@ -5398,6 +5582,7 @@ export default function App() {
           s.overloadDurationS > Math.max(0.35, 0.55 * ph.shockCushionMultiplier)
         ) {
           const snapTensionKg = s.tensionKg;
+          if (rpgEnd.mythicReelMomentum) s.momentumStacks = 0;
           triggerSnapHaptic();
           const { lostMeters, lossSummary } = applyLineLoss(Math.hypot(fish.distanceM, fish.depthM));
           resetToIdle();
@@ -5434,6 +5619,7 @@ export default function App() {
             const arborRigHold = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
             const arborHookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + arborRodActionHold + arborRigHold) / 100);
             if (fish.isBursting && Math.random() < 0.28 * arborHookHoldMult * dt) {
+              if (rpgEnd.mythicReelMomentum) s.momentumStacks = 0;
               triggerJigFlickHaptic(0.55, effFightSens);
               s.phase = 'in_water';
               s.lureDistanceM = fish.distanceM;
@@ -5453,6 +5639,7 @@ export default function App() {
               return;
             }
           } else {
+            if (rpgEnd.mythicReelMomentum) s.momentumStacks = 0;
             const { lossSummary } = applyLineLoss(spoolCapM);
             triggerSnapHaptic();
             resetToIdle();
@@ -5522,8 +5709,8 @@ export default function App() {
           return;
         }
 
-        // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (reduced by Hook Hold stat & rod action!)
-        if (fish.fightElapsedS > 1.2) {
+        // 2b. Realistic throw-hook chance: very small while pulling/bursting, bigger if fatigued & low tension (Chrono-Winch eliminates slack throws!)
+        if (fish.fightElapsedS > 1.2 && !rpgEnd.mythicReelChronoWinch) {
           const rodActionHoldPct = ROD_ACTION_PROFILES[ld.rod.action].hookHoldBonusPct;
           const rigHoldPct = ld.lure.supportsRig ? ld.rig.hookHoldBonusPct ?? 0 : 0;
           const hookHoldMult = Math.max(0.45, 1 - (rpgEnd.hookHoldPct + rodActionHoldPct + rigHoldPct) / 100);
@@ -5554,6 +5741,7 @@ export default function App() {
           const baseThrowRatePerSec = rawThrowRatePerSec * hookHoldMult;
           const shakeMult = s.headShakeActiveTimer > 0 ? (fish.isFatigued ? 1.8 : 1.35) : 1.0;
           if (Math.random() < baseThrowRatePerSec * shakeMult * dt) {
+            if (rpgEnd.mythicReelMomentum) s.momentumStacks = 0;
             triggerJigFlickHaptic(0.45, effFightSens);
             const wasSlack =
               (fish.isFatigued && (isSlackControl || isLowTension)) ||
@@ -5610,13 +5798,40 @@ export default function App() {
               ? 1.5
               : 2.0
             : 1.0;
-          const ambushPrey = fish.ambushPrey;
-          const ambushSetMult = ambushPrey && rpgEnd.setAmbushDoublePayout ? 2.0 : 1.0;
+          const momentumCoinMult = rpgEnd.mythicReelMomentum
+            ? 1 + s.momentumStacks * 0.15
+            : 1.0;
+          // Tandem Weave: 35% chance to land a second identical-species fish alongside the first!
+          let ambushPrey = fish.ambushPrey;
+          if (
+            !ambushPrey &&
+            rpgEnd.mythicBraidTandem &&
+            fish.species.id !== 'goldfish' &&
+            fish.species.id !== 'santa_carpussy' &&
+            Math.random() < 0.35
+          ) {
+            const tandemRatio = 0.72 + Math.random() * 0.24;
+            const tandemLen = Number(
+              Math.max(fish.species.minLengthCm, fish.lengthCm * tandemRatio).toFixed(1)
+            );
+            const tandemWt = Number(
+              Math.max(0.05, fish.weightKg * Math.pow(tandemLen / Math.max(1, fish.lengthCm), 3)).toFixed(2)
+            );
+            ambushPrey = {
+              species: fish.species,
+              sizeCategory: getFishSizeCategory(fish.species.id, tandemLen),
+              lengthCm: tandemLen,
+              weightKg: tandemWt,
+              isTandem: true,
+            };
+          }
+          const ambushSetMult = ambushPrey && !ambushPrey.isTandem && rpgEnd.setAmbushDoublePayout ? 2.0 : 1.0;
           const sellPriceFc = Math.round(
             baseSellPriceFc *
               trophyBonusMult *
               setCoinMult *
               mythicCoinMult *
+              momentumCoinMult *
               ambushSetMult *
               (doubled ? 2 : 1)
           );
@@ -5716,6 +5931,9 @@ export default function App() {
               evLand.current.kind === 'bonus' &&
               evLand.current.bonusType === 'keys_2x' &&
               evLand.current.lakeId === activeLakeId;
+            const momentumLootMult = rpgEnd.mythicReelMomentum
+              ? 1 + s.momentumStacks * 0.10
+              : 1.0;
             const dropRes = rollCatchLootDrops(
               wear.profile,
               fish.species.id,
@@ -5723,7 +5941,12 @@ export default function App() {
               rpgEnd,
               sizeCategory,
               fish.weightKg,
-              isKeys2xEvent ? { keyMult: 2.0 } : undefined
+              isKeys2xEvent || momentumLootMult > 1.001
+                ? {
+                    keyMult: isKeys2xEvent ? 2.0 : 1.0,
+                    lootDropMult: momentumLootMult,
+                  }
+                : undefined
             );
             if (hardcoreChallengeMode) {
               hcLootDelta = extractHardcoreLootDelta(wear.profile, dropRes.profile, curProf.name);
@@ -5803,9 +6026,9 @@ export default function App() {
               lakeId: activeLakeId,
               baseSpecies: fish.species.baseSpecies,
               sizeCategory,
-              isTopwater: isTopwaterCatch,
-              isNight: isNightCatch,
-              isMormyshing: isMormyshCatch,
+              isTopwater: isTopwaterCatch || rpgEnd.mythicRodApexActivity,
+              isNight: isNightCatch || rpgEnd.mythicRodApexActivity,
+              isMormyshing: isMormyshCatch || rpgEnd.mythicRodApexActivity,
               rodMaxTestG: ld.rod.maxTestG,
               earnedFc: challengePotMode ? 0 : finalSellFc,
             });
@@ -5815,9 +6038,9 @@ export default function App() {
                 lakeId: activeLakeId,
                 baseSpecies: ambushPrey.species.baseSpecies,
                 sizeCategory: preySizeCategory ?? getFishSizeCategory(ambushPrey.species.id, ambushPrey.lengthCm),
-                isTopwater: isTopwaterCatch,
-                isNight: isNightCatch,
-                isMormyshing: isMormyshCatch,
+                isTopwater: isTopwaterCatch || rpgEnd.mythicRodApexActivity,
+                isNight: isNightCatch || rpgEnd.mythicRodApexActivity,
+                isMormyshing: isMormyshCatch || rpgEnd.mythicRodApexActivity,
                 rodMaxTestG: ld.rod.maxTestG,
                 earnedFc: 0,
               });
@@ -5948,6 +6171,65 @@ export default function App() {
               updatedProf = { ...updatedProf, santaCarpussy2027Caught: true };
               void markSantaCarpussy2027Claimed(updatedProf.playerId, updatedProf.name);
             }
+            // Momentum Gearbox: increment streak stack (max 5) on landed catch
+            if (rpgEnd.mythicReelMomentum) {
+              s.momentumStacks = Math.min(5, s.momentumStacks + 1);
+            }
+            // Echo Spool: spawn a 90s Echo Buoy on Big/Trophy landing (up to 3x escalating chain)
+            if (
+              rpgEnd.mythicReelEchoSpool &&
+              (sizeCategory === 'big' || sizeCategory === 'trophy') &&
+              fish.species.id !== 'goldfish' &&
+              fish.species.id !== 'santa_carpussy'
+            ) {
+              if (s.echoCatchChain >= 3) {
+                s.echoCatchChain = 0;
+                s.echoBuoy = null;
+              } else {
+                const echoDist = Math.max(6, Math.min(24, fish.distanceM > 4 ? fish.distanceM : 12));
+                const echoYaw = totalYaw + (Math.random() - 0.5) * 0.16;
+                s.echoBuoy = {
+                  x: sp.x - Math.sin(echoYaw) * echoDist,
+                  z: sp.z - Math.cos(echoYaw) * echoDist,
+                  radiusM: 3.6,
+                  timerS: 90,
+                  maxTimerS: 90,
+                  chain: s.echoCatchChain + 1,
+                  speciesId: fish.species.id,
+                  minLengthCm: fish.lengthCm,
+                };
+                s.echoCatchChain = 0;
+                showToast(
+                  latestPropsRef.current.t('hud.echoChain', {
+                    c: s.echoBuoy.chain,
+                    s: 90,
+                  }),
+                  'info',
+                  4200
+                );
+              }
+            } else {
+              s.echoCatchChain = 0;
+            }
+            // Vault Forger: Trophy catch proc (free 5-key crate OR +1 Set Pity all crates + free reroll token every 10 Trophies)
+            if (rpgEnd.mythicReelVaultForger && sizeCategory === 'trophy' && !challengePotMode) {
+              const vfRes = applyVaultForgerTrophyProc(updatedProf);
+              updatedProf = vfRes.profile;
+              if (vfRes.freeCrateReward) {
+                showToast(
+                  latestPropsRef.current.t('toast.vaultForgerCrate', {
+                    name: vfRes.freeCrateReward.name,
+                  }),
+                  'success',
+                  5600
+                );
+              } else if (vfRes.pityBoosted) {
+                showToast(latestPropsRef.current.t('toast.vaultForgerPity'), 'info', 4200);
+              }
+              if (vfRes.earnedRerollToken) {
+                showToast(latestPropsRef.current.t('toast.vaultForgerToken'), 'success', 4800);
+              }
+            }
             updateProfile(updatedProf);
             if (termWornMsgs.length > 0) {
               showToast(termWornMsgs.join(' · '), 'warn', 3800);
@@ -6016,20 +6298,26 @@ export default function App() {
             } else if (dropRes.drops.mythicRigDrop) {
               playLootboxRevealSfx('mythic');
               const mDrop = dropRes.drops.mythicRigDrop;
-              const isLeaderDrop = mDrop.kind === 'leader';
+              const tFn = latestPropsRef.current.t;
+              const dropTitle =
+                mDrop.kind === 'rod'
+                  ? tFn('catch.mythicRodDrop')
+                  : mDrop.kind === 'reel'
+                  ? tFn('catch.mythicReelDrop')
+                  : mDrop.kind === 'braid'
+                  ? tFn('catch.mythicBraidDrop')
+                  : mDrop.kind === 'leader'
+                  ? tFn('catch.mythicLeaderDrop')
+                  : tFn('catch.mythicDrop');
+              const isGearOrLeader = mDrop.kind === 'rod' || mDrop.kind === 'reel' || mDrop.kind === 'braid' || mDrop.kind === 'leader';
               showToast(
                 hardcoreChallengeMode
-                  ? isLeaderDrop
-                    ? latestPropsRef.current.t('toast.escrowedMythicLeader', {
-                        name: mDrop.name,
-                      })
-                    : latestPropsRef.current.t('toast.escrowedMythic', {
-                        w: mDrop.weightG,
-                        name: mDrop.name,
-                      })
-                  : isLeaderDrop
-                  ? `${latestPropsRef.current.t('catch.mythicLeaderDrop')} ${mDrop.name}`
-                  : `${latestPropsRef.current.t('catch.mythicDrop')} ${mDrop.weightG}g ${mDrop.name}`,
+                  ? isGearOrLeader
+                    ? tFn('toast.escrowedMythicLeader', { name: mDrop.name })
+                    : tFn('toast.escrowedMythic', { w: mDrop.weightG, name: mDrop.name })
+                  : isGearOrLeader
+                  ? `${dropTitle} ${mDrop.name}`
+                  : `${dropTitle} ${mDrop.weightG}g ${mDrop.name}`,
                 'success',
                 7000
               );
@@ -6196,6 +6484,7 @@ export default function App() {
                   lengthCm: ambushPrey.lengthCm,
                   weightKg: ambushPrey.weightKg,
                   sellPriceFc: preySellPriceFc,
+                  isTandem: ambushPrey.isTandem,
                 }
               : undefined,
             recordBonusPct,
@@ -6259,6 +6548,17 @@ export default function App() {
                 remainingFrac: Math.max(0, Math.min(1, s.goldenRingTimerS / 5.0)),
               }
             : undefined,
+          sonarHotspots:
+            s.sonarHotspots.length > 0 ? s.sonarHotspots : undefined,
+          echoBuoy: s.echoBuoy
+            ? {
+                x: s.echoBuoy.x,
+                z: s.echoBuoy.z,
+                radiusM: s.echoBuoy.radiusM,
+                remainingFrac: Math.max(0, Math.min(1, s.echoBuoy.timerS / s.echoBuoy.maxTimerS)),
+                chain: s.echoBuoy.chain,
+              }
+            : null,
           lureWorldPos: {
             x: lureWorldX,
             y:
@@ -6318,7 +6618,7 @@ export default function App() {
       }
 
       // Sync lightweight HUD state (~24Hz active / throttled & change-gated while idle to avoid React stalls)
-      const hudInterval = s.phase === 'idle' && !s.goldenRingActive ? 0.15 : 0.042;
+      const hudInterval = s.phase === 'idle' && !s.goldenRingActive && !s.echoBuoy ? 0.15 : 0.042;
       hudSyncAccum += dt;
       if (hudSyncAccum >= hudInterval) {
         hudSyncAccum = 0;
@@ -6326,6 +6626,7 @@ export default function App() {
           s.phase !== 'idle' ||
           s.goldenRingActive ||
           s.goldenCastActive ||
+          Boolean(s.echoBuoy) ||
           s.phase !== lastHudPhase ||
           Number.isNaN(lastHudYaw) ||
           Math.abs(totalYaw - lastHudYaw) > 0.04 ||
@@ -6375,6 +6676,10 @@ export default function App() {
             goldenRingTimeLeftS: s.goldenRingActive ? Math.max(0, s.goldenRingTimerS) : 0,
             goldenCastActive: s.goldenCastActive,
             eventGoldenRingCatches: s.eventGoldenRingCatches,
+            momentumStacks: s.momentumStacks,
+            echoBuoyHud: s.echoBuoy
+              ? { chain: s.echoBuoy.chain, timeLeftS: Math.max(0, s.echoBuoy.timerS) }
+              : null,
             biteSpeciesHint: s.biteSpecies
               ? s.biteSpecies.biteStyle === 'nibble'
                 ? 'Light Nibble'
@@ -6531,7 +6836,8 @@ export default function App() {
   const handleRerollGearStat = useCallback(
     (kind: 'rod' | 'reel', instanceId: string, statIndex: number) => {
       if (!profile) return { ok: false, error: 'Profile not loaded.' };
-      const res = rerollGearInstanceStat(profile, kind, instanceId, statIndex);
+      const useFreeToken = (profile.freeRerollTokens ?? 0) > 0;
+      const res = rerollGearInstanceStat(profile, kind, instanceId, statIndex, { useFreeToken });
       if (res.error) return { ok: false, error: res.error };
       updateProfile(res.profile);
       triggerJigFlickHaptic(0.6, 0.9);
@@ -6601,14 +6907,15 @@ export default function App() {
       let swappedRig = false;
       let swappedLeader = false;
 
+      let bmPreferredSlot: 'braid' | 'rig' | 'leader' | undefined;
       if (result.kind === 'braid' && result.braidInstance) {
         const braid = BRAIDS.find((b) => b.id === result.baseId);
         if (!braid) return;
         nextLd = { ...nextLd, braid };
         nextBraidId = result.braidInstance.instanceId;
-        setBraidInstanceId(nextBraidId);
         clearKey = makeNewItemKey('braid', nextBraidId);
         equippedLabel = `${braid.brand} ${braid.label}`;
+        bmPreferredSlot = 'braid';
       } else if (result.kind === 'rig' && result.rigInstance) {
         const rig = RIGS.find((r) => r.id === result.baseId);
         if (!rig) return;
@@ -6618,54 +6925,17 @@ export default function App() {
           if (wSpec) nextLd = { ...nextLd, weight: wSpec };
         }
         nextRigId = result.rigInstance.instanceId;
-        setRigInstanceId(nextRigId);
         clearKey = makeNewItemKey('rig', nextRigId);
         equippedLabel = rig.name;
-        if (
-          isMythicTerminalInstance(result.rigInstance) &&
-          isMythicTerminalInstance(activeLeaderInstance)
-        ) {
-          const safeLeaderInst = profile.leaderInstances?.find(
-            (i) => i.qty > 0 && !isMythicTerminalInstance(i)
-          );
-          nextLeaderId = safeLeaderInst?.instanceId;
-          const safeLeader =
-            (safeLeaderInst && LEADERS.find((l) => l.id === safeLeaderInst.baseId)) ||
-            LEADERS[0];
-          nextLd = { ...nextLd, leader: safeLeader };
-          setLeaderInstanceId(nextLeaderId);
-          swappedLeader = true;
-        }
+        bmPreferredSlot = 'rig';
       } else if (result.kind === 'leader' && result.leaderInstance) {
         const leader = LEADERS.find((l) => l.id === result.baseId);
         if (!leader) return;
         nextLd = { ...nextLd, leader };
         nextLeaderId = result.leaderInstance.instanceId;
-        setLeaderInstanceId(nextLeaderId);
         clearKey = makeNewItemKey('leader', nextLeaderId);
         equippedLabel = leader.name;
-        if (
-          nextLd.lure.supportsRig &&
-          isMythicTerminalInstance(result.leaderInstance) &&
-          isMythicTerminalInstance(activeRigInstance)
-        ) {
-          const safeRigInst = profile.rigInstances?.find(
-            (i) =>
-              i.qty > 0 &&
-              !isMythicTerminalInstance(i) &&
-              RIGS.some((r) => r.id === i.baseId && r.requiresSoftbait)
-          );
-          nextRigId = safeRigInst?.instanceId;
-          const safeRig =
-            (safeRigInst && RIGS.find((r) => r.id === safeRigInst.baseId)) || RIGS[0];
-          nextLd = { ...nextLd, rig: safeRig };
-          if (safeRigInst?.weightId) {
-            const wSpec = WEIGHTS.find((w) => w.id === safeRigInst.weightId);
-            if (wSpec) nextLd = { ...nextLd, weight: wSpec };
-          }
-          setRigInstanceId(nextRigId);
-          swappedRig = true;
-        }
+        bmPreferredSlot = 'leader';
       } else if (result.kind === 'lure' && result.lureStackKey && result.lureColorId) {
         const lure = LURES.find((l) => l.id === result.baseId);
         if (!lure) return;
@@ -6682,21 +6952,48 @@ export default function App() {
         return;
       }
 
-      setLoadout(nextLd);
-      const cleared = clearKey ? clearNewItemKeys(profile, [clearKey]) : profile;
-      updateProfile({
-        ...cleared,
-        lastLoadout: extractLoadoutIds(nextLd, {
+      const bmEnforced = enforceSingleMythicLoadout(
+        profile,
+        nextLd,
+        {
           rodInstanceId: activeRodInstance?.instanceId,
           reelInstanceId: activeReelInstance?.instanceId,
           braidInstanceId: nextBraidId,
           leaderInstanceId: nextLeaderId,
           rigInstanceId: nextRigId,
+        },
+        bmPreferredSlot
+      );
+      nextLd = bmEnforced.loadout;
+      const finalBmIds = bmEnforced.ids;
+      setRodInstanceId(finalBmIds.rodInstanceId);
+      setReelInstanceId(finalBmIds.reelInstanceId);
+      setBraidInstanceId(finalBmIds.braidInstanceId);
+      setLeaderInstanceId(finalBmIds.leaderInstanceId);
+      setRigInstanceId(finalBmIds.rigInstanceId);
+      swappedRig = bmEnforced.swappedSlots.includes('rig');
+      swappedLeader = bmEnforced.swappedSlots.includes('leader');
+      const swappedOther = bmEnforced.swappedSlots.some(
+        (sl) => sl === 'rod' || sl === 'reel' || sl === 'braid'
+      );
+
+      setLoadout(nextLd);
+      const cleared = clearKey ? clearNewItemKeys(profile, [clearKey]) : profile;
+      updateProfile({
+        ...cleared,
+        lastLoadout: extractLoadoutIds(nextLd, {
+          rodInstanceId: finalBmIds.rodInstanceId,
+          reelInstanceId: finalBmIds.reelInstanceId,
+          braidInstanceId: finalBmIds.braidInstanceId,
+          leaderInstanceId: finalBmIds.leaderInstanceId,
+          rigInstanceId: finalBmIds.rigInstanceId,
           lureStackKey: nextLureKey,
         }),
         updatedAt: Date.now(),
       });
-      if (swappedRig) {
+      if (swappedOther) {
+        showToast(t('toast.mythicSwapGeneric'), 'info', 3600);
+      } else if (swappedRig) {
         showToast(t('toast.mythicSwapRig'), 'info', 3600);
       } else if (swappedLeader) {
         showToast(t('toast.mythicSwapLeader'), 'info', 3600);
@@ -6790,30 +7087,31 @@ export default function App() {
       let nextLureKey = lureStackKey;
       const equippedNames: string[] = [];
 
+      let lbPreferredSlot: 'rod' | 'reel' | 'braid' | undefined;
       if (!opts?.skipPrimary && reward.kind === 'rod' && reward.instance) {
         const rod = RODS.find((r) => r.id === reward.baseId);
         if (rod) {
           nextLoadout = { ...nextLoadout, rod };
           nextRodInstId = reward.instance.instanceId;
-          setRodInstanceId(nextRodInstId);
           setRodBroken(false);
           equippedNames.push(rod.name);
+          lbPreferredSlot = 'rod';
         }
       } else if (!opts?.skipPrimary && reward.kind === 'reel' && reward.instance) {
         const reel = REELS.find((r) => r.id === reward.baseId);
         if (reel) {
           nextLoadout = { ...nextLoadout, reel };
           nextReelInstId = reward.instance.instanceId;
-          setReelInstanceId(nextReelInstId);
           equippedNames.push(reel.name);
+          lbPreferredSlot = 'reel';
         }
       } else if (!opts?.skipPrimary && reward.kind === 'braid' && reward.braidInstance) {
         const braid = BRAIDS.find((b) => b.id === reward.baseId);
         if (braid) {
           nextLoadout = { ...nextLoadout, braid };
           nextBraidInstId = reward.braidInstance.instanceId;
-          setBraidInstanceId(nextBraidInstId);
           equippedNames.push(`${braid.brand} ${braid.label}`);
+          lbPreferredSlot = 'braid';
         }
       } else if (!opts?.skipPrimary && reward.kind === 'lure' && reward.lureStackKey && reward.lureColorId) {
         const lure = LURES.find((l) => l.id === reward.baseId);
@@ -6878,7 +7176,26 @@ export default function App() {
         nextLeaderInstId = undefined;
         setLeaderInstanceId(undefined);
       }
-      setLoadout(resolved);
+      const lbEnforced = enforceSingleMythicLoadout(
+        profile,
+        resolved,
+        {
+          rodInstanceId: nextRodInstId,
+          reelInstanceId: nextReelInstId,
+          braidInstanceId: nextBraidInstId,
+          leaderInstanceId: nextLeaderInstId,
+          rigInstanceId: nextRigInstId,
+        },
+        lbPreferredSlot
+      );
+      const finalLbLoadout = lbEnforced.loadout;
+      const finalLbIds = lbEnforced.ids;
+      setRodInstanceId(finalLbIds.rodInstanceId);
+      setReelInstanceId(finalLbIds.reelInstanceId);
+      setBraidInstanceId(finalLbIds.braidInstanceId);
+      setLeaderInstanceId(finalLbIds.leaderInstanceId);
+      setRigInstanceId(finalLbIds.rigInstanceId);
+      setLoadout(finalLbLoadout);
       const seenKeys: string[] = [];
       if (reward.kind === 'rod' && reward.instance) seenKeys.push(makeNewItemKey('rod', reward.instance.instanceId));
       else if (reward.kind === 'reel' && reward.instance) seenKeys.push(makeNewItemKey('reel', reward.instance.instanceId));
@@ -6889,23 +7206,25 @@ export default function App() {
       const clearedProfile = clearNewItemKeys(profile, seenKeys);
       updateProfile({
         ...clearedProfile,
-        lastLoadout: extractLoadoutIds(resolved, {
-          rodInstanceId: nextRodInstId,
-          reelInstanceId: nextReelInstId,
-          braidInstanceId: nextBraidInstId,
-          leaderInstanceId: nextLeaderInstId,
-          rigInstanceId: nextRigInstId,
+        lastLoadout: extractLoadoutIds(finalLbLoadout, {
+          rodInstanceId: finalLbIds.rodInstanceId,
+          reelInstanceId: finalLbIds.reelInstanceId,
+          braidInstanceId: finalLbIds.braidInstanceId,
+          leaderInstanceId: finalLbIds.leaderInstanceId,
+          rigInstanceId: finalLbIds.rigInstanceId,
           lureStackKey: nextLureKey,
         }),
         updatedAt: Date.now(),
       });
       setScreen('setup');
       showToast(
-        t('toast.equippedItem', {
-          name: equippedNames.length > 0 ? equippedNames.join(' + ') : reward.name,
-        }),
-        'success',
-        2600
+        lbEnforced.swappedSlots.length > 0
+          ? t('toast.mythicSwapGeneric')
+          : t('toast.equippedItem', {
+              name: equippedNames.length > 0 ? equippedNames.join(' + ') : reward.name,
+            }),
+        lbEnforced.swappedSlots.length > 0 ? 'info' : 'success',
+        lbEnforced.swappedSlots.length > 0 ? 3600 : 2600
       );
     },
     [profile, loadout, rodInstanceId, reelInstanceId, braidInstanceId, leaderInstanceId, rigInstanceId, lureStackKey, updateProfile, showToast]
@@ -8221,26 +8540,69 @@ export default function App() {
               leader: resolvedLeader,
               rig: resolvedRig,
             };
-            const resolvedNext = !next.lure.supportsRig
+            const baseNext = !next.lure.supportsRig
               ? { ...resolvedBase, rig: RIGS[0], weight: WEIGHTS[0] }
               : resolvedWeightOverride
               ? { ...resolvedBase, weight: resolvedWeightOverride }
               : builtInRigW
               ? { ...resolvedBase, weight: builtInRigW }
               : resolvedBase;
+            const preferredSlot: 'rod' | 'reel' | 'braid' | 'leader' | 'rig' | undefined =
+              meta?.rodInstanceId && meta.rodInstanceId !== rodInstanceId
+                ? 'rod'
+                : meta?.reelInstanceId && meta.reelInstanceId !== reelInstanceId
+                ? 'reel'
+                : meta?.braidInstanceId && meta.braidInstanceId !== braidInstanceId
+                ? 'braid'
+                : meta?.leaderInstanceId && meta.leaderInstanceId !== leaderInstanceId
+                ? 'leader'
+                : meta?.rigInstanceId && meta.rigInstanceId !== rigInstanceId
+                ? 'rig'
+                : next.rod.id !== loadout.rod.id
+                ? 'rod'
+                : next.reel.id !== loadout.reel.id
+                ? 'reel'
+                : next.braid.id !== loadout.braid.id
+                ? 'braid'
+                : next.leader.id !== loadout.leader.id
+                ? 'leader'
+                : next.rig.id !== loadout.rig.id
+                ? 'rig'
+                : undefined;
+            const enforcedAll = enforceSingleMythicLoadout(
+              profile,
+              baseNext,
+              {
+                rodInstanceId: nextRodInstId,
+                reelInstanceId: nextReelInstId,
+                braidInstanceId: nextBraidInstId,
+                leaderInstanceId: nextLeaderInstId,
+                rigInstanceId: nextRigInstId,
+              },
+              preferredSlot
+            );
+            const resolvedNext = enforcedAll.loadout;
+            const finalNextRodInstId = enforcedAll.ids.rodInstanceId;
+            const finalNextReelInstId = enforcedAll.ids.reelInstanceId;
+            const finalNextBraidInstId = enforcedAll.ids.braidInstanceId;
+            nextLeaderInstId = enforcedAll.ids.leaderInstanceId;
+            nextRigInstId = enforcedAll.ids.rigInstanceId;
+            if (enforcedAll.swappedSlots.length > 0) {
+              showToast(t('toast.mythicSwapGeneric'), 'info', 3600);
+            }
             const nextLureKey = meta?.lureStackKey ?? activeLureStackObj?.stackKey;
-            if (nextRodInstId !== rodInstanceId) setRodInstanceId(nextRodInstId);
-            if (nextReelInstId !== reelInstanceId) setReelInstanceId(nextReelInstId);
-            if (nextBraidInstId !== braidInstanceId) setBraidInstanceId(nextBraidInstId);
+            if (finalNextRodInstId !== rodInstanceId) setRodInstanceId(finalNextRodInstId);
+            if (finalNextReelInstId !== reelInstanceId) setReelInstanceId(finalNextReelInstId);
+            if (finalNextBraidInstId !== braidInstanceId) setBraidInstanceId(finalNextBraidInstId);
             if (nextLeaderInstId !== leaderInstanceId) setLeaderInstanceId(nextLeaderInstId);
             if (nextRigInstId !== rigInstanceId) setRigInstanceId(nextRigInstId);
             if (meta?.lureStackKey) setLureStackKey(meta.lureStackKey);
             setLoadout(resolvedNext);
             if (resolvedNext.rod.id !== loadout.rod.id) setRodBroken(false);
             const seenKeys: string[] = [];
-            if (nextRodInstId) seenKeys.push(makeNewItemKey('rod', nextRodInstId));
-            if (nextReelInstId) seenKeys.push(makeNewItemKey('reel', nextReelInstId));
-            if (nextBraidInstId) seenKeys.push(makeNewItemKey('braid', nextBraidInstId));
+            if (finalNextRodInstId) seenKeys.push(makeNewItemKey('rod', finalNextRodInstId));
+            if (finalNextReelInstId) seenKeys.push(makeNewItemKey('reel', finalNextReelInstId));
+            if (finalNextBraidInstId) seenKeys.push(makeNewItemKey('braid', finalNextBraidInstId));
             if (nextLeaderInstId) seenKeys.push(makeNewItemKey('leader', nextLeaderInstId));
             if (nextRigInstId) seenKeys.push(makeNewItemKey('rig', nextRigInstId));
             if (nextLureKey) seenKeys.push(makeNewItemKey('lure', nextLureKey));
@@ -8249,9 +8611,9 @@ export default function App() {
             updateProfile({
               ...clearedProfile,
               lastLoadout: extractLoadoutIds(resolvedNext, {
-                rodInstanceId: nextRodInstId,
-                reelInstanceId: nextReelInstId,
-                braidInstanceId: nextBraidInstId,
+                rodInstanceId: finalNextRodInstId,
+                reelInstanceId: finalNextReelInstId,
+                braidInstanceId: finalNextBraidInstId,
                 leaderInstanceId: nextLeaderInstId,
                 rigInstanceId: nextRigInstId,
                 lureStackKey: nextLureKey,
@@ -8618,6 +8980,12 @@ export default function App() {
         activeLeaderInstance={activeLeaderInstance}
         activeRigInstance={loadout.lure.supportsRig ? activeRigInstance : null}
         activeLureStack={activeLureStackObj}
+        lockedSpeciesId={lockedSpeciesId}
+        onChangeLockedSpecies={setLockedSpeciesId}
+        depthLockM={depthLockM}
+        onChangeDepthLock={setDepthLockM}
+        momentumStacks={hudState.momentumStacks}
+        echoBuoyHud={hudState.echoBuoyHud}
         onOpenPresetsPage={() => {
           setInGameReturnReady(true);
           setInitialTackleFolder('presets');

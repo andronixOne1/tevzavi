@@ -7069,6 +7069,176 @@ button.fc-balance-pill:active { transform: scale(0.96); }
     max-width: 34px;
   }
 }
+
+/* Mythic Rod / Reel / Braid live HUD controls */
+.hud-sub-top-row:has(.preset-hud-popover),
+.hud-sub-top-row:has(.hud-pheromone-popover),
+.hud-sub-top-row.has-open-popover {
+  z-index: 45;
+}
+.hud-mythic-anchor {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.hud-mythic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(255, 77, 61, 0.55);
+  background: rgba(15, 18, 28, 0.86);
+  color: #fecaca;
+  font-size: clamp(0.6rem, 2.5vw, 0.68rem);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hud-mythic-pill svg { flex-shrink: 0; }
+.hud-mythic-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
+.hud-mythic-pill.is-momentum {
+  border-color: rgba(251, 146, 60, 0.72);
+  color: #fed7aa;
+}
+.hud-mythic-pill.is-echo {
+  border-color: rgba(232, 121, 249, 0.78);
+  color: #f5d0fe;
+}
+.hud-mythic-pill.is-pheromone {
+  min-height: 34px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.hud-mythic-pill.is-pheromone.active {
+  border-color: rgba(45, 212, 191, 0.85);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.42), rgba(11, 15, 24, 0.9));
+  color: #ccfbf1;
+}
+.hud-pheromone-popover {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 168px;
+  max-width: min(230px, 82vw);
+  max-height: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: rgba(11, 15, 24, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+.hud-pheromone-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: clamp(0.68rem, 2.7vw, 0.76rem);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+.hud-pheromone-opt span { min-width: 0; }
+.hud-pheromone-opt svg { flex-shrink: 0; }
+.hud-pheromone-opt.active {
+  background: rgba(45, 212, 191, 0.18);
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+.hud-depth-lock-group {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: rgba(15, 18, 28, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.hud-depth-lock-group.active {
+  border-color: rgba(56, 189, 248, 0.88);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.44), rgba(11, 15, 24, 0.9));
+}
+.hud-depth-lock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: #bae6fd;
+  font-size: clamp(0.6rem, 2.5vw, 0.68rem);
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hud-depth-lock-toggle svg { flex-shrink: 0; }
+.hud-depth-lock-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.22);
+  color: #f0f9ff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1;
+}
+@media (max-width: 420px) {
+  .hud-mythic-anchor { position: static; }
+  .hud-pheromone-popover {
+    left: 0;
+    right: auto;
+    width: min(230px, calc(100vw - 24px));
+  }
+}
+.loot-mythic-jackpot-banner {
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+.loot-mythic-jackpot-banner svg { flex-shrink: 0; }
 @media (max-width: 355px) {
   .hud-sub-top-row .buffs-hud-label {
     display: none;

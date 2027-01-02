@@ -78,6 +78,8 @@ export interface HookedPreyFish {
   sizeCategory: FishSizeCategory;
   lengthCm: number;
   weightKg: number;
+  /** True when caught simultaneously by Mythic Tandem Weave instead of predator ambush */
+  isTandem?: boolean;
 }
 
 export interface HookedFish {
@@ -637,6 +639,13 @@ export function getEffectiveShoreDistanceM(
   return polyDist > 0.2 ? Math.min(castDistanceM, polyDist) : castDistanceM;
 }
 
+export interface MythicBiteRuntime {
+  lockedSpeciesId?: FishSpeciesId | null;
+  inSonarHotspot?: boolean;
+  echoSpeciesId?: FishSpeciesId | null;
+  momentumStacks?: number;
+}
+
 export function evaluateFishBite(
   loadout: TackleLoadout,
   physics: SetupPhysicsReport,
@@ -655,9 +664,11 @@ export function evaluateFishBite(
   dt: number,
   rpg?: AggregatedRpgBonuses,
   lakeId: LakeId = 'lisi_lake',
-  eventModifiers?: { goldfishMult?: number; activityMult?: number }
+  eventModifiers?: { goldfishMult?: number; activityMult?: number },
+  mythicRuntime?: MythicBiteRuntime
 ): FishSpeciesSpec | null {
   if (distanceFromShoreM < 2.2) return null;
+  const effActivity: FishActivityLevel = rpg?.mythicRodApexActivity ? 'active' : activity;
 
   // Mythic Goldfish: takes ANY lure at ANY depth/time/weather on every lake (~1 bite per ~1 hr of active fishing ≈ 42 min of lure-in-water time)
   const isActivelyFished = isRetrieving || recentJigEnergy > 0.02 || pauseDurationS <= 15.0;
@@ -670,7 +681,7 @@ export function evaluateFishBite(
   }
 
   const { lure, rig, leader, gearRatio } = loadout;
-  const act = FISH_ACTIVITY_LEVELS[activity];
+  const act = FISH_ACTIVITY_LEVELS[effActivity];
   const distFromBottom = Math.max(0, bottomDepthM - lureDepthM);
 
   const ratioFactor = isRetrieving
@@ -819,7 +830,8 @@ export function evaluateFishBite(
     bottomDepthM,
     !isRetrieving && distFromBottom <= 0.08
   );
-  presentationScore *= getRodActionTechniqueMult(loadout.rod.action, activeTech.id);
+  const rodTechMult = getRodActionTechniqueMult(loadout.rod.action, activeTech.id);
+  presentationScore *= rpg?.mythicRodApexActivity ? Math.max(1.25, rodTechMult) : rodTechMult;
   if (activeTech.id === 'mormyshing' && rig.id === 'mormyshka_rig') {
     presentationScore *= 1.32;
   }
@@ -858,9 +870,9 @@ export function evaluateFishBite(
       lakeCfg.coords.lon,
       scanner?.cloudCoverPct ?? 40
     );
-  const isSunUp = solar.isSunUp;
-  const isNocturnalActive = solar.isNocturnalActive;
-  const isDawnOrDusk = solar.isTwilightWindow;
+  const isSunUp = rpg?.mythicRodApexActivity ? true : solar.isSunUp;
+  const isNocturnalActive = rpg?.mythicRodApexActivity ? true : solar.isNocturnalActive;
+  const isDawnOrDusk = rpg?.mythicRodApexActivity ? true : solar.isTwilightWindow;
   const isDimDaylight =
     !isNocturnalActive &&
     (scanner?.weatherCondition === 'storm' ||
@@ -1175,7 +1187,9 @@ export function evaluateFishBite(
     // Realistic non-linear scaling so 13% activity is genuinely tough & slow (NEVER 0, ~1 bite per several casts),
     // while 70-95% active feeding windows deliver lively action!
     const rawSpScore = Math.max(12, scanner ? scanner.speciesActivity[id] : 55);
-    const liveSpScore = Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
+    const liveSpScore = rpg?.mythicRodApexActivity
+      ? Math.max(95, Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100)))
+      : Math.min(100, rawSpScore * (1 + (rpg?.fishActivityPct ?? 0) / 100));
     const isSmallFish =
       id === 'small_perch' ||
       id === 'small_pike' ||
@@ -1482,11 +1496,45 @@ export function evaluateFishBite(
     }
   }
 
+  // Echo Spool (Mythic Reel): lock onto the active Echo species for an escalating rematch
+  if (mythicRuntime?.echoSpeciesId) {
+    const echoSp = FISH_SPECIES[mythicRuntime.echoSpeciesId];
+    if (echoSp) {
+      const echoMult = (eventModifiers?.activityMult ?? 1.0) * 5.0;
+      const echoProb = Math.min(0.65, Math.max(0.08, 0.28 * echoMult) * dt);
+      return Math.random() < echoProb ? echoSp : null;
+    }
+  }
+
+  // Pheromone Silk (Mythic Braid): shift ~65% of all bites onto the player's locked lake species
+  const lockedId = rpg?.mythicBraidPheromone ? mythicRuntime?.lockedSpeciesId : null;
+  if (lockedId && speciesList.includes(lockedId) && lockedId !== 'goldfish' && lockedId !== 'santa_carpussy') {
+    const existing = candidates.find((c) => c.species.id === lockedId);
+    const otherSum = candidates
+      .filter((c) => c.species.id !== lockedId)
+      .reduce((acc, c) => acc + c.score, 0);
+    const targetScore = otherSum > 0 ? (otherSum * 0.65) / 0.35 : 5.0;
+    if (existing) {
+      existing.score = Math.max(existing.score, targetScore);
+    } else {
+      candidates.push({ species: FISH_SPECIES[lockedId], score: targetScore });
+    }
+  }
+
   const totalScore = candidates.reduce((acc, c) => acc + c.score, 0);
   if (totalScore <= 0) return null;
 
   const activityEventMult = eventModifiers?.activityMult ?? 1.0;
-  const biteProbThisTick = Math.min(0.32, totalScore * 0.0185 * activityEventMult * dt);
+  const sonarMult = mythicRuntime?.inSonarHotspot && rpg?.mythicRodLiveSonar ? 6.0 : 1.0;
+  const momentumMult =
+    rpg?.mythicReelMomentum && (mythicRuntime?.momentumStacks ?? 0) > 0
+      ? 1 + (mythicRuntime?.momentumStacks ?? 0) * 0.12
+      : 1.0;
+  const maxTickProb = mythicRuntime?.inSonarHotspot && rpg?.mythicRodLiveSonar ? 0.72 : 0.32;
+  const biteProbThisTick = Math.min(
+    maxTickProb,
+    totalScore * 0.0185 * activityEventMult * sonarMult * momentumMult * dt
+  );
   if (Math.random() > biteProbThisTick) return null;
 
   let r = Math.random() * totalScore;
@@ -1734,6 +1782,12 @@ export function computeLineFishFightFactors(
   };
 }
 
+export interface MythicCreateFishOpts {
+  forceBigOrTrophy?: boolean;
+  echoMinLengthCm?: number;
+  momentumStacks?: number;
+}
+
 export function createHookedFish(
   species: FishSpeciesSpec,
   lureLengthMm: number,
@@ -1742,7 +1796,8 @@ export function createHookedFish(
   rpg?: AggregatedRpgBonuses,
   maxDepthCapM: number = MAX_LAKE_DEPTH_M,
   forceTrophy = false,
-  shoreDistM?: number
+  shoreDistM?: number,
+  mythicOpts?: MythicCreateFishOpts
 ): HookedFish {
   // 3-tier size category roll (small / big / trophy), scaled strongly by lure size, depth, shore distance & RPG bigger-fish stats
   const tiers = FISH_SIZE_TIERS[species.id];
@@ -1770,9 +1825,16 @@ export function createHookedFish(
     0,
     Math.min(1.25, (effShoreM - 3) / Math.max(12, refOffshoreM - 3))
   );
+  const momentumSizeBonus =
+    rpg?.mythicReelMomentum && (mythicOpts?.momentumStacks ?? 0) > 0
+      ? (mythicOpts?.momentumStacks ?? 0) * 8
+      : 0;
   const rpgBigBoost = Math.max(
     0,
-    Math.min(0.85, ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0)) / 100)
+    Math.min(
+      0.92,
+      ((rpg?.biggerFishPct ?? 0) + (rpg?.lureBiggerFishPct ?? 0) + momentumSizeBonus) / 100
+    )
   );
   const hasSpeciesBig2x = Boolean(
     (species.id === 'zander' && rpg?.lureBigZander2x) ||
@@ -1787,8 +1849,12 @@ export function createHookedFish(
       (species.id === 'asp' && rpg?.setAsp25x)
   );
 
+  const noSmallFish = Boolean(
+    (rpg?.mythicRodApexFilter || mythicOpts?.forceBigOrTrophy) &&
+      (tiers.big || tiers.trophy)
+  );
   const weightedTiers: Array<{ cat: FishSizeCategory; min: number; max: number; exp: number; w: number }> = [];
-  if (tiers.small) {
+  if (tiers.small && !noSmallFish) {
     weightedTiers.push({
       cat: 'small',
       min: tiers.small.minLengthCm,
@@ -1818,10 +1884,17 @@ export function createHookedFish(
     });
   }
   if (tiers.trophy) {
+    const canOvercap = Boolean(
+      rpg?.mythicBraidOvercap &&
+        species.id !== 'small_perch' &&
+        species.id !== 'small_pike'
+    );
     weightedTiers.push({
       cat: 'trophy',
       min: tiers.trophy.minLengthCm,
-      max: tiers.trophy.maxLengthCm,
+      max: canOvercap
+        ? Number((tiers.trophy.maxLengthCm * 1.15).toFixed(1))
+        : tiers.trophy.maxLengthCm,
       exp: tiers.trophy.rarityExponent,
       w:
         tiers.trophy.baseShare *
@@ -1831,7 +1904,8 @@ export function createHookedFish(
             (1 + depthRatio * 0.16 + rpgBigBoost * 0.72)
         ) *
         (0.18 + Math.pow(shoreDistRatio, 1.2) * 1.38) *
-        (hasSpeciesBig2x ? 2.0 : 1.0),
+        (hasSpeciesBig2x ? 2.0 : 1.0) *
+        (noSmallFish ? 2.0 : 1.0),
     });
   }
 
@@ -1870,10 +1944,19 @@ export function createHookedFish(
         shoreExpAdj
     )
   );
-  const lengthCm =
+  let lengthCm =
     species.id === 'santa_carpussy'
       ? Number((102 + Math.random() * 30).toFixed(1))
       : Number((chosen.min + (chosen.max - chosen.min) * tierRoll).toFixed(1));
+  if (noSmallFish && species.id !== 'santa_carpussy' && species.id !== 'goldfish') {
+    const floorCm = species.minLengthCm + 0.55 * (species.maxLengthCm - species.minLengthCm);
+    lengthCm = Number(Math.max(lengthCm, floorCm).toFixed(1));
+  }
+  if (mythicOpts?.echoMinLengthCm && species.id !== 'santa_carpussy' && species.id !== 'goldfish') {
+    const capCm = species.maxLengthCm * (rpg?.mythicBraidOvercap ? 1.15 : 1.0);
+    const boosted = Math.min(capCm, mythicOpts.echoMinLengthCm * (1.06 + Math.random() * 0.06));
+    lengthCm = Number(Math.max(lengthCm, boosted).toFixed(1));
+  }
   const sizeCategory =
     species.id === 'santa_carpussy'
       ? 'trophy'
@@ -1950,7 +2033,7 @@ export function rollPredatorAmbush(
   maxDepthCapM: number = MAX_LAKE_DEPTH_M,
   rpg?: AggregatedRpgBonuses
 ): HookedFish | null {
-  const maxPreyCm = rpg?.setAmbushMaster ? 55 : 45;
+  const maxPreyCm = rpg?.mythicRodPredatorCall ? 65 : rpg?.setAmbushMaster ? 55 : 45;
   if (
     prey.ambushPrey ||
     prey.ambushChecked ||
@@ -1984,7 +2067,9 @@ export function rollPredatorAmbush(
     0.025,
     Math.min(0.05, 0.036 * (0.75 + (avgAct / 100) * 0.6))
   );
-  const ambushChance = rpg?.setAmbushMaster
+  const ambushChance = rpg?.mythicRodPredatorCall
+    ? 0.55
+    : rpg?.setAmbushMaster
     ? Math.min(0.18, baseAmbushChance * 3.0)
     : baseAmbushChance;
   if (Math.random() >= ambushChance) return null;
@@ -2008,7 +2093,7 @@ export function rollPredatorAmbush(
   const predSp = FISH_SPECIES[pickedId];
   const loLen = Math.max(predSp.minLengthCm, minPredLen);
   const hiLen = Math.max(loLen, predSp.maxLengthCm);
-  const roll = rpg?.setAmbushApex
+  const roll = rpg?.setAmbushApex || rpg?.mythicRodPredatorCall
     ? Math.min(1, Math.pow(Math.random(), 1.45) * 0.85 + 0.15)
     : Math.pow(Math.random(), 2.45);
   const predLengthCm = Number((loLen + (hiLen - loLen) * roll).toFixed(1));

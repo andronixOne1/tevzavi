@@ -42,7 +42,7 @@ import {
 } from '../engine/economy';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRarity } from '../i18n/translations';
-import { getLocalizedTerminalStat } from '../i18n/bonusTranslations';
+import { getLocalizedMythicPerk, getLocalizedTerminalStat } from '../i18n/bonusTranslations';
 import { LootboxViewer3D } from './LootboxViewer3D';
 import {
   playErrorSfx,
@@ -827,13 +827,17 @@ export function LootboxPage({
                   }
             }
           >
-            {reward.mythicRigDrop && (
-              <div className="loot-mythic-jackpot-banner">
-                <Sparkles size={14} strokeWidth={2.2} />
-                <strong>{t('lb.mythicDropBanner')}</strong>
-                <span>{reward.mythicRigDrop.name}</span>
-              </div>
-            )}
+            {reward.mythicRigDrop && (() => {
+              const mLoc = getLocalizedMythicPerk(reward.mythicRigDrop.perkId, lang);
+              return (
+                <div className="loot-mythic-jackpot-banner">
+                  <Sparkles size={14} strokeWidth={2.2} />
+                  <strong>{t('lb.mythicDropBanner')}</strong>
+                  <span>{reward.mythicRigDrop.name}</span>
+                  <span>· {mLoc.label}</span>
+                </div>
+              );
+            })()}
             <div className="loot-reward-card">
               {(() => {
                 const primarySetId =

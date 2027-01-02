@@ -3,8 +3,11 @@ import { CheckCircle2, Coins, Layers, Lock, LockOpen, Rotate3d, Sparkles, X } fr
 import { Item3DPreview } from './Item3DPreview';
 import type { Item3DVisualSpec } from '../scene/itemModelBuilder';
 import {
+  getAnyMythicPerkId,
   getGearSetDef,
   MAX_ITEM_UPGRADES,
+  MAX_TEMPER_LEVEL,
+  MAX_TEMPER_LEVEL_SOVEREIGN,
   RARITY_META,
   formatBraidStatLabel,
   formatLureStatLabel,
@@ -59,6 +62,7 @@ import {
   getLocalizedBraidStat,
   getLocalizedGearStat,
   getLocalizedLureStat,
+  getLocalizedMythicPerk,
   getLocalizedSetBonus,
   getLocalizedTerminalStat,
   getLocalizedUpgradeSlot,
@@ -209,7 +213,22 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       { label: t('info.rarity'), value: translateRarity(rarity, lang), accent: rMeta.color }
     );
     if ((item.instance?.temperLevel ?? 0) > 0) {
-      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/3`, accent: '#fbbf24' });
+      const cap =
+        (item.instance?.temperLevel ?? 0) > MAX_TEMPER_LEVEL
+          ? MAX_TEMPER_LEVEL_SOVEREIGN
+          : MAX_TEMPER_LEVEL;
+      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/${cap}`, accent: '#fbbf24' });
+    }
+    const rodMythicId = item.instance ? getAnyMythicPerkId(item.instance) : null;
+    if (rodMythicId) {
+      const mLoc = getLocalizedMythicPerk(rodMythicId, lang);
+      bonuses.push({
+        key: `mythic_${rodMythicId}`,
+        title: mLoc.label,
+        tierLabel: t('info.tierMythic'),
+        tierClass: 'mythic',
+        desc: mLoc.desc,
+      });
     }
     for (const st of item.instance?.stats ?? []) {
       const def = getGearStatDef(st.id);
@@ -247,7 +266,22 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       }
     );
     if ((item.instance?.temperLevel ?? 0) > 0) {
-      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/3`, accent: '#fbbf24' });
+      const cap =
+        item.instance?.mythicPerkId === 'mythic_reel_sovereign_amp'
+          ? MAX_TEMPER_LEVEL_SOVEREIGN
+          : MAX_TEMPER_LEVEL;
+      specs.push({ label: t('ws.temperRank'), value: `★${item.instance?.temperLevel}/${Math.max(cap, item.instance?.temperLevel ?? 0)}`, accent: '#fbbf24' });
+    }
+    const reelMythicId = item.instance ? getAnyMythicPerkId(item.instance) : null;
+    if (reelMythicId) {
+      const mLoc = getLocalizedMythicPerk(reelMythicId, lang);
+      bonuses.push({
+        key: `mythic_${reelMythicId}`,
+        title: mLoc.label,
+        tierLabel: t('info.tierMythic'),
+        tierClass: 'mythic',
+        desc: mLoc.desc,
+      });
     }
     for (const st of item.instance?.stats ?? []) {
       const def = getGearStatDef(st.id);
@@ -284,6 +318,17 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
       { label: t('info.diameter'), value: `${b.diameterMm} mm` },
       { label: t('info.spool'), value: spoolStr }
     );
+    const braidMythicId = item.instance ? getAnyMythicPerkId(item.instance) : null;
+    if (braidMythicId) {
+      const mLoc = getLocalizedMythicPerk(braidMythicId, lang);
+      bonuses.push({
+        key: `mythic_${braidMythicId}`,
+        title: mLoc.label,
+        tierLabel: t('info.tierMythic'),
+        tierClass: 'mythic',
+        desc: mLoc.desc,
+      });
+    }
     for (const st of item.instance?.stats ?? []) {
       const def = getBraidStatDef(st.id);
       const loc = getLocalizedBraidStat(st.id, lang);
@@ -657,6 +702,19 @@ export const ItemInfoModal: React.FC<ItemInfoModalProps> = ({
                 </div>
                 {!isIndest && <span className="term-info-dur-note">{t('info.autoReplaceHint')}</span>}
               </div>
+            );
+          })()}
+
+          {(item.kind === 'rod' || item.kind === 'reel' || item.kind === 'braid') && (() => {
+            const gearMythicId = item.instance ? getAnyMythicPerkId(item.instance) : null;
+            if (!gearMythicId) return null;
+            const mLoc = getLocalizedMythicPerk(gearMythicId, lang);
+            return (
+              <p className="item-info-desc mythic-desc">
+                <Sparkles size={11} aria-hidden="true" />{' '}
+                <strong>{mLoc.label}:</strong> {mLoc.desc}
+                <span className="mythic-limit-note">{t('info.oneMythicRule')}</span>
+              </p>
             );
           })()}
 

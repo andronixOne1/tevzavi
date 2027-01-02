@@ -3421,7 +3421,8 @@
 }
 /* Preserve unmistakable white/emerald chosen ring on equipped Mythic gear */
 .select-chip.rarity-mythic.active,
-.trade-inv-row.rarity-mythic.selected {
+.trade-inv-row.rarity-mythic.selected,
+.rpg-inst-card.rarity-mythic.selected {
   z-index: 2;
   border-color: rgba(255, 107, 87, 0.95) !important;
   background:

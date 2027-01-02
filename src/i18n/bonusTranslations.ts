@@ -1,9 +1,13 @@
 import {
   resolveGearSetId,
+  type AnyMythicPerkId,
   type BraidStatId,
   type GearSetId,
   type GearStatId,
   type LureStatId,
+  type MythicBraidPerkId,
+  type MythicReelPerkId,
+  type MythicRodPerkId,
   type TerminalStatId,
   type UpgradePartOption,
 } from '../data/rpgItems';
@@ -1761,4 +1765,277 @@ export function formatSetPieceLabel(count: 2 | 3 | 4, lang: AppLang): string {
   if (lang === 'ru') return `${count} шт.`;
   if (lang === 'ka') return `${count} ც.`;
   return `${count}pc`;
+}
+
+export const MYTHIC_GEAR_PERK_I18N: Record<
+  MythicRodPerkId | MythicReelPerkId | MythicBraidPerkId,
+  Record<AppLang, LocalizedStatEntry>
+> = {
+  // Mythic Rods
+  mythic_rod_apex_filter: {
+    en: {
+      label: 'Apex Filter Blank',
+      short: 'No Small Fish',
+      desc: 'Deletes the Small bracket — every catch is guaranteed Big or Trophy (≥55% species range) with 2× Trophy weight.',
+    },
+    ru: {
+      label: 'Бланк Апекс-Фильтр',
+      short: 'Без мелочи',
+      desc: 'Полностью убирает мелкую рыбу — каждый улов гарантированно Крупный или Трофей (≥55% вида) с 2× шансом трофея.',
+    },
+    ka: {
+      label: 'აპექს-ფილტრის ბლანკი',
+      short: 'წვრილის გარეშე',
+      desc: 'შლის წვრილი თევზის ზომას — ყოველი დაჭერა გარანტირებულად დიდი ან ტროფეია (≥55%) და 2× ტროფეის შანსი.',
+    },
+  },
+  mythic_rod_sovereign_core: {
+    en: {
+      label: 'Sovereign Core',
+      short: '2× Set Piece',
+      desc: 'Counts as +2 matching pieces toward your highest equipped Gear Set (lets 2 pieces complete a 4pc Set).',
+    },
+    ru: {
+      label: 'Ядро Суверена',
+      short: '2× Сет-предмет',
+      desc: 'Считается как +2 предмета для вашего самого крупного надетого сета (2 предмета дают полный бонус 4 шт.).',
+    },
+    ka: {
+      label: 'სუვერენის ბირთვი',
+      short: '2× სეტის ნაწ.',
+      desc: 'ითვლება +2 ნაწილად თქვენს უდიდეს ჩაცმულ სეტში (2 ნაწილი სრულ 4-ცალიან სეტს ხურავს).',
+    },
+  },
+  mythic_rod_live_sonar: {
+    en: {
+      label: 'Live Sonar Blank',
+      short: '3D Hotspots',
+      desc: 'Reveals live fish hotspots on the 3D water. Casting inside triggers a rapid bite & guaranteed Big/Trophy fish.',
+    },
+    ru: {
+      label: 'Бланк Живой Сонар',
+      short: '3D Точки',
+      desc: 'Показывает активные стаи рыбы прямо на 3D воде. Заброс в кольцо даёт быструю поклёвку и гарантированный Big/Трофей.',
+    },
+    ka: {
+      label: 'ცოცხალი სონარის ბლანკი',
+      short: '3D წერტილები',
+      desc: 'აჩვენებს ცოცხალ თევზის წერტილებს 3D წყალზე. შიგნით სროლა იძლევა სწრაფ კენკვას და Big/ტროფეი თევზს.',
+    },
+  },
+  mythic_rod_apex_activity: {
+    en: {
+      label: 'Apex Activity Blank',
+      short: 'Peak + Omni',
+      desc: 'Forces Peak fish activity (95/100) ignoring time/weather and counts every retrieve as all techniques simultaneously.',
+    },
+    ru: {
+      label: 'Бланк Пик Активности',
+      short: 'Пик + Омни',
+      desc: 'Всегда держит пиковую активность рыбы (95/100) вне зависимости от погоды/времени и засчитывает все техники сразу.',
+    },
+    ka: {
+      label: 'პიკის აქტიურობის ბლანკი',
+      short: 'პიკი + ომნი',
+      desc: 'ინარჩუნებს თევზის პიკის აქტიურობას (95/100) ამინდისა და დროის მიუხედავად და ყველა ტექნიკას ერთდროულად თვლის.',
+    },
+  },
+  mythic_rod_predator_call: {
+    en: {
+      label: 'Predator Call Blank',
+      short: '55% Ambush',
+      desc: 'Hooking any fish ≤65cm has a 55% chance to trigger a monster Apex Ambush double-catch (on Pike/Zander/Catfish lakes).',
+    },
+    ru: {
+      label: 'Зов Хищника',
+      short: '55% Засада',
+      desc: 'При поимке любой рыбы ≤65 см — 55% шанс засады крупного хищника (двойной улов на озёрах со щукой/судаком/сомом).',
+    },
+    ka: {
+      label: 'მტაცებლის ძახილი',
+      short: '55% ჩასაფრება',
+      desc: '≤65სმ თევზის დაჭერისას 55% შანსია დიდი მტაცებლის ჩასაფრებისა (ორმაგი ნადავლი ქარიყლაპია/ფარგა/ლოქოს ტბებზე).',
+    },
+  },
+  // Mythic Reels
+  mythic_reel_echo_spool: {
+    en: {
+      label: 'Echo Spool',
+      short: 'Echo ×3 Chain',
+      desc: 'Landing a Big/Trophy drops an Echo buoy (90s). Recasting guarantees the same species +6–12% larger (chains up to 3×).',
+    },
+    ru: {
+      label: 'Эхо-Шпуля',
+      short: 'Эхо ×3 цепь',
+      desc: 'Поимка Big/Трофея ставит Эхо-буй (90 с). Повторный заброс гарантирует тот же вид на 6–12% крупнее (до 3 раз подряд).',
+    },
+    ka: {
+      label: 'ექო ბაბინა',
+      short: 'ექო ×3 ჯაჭვი',
+      desc: 'Big/ტროფეის დაჭერა ტოვებს ექო-ტივტივას (90წმ). ხელახალი სროლა იძლევა იმავე სახეობას +6–12% უფრო დიდს (×3).',
+    },
+  },
+  mythic_reel_momentum: {
+    en: {
+      label: 'Momentum Gearbox',
+      short: '5× Streak',
+      desc: 'Consecutive catches build up to 5 stacks: +40% size, +60% bite speed, +50% loot drops & +75% FC. Resets on loss/snag.',
+    },
+    ru: {
+      label: 'Редуктор Инерции',
+      short: 'Серия 5×',
+      desc: 'Последовательные поимки дают до 5 стаков: +40% размер, +60% клёв, +50% лут и +75% FC. Сброс при сходе или зацепе.',
+    },
+    ka: {
+      label: 'იმპულსის კოლოფი',
+      short: 'სერია 5×',
+      desc: 'ზედიზედ დაჭერა აგროვებს 5 სტაკამდე: +40% ზომა, +60% კენკვა, +50% ლუტი და +75% FC. იშლება დაკარგვისას.',
+    },
+  },
+  mythic_reel_chrono_winch: {
+    en: {
+      label: 'Chrono-Winch',
+      short: '2× Tempo',
+      desc: 'Cuts fight duration in half, doubles retrieve/winch speed & eliminates slack-line fish losses.',
+    },
+    ru: {
+      label: 'Хроно-Лебёдка',
+      short: '2× Темп',
+      desc: 'Сокращает вываживание вдвое, удваивает скорость проводки/подмотки и убирает сходы на провисе.',
+    },
+    ka: {
+      label: 'ქრონო-კოჭა',
+      short: '2× ტემპი',
+      desc: 'ანახევრებს ბრძოლის დროს, აორმაგებს გატარების/დახვევის სიჩქარეს და აქრობს მოდუნებაზე თევზის დაკარგვას.',
+    },
+  },
+  mythic_reel_sovereign_amp: {
+    en: {
+      label: 'Sovereign Amplifier',
+      short: '+50% Sets · ★5',
+      desc: 'Boosts all numeric 2pc/3pc/4pc Gear Set bonuses by +50% and unlocks ★5 Temper cap in the Workshop.',
+    },
+    ru: {
+      label: 'Усилитель Суверена',
+      short: '+50% Сеты · ★5',
+      desc: 'Усиливает все числовые бонусы сетов (2/3/4 шт.) на +50% и открывает закалку ★5 в Мастерской.',
+    },
+    ka: {
+      label: 'სუვერენის გამაძლიერებელი',
+      short: '+50% სეტ. · ★5',
+      desc: 'ზრდის ყველა რიცხვით სეტ-ბონუსს (2/3/4 ც.) +50%-ით და ხსნის ★5 ტემპერინგს სახელოსნოში.',
+    },
+  },
+  mythic_reel_vault_forger: {
+    en: {
+      label: 'Vault Forger',
+      short: 'Crate & Token',
+      desc: 'Every Trophy has 15% chance to drop a free 5-key Playstyle Crate (else +1 Set Pity), plus +1 Free Reroll Token per 10 Trophies.',
+    },
+    ru: {
+      label: 'Кузнец Сейфов',
+      short: 'Кейс и жетон',
+      desc: 'Каждый Трофей даёт 15% шанс на бесплатный кейс за 5 ключей (иначе +1 к гаранту), а за 10 Трофеев — +1 жетон реролла.',
+    },
+    ka: {
+      label: 'სეიფების მჭედელი',
+      short: 'ყუთი და ჟეტონი',
+      desc: 'ყოველ ტროფეიზე 15% შანსია უფასო 5-გასაღებიანი ყუთისა (ან +1 გარანტი) და 10 ტროფეიზე +1 უფასო რეროლ-ჟეტონი.',
+    },
+  },
+  // Mythic Braids
+  mythic_braid_overcap: {
+    en: {
+      label: 'Over-Cap Filament',
+      short: '+15% Max Cap',
+      desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus breaks every species’ max length cap by +15%!',
+    },
+    ru: {
+      label: 'Сверх-Филамент',
+      short: '+15% Макс. размер',
+      desc: 'Неразрывный + Бесконечная шпуля + Невидимость, плюс пробивает лимит макс. длины любого вида на +15%!',
+    },
+    ka: {
+      label: 'ზე-კაპის ძუა',
+      short: '+15% მაქს. ზომა',
+      desc: 'უწყვეტი + უსასრულო ბაბინა + სტელსი, დამატებით ზრდის ყველა სახეობის მაქსიმალურ ზომას +15%-ით!',
+    },
+  },
+  mythic_braid_tandem: {
+    en: {
+      label: 'Tandem Weave',
+      short: '35% 2× Hook',
+      desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus 35% chance on any catch to hook a second fish simultaneously.',
+    },
+    ru: {
+      label: 'Тандемное Плетение',
+      short: '35% 2× улов',
+      desc: 'Неразрывный + Бесконечная шпуля + Невидимость, плюс 35% шанс зацепить вторую рыбу на тот же заброс.',
+    },
+    ka: {
+      label: 'ტანდემური ქსოვა',
+      short: '35% 2× თევზი',
+      desc: 'უწყვეტი + უსასრულო ბაბინა + სტელსი, დამატებით 35% შანსი ერთდროულად მეორე თევზის დაჭერისა.',
+    },
+  },
+  mythic_braid_pheromone: {
+    en: {
+      label: 'Pheromone Silk',
+      short: 'Species Lock',
+      desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus a HUD lock shifting ~65% of bites to your chosen lake species.',
+    },
+    ru: {
+      label: 'Феромоновый Шёлк',
+      short: 'Выбор вида',
+      desc: 'Неразрывный + Бесконечная шпуля + Невидимость, плюс выбор вида на HUD (~65% поклёвок от выбранной рыбы).',
+    },
+    ka: {
+      label: 'ფერომონის აბრეშუმი',
+      short: 'სახეობის ჩაკ.',
+      desc: 'უწყვეტი + უსასრულო ბაბინა + სტელსი, დამატებით HUD-ში არჩეულ სახეობაზე გადადის კენკვების ~65%.',
+    },
+  },
+  mythic_braid_prismatic: {
+    en: {
+      label: 'Prismatic Thread',
+      short: '+1 All Sets',
+      desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus counts as +1 matching piece for EVERY equipped Gear Set.',
+    },
+    ru: {
+      label: 'Призматическая Нить',
+      short: '+1 ко всем сетам',
+      desc: 'Неразрывный + Бесконечная шпуля + Невидимость, плюс даёт +1 предмет к КАЖДОМУ надетому сету одновременно.',
+    },
+    ka: {
+      label: 'პრიზმული ძაფი',
+      short: '+1 ყველა სეტს',
+      desc: 'უწყვეტი + უსასრულო ბაბინა + სტელსი, დამატებით ითვლება +1 ნაწილად ყველა ჩაცმული სეტისთვის.',
+    },
+  },
+  mythic_braid_depth_lock: {
+    en: {
+      label: 'Depth-Lock Singularity',
+      short: 'Depth Lock',
+      desc: 'Unbreakable + Infinite Spool + Stealth chassis, plus a HUD lock holding your lure at any exact depth.',
+    },
+    ru: {
+      label: 'Сингулярность Глубины',
+      short: 'Фикс. глубина',
+      desc: 'Неразрывный + Бесконечная шпуля + Невидимость, плюс фиксатор на HUD для удержания приманки на любой глубине.',
+    },
+    ka: {
+      label: 'სიღრმის ფიქსატორი',
+      short: 'სიღრმის ჩაკ.',
+      desc: 'უწყვეტი + უსასრულო ბაბინა + სტელსი, დამატებით HUD ფიქსატორი სატყუარის ზუსტ სიღრმეზე დასაჭერად.',
+    },
+  },
+};
+
+export function getLocalizedMythicPerk(
+  id: AnyMythicPerkId,
+  lang: AppLang
+): LocalizedStatEntry {
+  const gearRec = (MYTHIC_GEAR_PERK_I18N as Record<string, Record<AppLang, LocalizedStatEntry>>)[id];
+  if (gearRec) return gearRec[lang] ?? gearRec.en;
+  return getLocalizedTerminalStat(id as TerminalStatId, lang);
 }
