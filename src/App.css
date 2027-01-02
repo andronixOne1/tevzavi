@@ -1103,6 +1103,89 @@ button.fc-balance-pill:active { transform: scale(0.96); }
   animation: panelReveal 0.2s var(--ease-out) both;
 }
 
+.intel-bar-wrap.always-open {
+  margin-bottom: 10px;
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+  overflow: hidden;
+}
+
+.intel-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hair);
+  color: var(--text-secondary);
+  font-size: clamp(0.64rem, 2.8vw, 0.7rem);
+  font-weight: 600;
+  min-width: 0;
+}
+
+.intel-bar-wrap.always-open .intel-toggle-left {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.28;
+  overflow-wrap: break-word;
+}
+
+.intel-bar-wrap.always-open .intel-toggle-left svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.intel-bar-wrap.always-open .warn-count-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.intel-bar-wrap.always-open .intel-drawer {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 12px 11px;
+  animation: none;
+}
+
+.intel-bar-wrap.always-open .intel-drawer .card-desc {
+  margin: 8px 0 0;
+  overflow-wrap: break-word;
+}
+
+.intel-bar-wrap.always-open .species-act-pill {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.intel-bar-wrap.always-open .species-act-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.intel-bar-wrap.always-open .species-act-pct {
+  flex-shrink: 0;
+}
+
+.intel-bar-wrap.always-open .warning-list li {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.intel-bar-wrap.always-open .warning-list li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 /* Quick-Hub Bento Strip (Workshop & Lootboxes) */
 .quick-hub-strip {
   display: grid;

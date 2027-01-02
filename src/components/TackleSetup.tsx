@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LiveCountdown } from './LiveCountdown';
 import {
-  Activity,
   AlertTriangle,
   Anchor,
   ArrowLeftRight,
@@ -11,7 +10,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Cloud,
   CloudRain,
   Coins,
@@ -31,8 +29,6 @@ import {
   ScrollText,
   Search,
   Settings,
-  ShieldAlert,
-  ShieldCheck,
   ShoppingBag,
   Sliders,
   Sparkles,
@@ -44,7 +40,6 @@ import {
   Vibrate,
   Volume2,
   VolumeX,
-  Waves,
   Wind,
   Wrench,
   X,
@@ -417,7 +412,6 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
   const hasTextQuery = searchTokens.length > 0;
   const isSearching =
     (hasTextQuery || filterNewOnly) && activeFolder !== 'presets' && activeFolder !== 'lake';
-  const [showScannerDetails, setShowScannerDetails] = useState(false);
   const [showSetupSettings, setShowSetupSettings] = useState(false);
   const [showMarketHint, setShowMarketHint] = useState(() =>
     Boolean(onOpenMarketplace && !hasShownMarketplaceLoginHint)
@@ -1558,58 +1552,9 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             )}
           </section>
 
-          {/* 3-COLUMN BENTO STAT CARDS */}
-          <div className="bento-stats-row">
-            <div className="bento-stat-card cyan">
-              <span className="bento-icon cyan">
-                <Waves size={14} strokeWidth={2} />
-              </span>
-              <strong className="bento-val">
-                {playable.ready ? `${report.maxCastDistanceM}m · ${report.totalWeightG}g` : '—'}
-              </strong>
-              <span className="bento-label">{t('setup.castRig')}</span>
-            </div>
-            <div className="bento-stat-card violet">
-              <span className="bento-icon violet">
-                <Activity size={14} strokeWidth={2} />
-              </span>
-              <strong className="bento-val">
-                {playable.ready ? `${Math.round(report.tackleSensitivity * 100)}%` : '—'}
-              </strong>
-              <span className="bento-label">
-                {playable.ready && !report.canFeelBottomTap ? t('setup.feelMuted') : t('setup.hapticFeel')}
-              </span>
-            </div>
-            <div
-              className={`bento-stat-card ${
-                report.pikeBiteOffRiskLabel === 'Safe' ? 'ok' : 'danger'
-              }`}
-            >
-              <span
-                className={`bento-icon ${
-                  report.pikeBiteOffRiskLabel === 'Safe' ? 'ok' : 'danger'
-                }`}
-              >
-                {report.pikeBiteOffRiskLabel === 'Safe' ? (
-                  <ShieldCheck size={14} strokeWidth={2} />
-                ) : (
-                  <ShieldAlert size={14} strokeWidth={2} />
-                )}
-              </span>
-              <strong className="bento-val">
-                {report.pikeBiteOffRiskLabel === 'Safe' ? t('common.safe') : t('common.extreme')}
-              </strong>
-              <span className="bento-label">{t('setup.pikeSafety')}</span>
-            </div>
-          </div>
-
-          {/* COLLAPSIBLE SPECIES & TACTICS BAR */}
-          <div className="intel-bar-wrap">
-            <button
-              type="button"
-              className="intel-toggle-row"
-              onClick={() => setShowScannerDetails((v) => !v)}
-            >
+          {/* ALWAYS-OPEN LIVE SCANNER, SPECIES & TACTICS CARD */}
+          <div className="intel-bar-wrap always-open">
+            <div className="intel-header-row">
               <span className="intel-toggle-left">
                 <Sparkles size={12} className="text-cyan" />
                 {scanner.source === 'scanner_live'
@@ -1622,51 +1567,48 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                   <span className="warn-count-pill">{report.warnings.length}</span>
                 )}
               </span>
-              {showScannerDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
+            </div>
 
-            {showScannerDetails && (
-              <div className="intel-drawer">
-                <div className="species-activity-strip" aria-label="Live species activity">
-                  {lakeCfg.allowedSpecies.filter((spId) => spId !== 'goldfish').map((spId) => {
-                    const score = scanner.speciesActivity[spId] ?? 0;
-                    const shortLabel = translateSpeciesName(spId, lang);
-                    const tone =
-                      score === 0 ? 'off' : score >= 65 ? 'high' : score <= 38 ? 'low' : 'mid';
-                    const isNative = Boolean(scanner.scannerNativeSpecies?.includes(spId));
-                    return (
-                      <span
-                        key={spId}
-                        className={`species-act-pill ${tone}`}
-                        title={
-                          isNative
-                            ? 'Live from tbilisi-sea-scanner ecology model'
-                            : 'Derived from live scanner bathymetry & weather'
-                        }
-                      >
-                        <span className="species-act-name">{shortLabel}</span>
-                        <strong className="species-act-pct">{score}%</strong>
-                      </span>
-                    );
-                  })}
-                </div>
-
-                <p className="card-desc">
-                  <strong>{t('setup.tactic')}:</strong>{' '}
-                  {t(`tactic.${scanner.overallLevel}`)}
-                </p>
-
-                {playable.ready && report.warnings.length > 0 && (
-                  <ul className="warning-list">
-                    {report.warnings.map((w, idx) => (
-                      <li key={idx}>
-                        <AlertTriangle size={13} /> {w}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            <div className="intel-drawer">
+              <div className="species-activity-strip" aria-label="Live species activity">
+                {lakeCfg.allowedSpecies.filter((spId) => spId !== 'goldfish').map((spId) => {
+                  const score = scanner.speciesActivity[spId] ?? 0;
+                  const shortLabel = translateSpeciesName(spId, lang);
+                  const tone =
+                    score === 0 ? 'off' : score >= 65 ? 'high' : score <= 38 ? 'low' : 'mid';
+                  const isNative = Boolean(scanner.scannerNativeSpecies?.includes(spId));
+                  return (
+                    <span
+                      key={spId}
+                      className={`species-act-pill ${tone}`}
+                      title={
+                        isNative
+                          ? 'Live from tbilisi-sea-scanner ecology model'
+                          : 'Derived from live scanner bathymetry & weather'
+                      }
+                    >
+                      <span className="species-act-name">{shortLabel}</span>
+                      <strong className="species-act-pct">{score}%</strong>
+                    </span>
+                  );
+                })}
               </div>
-            )}
+
+              <p className="card-desc">
+                <strong>{t('setup.tactic')}:</strong>{' '}
+                {t(`tactic.${scanner.overallLevel}`)}
+              </p>
+
+              {playable.ready && report.warnings.length > 0 && (
+                <ul className="warning-list">
+                  {report.warnings.map((w, idx) => (
+                    <li key={idx}>
+                      <AlertTriangle size={13} /> {w}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
           {/* QUICK ACCESS BENTO STRIP (WORKSHOP & LOOTBOXES) */}
