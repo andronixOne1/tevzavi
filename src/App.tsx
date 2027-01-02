@@ -8866,6 +8866,22 @@ export default function App() {
     );
   }
 
+  const hasPlayBlockingOverlay =
+    showShop ||
+    showMarketplace ||
+    showPartyModal ||
+    showTimedEvents ||
+    showLeaderboard ||
+    showChallengeCreate ||
+    Boolean(caughtShowcase) ||
+    Boolean(lowLinePrompt) ||
+    Boolean(outOfLurePrompt) ||
+    Boolean(mapLoading.active) ||
+    activeParty?.challenge?.status === 'pending' ||
+    activeParty?.challenge?.status === 'rolling' ||
+    (activeParty?.challenge?.status === 'settled' &&
+      dismissedResultId !== activeParty.challenge.id);
+
   return (
     <div
       className="fishing-viewport"
@@ -8917,7 +8933,7 @@ export default function App() {
         biteSpeciesHint={hudState.biteSpeciesHint}
         musicEnabled={musicEnabled}
         sfxEnabled={sfxEnabled}
-        toastMessage={null}
+        toastMessage={hasPlayBlockingOverlay ? null : toast}
         catches={catches}
         onOpenSetup={() => {
           setInGameReturnReady(true);
@@ -9302,7 +9318,7 @@ export default function App() {
           </div>
         );
       })()}
-      {globalToastNode}
+      {hasPlayBlockingOverlay ? globalToastNode : null}
       {nyFireworksNode}
     </div>
   );

@@ -1212,89 +1212,180 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
         </div>
       )}
 
-      {/* TEAMMATE CATCH POPUP */}
-      {partyCatchToast && (
-        <div
-          className="party-catch-toast"
-          style={{
-            borderColor:
-              (PARTY_COLOR_SCHEMES[partyCatchToast.colorSlot as 0 | 1 | 2 | 3] ??
-                PARTY_COLOR_SCHEMES[0]).badgeColor,
-          }}
-        >
-          <Fish size={13} />
-          <span>{partyCatchToast.text}</span>
-        </div>
-      )}
-
-      {/* LIVE CHALLENGE TIMER BAR */}
-      {activeParty?.challenge?.status === 'active' &&
-        challengeRemainingMs !== null && (() => {
-          const ch = activeParty.challenge;
-          const fmt = getChallengeFormat(ch);
-          const isHc = fmt === 'hardcore';
-          const isRl = fmt === 'roulette';
-          const hasDrops = isHc || isRl;
-          const hcDrops = hasDrops ? countHardcoreLootItems(ch.hardcoreLootPool) : 0;
-          const ranked = rankChallengeContenders(ch, activeParty.members);
-          const leader = ranked.standings[0];
-          const myIdx = ranked.standings.findIndex((s) => s.playerId === myPlayerId);
-          const mine = myIdx >= 0 ? ranked.standings[myIdx] : undefined;
-          const myRank = myIdx >= 0 ? myIdx + 1 : null;
-          const totalSec = Math.max(0, Math.ceil(challengeRemainingMs / 1000));
-          const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
-          const ss = String(totalSec % 60).padStart(2, '0');
-          const scoreTxt = (s: typeof leader) =>
-            !s ? '0.0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)} cm` : `${s.totalCm.toFixed(1)} cm`;
-          return (
-            <div className={`challenge-hud-bar ${isHc ? 'hardcore' : isRl ? 'roulette' : ''}`}>
-              <div className="ch-hud-top">
-                <div className="ch-hud-left">
-                  {isHc ? (
-                    <span className="ch-hc-pill">
-                      <Flame size={10} /> HC
+      {/* UNIFIED NON-OVERLAPPING HUD BANNER & NOTIFICATION STACK */}
+      <div className="hud-banner-stack" aria-live="polite">
+        {/* 1. LIVE CHALLENGE TIMER BAR */}
+        {activeParty?.challenge?.status === 'active' &&
+          challengeRemainingMs !== null && (() => {
+            const ch = activeParty.challenge;
+            const fmt = getChallengeFormat(ch);
+            const isHc = fmt === 'hardcore';
+            const isRl = fmt === 'roulette';
+            const hasDrops = isHc || isRl;
+            const hcDrops = hasDrops ? countHardcoreLootItems(ch.hardcoreLootPool) : 0;
+            const ranked = rankChallengeContenders(ch, activeParty.members);
+            const leader = ranked.standings[0];
+            const myIdx = ranked.standings.findIndex((s) => s.playerId === myPlayerId);
+            const mine = myIdx >= 0 ? ranked.standings[myIdx] : undefined;
+            const myRank = myIdx >= 0 ? myIdx + 1 : null;
+            const totalSec = Math.max(0, Math.ceil(challengeRemainingMs / 1000));
+            const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const ss = String(totalSec % 60).padStart(2, '0');
+            const scoreTxt = (s: typeof leader) =>
+              !s ? '0.0 cm' : ch.ruleMode === 'species' ? `${s.biggestCm.toFixed(1)} cm` : `${s.totalCm.toFixed(1)} cm`;
+            return (
+              <div className={`challenge-hud-bar ${isHc ? 'hardcore' : isRl ? 'roulette' : ''}`}>
+                <div className="ch-hud-top">
+                  <div className="ch-hud-left">
+                    {isHc ? (
+                      <span className="ch-hc-pill">
+                        <Flame size={10} /> HC
+                      </span>
+                    ) : isRl ? (
+                      <span className="ch-rl-pill">
+                        <Dices size={10} /> RL
+                      </span>
+                    ) : (
+                      <Swords size={13} className="text-amber" />
+                    )}
+                    <strong>{mm}:{ss}</strong>
+                    {!isRl && !isHc && (
+                      <span className="ch-hud-rule">
+                        {ch.ruleMode === 'species'
+                          ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
+                          : t('hud.totalCm')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="ch-hud-meta">
+                    <span className="ch-hud-pot">
+                      <Coins size={11} /> {ch.potFc.toLocaleString()}
                     </span>
-                  ) : isRl ? (
-                    <span className="ch-rl-pill">
-                      <Dices size={10} /> RL
-                    </span>
-                  ) : (
-                    <Swords size={13} className="text-amber" />
-                  )}
-                  <strong>{mm}:{ss}</strong>
-                  {!isRl && !isHc && (
-                    <span className="ch-hud-rule">
-                      {ch.ruleMode === 'species'
-                        ? translateSpeciesName(ch.targetSpecies ?? ch.targetSpeciesLabel ?? '', lang)
-                        : t('hud.totalCm')}
-                    </span>
-                  )}
+                    {hasDrops && (
+                      <span className="ch-hud-drops">
+                        <Gift size={11} /> {hcDrops}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="ch-hud-meta">
-                  <span className="ch-hud-pot">
-                    <Coins size={11} /> {ch.potFc.toLocaleString()}
-                  </span>
-                  {hasDrops && (
-                    <span className="ch-hud-drops">
-                      <Gift size={11} /> {hcDrops}
+                {!isRl && (mine || leader) && (
+                  <div className="ch-hud-standings">
+                    {mine && myRank !== null && (
+                      <span className={`ch-hud-mine-badge ${myRank === 1 ? 'leading' : ''}`}>
+                        <span className="ch-hud-rank">#{myRank}</span>
+                        <span className="ch-hud-you">{t('ch.hcYou')}</span>
+                        <strong className="ch-hud-score">{scoreTxt(mine)}</strong>
+                      </span>
+                    )}
+                    {leader && leader.playerId !== myPlayerId && (
+                      <span className="ch-hud-lead-badge">
+                        <span className="ch-hud-lead-rank">#1</span>
+                        <span className="ch-hud-lead-name">{leader.name}</span>
+                        <strong className="ch-hud-lead-score">{scoreTxt(leader)}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+        {/* 2. IN-GAME TIMED EVENT PILL */}
+        {eventBannerInfo && onOpenTimedEvents && (
+          <button
+            type="button"
+            data-pointer-action="true"
+            className={`ev-hud-pill ${eventBannerInfo.activated ? 'live' : ''}`}
+            onClick={onOpenTimedEvents}
+          >
+            <Radio size={11} className={eventBannerInfo.activated ? 'text-emerald-400' : 'text-cyan'} />
+            <span>{eventBannerInfo.title}</span>
+            <span style={{ opacity: 0.72 }}>·</span>
+            <span>
+              {eventBannerInfo.activated
+                ? eventBannerInfo.targetMs != null
+                  ? <LiveCountdown targetMs={eventBannerInfo.targetMs} />
+                  : eventBannerInfo.remainingLabel
+                : `${eventBannerInfo.count}/3`}
+            </span>
+          </button>
+        )}
+
+        {/* 3. SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
+        {phase === 'bite' && (
+          <div className="bite-alert">
+            <Activity size={16} /> {t('hud.biteAlert')}
+          </div>
+        )}
+
+        {/* 4. ACTIVE SNAG STRUGGLE LOOP */}
+        {phase === 'snagged' && (() => {
+          const sev = snagSeverity ?? 'stubborn';
+          const canBreakDeadlock =
+            effectiveRpgBonuses.braidUnbreakable || effectiveRpgBonuses.snagFreePct >= 15;
+          const isDeadlockJammed = sev === 'deadlock' && !canBreakDeadlock;
+          const sevLabel =
+            sev === 'light'
+              ? t('hud.snagLight')
+              : sev === 'deadlock'
+              ? t('hud.snagDeadlock')
+              : t('hud.snagStubborn');
+          const salvagePct = Math.round(effectiveRpgBonuses.luckySalvagePct);
+          return (
+            <div className={`snag-alert snag-struggle sev-${sev}`} data-pointer-action="true">
+              <div className="snag-head">
+                <Anchor size={15} className="snag-icon" />
+                <div className="snag-head-copy">
+                  <span className={`snag-sev-badge sev-${sev}`}>{sevLabel}</span>
+                  <span className="snag-head-title">{t('hud.snagAlert')}</span>
+                </div>
+                <button type="button" className="btn-snag-cut" onClick={onCutSnag}>
+                  <Scissors size={11} /> {t('hud.cutLine')}
+                </button>
+              </div>
+              <div className="snag-bars">
+                <div className="snag-bar-group">
+                  <div className="tension-row">
+                    <span>{t('hud.freeingProgress')}</span>
+                    <span className={isDeadlockJammed ? 'snag-jammed-text' : ''}>
+                      {isDeadlockJammed ? t('hud.snagJammedLabel') : `${Math.round(snagProgress * 100)}%`}
                     </span>
-                  )}
+                  </div>
+                  <div className="bar-track thin">
+                    <div
+                      className={`bar-fill ${isDeadlockJammed ? 'jammed' : 'ok'}`}
+                      style={{ width: `${isDeadlockJammed ? 100 : Math.round(snagProgress * 100)}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="snag-bar-group">
+                  <div className="tension-row">
+                    <span>{t('hud.overloadRisk')}</span>
+                    <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
+                      {Math.round(snagOverloadPct)}%
+                    </span>
+                  </div>
+                  <div className="bar-track thin">
+                    <div
+                      className={`bar-fill ${
+                        snagOverloadPct > 70 ? 'danger' : snagOverloadPct > 35 ? 'warn' : 'ok'
+                      }`}
+                      style={{ width: `${Math.round(snagOverloadPct)}%` }}
+                    />
+                  </div>
                 </div>
               </div>
-              {!isRl && (mine || leader) && (
-                <div className="ch-hud-standings">
-                  {mine && myRank !== null && (
-                    <span className={`ch-hud-mine-badge ${myRank === 1 ? 'leading' : ''}`}>
-                      <span className="ch-hud-rank">#{myRank}</span>
-                      <span className="ch-hud-you">{t('ch.hcYou')}</span>
-                      <strong className="ch-hud-score">{scoreTxt(mine)}</strong>
-                    </span>
-                  )}
-                  {leader && leader.playerId !== myPlayerId && (
-                    <span className="ch-hud-lead-badge">
-                      <span className="ch-hud-lead-rank">#1</span>
-                      <span className="ch-hud-lead-name">{leader.name}</span>
-                      <strong className="ch-hud-lead-score">{scoreTxt(leader)}</strong>
+              {(sev === 'deadlock' || sev === 'stubborn') && (
+                <div className={`snag-hint ${isDeadlockJammed ? 'is-danger' : ''}`}>
+                  {sev === 'deadlock'
+                    ? isDeadlockJammed
+                      ? t('hud.snagDeadlockLocked')
+                      : t('hud.snagDeadlockBonus')
+                    : t('hud.snagStubbornHint')}
+                  {isDeadlockJammed && salvagePct > 0 && (
+                    <span className="snag-salvage-note">
+                      {' '}
+                      {t('hud.snagSalvageHint', { pct: salvagePct })}
                     </span>
                   )}
                 </div>
@@ -1302,6 +1393,36 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             </div>
           );
         })()}
+
+        {/* 5. EVENT / TELEGRAPH TOAST */}
+        {toastMessage && (
+          <div className={`hud-toast ${toastMessage.tone}`} role="status">
+            {toastMessage.text}
+          </div>
+        )}
+
+        {/* 6. TEAMMATE CATCH POPUP */}
+        {partyCatchToast && (
+          <div
+            className="party-catch-toast"
+            style={{
+              borderColor:
+                (PARTY_COLOR_SCHEMES[partyCatchToast.colorSlot as 0 | 1 | 2 | 3] ??
+                  PARTY_COLOR_SCHEMES[0]).badgeColor,
+            }}
+          >
+            <Fish size={13} />
+            <span>{partyCatchToast.text}</span>
+          </div>
+        )}
+
+        {/* 7. LIVE TECHNIQUE RHYTHM PILL */}
+        {techniqueCue && (
+          <div key={techniqueCue.id} className="hud-technique-pill">
+            <Zap size={12} strokeWidth={2.3} /> {techniqueCue.label}
+          </div>
+        )}
+      </div>
 
       {/* 3-SECOND CHALLENGE COUNTDOWN OVERLAY (CAST LOCKED!) */}
       {challengeCountdownSec !== null && challengeCountdownSec > 0 && (
@@ -1311,42 +1432,6 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <strong className="ch-cd-num">{challengeCountdownSec}</strong>
             <span className="ch-cd-sub">{t('hud.challengeReady')}</span>
           </div>
-        </div>
-      )}
-
-      {/* EVENT / TELEGRAPH TOAST */}
-      {toastMessage && (
-        <div className={`hud-toast ${toastMessage.tone}`}>
-          {toastMessage.text}
-        </div>
-      )}
-
-      {/* IN-GAME TIMED EVENT PILL */}
-      {eventBannerInfo && onOpenTimedEvents && (
-        <button
-          type="button"
-          className={`ev-hud-pill ${eventBannerInfo.activated ? 'live' : ''} ${
-            activeParty?.challenge?.status === 'active' ? 'below-challenge' : ''
-          }`}
-          onClick={onOpenTimedEvents}
-        >
-          <Radio size={11} className={eventBannerInfo.activated ? 'text-emerald-400' : 'text-cyan'} />
-          <span>{eventBannerInfo.title}</span>
-          <span style={{ opacity: 0.72 }}>·</span>
-          <span>
-            {eventBannerInfo.activated
-              ? eventBannerInfo.targetMs != null
-                ? <LiveCountdown targetMs={eventBannerInfo.targetMs} />
-                : eventBannerInfo.remainingLabel
-              : `${eventBannerInfo.count}/3`}
-          </span>
-        </button>
-      )}
-
-      {/* LIVE TECHNIQUE RHYTHM PILL */}
-      {techniqueCue && (
-        <div key={techniqueCue.id} className="hud-technique-pill">
-          <Zap size={12} strokeWidth={2.3} /> {techniqueCue.label}
         </div>
       )}
 
@@ -1380,89 +1465,6 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
           </button>
         </div>
       )}
-
-      {/* SUBTLE BITE INDICATOR (in addition to rod tip dip & phone haptics) */}
-      {phase === 'bite' && (
-        <div className="bite-alert">
-          <Activity size={16} /> {t('hud.biteAlert')}
-        </div>
-      )}
-
-      {/* ACTIVE SNAG STRUGGLE LOOP */}
-      {phase === 'snagged' && (() => {
-        const sev = snagSeverity ?? 'stubborn';
-        const canBreakDeadlock =
-          effectiveRpgBonuses.braidUnbreakable || effectiveRpgBonuses.snagFreePct >= 15;
-        const isDeadlockJammed = sev === 'deadlock' && !canBreakDeadlock;
-        const sevLabel =
-          sev === 'light'
-            ? t('hud.snagLight')
-            : sev === 'deadlock'
-            ? t('hud.snagDeadlock')
-            : t('hud.snagStubborn');
-        const salvagePct = Math.round(effectiveRpgBonuses.luckySalvagePct);
-        return (
-          <div className={`snag-alert snag-struggle sev-${sev}`}>
-            <div className="snag-head">
-              <Anchor size={15} className="snag-icon" />
-              <div className="snag-head-copy">
-                <span className={`snag-sev-badge sev-${sev}`}>{sevLabel}</span>
-                <span className="snag-head-title">{t('hud.snagAlert')}</span>
-              </div>
-              <button type="button" className="btn-snag-cut" onClick={onCutSnag}>
-                <Scissors size={11} /> {t('hud.cutLine')}
-              </button>
-            </div>
-            <div className="snag-bars">
-              <div className="snag-bar-group">
-                <div className="tension-row">
-                  <span>{t('hud.freeingProgress')}</span>
-                  <span className={isDeadlockJammed ? 'snag-jammed-text' : ''}>
-                    {isDeadlockJammed ? t('hud.snagJammedLabel') : `${Math.round(snagProgress * 100)}%`}
-                  </span>
-                </div>
-                <div className="bar-track thin">
-                  <div
-                    className={`bar-fill ${isDeadlockJammed ? 'jammed' : 'ok'}`}
-                    style={{ width: `${isDeadlockJammed ? 100 : Math.round(snagProgress * 100)}%` }}
-                  />
-                </div>
-              </div>
-              <div className="snag-bar-group">
-                <div className="tension-row">
-                  <span>{t('hud.overloadRisk')}</span>
-                  <span className={snagOverloadPct > 70 ? 'text-rose-400 font-bold' : ''}>
-                    {Math.round(snagOverloadPct)}%
-                  </span>
-                </div>
-                <div className="bar-track thin">
-                  <div
-                    className={`bar-fill ${
-                      snagOverloadPct > 70 ? 'danger' : snagOverloadPct > 35 ? 'warn' : 'ok'
-                    }`}
-                    style={{ width: `${Math.round(snagOverloadPct)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-            {(sev === 'deadlock' || sev === 'stubborn') && (
-              <div className={`snag-hint ${isDeadlockJammed ? 'is-danger' : ''}`}>
-                {sev === 'deadlock'
-                  ? isDeadlockJammed
-                    ? t('hud.snagDeadlockLocked')
-                    : t('hud.snagDeadlockBonus')
-                  : t('hud.snagStubbornHint')}
-                {isDeadlockJammed && salvagePct > 0 && (
-                  <span className="snag-salvage-note">
-                    {' '}
-                    {t('hud.snagSalvageHint', { pct: salvagePct })}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })()}
 
       {/* BROKEN GEAR OVERLAY */}
       {gearDisabled && (

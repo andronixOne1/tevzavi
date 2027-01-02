@@ -517,7 +517,129 @@
 .ev-hud-pill > span:not(:first-of-type) { flex-shrink: 0; }
 .ev-hud-pill > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-hud-pill.live { border-color: rgba(34, 197, 94, 0.65); }
-.ev-hud-pill.below-challenge { top: calc(124px + env(safe-area-inset-top, 0px)); }
+
+/* Unified non-overlapping HUD banner & notification stack */
+@keyframes hudStackSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes hudBitePulse {
+  from {
+    transform: scale(1);
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.5);
+  }
+  to {
+    transform: scale(1.04);
+    box-shadow: 0 0 28px rgba(244, 63, 94, 0.8);
+  }
+}
+.hud-banner-stack {
+  position: relative;
+  z-index: 32;
+  flex: 0 0 0;
+  height: 0;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 6px;
+  pointer-events: none;
+  min-width: 0;
+}
+.hud-banner-stack > * {
+  flex-shrink: 0;
+}
+.hud-bottom {
+  position: relative;
+  z-index: 33;
+}
+.hud-banner-stack > .challenge-hud-bar,
+.hud-banner-stack > .ev-hud-pill,
+.hud-banner-stack > .bite-alert,
+.hud-banner-stack > .snag-alert,
+.hud-banner-stack > .hud-toast,
+.hud-banner-stack > .party-catch-toast,
+.hud-banner-stack > .hud-technique-pill {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0;
+  max-width: 100%;
+  z-index: auto;
+}
+.hud-banner-stack > .ev-hud-pill,
+.hud-banner-stack > .snag-alert {
+  pointer-events: auto;
+}
+.hud-banner-stack > .challenge-hud-bar,
+.hud-banner-stack > .bite-alert,
+.hud-banner-stack > .hud-toast,
+.hud-banner-stack > .party-catch-toast,
+.hud-banner-stack > .hud-technique-pill {
+  pointer-events: none;
+}
+.hud-banner-stack > .challenge-hud-bar {
+  width: min(100%, 390px);
+}
+.hud-banner-stack > .snag-alert {
+  width: min(100%, 356px);
+}
+.hud-banner-stack > .ev-hud-pill {
+  max-width: min(92vw, 320px);
+  min-height: 32px;
+  padding: 4px 12px;
+}
+.hud-banner-stack > .hud-technique-pill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-banner-stack > .hud-technique-pill svg {
+  flex-shrink: 0;
+}
+.hud-banner-stack > .hud-toast,
+.hud-banner-stack > .snag-alert,
+.hud-banner-stack > .party-catch-toast {
+  animation: hudStackSlideIn 0.22s var(--ease-out) both;
+}
+.hud-banner-stack > .bite-alert {
+  animation: hudBitePulse 0.42s ease-in-out infinite alternate;
+}
+.hud-banner-stack > .hud-toast,
+.hud-banner-stack > .party-catch-toast,
+.hud-banner-stack > .bite-alert {
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+.hud-banner-stack > .party-catch-toast span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+@media (max-width: 390px), (max-height: 680px) {
+  .hud-banner-stack {
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .hud-banner-stack > .hud-toast {
+    padding: 6px 12px;
+    font-size: 0.7rem;
+  }
+  .hud-banner-stack > .party-catch-toast {
+    padding: 5px 11px;
+    font-size: 0.66rem;
+  }
+}
 
 /* ==================== 5. QOL, QUICK-COMPARE, TECHNIQUE & ONBOARDING ==================== */
 .item-info-head-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
