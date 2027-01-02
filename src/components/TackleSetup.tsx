@@ -1611,8 +1611,8 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
             </div>
           </div>
 
-          {/* QUICK ACCESS BENTO STRIP (WORKSHOP & LOOTBOXES) */}
-          <div className="quick-hub-strip">
+          {/* UNIFIED 4-TILE QUICK HUB STRIP (WORKSHOP, LOOTBOXES, FISHPEDIA, CONTRACTS) */}
+          <div className="quick-hub-strip quick-hub-4">
             <button
               type="button"
               className="quick-hub-card workshop"
@@ -1652,59 +1652,53 @@ export const TackleSetup: React.FC<TackleSetupProps> = ({
                 <ChevronRight size={14} />
               </div>
             </button>
+            {onOpenFishpedia && (
+              <button
+                type="button"
+                className="quick-hub-card fishpedia"
+                onClick={onOpenFishpedia}
+              >
+                <div className="quick-hub-left">
+                  <span className="quick-hub-icon cyan">
+                    <BookOpen size={15} strokeWidth={1.9} />
+                  </span>
+                  <div className="quick-hub-text">
+                    <strong>{t('fp.title')}</strong>
+                    <span>{fishpediaBadge ?? t('fp.sub')}</span>
+                  </div>
+                </div>
+                <div className="quick-hub-right">
+                  {fishpediaClaimable > 0 && (
+                    <span className="v15-claim-badge">+{fishpediaClaimable}</span>
+                  )}
+                  <ChevronRight size={14} />
+                </div>
+              </button>
+            )}
+            {onOpenContracts && (
+              <button
+                type="button"
+                className={`quick-hub-card contracts ${contractsClaimable > 0 ? 'has-claim' : ''}`}
+                onClick={onOpenContracts}
+              >
+                <div className="quick-hub-left">
+                  <span className="quick-hub-icon emerald">
+                    <ScrollText size={15} strokeWidth={1.9} />
+                  </span>
+                  <div className="quick-hub-text">
+                    <strong>{t('ct.title')}</strong>
+                    <span>{contractsBadge ?? t('ct.sub')}</span>
+                  </div>
+                </div>
+                <div className="quick-hub-right">
+                  {contractsClaimable > 0 && (
+                    <span className="v15-claim-badge">+{contractsClaimable}</span>
+                  )}
+                  <ChevronRight size={14} />
+                </div>
+              </button>
+            )}
           </div>
-
-          {/* v1.5 PROGRESSION BENTO STRIP (FISHPEDIA & CONTRACTS) */}
-          {(onOpenFishpedia || onOpenContracts) && (
-            <div className="v15-hub-strip">
-              {onOpenFishpedia && (
-                <button
-                  type="button"
-                  className="quick-hub-card fishpedia"
-                  onClick={onOpenFishpedia}
-                >
-                  <div className="quick-hub-left">
-                    <span className="quick-hub-icon cyan">
-                      <BookOpen size={15} strokeWidth={1.9} />
-                    </span>
-                    <div className="quick-hub-text">
-                      <strong>{t('fp.title')}</strong>
-                      <span>{fishpediaBadge ?? t('fp.sub')}</span>
-                    </div>
-                  </div>
-                  <div className="quick-hub-right">
-                    {fishpediaClaimable > 0 && (
-                      <span className="v15-claim-badge">+{fishpediaClaimable}</span>
-                    )}
-                    <ChevronRight size={14} />
-                  </div>
-                </button>
-              )}
-              {onOpenContracts && (
-                <button
-                  type="button"
-                  className={`quick-hub-card contracts ${contractsClaimable > 0 ? 'has-claim' : ''}`}
-                  onClick={onOpenContracts}
-                >
-                  <div className="quick-hub-left">
-                    <span className="quick-hub-icon emerald">
-                      <ScrollText size={15} strokeWidth={1.9} />
-                    </span>
-                    <div className="quick-hub-text">
-                      <strong>{t('ct.title')}</strong>
-                      <span>{contractsBadge ?? t('ct.sub')}</span>
-                    </div>
-                  </div>
-                  <div className="quick-hub-right">
-                    {contractsClaimable > 0 && (
-                      <span className="v15-claim-badge">+{contractsClaimable}</span>
-                    )}
-                    <ChevronRight size={14} />
-                  </div>
-                </button>
-              )}
-            </div>
-          )}
 
           {/* v1.5 LIVE TIMED EVENT BANNER (3-ANGLER THRESHOLD) */}
           {onOpenTimedEvents && timedEventBanner && (

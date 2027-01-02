@@ -52,6 +52,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'gyro.btnRetry': 'RETRY GYROSCOPE ACCESS',
     'gyro.btnChecking': 'VERIFYING SENSORS...',
     'gyro.downloadApk': 'Download Android App (.apk)',
+    'gyro.installMeta': 'Full-screen · 255-level native haptics · Auto-updates',
+    'gyro.addPwa': 'Or Add Web App to Home Screen',
+    'gyro.footNote': 'Motion sensor access is required to play Tevzavi.',
+    'gyro.patchNotes': 'Patch Notes',
+    'gyro.patchSub': 'Latest updates & balance changes',
+    'gyro.errDeclined': 'Gyroscope access was declined. Tevzavi cannot be played without motion sensors.',
+    'gyro.errNoReadings': 'No live gyroscope readings detected. Open Tevzavi on a smartphone over HTTPS and allow Motion & Orientation access.',
 
     // Update Gate & Player Name
     'update.title': 'New Version Available',
@@ -1274,6 +1281,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'gyro.btnRetry': 'ПОВТОРИТЬ ДОСТУП',
     'gyro.btnChecking': 'ПРОВЕРКА ДАТЧИКОВ...',
     'gyro.downloadApk': 'Скачать Android (.apk)',
+    'gyro.installMeta': 'На весь экран · 255 уровней вибрации · Автообновления',
+    'gyro.addPwa': 'Или добавить веб-приложение на экран',
+    'gyro.footNote': 'Для игры в Tevzavi нужен доступ к датчикам движения.',
+    'gyro.patchNotes': 'Обновления',
+    'gyro.patchSub': 'Последние изменения и баланс',
+    'gyro.errDeclined': 'Доступ к гироскопу отклонён. Без датчиков движения играть в Tevzavi нельзя.',
+    'gyro.errNoReadings': 'Нет сигнала гироскопа. Откройте Tevzavi на смартфоне по HTTPS и разрешите доступ к датчикам движения.',
 
     // Update Gate & Player Name
     'update.title': 'Доступна новая версия',
@@ -2496,6 +2510,13 @@ export const TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     'gyro.btnRetry': 'თავიდან სცადე',
     'gyro.btnChecking': 'სენსორების შემოწმება...',
     'gyro.downloadApk': 'Android აპლიკაციის ჩამოტვირთვა (.apk)',
+    'gyro.installMeta': 'სრული ეკრანი · 255-დონიანი ვიბრაცია · ავტოგანახლება',
+    'gyro.addPwa': 'ან დაამატე ვებ-აპი მთავარ ეკრანზე',
+    'gyro.footNote': 'Tevzavi-ს სათამაშოდ საჭიროა მოძრაობის სენსორზე წვდომა.',
+    'gyro.patchNotes': 'განახლებები',
+    'gyro.patchSub': 'ბოლო განახლებები და ბალანსი',
+    'gyro.errDeclined': 'გიროსკოპზე წვდომა უარყოფილია. მოძრაობის სენსორების გარეშე Tevzavi-ს თამაში შეუძლებელია.',
+    'gyro.errNoReadings': 'გიროსკოპის სიგნალი არ ფიქსირდება. გახსენით Tevzavi სმარტფონზე HTTPS-ით და დართეთ მოძრაობის სენსორზე წვდომა.',
 
     // Update Gate & Player Name
     'update.title': 'ახალი ვერსია ხელმისაწვდომია',

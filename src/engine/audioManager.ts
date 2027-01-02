@@ -30,8 +30,8 @@ let musicFadeTimer: number | null = null;
 let musicUnlocked = false;
 let listenersInstalled = false;
 
-// Sync haptics.ts internal audio gate with SFX pref immediately
-setSoundEnabled(sfxEnabled);
+// Defer initial sync to break circular module TDZ (haptics -> soundEffects -> audioManager -> haptics) in Vite dev
+queueMicrotask(() => setSoundEnabled(sfxEnabled));
 
 function clearMusicFade(): void {
   if (musicFadeTimer !== null) {

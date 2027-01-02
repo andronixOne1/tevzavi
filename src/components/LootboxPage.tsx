@@ -542,13 +542,7 @@ export function LootboxPage({
         {buyNotice && <div className="rpg-feedback ok">{buyNotice}</div>}
 
         {/* HORIZONTAL CAROUSEL WITH BIG 3D LOOTBOX PREVIEW */}
-        <div
-          className={`loot-carousel-shell tier-${activeCrate.visualTier}`}
-          style={{
-            borderColor: `${activeCrate.accent}66`,
-            boxShadow: `0 18px 46px rgba(0, 0, 0, 0.45), 0 0 28px ${activeCrate.accent}1f`,
-          }}
-        >
+        <div className={`loot-carousel-shell tier-${activeCrate.visualTier}`}>
           {/* 4 Playstyle Crate Selector Pills (2x2 on <=420px, 4-col wider) */}
           <div className="loot-carousel-pills" role="tablist" aria-label="Lootbox crates">
             {PLAYSTYLE_LOOTBOXES.map((crate, idx) => {

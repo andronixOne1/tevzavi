@@ -8,6 +8,9 @@
   --bg-card-elev: #1d2235;
   --bg-glass: rgba(11, 13, 20, 0.76);
   --bg-glass-strong: rgba(15, 18, 30, 0.94);
+  --bg-tonal: #141826;
+  --bg-tonal-soft: #0f131f;
+  --hairline: rgba(255, 255, 255, 0.07);
 
   /* Crisp Hairline Borders */
   --border-hair: rgba(255, 255, 255, 0.07);

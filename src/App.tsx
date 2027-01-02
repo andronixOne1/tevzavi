@@ -8029,7 +8029,13 @@ export default function App() {
           </div>
 
           {gyroGate === 'denied' && gyroError && (
-            <div className="gyro-error-box">{gyroError}</div>
+            <div className="gyro-error-box">
+              {gyroError.includes('No live gyroscope')
+                ? t('gyro.errNoReadings')
+                : gyroError.includes('declined') || gyroError.includes('denied')
+                ? t('gyro.errDeclined')
+                : gyroError}
+            </div>
           )}
 
           <button
@@ -8056,7 +8062,7 @@ export default function App() {
                 {t('gyro.downloadApk')}
               </a>
               <span className="app-install-meta">
-                Full-screen · 255-level native haptics · Auto-updates
+                {t('gyro.installMeta')}
               </span>
               {canPromptPwa && !installPlatform.isStandalonePwa && (
                 <button
@@ -8066,14 +8072,14 @@ export default function App() {
                     promptPwaInstall().catch(() => {});
                   }}
                 >
-                  Or Add Web App to Home Screen
+                  {t('gyro.addPwa')}
                 </button>
               )}
             </div>
           )}
 
           <p className="gyro-gate-foot">
-            Motion sensor access is required to play Tevzavi.
+            {t('gyro.footNote')}
           </p>
 
           <button
@@ -8081,7 +8087,7 @@ export default function App() {
             className="gyro-patch-btn"
             onClick={() => setShowPatchNotes(true)}
           >
-            v{APP_VERSION} · Patch Notes
+            v{APP_VERSION} · {t('gyro.patchNotes')}
           </button>
         </div>
 
@@ -8090,14 +8096,14 @@ export default function App() {
             <div className="modal-card patch-notes-card" onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
                 <div>
-                  <h2>Tevzavi v{APP_VERSION} Patch Notes</h2>
-                  <span className="modal-sub">Latest updates &amp; balance changes</span>
+                  <h2>Tevzavi v{APP_VERSION} · {t('gyro.patchNotes')}</h2>
+                  <span className="modal-sub">{t('gyro.patchSub')}</span>
                 </div>
                 <button
                   type="button"
                   className="btn-icon-sm"
                   onClick={() => setShowPatchNotes(false)}
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                 >
                   ✕
                 </button>

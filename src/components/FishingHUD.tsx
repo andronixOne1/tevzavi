@@ -683,7 +683,7 @@ export const FishingHUD: React.FC<FishingHudProps> = ({
             <SlidersHorizontal size={14} strokeWidth={1.7} /> <span className="hud-btn-label">{t('hud.tackle')}</span>
           </button>
           <button
-            className="hud-btn glass"
+            className="hud-btn glass hud-map-btn"
             onClick={() => setShowMap(true)}
             aria-label={t('hud.map')}
             title={t('hud.map')}
